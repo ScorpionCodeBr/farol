@@ -6341,6 +6341,73 @@ def inertial_bias_sensitivity(
         "doubling_time_error_factor": 4.0,
     }
 
+def atmospheric_noise_sensitivity(
+    assumed_fa_db: tuple[float, ...] = (0.0, 20.0, 40.0, 60.0),
+    assumed_swings_db: tuple[float, ...] = (10.0, 20.0),
+    assumed_blanking_fractions: tuple[float, ...] = (0.01, 0.10, 0.50),
+    assumed_cn0_db_hz: float = 35.0,
+    assumed_bandwidth_hz: float = 20_000.0,
+    assumed_t0_k: float = 290.0,
+    assumed_path_loss_exponent: float = 3.5,
+) -> dict[str, object]:
+    """External noise above kT, not the thermal floor, sizes the long-wave layer.
+
+    Exact arithmetic under assumed premises, not a measurement: Fa is the
+    assumed external noise in dB above k*T0 (k exact in the SI), so the
+    required received power for an assumed C/N0 target rises by Fa, free-space
+    range falls by 10^(-Fa/20) and site count for the same area rises by the
+    same factor as power. A seasonal/hourly Fa swing moves power and sites by
+    10^(swing/10) in free space, and impulsive-noise blanking of a fraction f
+    costs -10*log10(1-f) dB of integration. No value states any real band,
+    site, season or Brazilian measurement; the model is stationary Gaussian
+    noise plus ideal blanking, which real impulsive noise can degrade further.
+    """
+    if any(fa < 0 for fa in assumed_fa_db):
+        raise ValueError("Fa values must be non-negative")
+    if any(sw <= 0 for sw in assumed_swings_db):
+        raise ValueError("Fa swings must be positive")
+    if any(not 0 <= f < 1 for f in assumed_blanking_fractions):
+        raise ValueError("blanking fractions must be in [0, 1)")
+    if assumed_bandwidth_hz <= 0 or assumed_t0_k <= 0:
+        raise ValueError("bandwidth and T0 must be positive")
+    if assumed_path_loss_exponent <= 0:
+        raise ValueError("path-loss exponent must be positive")
+    kt0 = 10 * math.log10(1.380649e-23 * assumed_t0_k / 1e-3)
+    fa_rows = []
+    for fa in assumed_fa_db:
+        n0 = kt0 + fa
+        range_fs = 10 ** (-fa / 20)
+        range_exp = 10 ** (-fa / (10 * assumed_path_loss_exponent))
+        fa_rows.append({
+            "assumed_fa_db": fa,
+            "noise_density_dbm_hz": round(n0, 4),
+            "required_power_dbm": round(n0 + assumed_cn0_db_hz, 4),
+            "power_factor_vs_thermal": round(10 ** (fa / 10), 4),
+            "free_space_range_factor": round(range_fs, 6),
+            "free_space_site_factor": round(range_fs ** -2, 4),
+            "exponent_range_factor": round(range_exp, 6),
+            "exponent_site_factor": round(range_exp ** -2, 4),
+            "total_noise_in_bandwidth_dbm": round(
+                n0 + 10 * math.log10(assumed_bandwidth_hz), 4),
+        })
+    swing_rows = [{
+        "assumed_swing_db": sw,
+        "power_factor": round(10 ** (sw / 10), 4),
+        "free_space_range_factor": round(10 ** (-sw / 20), 6),
+        "free_space_site_factor": round(10 ** (sw / 10), 4),
+    } for sw in assumed_swings_db]
+    blanking_rows = [{
+        "assumed_blanked_fraction": f,
+        "integration_loss_db": round(-10 * math.log10(1 - f), 4) if f else 0.0,
+        "time_factor_to_compensate": round(1 / (1 - f), 4),
+    } for f in assumed_blanking_fractions]
+    return {
+        "kt0_dbm_hz": round(kt0, 4),
+        "fa_rows": fa_rows,
+        "swing_rows": swing_rows,
+        "blanking_rows": blanking_rows,
+    }
+
 
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
@@ -6452,6 +6519,7 @@ def run_all() -> dict[str, object]:
         "map_matching_sensitivity": map_matching_sensitivity(),
         "step_counting_sensitivity": step_counting_sensitivity(),
         "inertial_bias_sensitivity": inertial_bias_sensitivity(),
+        "atmospheric_noise_sensitivity": atmospheric_noise_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

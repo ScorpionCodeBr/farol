@@ -56,6 +56,7 @@ from terrapnt_sim import (
     map_matching_sensitivity,
     step_counting_sensitivity,
     inertial_bias_sensitivity,
+    atmospheric_noise_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -2910,6 +2911,51 @@ class TimingAndPlanningTests(unittest.TestCase):
             inertial_bias_sensitivity(assumed_accel_biases_mg=(0.0,))
         with self.assertRaises(ValueError):
             inertial_bias_sensitivity(assumed_speeds_m_s=(0.0,))
+
+    def test_atmospheric_noise_above_kt_sizes_the_layer(self):
+        result = atmospheric_noise_sensitivity()
+        self.assertAlmostEqual(result["kt0_dbm_hz"], -173.9752, places=4)
+        rows = {r["assumed_fa_db"]: r for r in result["fa_rows"]}
+        self.assertAlmostEqual(rows[0.0]["required_power_dbm"], -138.9752,
+                               places=4)
+        self.assertAlmostEqual(rows[0.0]["total_noise_in_bandwidth_dbm"],
+                               -130.9649, places=4)
+        self.assertAlmostEqual(rows[20.0]["required_power_dbm"], -118.9752,
+                               places=4)
+        self.assertAlmostEqual(rows[20.0]["power_factor_vs_thermal"], 100.0)
+        self.assertAlmostEqual(rows[20.0]["free_space_range_factor"], 0.1)
+        self.assertAlmostEqual(rows[20.0]["free_space_site_factor"], 100.0)
+        self.assertAlmostEqual(rows[20.0]["exponent_range_factor"], 0.26827,
+                               places=6)
+        self.assertAlmostEqual(rows[20.0]["exponent_site_factor"], 13.895,
+                               places=4)
+        self.assertAlmostEqual(rows[40.0]["power_factor_vs_thermal"], 10000.0)
+        self.assertAlmostEqual(rows[40.0]["exponent_site_factor"], 193.0698,
+                               places=4)
+        self.assertAlmostEqual(rows[60.0]["power_factor_vs_thermal"],
+                               1000000.0)
+        self.assertAlmostEqual(rows[60.0]["free_space_range_factor"], 0.001)
+        self.assertAlmostEqual(rows[60.0]["exponent_site_factor"], 2682.6958,
+                               places=4)
+        swings = {r["assumed_swing_db"]: r for r in result["swing_rows"]}
+        self.assertAlmostEqual(swings[10.0]["power_factor"], 10.0)
+        self.assertAlmostEqual(swings[10.0]["free_space_site_factor"], 10.0)
+        self.assertAlmostEqual(swings[20.0]["free_space_site_factor"], 100.0)
+        blank = {r["assumed_blanked_fraction"]: r
+                 for r in result["blanking_rows"]}
+        self.assertAlmostEqual(blank[0.01]["integration_loss_db"], 0.0436,
+                               places=4)
+        self.assertAlmostEqual(blank[0.10]["integration_loss_db"], 0.4576,
+                               places=4)
+        self.assertAlmostEqual(blank[0.10]["time_factor_to_compensate"],
+                               1.1111, places=4)
+        self.assertAlmostEqual(blank[0.50]["integration_loss_db"], 3.0103,
+                               places=4)
+        self.assertAlmostEqual(blank[0.50]["time_factor_to_compensate"], 2.0)
+        with self.assertRaises(ValueError):
+            atmospheric_noise_sensitivity(assumed_fa_db=(-1.0,))
+        with self.assertRaises(ValueError):
+            atmospheric_noise_sensitivity(assumed_blanking_fractions=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
