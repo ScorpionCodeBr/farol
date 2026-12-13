@@ -430,6 +430,8 @@ Version 0.1 results, with 2,000 trials per scenario:
 
 Correct reading: dense geometry and good measurements produce useful urban position; sparse geometry degrades quickly; eLoran can sustain tens of metres at regional scale if noise and propagation are controlled. Real pilots must measure true Brazilian noise, including reflections, vegetation, terrain, interiors, and coordinate errors.
 
+An automated adversarial repository audit runs with the test suite (`tests/test_repository_audit.py`): bilingual line and heading parity across README, manifesto, and plan, existing internal links, bilingual simulation-result headings, no personal-data patterns (e-mail and taxpayer-ID format) in the documents, and none of the affirmative claims this plan rejects — a current phone receiving eLoran, assured accuracy, and replacing GNSS across the whole territory. Failure on any item blocks publication until fixed. The audit protects the publishable package; it does not prove field performance, Brazilian pricing, or legal feasibility, which still require their own measurement, quotation, and regulatory design.
+
 ## 11. Decisions asked of Brazil
 
 1. Recognize civil terrestrial PNT as strategic infrastructure.

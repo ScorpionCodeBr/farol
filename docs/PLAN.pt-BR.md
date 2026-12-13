@@ -430,6 +430,8 @@ Resultados da versão 0.1, com 2.000 tentativas por cenário:
 
 Leitura correta: geometria densa e medições boas produzem posição urbana útil; geometria esparsa degrada rapidamente; eLoran pode sustentar dezenas de metros em escala regional se o ruído e a propagação forem controlados. O piloto real deve medir o ruído verdadeiro brasileiro, incluindo reflexões, vegetação, relevo, interiores e erros de coordenada.
 
+Auditoria adversarial automatizada do repositório roda junto com a suíte de testes (`tests/test_repository_audit.py`): paridade bilíngue de linhas e títulos entre README, manifesto e plano, links internos existentes, títulos bilíngues dos resultados de simulação, ausência de padrões de dado pessoal (e-mail e CPF) nos documentos e ausência das afirmações afirmativas que este plano rejeita — celular atual recebendo eLoran, precisão assegurada e substituição do GNSS em todo o território. Falha em qualquer item bloqueia a publicação até a correção. A auditoria protege o pacote publicável; ela não prova desempenho de campo, preço brasileiro nem viabilidade jurídica, que continuam exigindo medição, cotação e desenho regulatório próprios.
+
 ## 11. Decisões pedidas ao Brasil
 
 1. Reconhecer PNT terrestre civil como infraestrutura estratégica.
