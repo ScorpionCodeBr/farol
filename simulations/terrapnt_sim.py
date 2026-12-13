@@ -5444,6 +5444,84 @@ def vegetation_attenuation_sensitivity(
     return {"rows": rows, "assumed_canopy_slant": slant}
 
 
+def smoothing_lag_sensitivity(
+    assumed_input_sigma_m: float = 15.0,
+    assumed_dt_s: float = 1.0,
+    assumed_gains: tuple[float, ...] = (0.5, 0.25, 0.1),
+    assumed_speeds_m_s: tuple[float, ...] = (1.4, 50.0 / 3.6, 100.0 / 3.6),
+    assumed_turn_speed_m_s: float = 50.0 / 3.6,
+    assumed_turn_radius_m: float = 50.0,
+    assumed_step_m: float = 100.0,
+) -> dict[str, object]:
+    """Smoothing trades noise for lag; the optimum moves with speed.
+
+    Exact discrete arithmetic for a first-order exponential smoother
+    (gain alpha, sample interval dt), not a measurement. Output noise
+    sigma is sigma_in*sqrt(alpha/(2-alpha)) for independent input
+    fixes; under constant velocity the estimate trails the truth by
+    lag_time = dt*(1-alpha)/alpha, i.e. lag_m = v*lag_time, which no
+    amount of averaging removes. With assumed sigma_in 15 m and
+    dt 1 s: alpha 0.5 gives sigma about 8.66 m and 1 s of lag,
+    alpha 0.25 gives about 5.67 m and 3 s, alpha 0.1 gives about
+    3.44 m and 9 s. At an assumed walking 1.4 m/s the total RMS
+    (noise and lag in quadrature) is best at alpha 0.25 (about
+    7.06 m, against 8.77 m at alpha 0.5 and 13.06 m at alpha 0.1);
+    at an assumed 50 km/h the same alpha 0.25 trails about 41.7 m
+    behind and the total is about 42.1 m, worse than the raw fixes,
+    while alpha 0.5 trails about 13.9 m for a total of about
+    16.4 m. A velocity state (alpha-beta / Kalman constant-velocity
+    model) removes the steady ramp lag, but unmodelled acceleration
+    still displaces truth from the model by about 0.5*a*lag_time^2:
+    an assumed 50 km/h turn on an assumed 50 m radius is about
+    3.86 m/s^2, about 1.93 m at 1 s of effective lag and about
+    17.4 m at 3 s (simplified bound, not a filter simulation).
+    Reacquisition is also slow: after an assumed 100 m step (outage
+    exit, layer switch) alpha 0.25 still carries about 42.2 m of
+    the step after 3 samples and needs about 10.4 samples to shed
+    95% of it. Gains, speeds, turn and step are stated assumptions;
+    each layer must declare filter type and gain or process noise
+    per speed class, the lag at that speed, and step/turn response,
+    because a smoothed sigma quoted without its lag is a position
+    the user occupied seconds ago.
+    """
+    if assumed_input_sigma_m <= 0 or assumed_dt_s <= 0:
+        raise ValueError("sigma and dt must be positive")
+    if any(not 0 < a <= 1 for a in assumed_gains):
+        raise ValueError("gains must be in (0, 1]")
+    if any(v < 0 for v in assumed_speeds_m_s):
+        raise ValueError("speeds must be non-negative")
+    if assumed_turn_radius_m <= 0 or assumed_turn_speed_m_s < 0:
+        raise ValueError("turn radius must be positive, speed non-negative")
+    if assumed_step_m < 0:
+        raise ValueError("step must be non-negative")
+
+    accel = assumed_turn_speed_m_s ** 2 / assumed_turn_radius_m
+    rows = []
+    for alpha in assumed_gains:
+        sigma_out = assumed_input_sigma_m * math.sqrt(alpha / (2.0 - alpha))
+        lag_s = assumed_dt_s * (1.0 - alpha) / alpha
+        by_speed = {}
+        for v in assumed_speeds_m_s:
+            lag_m = v * lag_s
+            by_speed[str(round(v, 4))] = {
+                "lag_m": round(lag_m, 4),
+                "total_rms_m": round(math.hypot(sigma_out, lag_m), 4),
+            }
+        rows.append({
+            "assumed_gain": alpha,
+            "sigma_out_m": round(sigma_out, 4),
+            "lag_time_s": round(lag_s, 4),
+            "by_speed_m_s": by_speed,
+            "turn_mismatch_m": round(0.5 * accel * lag_s ** 2, 4),
+            "step_residual_after_3_samples_m": round(
+                assumed_step_m * (1.0 - alpha) ** 3, 4),
+            "samples_to_shed_95pct_step": (
+                1.0 if alpha == 1 else round(
+                    math.log(0.05) / math.log(1.0 - alpha), 4)),
+        })
+    return {"rows": rows, "assumed_turn_accel_m_s2": round(accel, 4)}
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -5545,6 +5623,7 @@ def run_all() -> dict[str, object]:
             oscillator_temperature_sensitivity(),
         "vegetation_attenuation_sensitivity":
             vegetation_attenuation_sensitivity(),
+        "smoothing_lag_sensitivity": smoothing_lag_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

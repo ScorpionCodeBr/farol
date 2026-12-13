@@ -49,6 +49,7 @@ from terrapnt_sim import (
     receiver_noise_figure_sensitivity,
     oscillator_temperature_sensitivity,
     vegetation_attenuation_sensitivity,
+    smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
     handset_battery_sensitivity,
     holdover_seconds_to_budget,
@@ -2573,6 +2574,38 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             vegetation_attenuation_sensitivity(
                 assumed_elevation_angles_deg=(0.0,))
+
+
+    def test_smoothing_lag_trades_noise_for_lag_by_speed(self):
+        result = smoothing_lag_sensitivity()
+        rows = {r["assumed_gain"]: r for r in result["rows"]}
+        self.assertAlmostEqual(rows[0.5]["sigma_out_m"], 8.6603, places=4)
+        self.assertAlmostEqual(rows[0.25]["sigma_out_m"], 5.6695, places=4)
+        self.assertAlmostEqual(rows[0.1]["sigma_out_m"], 3.4412, places=4)
+        self.assertAlmostEqual(rows[0.5]["lag_time_s"], 1.0)
+        self.assertAlmostEqual(rows[0.25]["lag_time_s"], 3.0)
+        self.assertAlmostEqual(rows[0.1]["lag_time_s"], 9.0)
+        walk = rows[0.25]["by_speed_m_s"]["1.4"]
+        self.assertAlmostEqual(walk["lag_m"], 4.2)
+        self.assertAlmostEqual(walk["total_rms_m"], 7.0557, places=4)
+        self.assertLess(walk["total_rms_m"],
+                        rows[0.5]["by_speed_m_s"]["1.4"]["total_rms_m"])
+        car = rows[0.25]["by_speed_m_s"]["13.8889"]
+        self.assertAlmostEqual(car["lag_m"], 41.6667, places=4)
+        self.assertAlmostEqual(car["total_rms_m"], 42.0506, places=4)
+        self.assertGreater(car["total_rms_m"], 15.0)  # worse than raw
+        self.assertAlmostEqual(result["assumed_turn_accel_m_s2"], 3.858,
+                               places=3)
+        self.assertAlmostEqual(rows[0.25]["turn_mismatch_m"], 17.3611,
+                               places=4)
+        self.assertAlmostEqual(
+            rows[0.25]["step_residual_after_3_samples_m"], 42.1875)
+        self.assertAlmostEqual(
+            rows[0.25]["samples_to_shed_95pct_step"], 10.4133, places=4)
+        with self.assertRaises(ValueError):
+            smoothing_lag_sensitivity(assumed_gains=(0.0,))
+        with self.assertRaises(ValueError):
+            smoothing_lag_sensitivity(assumed_gains=(1.5,))
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):
