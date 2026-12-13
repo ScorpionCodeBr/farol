@@ -1,0 +1,1577 @@
+# Simulation results / Resultados das simulações
+
+Version 0.1 — reproducible planning models, not field measurements.  
+Versão 0.1 — modelos reproduzíveis de planejamento, não medições de campo.
+
+Run / Execute:
+
+```bash
+python3 simulations/terrapnt_sim.py
+python3 -m unittest discover -s tests -v
+```
+
+## Multilateration / Multilateração
+
+2,000 Monte Carlo trials per scenario. Transmitters form a regular grid; the user is sampled inside the central cell; range noise is Gaussian with occasional positive multipath bias.
+
+2.000 tentativas de Monte Carlo por cenário. Os transmissores formam uma grade regular; o usuário é sorteado dentro da célula central; o ruído de distância é gaussiano, com viés positivo ocasional de multipercurso.
+
+| Scenario / Cenário | Median / Mediana | P80 | P95 |
+|---|---:|---:|---:|
+| Urban 5G / Urbano 5G | 13.28 m | 21.27 m | 30.89 m |
+| Urban 4G / Urbano 4G | 42.33 m | 65.23 m | 91.94 m |
+| Suburban mixed / Suburbano misto | 43.13 m | 69.70 m | 100.62 m |
+| Sparse rural / Rural esparso | 91.37 m | 149.17 m | 201.42 m |
+| Regional eLoran / eLoran regional | 8.48 m | 13.41 m | 19.30 m |
+
+Interpretation: dense geometry and good measurements can support useful urban positioning; sparse geometry degrades quickly; regional eLoran can remain in the tens of metres under controlled noise. Real pilots must measure reflections, vegetation, terrain, interiors, antenna-coordinate errors, and calibration delays.
+
+Interpretação: geometria densa e boas medições podem sustentar posicionamento urbano útil; geometria esparsa degrada rapidamente; eLoran regional pode permanecer na casa das dezenas de metros sob ruído controlado. Pilotos reais devem medir reflexões, vegetação, relevo, interiores, erros de coordenada das antenas e atrasos de calibração.
+
+## Timing / Tempo
+
+| Timing error / Erro de tempo | Equivalent range error / Erro de distância equivalente |
+|---:|---:|
+| 10 ns | 3.0 m |
+| 100 ns | 30.0 m |
+| 1 µs | 299.8 m |
+
+Conclusion: independent synchronization and tested holdover are core requirements, not optional refinements.
+
+Conclusão: sincronização independente e holdover testado são requisitos centrais, não refinamentos opcionais.
+
+### Holdover duration / Duração do holdover
+
+A constant drift of 1 ppb accumulates 1 ns of offset per second, so the time to exhaust a timing budget is budget ÷ drift. Ageing, temperature, and initial offset only shorten real holdover; this table is therefore optimistic, and declared holdover must be tested, not read off a datasheet.
+
+Uma deriva constante de 1 ppb acumula 1 ns de desvio por segundo, logo o tempo para esgotar um orçamento de tempo é orçamento ÷ deriva. Envelhecimento, temperatura e desvio inicial só encurtam o holdover real; esta tabela é, portanto, otimista, e o holdover declarado precisa ser testado, não lido de uma ficha técnica.
+
+| Drift / Deriva | 100 ns budget (~30 m) | 1 µs budget (~300 m) | 10 µs budget |
+|---:|---:|---:|---:|
+| 1 ppb | 0.028 h / 0,028 h | 0.278 h / 0,278 h | 2.778 h / 2,778 h |
+| 0.1 ppb / 0,1 ppb | 0.278 h / 0,278 h | 2.778 h / 2,778 h | 27.778 h / 27,778 h |
+| 0.01 ppb / 0,01 ppb | 2.778 h / 2,778 h | 27.778 h / 27,778 h | 277.778 h / 277,778 h |
+| 0.001 ppb / 0,001 ppb | 27.778 h / 27,778 h | 277.778 h / 277,778 h | 2,777.778 h / 2.777,778 h |
+
+Reading: even at 0.01 ppb, the 100 ns positioning-grade budget lasts under three hours, and only a 0.001 ppb-class reference holds it past a day. Holdover alone cannot keep time-difference positioning alive through a multi-day GNSS outage; continuous redistribution by fibre or eLoran, or round-trip methods that relax inter-station synchronization, are mandatory parts of the design, not upgrades.
+
+Leitura: mesmo a 0,01 ppb, o orçamento de 100 ns, de grau de posicionamento, dura menos de três horas, e só uma referência da classe de 0,001 ppb o mantém além de um dia. Holdover sozinho não mantém posicionamento por diferença de tempo vivo durante uma interrupção de GNSS de vários dias; redistribuição contínua por fibra ou eLoran, ou métodos de ida e volta que relaxam a sincronização entre estações, são partes obrigatórias do desenho, não melhorias opcionais.
+
+## eLoran station-count bound / Limite de estações eLoran
+
+Assumptions: Brazil area 8,514,877 km²; effective radius 1,000 km; triple coverage; 70% packing efficiency.
+
+Hipóteses: área do Brasil de 8.514.877 km²; raio efetivo de 1.000 km; tripla cobertura; eficiência de empacotamento de 70%.
+
+Lower bound: **11.62 stations**. Coastline, borders, Amazonia, propagation over land, redundancy, access, and maintenance push a real design into the low tens. This calculation rejects “thousands of stations” rhetoric; it does not choose sites.
+
+Limite inferior: **11,62 estações**. Litoral, fronteiras, Amazônia, propagação sobre solo, redundância, acesso e manutenção levam um projeto real para dezenas baixas. Este cálculo rejeita a retórica de “milhares de estações”; ele não escolhe sítios.
+
+### Sensitivity / Sensibilidade
+
+The headline bound depends on the effective radius actually achieved over Brazilian soil and on how many stations must be simultaneously receivable (triple coverage for a fix; quadruple so one station can fail without losing it). Same formula, 70% packing efficiency:
+
+O limite principal depende do raio efetivo realmente alcançado sobre solo brasileiro e de quantas estações precisam ser recebíveis ao mesmo tempo (cobertura tripla para uma posição; quádrupla para uma estação poder falhar sem perder a posição). Mesma fórmula, eficiência de empacotamento de 70%:
+
+| Effective radius / Raio efetivo | Triple coverage / Cobertura tripla | Quadruple coverage / Cobertura quádrupla |
+|---:|---:|---:|
+| 600 km | 32.27 / 32,27 | 43.02 / 43,02 |
+| 800 km | 18.15 / 18,15 | 24.20 / 24,20 |
+| 1,000 km / 1.000 km | 11.62 / 11,62 | 15.49 / 15,49 |
+| 1,200 km / 1.200 km | 8.07 / 8,07 | 10.76 / 10,76 |
+
+Reading: “low tens” holds across this whole range, but the pessimistic corner (600 km, quadruple) is already 43 stations before coastline, borders, and maintenance access. Which row Brazil is on is an empirical propagation question for the pilot, not a planning assumption to assert.
+
+Leitura: “dezenas baixas” se mantém em toda essa faixa, mas o canto pessimista (600 km, cobertura quádrupla) já são 43 estações antes de litoral, fronteiras e acesso para manutenção. Em qual linha o Brasil está é uma questão empírica de propagação para o piloto medir, não uma premissa de planejamento para afirmar.
+
+## Delivery sensitivity / Sensibilidade de entregas
+
+Input: 438.9 million e-commerce orders per year, about 1.2 million per day. If daily delivery capacity falls for one day, delayed orders in that slice alone are approximately:
+
+Entrada: 438,9 milhões de pedidos de comércio eletrônico por ano, cerca de 1,2 milhão por dia. Se a capacidade diária de entrega cair por um dia, os pedidos atrasados apenas nessa parcela são aproximadamente:
+
+| Capacity loss / Perda de capacidade | Delayed orders / Pedidos atrasados |
+|---:|---:|
+| 10% | 120,247 |
+| 25% | 300,616 |
+| 50% | 601,233 |
+
+This is a sensitivity calculation, not a forecast. It excludes food, medicine, industrial freight, fuel, postal services, field services, and passenger transport.
+
+Este é um cálculo de sensibilidade, não uma previsão. Ele exclui comida, medicamentos, cargas industriais, combustíveis, correios, serviços de campo e transporte de passageiros.
+
+## Pilot sample size / Tamanho de amostra dos pilotos
+
+The plan's headline target — error up to 30 m at the 80th percentile — is the same statement as "at least 80% of fixes fall within 30 m". Estimating that share at 95% confidence (normal approximation, `z²·p·(1−p)/margin²` with `p = 0.80`) requires, per stratum (environment × device × time band):
+
+A meta principal do plano — erro de até 30 m no percentil 80 — é a mesma afirmação que "pelo menos 80% das posições ficam dentro de 30 m". Estimar essa parcela com 95% de confiança (aproximação normal, `z²·p·(1−p)/margem²` com `p = 0,80`) exige, por estrato (ambiente × aparelho × faixa de horário):
+
+| Margin / Margem | Independent fixes per stratum / Posições independentes por estrato |
+|---:|---:|
+| ±10 points / ±10 pontos | 62 |
+| ±5 points / ±5 pontos | 246 |
+| ±3 points / ±3 pontos | 683 |
+| ±2 points / ±2 pontos | 1,537 / 1.537 |
+
+Reading: a pilot that reports a percentile from a few dozen correlated fixes along one route has not measured the target; it has produced an anecdote with decimals. Consecutive fixes are correlated, so the effective sample is smaller than the raw count — measurements must be spread across routes, times, devices, and environments, reported per stratum, with strata, routes, and exclusion rules pre-registered before measuring.
+
+Leitura: um piloto que divulga um percentil a partir de algumas dezenas de posições correlacionadas numa única rota não mediu a meta; produziu uma anedota com casas decimais. Posições consecutivas são correlacionadas, logo a amostra efetiva é menor que a contagem bruta — as medições devem ser espalhadas por rotas, horários, aparelhos e ambientes, divulgadas por estrato, com estratos, rotas e regras de exclusão pré-registrados antes de medir.
+
+## Receiver clock bias / Viés do relógio do receptor
+
+One-way timing measurements are pseudoranges: each is shifted by the same unknown amount, the receiver clock offset times the speed of light. The earlier multilateration table assumes true ranges, so this check isolates the bias: urban geometry (500 m grid, six nearest transmitters, 15 m range noise, no multipath), 2,000 trials, identical noisy trials at every bias. "Naive" treats pseudoranges as true ranges; "bias-estimating" solves for position plus the common bias, which needs at least four transmitters for a 2-D fix instead of three. Time-difference and round-trip methods cancel the same bias by construction.
+
+Medições de tempo só de ida são pseudodistâncias: cada uma é deslocada pela mesma quantidade desconhecida, o desvio do relógio do receptor vezes a velocidade da luz. A tabela de multilateração anterior supõe distâncias verdadeiras, logo esta verificação isola o viés: geometria urbana (grade de 500 m, seis transmissores mais próximos, ruído de distância de 15 m, sem multipercurso), 2.000 tentativas, tentativas ruidosas idênticas em cada viés. "Ingênuo" trata pseudodistâncias como distâncias verdadeiras; "com viés estimado" resolve posição mais o viés comum, o que exige pelo menos quatro transmissores para posição 2D, em vez de três. Métodos de diferença de tempo e de ida e volta cancelam o mesmo viés por construção.
+
+| Receiver bias / Viés do receptor | Naive median / Mediana ingênua | Naive P80 / P80 ingênuo | Bias-estimating median / Mediana com viés estimado | Bias-estimating P80 / P80 com viés estimado |
+|---:|---:|---:|---:|---:|
+| 0 m (0 ns) | 10.34 m / 10,34 m | 15.89 m / 15,89 m | 10.48 m / 10,48 m | 16.09 m / 16,09 m |
+| 30 m (~100 ns) | 13.89 m / 13,89 m | 21.09 m / 21,09 m | 10.48 m / 10,48 m | 16.09 m / 16,09 m |
+| 100 m (~334 ns) | 39.23 m / 39,23 m | 55.05 m / 55,05 m | 10.48 m / 10,48 m | 16.09 m / 16,09 m |
+| 300 m (~1 µs) | 540.66 m / 540,66 m | 568.98 m / 568,98 m | 10.48 m / 10,48 m | 16.09 m / 16,09 m |
+
+Reading: the phone's own clock does not need to be right — a common bias is absorbed almost for free (a small geometry penalty at zero bias: 10.48 m vs. 10.34 m median), and the identical bias-estimating columns are the expected signature of that absorption. Ignoring the bias is not an option: 100 ns already costs metres, and about 1 µs collapses the naive fix entirely. What no estimator can absorb is a *different* timing error at each transmitter, so inter-station synchronization and calibration remain core requirements; and coverage targets must count four receivable transmitters, not three, wherever one-way timing is used.
+
+Leitura: o relógio do próprio celular não precisa estar certo — um viés comum é absorvido quase de graça (uma pequena penalidade de geometria com viés zero: mediana de 10,48 m contra 10,34 m), e as colunas idênticas com viés estimado são a assinatura esperada dessa absorção. Ignorar o viés não é opção: 100 ns já custam metros, e cerca de 1 µs derruba por completo a posição ingênua. O que nenhum estimador absorve é erro de tempo *diferente* em cada transmissor, logo sincronização e calibração entre estações continuam requisitos centrais; e metas de cobertura devem contar quatro transmissores recebíveis, não três, onde quer que tempo só de ida seja usado.
+
+## NLOS / multipath sensitivity / Sensibilidade a NLOS / multipercurso
+
+A reflected path is longer than the direct path, so a non-line-of-sight (NLOS) range is biased *long*, never short. This check isolates that effect: urban geometry (500 m grid, 15 m range noise), each measurement independently NLOS with the stated probability and then carrying an extra positive bias of |N(80 m, 27 m)|, 2,000 paired trials at every row. The 80 m figure is an assumed extra path length, not a Brazilian measurement, and independent contamination is optimistic — in an urban canyon or indoors, several paths can be reflected by the same structures at once. "Robust" is least squares refined by asymmetric Huber reweighting that downweights only implausibly long ranges (residual below −30 m, twice the noise sigma); "least squares" is the plain solver.
+
+Um caminho refletido é mais longo que o caminho direto, logo uma distância sem linha de visada (NLOS) tem viés *para mais*, nunca para menos. Esta verificação isola esse efeito: geometria urbana (grade de 500 m, ruído de distância de 15 m), cada medição independentemente NLOS com a probabilidade indicada e então carregando um viés positivo extra de |N(80 m, 27 m)|, 2.000 tentativas pareadas em cada linha. Os 80 m são um comprimento extra de caminho assumido, não uma medição brasileira, e contaminação independente é otimista — num cânion urbano ou em interiores, vários caminhos podem ser refletidos pelas mesmas estruturas ao mesmo tempo. "Robusto" é mínimos quadrados refinado por reponderação de Huber assimétrica que reduz o peso só de distâncias implausivelmente longas (resíduo abaixo de −30 m, o dobro do sigma do ruído); "mínimos quadrados" é o resolvedor comum.
+
+| NLOS share / Parcela NLOS | Transmitters / Transmissores | Least-squares median / Mediana MQ | Least-squares P80 / P80 MQ | Robust median / Mediana robusta | Robust P80 / P80 robusto | Robust P95 / P95 robusto |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0% | 6 | 10.31 m / 10,31 m | 16.27 m / 16,27 m | 10.31 m / 10,31 m | 16.28 m / 16,28 m | 22.06 m / 22,06 m |
+| 10% | 6 | 16.75 m / 16,75 m | 32.44 m / 32,44 m | 13.80 m / 13,80 m | 22.59 m / 22,59 m | 37.78 m / 37,78 m |
+| 25% | 6 | 28.50 m / 28,50 m | 45.48 m / 45,48 m | 19.93 m / 19,93 m | 37.86 m / 37,86 m | 79.66 m / 79,66 m |
+| 50% | 6 | 39.32 m / 39,32 m | 60.23 m / 60,23 m | 40.07 m / 40,07 m | 79.00 m / 79,00 m | 110.90 m / 110,90 m |
+| 0% | 10 | 7.97 m / 7,97 m | 12.32 m / 12,32 m | 8.01 m / 8,01 m | 12.37 m / 12,37 m | 16.90 m / 16,90 m |
+| 10% | 10 | 14.07 m / 14,07 m | 24.57 m / 24,57 m | 10.23 m / 10,23 m | 16.34 m / 16,34 m | 23.60 m / 23,60 m |
+| 25% | 10 | 22.15 m / 22,15 m | 34.67 m / 34,67 m | 14.12 m / 14,12 m | 23.33 m / 23,33 m | 40.11 m / 40,11 m |
+| 50% | 10 | 28.42 m / 28,42 m | 44.33 m / 44,33 m | 24.09 m / 24,09 m | 46.18 m / 46,18 m | 77.57 m / 77,57 m |
+
+Reading: even 10% NLOS already pushes plain least squares past the 30 m P80 target (32.44 m at six transmitters); the robust estimator recovers it (22.59 m) and still helps at 25% (median 28.50 m → 19.93 m), but at six transmitters its P80 (37.86 m) and especially P95 (79.66 m, worse than least squares) show the mitigation running out. Redundancy is the stronger lever: at 25% NLOS, ten transmitters with the robust estimator meet the target (P80 23.33 m). At 50% NLOS nothing here meets it — the robust estimator's tail is worse than least squares at six transmitters (P80 79.00 m vs. 60.23 m), because downweighting cannot tell which half is honest. Consequences for the plan: the 5–30 m urban target is conditional on the NLOS share actually measured per stratum (open street, canyon, indoors) and on receivable-transmitter redundancy well above the four-transmitter minimum; the estimator must be robust *and* integrity-aware, widening the uncertainty circle or falling back to other layers when residuals say the fix cannot be trusted, instead of reporting a falsely precise point.
+
+Leitura: mesmo 10% de NLOS já empurra os mínimos quadrados comuns para além da meta de P80 de 30 m (32,44 m com seis transmissores); o estimador robusto a recupera (22,59 m) e ainda ajuda a 25% (mediana de 28,50 m → 19,93 m), mas com seis transmissores seu P80 (37,86 m) e principalmente seu P95 (79,66 m, pior que mínimos quadrados) mostram a mitigação se esgotando. Redundância é a alavanca mais forte: a 25% de NLOS, dez transmissores com o estimador robusto cumprem a meta (P80 de 23,33 m). A 50% de NLOS nada aqui a cumpre — a cauda do estimador robusto é pior que a de mínimos quadrados com seis transmissores (P80 de 79,00 m contra 60,23 m), porque reduzir pesos não distingue qual metade é honesta. Consequências para o plano: a meta urbana de 5–30 m é condicionada à parcela NLOS realmente medida por estrato (rua aberta, cânion, interiores) e a redundância de transmissores recebíveis bem acima do mínimo de quatro; o estimador precisa ser robusto *e* consciente de integridade, alargando o círculo de incerteza ou recorrendo a outras camadas quando os resíduos disserem que a posição não é confiável, em vez de divulgar um ponto falsamente preciso.
+
+## eLoran cost sensitivity / Sensibilidade de custo do eLoran
+
+Foreign unit costs applied to the station-count bounds above — a bound on the conversation, not a Brazilian budget. Station counts are ceilings of the geometric bounds: 12 (1,000 km radius, triple coverage), 25 (800 km, quadruple), 44 (600 km, quadruple, so one station can fail). European reference: a 2020 maritime cost-benefit study assumed £4 million capital and £0.25 million/year per transmitter, plus £1 million and £0.1 million/year per control centre (two assumed here). United States reference: a 2009 assessment put a new transmitter at about US$ 15 million, reusing existing sites. Currencies are kept separate, with no conversion, because scope and date differ; the 20-year total is undiscounted so the arithmetic stays auditable.
+
+Custos unitários estrangeiros aplicados aos limites de estações acima — um limite para a conversa, não um orçamento brasileiro. As contagens são tetos dos limites geométricos: 12 (raio de 1.000 km, cobertura tripla), 25 (800 km, quádrupla), 44 (600 km, quádrupla, para uma estação poder falhar). Referência europeia: um estudo marítimo de custo-benefício de 2020 assumiu £ 4 milhões de capital e £ 0,25 milhão/ano por transmissor, mais £ 1 milhão e £ 0,1 milhão/ano por centro de controle (dois assumidos aqui). Referência dos Estados Unidos: uma avaliação de 2009 estimou um transmissor novo em cerca de US$ 15 milhões, reaproveitando sítios existentes. As moedas ficam separadas, sem conversão, porque escopo e data diferem; o total de 20 anos é sem desconto, para a aritmética ficar auditável.
+
+| Stations / Estações | European 2020 capital / Capital europeu 2020 | European 2020 operations / Operação europeia 2020 | 20-year undiscounted / 20 anos sem desconto | US 2009 transmitter capital / Capital de transmissores EUA 2009 |
+|---:|---:|---:|---:|---:|
+| 12 | £50m / £ 50 milhões | £3.2m/year / £ 3,2 milhões/ano | £114m / £ 114 milhões | US$180m / US$ 180 milhões |
+| 25 | £102m / £ 102 milhões | £6.45m/year / £ 6,45 milhões/ano | £231m / £ 231 milhões | US$375m / US$ 375 milhões |
+| 44 | £178m / £ 178 milhões | £11.2m/year / £ 11,2 milhões/ano | £402m / £ 402 milhões | US$660m / US$ 660 milhões |
+
+Reading: under either foreign reference, the transmitter layer sits in the tens-to-hundreds of millions, not the billions — consistent with the £71 million a smaller country allocated in 2025 just to begin its national eLoran programme. What this does not price is Brazil: land, towers, power autonomy, security, propagation calibration, differential stations, receivers, mobile-network integration, taxes and Amazon logistics may be partly or wholly outside those scopes. The honest claim is narrow — "transmitters alone are not a multi-billion item under published references" — and the national study must still price Brazilian inputs, discount properly, and separate capital, operations and transition.
+
+Leitura: em qualquer das referências estrangeiras, a camada de transmissores fica nas dezenas a centenas de milhões, não nos bilhões — coerente com os £ 71 milhões que um país menor alocou em 2025 só para começar seu programa nacional de eLoran. O que isto não precifica é o Brasil: terreno, torres, autonomia de energia, segurança, calibração de propagação, estações diferenciais, receptores, integração com a rede móvel, impostos e logística amazônica podem estar parcial ou totalmente fora daqueles escopos. A afirmação honesta é estreita — "transmissores sozinhos não são item de vários bilhões nas referências publicadas" — e o estudo nacional ainda precisa precificar insumos brasileiros, descontar corretamente e separar capital, operação e transição.
+
+## Geometry dilution / Diluição geométrica
+
+Transmitter count is not coverage. This check isolates geometry: transmitters spread evenly over an angular sector (360 degrees = evenly all around), linearised GDOP at the urban scenario's 15 m range noise, so RMS error = GDOP × 15 m. Distances do not enter linearised GDOP; only directions do. "Round trip" is true ranges; "pseudorange" is one-way timing that must also estimate the receiver clock bias. No multipath is included, so real canyon errors are worse than this table.
+
+Contagem de transmissores não é cobertura. Esta verificação isola a geometria: transmissores espalhados uniformemente num setor angular (360 graus = uniformemente ao redor), GDOP linearizado com o ruído de distância de 15 m do cenário urbano, logo erro RMS = GDOP × 15 m. Distâncias não entram no GDOP linearizado; só direções. "Ida e volta" são distâncias verdadeiras; "pseudodistância" é tempo só de ida, que também precisa estimar o viés do relógio do receptor. Nenhum multipercurso está incluído, logo erros reais em cânion são piores que esta tabela.
+
+| Transmitters / Transmissores | Angular spread / Abertura angular | Round-trip RMS / RMS ida e volta | Pseudorange RMS / RMS pseudodistância |
+|---:|---:|---:|---:|
+| 6 | 360° | 12.25 m / 12,25 m | 12.25 m / 12,25 m |
+| 6 | 180° | 12.42 m / 12,42 m | 17.56 m / 17,56 m |
+| 6 | 120° | 12.62 m / 12,62 m | 32.49 m / 32,49 m |
+| 6 | 90° | 14.27 m / 14,27 m | 54.06 m / 54,06 m |
+| 6 | 60° | 18.93 m / 18,93 m | 116.12 m / 116,12 m |
+| 6 | 30° | 35.11 m / 35,11 m | 451.84 m / 451,84 m |
+| 10 | 360° | 9.49 m / 9,49 m | 9.49 m / 9,49 m |
+| 10 | 180° | 9.53 m / 9,53 m | 14.70 m / 14,70 m |
+| 10 | 120° | 10.00 m / 10,00 m | 27.68 m / 27,68 m |
+| 10 | 90° | 11.52 m / 11,52 m | 46.30 m / 46,30 m |
+| 10 | 60° | 15.50 m / 15,50 m | 99.78 m / 99,78 m |
+| 10 | 30° | 29.02 m / 29,02 m | 389.03 m / 389,03 m |
+
+Reading: all around, estimating the clock bias is free by symmetry (12.25 m either way with six transmitters), which is why the earlier clock-bias table looked benign — its grid geometry was favourable. In a narrow sector the unknown bias is nearly indistinguishable from moving along the sector, so one-way pseudoranges collapse (54.06 m RMS at 90 degrees, 116.12 m at 60) while round-trip ranges degrade gently (14.27 m and 18.93 m). More transmitters inside the same sector do not rescue one-way timing: ten at 60 degrees still give 99.78 m. Consequences for the plan: coverage targets and pilot strata must be specified by angular spread/GDOP, not transmitter count alone; where transmitters are one-sided (urban canyon, highway corridor, coastline), one-way timing cannot be the only method — round trip, time difference, a disciplined receiver clock, or another layer is required; and the uncertainty shown to the user must be an ellipse elongated along the weak direction, not a circle. The same arithmetic applies to any one-way layer, including eLoran receivers with undisciplined clocks near a one-sided station geometry.
+
+Leitura: ao redor, estimar o viés do relógio é grátis por simetria (12,25 m dos dois jeitos com seis transmissores), e é por isso que a tabela anterior de viés de relógio parecia benigna — sua geometria em grade era favorável. Num setor estreito, o viés desconhecido é quase indistinguível de deslocamento ao longo do setor, logo pseudodistâncias só de ida desabam (RMS de 54,06 m a 90 graus, 116,12 m a 60) enquanto distâncias de ida e volta degradam suavemente (14,27 m e 18,93 m). Mais transmissores dentro do mesmo setor não salvam o tempo só de ida: dez a 60 graus ainda dão 99,78 m. Consequências para o plano: metas de cobertura e estratos do piloto devem ser especificados por abertura angular/GDOP, não só por contagem de transmissores; onde os transmissores forem unilaterais (cânion urbano, corredor rodoviário, litoral), tempo só de ida não pode ser o único método — é preciso ida e volta, diferença de tempo, relógio do receptor disciplinado ou outra camada; e a incerteza mostrada ao usuário deve ser elipse alongada na direção fraca, não círculo. A mesma aritmética vale para qualquer camada só de ida, inclusive receptores eLoran com relógio não disciplinado perto de geometria de estações unilateral.
+
+## Service availability / Disponibilidade do serviço
+
+Coverage at exactly the minimum transmitter count is fragile. This check is exact binomial arithmetic: a fix needs at least four transmitters up (one-way pseudoranges with an unknown receiver clock bias), each transmitter in range is independently available with the stated probability, and downtime is the unavailable share of an 8,760-hour year. The 95% and 99% per-transmitter figures are assumptions for sensitivity, not measured Brazilian availability — the pilot and operator contracts must measure and publish the real ones, counting planned maintenance as unavailability. The last two columns add a 1% common-cause outage (shared power, backhaul, a regional event, a maintenance error) that takes every counted transmitter down together.
+
+Cobertura exatamente no mínimo de transmissores é frágil. Esta verificação é aritmética binomial exata: a posição exige pelo menos quatro transmissores no ar (pseudodistâncias só de ida com viés de relógio do receptor desconhecido), cada transmissor ao alcance está independentemente disponível com a probabilidade indicada, e a indisponibilidade é a parcela fora do ar de um ano de 8.760 horas. Os 95% e 99% por transmissor são premissas para sensibilidade, não disponibilidade brasileira medida — o piloto e os contratos com operadoras devem medir e publicar as reais, contando manutenção programada como indisponibilidade. As duas últimas colunas somam uma causa comum de 1% (energia, backhaul, evento regional ou erro de manutenção compartilhado) que derruba juntos todos os transmissores contados.
+
+| Per transmitter / Por transmissor | In range / Ao alcance | Service / Serviço | Downtime / Fora do ar | With 1% common cause / Com causa comum de 1% | Downtime / Fora do ar |
+|---:|---:|---:|---:|---:|---:|
+| 95% | 4 | 81.4506% / 81,4506% | 1,624.93 h/year / 1.624,93 h/ano | 80.6361% / 80,6361% | 1,696.28 h/year / 1.696,28 h/ano |
+| 95% | 5 | 97.7407% / 97,7407% | 197.91 h/year / 197,91 h/ano | 96.7633% / 96,7633% | 283.53 h/year / 283,53 h/ano |
+| 95% | 6 | 99.7770% / 99,7770% | 19.53 h/year / 19,53 h/ano | 98.7792% / 98,7792% | 106.94 h/year / 106,94 h/ano |
+| 95% | 8 | 99.9985% / 99,9985% | 0.13 h/year / 0,13 h/ano | 98.9985% / 98,9985% | 87.73 h/year / 87,73 h/ano |
+| 99% | 4 | 96.0596% / 96,0596% | 345.18 h/year / 345,18 h/ano | 95.0990% / 95,0990% | 429.33 h/year / 429,33 h/ano |
+| 99% | 5 | 99.9020% / 99,9020% | 8.59 h/year / 8,59 h/ano | 98.9030% / 98,9030% | 96.10 h/year / 96,10 h/ano |
+| 99% | 6 | 99.9980% / 99,9980% | 0.17 h/year / 0,17 h/ano | 98.9981% / 98,9981% | 87.77 h/year / 87,77 h/ano |
+| 99% | 8 | >99.9999% / >99,9999% | <0.01 h/year / <0,01 h/ano | 99.0000% / 99,0000% | 87.60 h/year / 87,60 h/ano |
+
+Reading: at 99% per transmitter, the bare minimum of four in range is a 96.06% service — about 345 hours a year with no fix — while one spare transmitter cuts downtime to 8.59 hours and two spares to 0.17 hours. At 95% per transmitter the minimum is unusable as a service (81.45%, about 1,625 hours a year) and even six in range leave 19.53 hours. But redundancy only fixes independent failures: a 1% common cause caps every configuration at 99% (about 88 hours a year), so eight transmitters sharing power or backhaul are worth less than six diverse ones. Consequences for the plan: coverage must be specified and published as an availability target per area and stratum, with at least one or two spare transmitters above the minimum, staggered maintenance, and diverse power, backhaul and operators; and the same arithmetic turns eLoran triple/quadruple coverage from a slogan ("one station can fail") into hours per year that a national study must state and a contract must enforce.
+
+Leitura: a 99% por transmissor, o mínimo exato de quatro ao alcance é um serviço de 96,06% — cerca de 345 horas por ano sem posição —, enquanto um transmissor de reserva corta a indisponibilidade para 8,59 horas e dois de reserva, para 0,17 hora. A 95% por transmissor, o mínimo é inutilizável como serviço (81,45%, cerca de 1.625 horas por ano) e mesmo seis ao alcance deixam 19,53 horas. Mas redundância só corrige falhas independentes: uma causa comum de 1% impõe teto de 99% a qualquer configuração (cerca de 88 horas por ano), logo oito transmissores compartilhando energia ou backhaul valem menos que seis diversos. Consequências para o plano: cobertura deve ser especificada e publicada como meta de disponibilidade por área e estrato, com pelo menos um ou dois transmissores de reserva acima do mínimo, manutenção escalonada e diversidade de energia, backhaul e operadoras; e a mesma aritmética transforma a cobertura tripla/quádrupla do eLoran de slogan ("uma estação pode falhar") em horas por ano que o estudo nacional deve declarar e o contrato deve exigir.
+
+## Integrity detection / Detecção de integridade
+
+Can residual monitoring catch one biased or spoofed measurement? This check linearises pseudoranges from transmitters evenly all around the user (favourable geometry), estimating x, y and the receiver clock bias — three unknowns, so n transmitters leave n−3 residual degrees of freedom. One measurement carries an extra bias (a spoofed, miscalibrated or badly reflected signal); the rest carry only Gaussian noise at the urban scenario's 15 m sigma. Detection is the standard residual chi-square test calibrated to a 0.1% false-alarm rate (simulated false alarms: 0.05–0.07%), over 4,000 seeded trials per row. Bias sizes are assumed for sensitivity, not measured attack data, and narrow-sector geometry would be worse.
+
+O monitoramento de resíduos consegue pegar uma medição enviesada ou falsificada? Esta verificação lineariza pseudodistâncias de transmissores uniformemente ao redor do usuário (geometria favorável), estimando x, y e o viés do relógio do receptor — três incógnitas, logo n transmissores deixam n−3 graus de liberdade nos resíduos. Uma medição carrega um viés extra (sinal falsificado, descalibrado ou mal refletido); as demais carregam só ruído gaussiano com o sigma urbano de 15 m. A detecção é o teste qui-quadrado padrão dos resíduos, calibrado para 0,1% de alarme falso (alarmes falsos simulados: 0,05–0,07%), em 4.000 tentativas com semente fixa por linha. Os tamanhos de viés são premissas para sensibilidade, não dados medidos de ataque, e geometria de setor estreito seria pior.
+
+| Transmitters / Transmissores | Bias in one measurement / Viés numa medição | Detected / Detectado | Median position error / Erro mediano de posição |
+|---:|---:|---:|---:|
+| 4 | 60 m | 9.83% / 9,83% | 31.95 m / 31,95 m |
+| 4 | 100 m | 51.78% / 51,78% | 51.18 m / 51,18 m |
+| 4 | 150 m | 95.33% / 95,33% | 75.76 m / 75,76 m |
+| 5 | 60 m | 15.00% / 15,00% | 25.74 m / 25,74 m |
+| 5 | 100 m | 72.75% / 72,75% | 41.06 m / 41,06 m |
+| 5 | 150 m | 99.62% / 99,62% | 60.70 m / 60,70 m |
+| 6 | 60 m | 17.55% / 17,55% | 21.85 m / 21,85 m |
+| 6 | 100 m | 81.42% / 81,42% | 34.42 m / 34,42 m |
+| 6 | 150 m | 99.92% / 99,92% | 50.64 m / 50,64 m |
+| 8 | 60 m | 19.78% / 19,78% | 16.83 m / 16,83 m |
+| 8 | 100 m | 88.25% / 88,25% | 26.13 m / 26,13 m |
+| 8 | 150 m | 100.00% / 100,00% | 38.20 m / 38,20 m |
+
+Reading: residual monitoring alone is weak exactly where it matters. A 60 m bias — four times the noise sigma, enough to pull the median position to 31.95 m at the four-transmitter minimum, past the 30 m urban target — is detected only 9.83% of the time there and still only 19.78% with eight transmitters, because the alarm threshold must stay above ordinary noise. A 100 m bias escapes about half the time at the minimum (51.78% detected). Four transmitters can raise an alarm but cannot identify the culprit: excluding one leaves an untestable remainder, so exclusion with retest needs at least five, and six or more to keep redundancy afterwards. And a coordinated spoof that shifts every measurement consistently produces no residual at any count. Consequences for the plan: coverage must be specified with an integrity level (detect, exclude, retest), not only availability; signal/assistance authentication, cross-layer comparison (GNSS, terrestrial layers, sensors, map) and impossible-jump checks are requirements, not extras; and where integrity cannot be established, the application must widen uncertainty or declare no trustworthy position instead of showing a confident wrong point.
+
+Leitura: o monitoramento de resíduos sozinho é fraco exatamente onde importa. Um viés de 60 m — quatro vezes o sigma do ruído, suficiente para levar a posição mediana a 31,95 m no mínimo de quatro transmissores, além da meta urbana de 30 m — é detectado só 9,83% das vezes ali e ainda só 19,78% com oito transmissores, porque o limiar de alarme precisa ficar acima do ruído comum. Um viés de 100 m escapa cerca de metade das vezes no mínimo (51,78% detectado). Quatro transmissores podem soar o alarme, mas não identificar o culpado: excluir um deixa um resto não testável, logo excluir e retestar exige pelo menos cinco, e seis ou mais para manter redundância depois. E um spoofing coordenado que desloca todas as medições de forma consistente não produz resíduo em nenhuma contagem. Consequências para o plano: cobertura deve ser especificada com nível de integridade (detectar, excluir, retestar), não só disponibilidade; autenticação de sinal/dados de assistência, comparação entre camadas (GNSS, camadas terrestres, sensores, mapa) e checagem de saltos impossíveis são requisitos, não extras; e onde a integridade não puder ser estabelecida, o aplicativo deve alargar a incerteza ou declarar que não há posição confiável, em vez de mostrar um ponto errado com confiança.
+
+## Dead reckoning between fixes / Navegação estimada entre correções
+
+Sensors (accelerometer, gyroscope, compass, step counting) carry the position between terrestrial fixes, but how far? This check is exact straight-line arithmetic: travelling a true distance while the estimated heading is off by a constant angle and the estimated speed or step length is off by a constant scale factor puts the estimated position a fixed share of the distance travelled away from the truth, so error grows in proportion to distance however good the last fix was. The table reports that growth per kilometre, the distance at which it consumes the 30 m urban budget on its own, and the time that takes at walking (1.4 m/s), urban driving (10 m/s) and highway (30 m/s) speeds. Heading and scale errors are assumptions for sensitivity — the 10-degree row is a compass disturbed by steel and concrete — not measured phone data; turns, map matching and zero-velocity updates can do better, and a gyro bias that itself drifts can do worse.
+
+Sensores (acelerômetro, giroscópio, bússola, contagem de passos) carregam a posição entre correções terrestres, mas até onde? Esta verificação é aritmética exata em linha reta: percorrer uma distância verdadeira com o rumo estimado desviado por um ângulo constante e a velocidade ou o passo estimado desviado por um fator de escala constante coloca a posição estimada a uma parcela fixa da distância percorrida da verdade, logo o erro cresce em proporção à distância, por melhor que tenha sido a última correção. A tabela mostra esse crescimento por quilômetro, a distância em que ele consome sozinho o orçamento urbano de 30 m e o tempo que isso leva a pé (1,4 m/s), dirigindo na cidade (10 m/s) e em rodovia (30 m/s). Erros de rumo e de escala são premissas para sensibilidade — a linha de 10 graus é uma bússola perturbada por aço e concreto —, não dados medidos de celular; curvas, correspondência com mapa e atualizações de velocidade zero podem fazer melhor, e um viés de giroscópio que ele mesmo deriva pode fazer pior.
+
+| Heading error / Erro de rumo | Scale error / Erro de escala | Growth / Crescimento | Distance to 30 m / Distância até 30 m | At 1.4 m/s / A 1,4 m/s | At 10 m/s / A 10 m/s | At 30 m/s / A 30 m/s |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1° | 0% | 17.45 m/km / 17,45 m/km | 1,718.9 m / 1.718,9 m | 1,227.8 s / 1.227,8 s | 171.9 s / 171,9 s | 57.3 s / 57,3 s |
+| 1° | 2% | 26.66 m/km / 26,66 m/km | 1,125.3 m / 1.125,3 m | 803.8 s / 803,8 s | 112.5 s / 112,5 s | 37.5 s / 37,5 s |
+| 1° | 5% | 53.10 m/km / 53,10 m/km | 564.9 m / 564,9 m | 403.5 s / 403,5 s | 56.5 s / 56,5 s | 18.8 s / 18,8 s |
+| 3° | 0% | 52.35 m/km / 52,35 m/km | 573.0 m / 573,0 m | 409.3 s / 409,3 s | 57.3 s / 57,3 s | 19.1 s / 19,1 s |
+| 3° | 2% | 56.53 m/km / 56,53 m/km | 530.7 m / 530,7 m | 379.1 s / 379,1 s | 53.1 s / 53,1 s | 17.7 s / 17,7 s |
+| 3° | 5% | 73.33 m/km / 73,33 m/km | 409.1 m / 409,1 m | 292.2 s / 292,2 s | 40.9 s / 40,9 s | 13.6 s / 13,6 s |
+| 10° | 0% | 174.31 m/km / 174,31 m/km | 172.1 m / 172,1 m | 122.9 s / 122,9 s | 17.2 s / 17,2 s | 5.7 s / 5,7 s |
+| 10° | 2% | 177.18 m/km / 177,18 m/km | 169.3 m / 169,3 m | 120.9 s / 120,9 s | 16.9 s / 16,9 s | 5.6 s / 5,6 s |
+| 10° | 5% | 185.48 m/km / 185,48 m/km | 161.7 m / 161,7 m | 115.5 s / 115,5 s | 16.2 s / 16,2 s | 5.4 s / 5,4 s |
+
+Reading: dead reckoning is a bridge, not a layer. Even with a good 1-degree heading and 2% scale error, drift alone consumes the 30 m budget after about 1,125 m — under 40 seconds at highway speed, under two minutes driving in a city, about 13 minutes on foot. At 3 degrees the budget lasts about 531 m, and a disturbed 10-degree compass consumes it in about 162 m, roughly two minutes on foot. Consequences for the plan: the correction interval (maximum time and distance between trustworthy fixes) is a service parameter to specify per stratum and speed class, not an implementation detail; displayed uncertainty must grow with time and distance since the last fix and show the fix's age; and coverage gaps longer than a few hundred metres cannot be papered over with sensors alone — they need another layer, map constraints proven in the pilot, or an honest declaration of degraded position.
+
+Leitura: navegação estimada é ponte, não camada. Mesmo com rumo bom de 1 grau e erro de escala de 2%, a deriva sozinha consome o orçamento de 30 m após cerca de 1.125 m — menos de 40 segundos em velocidade de rodovia, menos de dois minutos dirigindo na cidade, cerca de 13 minutos a pé. A 3 graus, o orçamento dura cerca de 531 m, e uma bússola perturbada de 10 graus o consome em cerca de 162 m, aproximadamente dois minutos a pé. Consequências para o plano: o intervalo de correção (tempo e distância máximos entre correções confiáveis) é parâmetro de serviço a especificar por estrato e classe de velocidade, não detalhe de implementação; a incerteza mostrada deve crescer com tempo e distância desde a última correção e mostrar a idade dela; e lacunas de cobertura maiores que algumas centenas de metros não se tapam só com sensores — precisam de outra camada, de restrições de mapa comprovadas no piloto ou de declaração honesta de posição degradada.
+
+## Transmitter coordinate errors / Erros de coordenada dos transmissores
+
+The coordinates in the assistance data are part of the measurement. This check keeps the urban geometry (500 m grid, 15 m range noise, no multipath) and corrupts only the assumed transmitter coordinates, reusing the same 2,000 seeded trials in every row. "Independent" means each coordinate is off by a Gaussian error of the stated sigma per axis (a sloppy survey, a rooftop antenna recorded at the building centroid). "Common shift" means every coordinate is displaced by the same vector (a datum/frame mismatch between the assistance database and the map). Sigmas and shifts are assumptions for sensitivity, not a survey of any real antenna database.
+
+As coordenadas nos dados de assistência fazem parte da medição. Esta verificação mantém a geometria urbana (grade de 500 m, ruído de distância de 15 m, sem multipercurso) e corrompe só as coordenadas assumidas dos transmissores, reusando as mesmas 2.000 tentativas com semente fixa em cada linha. "Independente" significa cada coordenada desviada por um erro gaussiano do sigma indicado por eixo (levantamento malfeito, antena de telhado registrada no centro do prédio). "Deslocamento comum" significa todas as coordenadas deslocadas pelo mesmo vetor (incompatibilidade de datum/referencial entre a base de assistência e o mapa). Sigmas e deslocamentos são premissas para sensibilidade, não um levantamento de nenhuma base real de antenas.
+
+| Error mode / Modo de erro | Coordinate error / Erro de coordenada | Transmitters / Transmissores | Median / Mediana | P80 | P95 |
+|---|---:|---:|---:|---:|---:|
+| Independent sigma / Sigma independente | 0 m | 6 | 10.44 m / 10,44 m | 16.27 m / 16,27 m | 22.37 m / 22,37 m |
+| Independent sigma / Sigma independente | 3 m | 6 | 10.76 m / 10,76 m | 16.42 m / 16,42 m | 22.68 m / 22,68 m |
+| Independent sigma / Sigma independente | 10 m | 6 | 12.66 m / 12,66 m | 19.27 m / 19,27 m | 26.18 m / 26,18 m |
+| Independent sigma / Sigma independente | 30 m | 6 | 23.39 m / 23,39 m | 35.53 m / 35,53 m | 49.08 m / 49,08 m |
+| Independent sigma / Sigma independente | 30 m | 10 | 17.89 m / 17,89 m | 27.58 m / 27,58 m | 37.42 m / 37,42 m |
+| Common shift / Deslocamento comum | 10 m | 6 | 13.86 m / 13,86 m | 20.66 m / 20,66 m | 27.22 m / 27,22 m |
+| Common shift / Deslocamento comum | 10 m | 10 | 12.56 m / 12,56 m | 17.62 m / 17,62 m | 22.72 m / 22,72 m |
+| Common shift / Deslocamento comum | 30 m | 6 | 31.36 m / 31,36 m | 38.64 m / 38,64 m | 45.55 m / 45,55 m |
+| Common shift / Deslocamento comum | 30 m | 10 | 30.91 m / 30,91 m | 36.51 m / 36,51 m | 41.85 m / 41,85 m |
+
+Reading: independent coordinate errors behave like extra range noise, so redundancy dilutes them — at 30 m sigma, P80 is 35.53 m with six transmitters but 27.58 m with ten, and a survey accurate to a few metres (3 m sigma) is negligible next to the 15 m range noise. A common shift is the dangerous shape: the solver returns a position displaced by exactly the shift, residuals unchanged, so residual integrity monitoring cannot see it and no transmitter count dilutes it — a 30 m frame mismatch puts the median at 31.36 m with six transmitters and 30.91 m with ten, spending the whole urban budget before any radio effect. Consequences for the plan: assistance data must carry a stated coordinate-accuracy tolerance (a few metres), an explicit reference frame and epoch, a version and expiry, and re-survey after any antenna move; and because only an outside reference can catch a common shift, known reference receivers (ground control) must continuously check that their computed position matches their surveyed position, with an alarm on systematic offset.
+
+Leitura: erros independentes de coordenada se comportam como ruído de distância extra, logo a redundância os dilui — com sigma de 30 m, o P80 é de 35,53 m com seis transmissores, mas de 27,58 m com dez, e um levantamento preciso a poucos metros (sigma de 3 m) é desprezível diante do ruído de distância de 15 m. O deslocamento comum é a forma perigosa: o estimador devolve uma posição deslocada exatamente pelo deslocamento, com resíduos inalterados, logo o monitoramento de integridade por resíduos não o enxerga e nenhuma contagem de transmissores o dilui — uma incompatibilidade de referencial de 30 m coloca a mediana em 31,36 m com seis transmissores e 30,91 m com dez, gastando todo o orçamento urbano antes de qualquer efeito de rádio. Consequências para o plano: os dados de assistência devem trazer tolerância declarada de precisão de coordenada (poucos metros), referencial e época explícitos, versão e validade, e novo levantamento após qualquer mudança de antena; e, como só uma referência externa pega um deslocamento comum, receptores de referência conhecidos (controle de solo) devem verificar continuamente se sua posição calculada bate com a posição levantada, com alarme para desvio sistemático.
+
+## eLoran propagation delay (ASF) / Atraso de propagação do eLoran (ASF)
+
+A groundwave over land does not travel at the free-space speed: the extra delay — the additional secondary factor (ASF) — depends on ground conductivity along each path and varies with season, temperature and humidity. Published Loran/eLoran work puts the uncorrected ASF itself at roughly 1–8 microseconds over a continental landmass, varying by 1–2 microseconds even in a local area, with diurnal temporal variation under 100 ns and larger, slowly varying seasonal variation; at 10 ns ≈ 3 m of range, a 20 m class target needs total variation under roughly 65 ns (sources in `docs/SOURCES.md`). This check uses regional geometry — stations evenly around the user at 500 km, user within 100 km of the centre, 10 m receiver range noise, pseudoranges solved with the receiver clock bias estimated, the same 2,000 seeded trials in every row. "Independent residual" is the per-station ASF error left after maps and differential corrections (Gaussian, stated sigma). "Common offset" is every station wrong by the same fixed amount, as with a stale seasonal map. Sigmas and offsets are assumptions for sensitivity anchored to the published magnitudes, not measurements over Brazilian soil.
+
+Uma onda de solo sobre terra não viaja à velocidade do espaço livre: o atraso extra — o fator secundário adicional (ASF) — depende da condutividade do solo ao longo de cada trajeto e varia com estação do ano, temperatura e umidade. Trabalhos publicados sobre Loran/eLoran colocam o próprio ASF sem correção em cerca de 1–8 microssegundos sobre uma massa de terra continental, variando de 1–2 microssegundos mesmo numa área local, com variação temporal diurna abaixo de 100 ns e variação sazonal maior e lenta; a 10 ns ≈ 3 m de distância, uma meta da classe de 20 m exige variação total abaixo de cerca de 65 ns (fontes em `docs/SOURCES.md`). Esta verificação usa geometria regional — estações uniformemente ao redor do usuário a 500 km, usuário a até 100 km do centro, ruído de distância do receptor de 10 m, pseudodistâncias resolvidas estimando o viés do relógio do receptor, as mesmas 2.000 tentativas com semente fixa em cada linha. "Resíduo independente" é o erro de ASF por estação que resta após mapas e correções diferenciais (gaussiano, sigma indicado). "Deslocamento comum" é todas as estações erradas pelo mesmo valor fixo, como num mapa sazonal desatualizado. Sigmas e deslocamentos são premissas para sensibilidade ancoradas nas magnitudes publicadas, não medições sobre solo brasileiro.
+
+| Error mode / Modo de erro | ASF error / Erro de ASF | Stations / Estações | Median position / Posição mediana | P80 position / Posição P80 | Median timing error / Erro mediano de tempo |
+|---|---:|---:|---:|---:|---:|
+| Independent residual sigma / Sigma de resíduo independente | 0 ns | 4 | 8.28 m / 8,28 m | 12.56 m / 12,56 m | 11.4 ns / 11,4 ns |
+| Independent residual sigma / Sigma de resíduo independente | 30 ns | 4 | 11.14 m / 11,14 m | 16.68 m / 16,68 m | 15.1 ns / 15,1 ns |
+| Independent residual sigma / Sigma de resíduo independente | 65 ns | 4 | 18.13 m / 18,13 m | 27.19 m / 27,19 m | 24.7 ns / 24,7 ns |
+| Independent residual sigma / Sigma de resíduo independente | 100 ns | 4 | 26.30 m / 26,30 m | 39.13 m / 39,13 m | 36.1 ns / 36,1 ns |
+| Independent residual sigma / Sigma de resíduo independente | 100 ns | 5 | 23.18 m / 23,18 m | 35.68 m / 35,68 m | 31.4 ns / 31,4 ns |
+| Independent residual sigma / Sigma de resíduo independente | 300 ns | 4 | 75.39 m / 75,39 m | 114.76 m / 114,76 m | 104.0 ns / 104,0 ns |
+| Common offset / Deslocamento comum | 100 ns | 4 | 8.28 m / 8,28 m | 12.56 m / 12,56 m | 100.6 ns / 100,6 ns |
+| Common offset / Deslocamento comum | 1,000 ns / 1.000 ns | 4 | 8.28 m / 8,28 m | 12.56 m / 12,56 m | 1,000.6 ns / 1.000,6 ns |
+
+Reading: the accuracy target is an ASF-residual budget in disguise. With no residual ASF error the regional fix is at P80 12.56 m, inside the 10–20 m target; a 65 ns residual sigma — the whole variation budget the published 20 m class arithmetic allows — already puts P80 at 27.19 m, and 100 ns at 39.13 m, past the tens-of-metres target before any other error source; a fifth station only softens 100 ns to 35.68 m. And the common shape is the timing trap: a 1 microsecond ASF offset shared by every station leaves position exactly unchanged, because the clock estimate absorbs it, while the timing output is wrong by the full microsecond behind a perfectly good-looking fix. Consequences for the plan: ASF must be surveyed per path and published as signed, versioned, season-aware correction grids; differential reference stations must refresh the time-varying part; the pilot must re-measure ASF across seasons and biomes before any 10–20 m claim; and timing users need their own ASF integrity check, because position residuals cannot see a common offset.
+
+Leitura: a meta de precisão é, disfarçado, um orçamento de resíduo de ASF. Sem erro residual de ASF, a posição regional fica em P80 de 12,56 m, dentro da meta de 10–20 m; um sigma residual de 65 ns — todo o orçamento de variação que a aritmética publicada da classe de 20 m permite — já coloca o P80 em 27,19 m, e 100 ns em 39,13 m, além da meta de dezenas de metros antes de qualquer outra fonte de erro; uma quinta estação só suaviza 100 ns para 35,68 m. E a forma comum é a armadilha do tempo: um deslocamento de ASF de 1 microssegundo compartilhado por todas as estações deixa a posição exatamente inalterada, porque a estimativa do relógio o absorve, enquanto a saída de tempo erra pelo microssegundo inteiro atrás de uma posição com aparência perfeita. Consequências para o plano: o ASF deve ser levantado por trajeto e publicado como grades de correção assinadas, versionadas e cientes da estação do ano; estações diferenciais de referência devem atualizar a parte que varia no tempo; o piloto deve remediar o ASF entre estações do ano e biomas antes de qualquer afirmação de 10–20 m; e usuários de tempo precisam de verificação de integridade de ASF própria, porque resíduos de posição não enxergam deslocamento comum.
+
+## Vertical observability / Observabilidade vertical
+
+Terrestrial transmitters sit near one plane, so the vertical component of every line-of-sight direction is tiny and nearly equal — the ranges barely see height. This check is linearised covariance arithmetic at the true position: transmitters evenly around the user at a fixed radius, equal range noise, unknowns x, y, z and, for one-way pseudoranges, the receiver clock bias. A "height prior" is one extra pseudo-measurement of height with the stated sigma, standing for a barometer, terrain model or floor database. Radii, heights and sigmas are assumptions for sensitivity, not a survey of any real network.
+
+Transmissores terrestres ficam quase num mesmo plano, logo a componente vertical de cada direção de visada é minúscula e quase igual — as distâncias quase não enxergam altura. Esta verificação é aritmética de covariância linearizada na posição verdadeira: transmissores uniformemente ao redor do usuário a raio fixo, ruído de distância igual, incógnitas x, y, z e, para pseudodistâncias só de ida, o viés do relógio do receptor. Um "prior de altura" é uma pseudomedição extra de altura com o sigma indicado, representando barômetro, modelo de terreno ou base de andares. Raios, alturas e sigmas são premissas para sensibilidade, não um levantamento de nenhuma rede real.
+
+| Scenario / Cenário | Measurement / Medição | Transmitters / Transmissores | Range noise / Ruído de distância | Height prior / Prior de altura | Horizontal RMS / RMS horizontal | Vertical sigma / Sigma vertical |
+|---|---|---:|---:|---:|---:|---:|
+| Urban, equal 30 m towers at 500 m / Urbano, torres iguais de 30 m a 500 m | Pseudorange / Pseudodistância | 6 | 15 m | — | — | Not identifiable / Não identificável |
+| Urban, equal 30 m towers at 500 m / Urbano, torres iguais de 30 m a 500 m | Round trip / Ida e volta | 6 | 15 m | — | 12.27 m / 12,27 m | 107.61 m / 107,61 m |
+| Urban, varied towers 10–60 m at 500 m / Urbano, torres variadas de 10–60 m a 500 m | Pseudorange / Pseudodistância | 6 | 15 m | — | 24.98 m / 24,98 m | 504.67 m / 504,67 m |
+| Urban, varied towers 10–60 m at 500 m / Urbano, torres variadas de 10–60 m a 500 m | Round trip / Ida e volta | 6 | 15 m | — | 13.00 m / 13,00 m | 99.75 m / 99,75 m |
+| Urban, equal towers / Urbano, torres iguais | Pseudorange / Pseudodistância | 6 | 15 m | 5 m | 12.27 m / 12,27 m | 5.00 m / 5,00 m |
+| eLoran, 200 m masts at 500 km / eLoran, mastros de 200 m a 500 km | Pseudorange / Pseudodistância | 4 | 10 m | — | — | Not identifiable / Não identificável |
+| eLoran, 200 m masts at 500 km / eLoran, mastros de 200 m a 500 km | Round trip / Ida e volta | 4 | 10 m | — | 10.00 m / 10,00 m | 12,500.00 m / 12.500,00 m |
+| eLoran, 200 m masts at 500 km / eLoran, mastros de 200 m a 500 km | Pseudorange / Pseudodistância | 4 | 10 m | 5 m | 10.00 m / 10,00 m | 5.00 m / 5,00 m |
+| Indoor anchors 1–4 m at 20 m / Âncoras internas de 1–4 m a 20 m | Round trip / Ida e volta | 6 | 0.3 m / 0,3 m | — | 0.26 m / 0,26 m | 1.84 m / 1,84 m |
+
+Reading: with equal-height transmitters the vertical line-of-sight component is identical in every measurement, hence exactly collinear with the clock-bias column — height and clock cannot be separated from pseudoranges at all, however good the horizontal geometry. Removing the clock column (round trip) still leaves a vertical sigma about nine times the horizontal RMS in the urban geometry and 12.5 km for eLoran. Varied tower heights break the exact collinearity but leave a 504.67 m vertical sigma, and freely estimating that height degrades the horizontal RMS from about 12 m to 24.98 m — an unconstrained third dimension taxes the two dimensions that work. A 5 m height prior restores the horizontal RMS and the vertical sigma becomes the prior itself: the ranges contribute almost nothing to height. Only short-range anchors with real height diversity reach a metre-class vertical sigma (1.84 m), still several times their horizontal RMS. Consequences for the plan: the terrestrial service is specified and displayed as 2-D position plus time; height comes from a named source — barometer calibrated at known points, terrain model, floor database — with its own declared uncertainty and pilot metric (for example floor identification); and uses that need trustworthy height, such as aviation, keep their own height sources instead of inheriting a terrestrial 3-D promise the geometry cannot keep.
+
+Leitura: com transmissores de mesma altura, a componente vertical da visada é idêntica em cada medição, logo exatamente colinear com a coluna do viés de relógio — altura e relógio não podem ser separados das pseudodistâncias de forma alguma, por melhor que seja a geometria horizontal. Remover a coluna do relógio (ida e volta) ainda deixa um sigma vertical cerca de nove vezes o RMS horizontal na geometria urbana e de 12,5 km no eLoran. Alturas variadas de torre quebram a colinearidade exata, mas deixam sigma vertical de 504,67 m, e estimar essa altura livre degrada o RMS horizontal de cerca de 12 m para 24,98 m — uma terceira dimensão sem restrição cobra pedágio das duas dimensões que funcionam. Um prior de altura de 5 m restaura o RMS horizontal e o sigma vertical vira o próprio prior: as distâncias contribuem quase nada para a altura. Só âncoras de curto alcance com diversidade real de altura chegam a sigma vertical da classe de metros (1,84 m), ainda várias vezes o RMS horizontal delas. Consequências para o plano: o serviço terrestre é especificado e exibido como posição 2D mais tempo; a altura vem de fonte nomeada — barômetro calibrado em pontos conhecidos, modelo de terreno, base de andares — com incerteza própria declarada e métrica de piloto própria (por exemplo, identificação de andar); e usos que precisam de altura confiável, como aviação, mantêm suas fontes próprias de altura em vez de herdar uma promessa terrestre 3D que a geometria não sustenta.
+
+## Velocity and heading from position fixes / Velocidade e rumo a partir de posições
+
+Position accuracy does not imply velocity accuracy. Differencing two fixes divides their noise by the interval; a least-squares slope over a window averages noise down but describes the window centre, not the present, and smooths over acceleration inside the window. This check is exact error-propagation arithmetic: per-axis fix sigma of 10 m (assumed for sensitivity, not a measurement of any real network), independent fix errors except in the last row, fixes at 1 Hz for the slope rows. Heading sigma is atan(sigma_v / speed), shown at walking speed (1.4 m/s) and vehicle speed (15 m/s).
+
+Precisão de posição não implica precisão de velocidade. Diferenciar duas posições divide o ruído delas pelo intervalo; uma inclinação de mínimos quadrados sobre uma janela reduz o ruído por média, mas descreve o centro da janela, não o presente, e suaviza acelerações dentro da janela. Esta verificação é aritmética exata de propagação de erro: sigma por eixo de 10 m por posição (assumido para sensibilidade, não medição de rede real), erros independentes exceto na última linha, posições a 1 Hz nas linhas de inclinação. O sigma de rumo é atan(sigma_v / velocidade), mostrado a pé (1,4 m/s) e em veículo (15 m/s).
+
+| Method / Método | Window / Janela | Estimate age / Idade da estimativa | Velocity sigma / Sigma de velocidade | Heading sigma, walking / Sigma de rumo, a pé | Heading sigma, vehicle / Sigma de rumo, veículo |
+|---|---:|---:|---:|---:|---:|
+| Difference / Diferença | 1 s | 0.5 s / 0,5 s | 14.142 m/s (50.91 km/h) / 14,142 m/s (50,91 km/h) | 84.35° / 84,35° | 43.31° / 43,31° |
+| Difference / Diferença | 5 s | 2.5 s / 2,5 s | 2.828 m/s (10.18 km/h) / 2,828 m/s (10,18 km/h) | 63.67° / 63,67° | 10.68° / 10,68° |
+| Difference / Diferença | 10 s | 5 s / 5 s | 1.414 m/s (5.09 km/h) / 1,414 m/s (5,09 km/h) | 45.29° / 45,29° | 5.39° / 5,39° |
+| Difference / Diferença | 30 s | 15 s / 15 s | 0.471 m/s (1.70 km/h) / 0,471 m/s (1,70 km/h) | 18.61° / 18,61° | 1.80° / 1,80° |
+| Least-squares slope, 11 fixes / Inclinação de mínimos quadrados, 11 posições | 10 s | 5 s / 5 s | 0.953 m/s (3.43 km/h) / 0,953 m/s (3,43 km/h) | 34.26° / 34,26° | 3.64° / 3,64° |
+| Least-squares slope, 31 fixes / Inclinação de mínimos quadrados, 31 posições | 30 s | 15 s / 15 s | 0.201 m/s (0.72 km/h) / 0,201 m/s (0,72 km/h) | 8.16° / 8,16° | 0.77° / 0,77° |
+| Least-squares slope, 61 fixes / Inclinação de mínimos quadrados, 61 posições | 60 s | 30 s / 30 s | 0.073 m/s (0.26 km/h) / 0,073 m/s (0,26 km/h) | 2.97° / 2,97° | 0.28° / 0,28° |
+| Difference, errors 90% correlated / Diferença, erros 90% correlacionados | 10 s | 5 s / 5 s | 0.447 m/s (1.61 km/h) / 0,447 m/s (1,61 km/h) | 17.72° / 17,72° | 1.71° / 1,71° |
+
+Reading: a 1 Hz difference of 10 m fixes is not a speedometer — 14.14 m/s of noise, about 51 km/h — and even a 10 s difference leaves 1.41 m/s. Slope averaging over the same 10 s window does better (0.95 m/s) because it uses every fix, and a 30 s window reaches 0.20 m/s, but that estimate describes where the user was heading 15 s ago and assumes near-constant velocity across the window: at a junction, a stop or a turn it is precisely wrong with small stated noise. Heading inherits sigma_v / speed, so it is worst exactly where pedestrians need it: the 30 s slope still leaves 8.16° at walking speed against 0.77° in a vehicle. Slowly varying common bias (90% correlated errors) partly cancels in a difference, which helps in practice, but that cancellation is a property of the local error process and cannot be promised in advance. Consequences for the plan: velocity and heading are specified separately from position, with method (range-rate/Doppler where the radio supports it, sensor fusion, or filtered slope), window and estimate age declared; raw differencing of successive fixes is never displayed as speed; heading from velocity is shown only above a declared speed threshold, with compass/sensor heading below it; and pilot metrics include velocity and heading error against ground truth at pedestrian and vehicle speeds, not position alone.
+
+Leitura: uma diferença a 1 Hz de posições de 10 m não é velocímetro — 14,14 m/s de ruído, cerca de 51 km/h — e mesmo uma diferença de 10 s deixa 1,41 m/s. A inclinação por média sobre a mesma janela de 10 s vai melhor (0,95 m/s) porque usa todas as posições, e uma janela de 30 s chega a 0,20 m/s, mas essa estimativa descreve para onde o usuário ia 15 s atrás e assume velocidade quase constante na janela: num cruzamento, numa parada ou numa curva ela é precisamente errada com ruído declarado pequeno. O rumo herda sigma_v / velocidade, logo é pior exatamente onde o pedestre precisa dele: a inclinação de 30 s ainda deixa 8,16° a pé contra 0,77° em veículo. Viés comum que varia devagar (erros 90% correlacionados) cancela em parte na diferença, o que ajuda na prática, mas esse cancelamento é propriedade do processo de erro local e não pode ser prometido de antemão. Consequências para o plano: velocidade e rumo são especificados separadamente da posição, com método (taxa de variação de distância/Doppler onde o rádio permitir, fusão com sensores ou inclinação filtrada), janela e idade da estimativa declaradas; diferença crua entre posições sucessivas nunca é exibida como velocidade; rumo derivado de velocidade só é mostrado acima de um limiar de velocidade declarado, com rumo de bússola/sensores abaixo dele; e as métricas do piloto incluem erro de velocidade e de rumo contra verdade de campo a pé e em veículo, não só posição.
+
+## Cross-layer disagreement / Discordância entre camadas
+
+Cross-layer comparison is the plan's answer to a coordinated spoof that leaves no residual inside one layer — but the comparison itself is noisy, because it subtracts two noisy fixes. This check is exact chi-square arithmetic: two independent 2-D fixes with per-axis sigmas a and b differ with per-axis sigma sqrt(a² + b²), the alarm radius is set for a 0.1% false-alarm rate, and a fixed spoof offset in one layer is detected with the noncentral chi-square (2 degrees of freedom) probability shown. "Averaged" divides the difference sigma by sqrt(N), which holds only for errors independent across comparisons. Sigmas are assumptions for sensitivity, not measurements of any real layer.
+
+A comparação entre camadas é a resposta do plano a um spoofing coordenado que não deixa resíduo dentro de uma camada — mas a própria comparação é ruidosa, porque subtrai duas posições ruidosas. Esta verificação é aritmética exata de qui-quadrado: duas posições 2D independentes com sigmas por eixo a e b diferem com sigma por eixo sqrt(a² + b²), o raio de alarme é fixado para alarme falso de 0,1%, e um deslocamento fixo de falsificação numa camada é detectado com a probabilidade de qui-quadrado não central (2 graus de liberdade) mostrada. "Média" divide o sigma da diferença por sqrt(N), o que só vale para erros independentes entre comparações. Sigmas são premissas para sensibilidade, não medições de camada real.
+
+| Layer sigmas / Sigmas das camadas | Spoof offset / Deslocamento falsificado | Comparisons averaged / Comparações em média | Difference sigma / Sigma da diferença | Alarm radius / Raio de alarme | Detection / Detecção | Offset for 90% detection / Deslocamento p/ 90% de detecção |
+|---|---:|---:|---:|---:|---:|---:|
+| 10 m / 10 m | 30 m | 1 | 14.14 m / 14,14 m | 52.57 m / 52,57 m | 7.84% / 7,84% | 69.02 m / 69,02 m |
+| 10 m / 10 m | 50 m | 1 | 14.14 m / 14,14 m | 52.57 m / 52,57 m | 48.34% / 48,34% | 69.02 m / 69,02 m |
+| 10 m / 10 m | 100 m | 1 | 14.14 m / 14,14 m | 52.57 m / 52,57 m | 99.97% / 99,97% | 69.02 m / 69,02 m |
+| 15 m / 15 m | 50 m | 1 | 21.21 m / 21,21 m | 78.85 m / 78,85 m | 11.72% / 11,72% | 103.53 m / 103,53 m |
+| 15 m / 15 m | 100 m | 1 | 21.21 m / 21,21 m | 78.85 m / 78,85 m | 86.81% / 86,81% | 103.53 m / 103,53 m |
+| 10 m / 30 m | 100 m | 1 | 31.62 m / 31,62 m | 117.54 m / 117,54 m | 34.21% / 34,21% | 154.33 m / 154,33 m |
+| 10 m / 30 m | 200 m | 1 | 31.62 m / 31,62 m | 117.54 m / 117,54 m | 99.66% / 99,66% | 154.33 m / 154,33 m |
+| 10 m / 10 m | 30 m | 10 | 4.47 m / 4,47 m | 16.62 m / 16,62 m | 99.90% / 99,90% | 21.83 m / 21,83 m |
+
+Reading: cross-layer comparison catches gross spoofing, not budget-sized spoofing. Two 10 m layers need a 52.57 m disagreement radius just to keep false alarms at 0.1%, so a 30 m offset — the whole urban budget — is detected only 7.84% of the time in a single comparison, 50 m is a coin flip (48.34%), and 90% detection requires about 69 m. Coarser layers are blunter: 15 m against 15 m needs about 104 m for 90%, and a 30 m coarse layer checking a 10 m layer needs about 154 m, detecting even a 100 m offset only 34.21% of the time. Averaging ten independent comparisons would catch 30 m at 99.90%, but that row is an independence promise, not a design: a slowly varying bias in either layer (multipath, ASF residual, datum shift) does not average away, the user moves during the window, and the two fixes must be aligned in time — one second of misalignment at 15 m/s already looks like a 15 m offset. Consequences for the plan: every cross-layer check publishes its minimum detectable offset at a stated false-alarm rate and detection probability, per layer pair and stratum; "layers agree" is never displayed as proof of correctness below that offset; time alignment of the compared fixes is part of the check; and small-offset integrity still needs authentication and ground control, because disagreement arithmetic cannot see a 30 m lie between 10 m layers.
+
+Leitura: a comparação entre camadas pega falsificação grosseira, não falsificação do tamanho do orçamento. Duas camadas de 10 m precisam de um raio de discordância de 52,57 m só para manter o alarme falso em 0,1%, logo um deslocamento de 30 m — todo o orçamento urbano — é detectado só 7,84% das vezes numa comparação única, 50 m é cara ou coroa (48,34%) e 90% de detecção exige cerca de 69 m. Camadas mais grosseiras são mais cegas: 15 m contra 15 m precisa de cerca de 104 m para 90%, e uma camada grosseira de 30 m conferindo uma de 10 m precisa de cerca de 154 m, detectando até um deslocamento de 100 m só 34,21% das vezes. Média de dez comparações independentes pegaria 30 m com 99,90%, mas essa linha é uma promessa de independência, não um desenho: viés que varia devagar em qualquer camada (multipercurso, resíduo de ASF, deslocamento de datum) não some na média, o usuário se move durante a janela e as duas posições precisam estar alinhadas no tempo — um segundo de desalinhamento a 15 m/s já parece um deslocamento de 15 m. Consequências para o plano: cada checagem entre camadas publica seu deslocamento mínimo detectável com alarme falso e probabilidade de detecção declarados, por par de camadas e estrato; "as camadas concordam" nunca é exibido como prova de correção abaixo desse deslocamento; o alinhamento temporal das posições comparadas faz parte da checagem; e integridade contra deslocamentos pequenos continua exigindo autenticação e controle de solo, porque a aritmética da discordância não enxerga uma mentira de 30 m entre camadas de 10 m.
+
+## Demonstrating rare-event targets / Demonstrar metas de evento raro
+
+Accuracy percentiles and availability are different statistical animals. A percentile target is estimated from hundreds of fixes; an availability or integrity target is a claim that failures are rare, and rare claims are expensive to demonstrate. This check is exact binomial arithmetic at 95% confidence: with zero failures in n independent epochs, failure rates q with (1 − q)^n ≤ 0.05 are excluded, and allowing k failures uses the exact binomial cumulative. The calendar column counts one independent epoch per hour purely as an illustration — epochs must be independent, so consecutive seconds of one outage, or fixes along one route, count once, however many timestamps they carry.
+
+Percentis de precisão e disponibilidade são animais estatísticos diferentes. Uma meta de percentil se estima com centenas de posições; uma meta de disponibilidade ou integridade é a afirmação de que falhas são raras, e afirmações raras são caras de demonstrar. Esta verificação é aritmética binomial exata com 95% de confiança: com zero falhas em n épocas independentes, taxas de falha q com (1 − q)^n ≤ 0,05 ficam excluídas, e permitir k falhas usa a acumulada binomial exata. A coluna de calendário conta uma época independente por hora só como ilustração — épocas precisam ser independentes, logo segundos consecutivos de uma queda, ou posições ao longo de uma rota, contam uma vez só, por mais carimbos de tempo que carreguem.
+
+| Max failure rate / Taxa máxima de falha | Failures allowed / Falhas permitidas | Independent epochs needed / Épocas independentes necessárias | Days at 1 epoch/hour / Dias a 1 época/hora |
+|---:|---:|---:|---:|
+| 1% | 0 | 299 | 12.5 / 12,5 |
+| 1% | 1 | 473 | 19.7 / 19,7 |
+| 0.1% / 0,1% | 0 | 2,995 / 2.995 | 124.8 / 124,8 |
+| 0.1% / 0,1% | 1 | 4,742 / 4.742 | 197.6 / 197,6 |
+| 0.01% / 0,01% | 0 | 29,956 / 29.956 | 1,248.2 / 1.248,2 |
+| 0.01% / 0,01% | 1 | 47,437 / 47.437 | 1,976.5 / 1.976,5 |
+| 0.001% / 0,001% | 0 | 299,572 / 299.572 | 12,482.2 / 12.482,2 |
+| 0.001% / 0,001% | 1 | 474,385 / 474.385 | 19,766.0 / 19.766,0 |
+
+| Zero-failure run, 1 epoch/hour / Corrida sem falhas, 1 época/hora | Epochs / Épocas | Demonstrated max failure rate / Taxa máxima de falha demonstrada | Demonstrated min availability / Disponibilidade mínima demonstrada |
+|---:|---:|---:|---:|
+| 7 days / 7 dias | 168 | 1.7674% / 1,7674% | 98.2326% / 98,2326% |
+| 30 days / 30 dias | 720 | 0.4152% / 0,4152% | 99.5848% / 99,5848% |
+| 90 days / 90 dias | 2,160 / 2.160 | 0.1386% / 0,1386% | 99.8614% / 99,8614% |
+| 365 days / 365 dias | 8,760 / 8.760 | 0.0342% / 0,0342% | 99.9658% / 99,9658% |
+
+Reading: "no failure during the pilot" is weak evidence about rare rates. Thirty flawless days at one independent epoch per hour demonstrate only about 99.58% availability at 95% confidence — a service failing 0.4% of epochs would still pass such a pilot about one time in twenty by luck, and one failing 0.1% passes about half the time. Demonstrating 99.9% needs roughly four failure-free months of hourly epochs; 99.99% needs about 3.4 years, longer than the pilot phases themselves. Allowing one failure does not rescue the calendar: the required run grows by more than half. Sampling faster only helps if the extra epochs are genuinely independent, which outages, weather, interference and route correlation usually deny. Consequences for the plan: pilot advancement criteria must not require demonstrating 99.9% availability or 0.1% false-alarm rates inside a short pilot; those claims are staged — accuracy percentiles first, then continuous monitoring with a pre-registered epoch definition, published demonstrated bounds (not targets), and availability/integrity claims that strengthen only as failure-free epochs accumulate. The same arithmetic caps what any vendor or operator report can claim from a short trial, whoever runs it.
+
+Leitura: "nenhuma falha durante o piloto" é evidência fraca sobre taxas raras. Trinta dias impecáveis a uma época independente por hora demonstram só cerca de 99,58% de disponibilidade com 95% de confiança — um serviço que falha em 0,4% das épocas ainda passaria num piloto assim cerca de uma vez em vinte por sorte, e um que falha 0,1% passa cerca de metade das vezes. Demonstrar 99,9% exige cerca de quatro meses sem falhas de épocas horárias; 99,99% exige cerca de 3,4 anos, mais que as próprias fases de piloto. Permitir uma falha não salva o calendário: a corrida necessária cresce mais da metade. Amostrar mais rápido só ajuda se as épocas extras forem genuinamente independentes, o que quedas, clima, interferência e correlação de rota normalmente negam. Consequências para o plano: critérios de avanço de piloto não podem exigir demonstrar 99,9% de disponibilidade ou 0,1% de alarme falso dentro de um piloto curto; essas afirmações são escalonadas — percentis de precisão primeiro, depois monitoramento contínuo com definição de época pré-registrada, limites demonstrados publicados (não metas) e afirmações de disponibilidade/integridade que só fortalecem conforme épocas sem falha se acumulam. A mesma aritmética limita o que qualquer relatório de fornecedor ou operadora pode afirmar a partir de um teste curto, seja quem for que o rode.
+
+## Ground-truth error budget / Orçamento de erro da verdade de campo
+
+A pilot never observes system error directly; it observes system error minus ground-truth error. This check is exact variance arithmetic: if both errors are independent, isotropic and roughly Gaussian per axis, variances add and every radial percentile scales by sqrt(1 + ratio²), where ratio is truth sigma over system sigma. The table reads that scaling against the plan's 30 m P80 target. Correlated truth (the same satellite signals the pilot replaces, worst in the urban canyon) and fixed truth bias (datum, surveyed-point offset, antenna lever arm) are outside this arithmetic and must be excluded by protocol; the last table adds the moving case, where a timestamp offset between truth and system looks like position error of speed × offset.
+
+Um piloto nunca observa o erro do sistema diretamente; observa erro do sistema menos erro da verdade de campo. Esta verificação é aritmética exata de variância: se ambos os erros forem independentes, isotrópicos e aproximadamente gaussianos por eixo, as variâncias somam e todo percentil radial escala por sqrt(1 + razão²), onde razão é o sigma da verdade sobre o sigma do sistema. A tabela lê essa escala contra a meta de P80 de 30 m do plano. Verdade correlacionada (os mesmos sinais de satélite que o piloto substitui, pior no cânion urbano) e viés fixo da verdade (datum, deslocamento do ponto levantado, braço de antena) ficam fora dessa aritmética e precisam ser excluídos por protocolo; a última tabela soma o caso em movimento, onde um desalinhamento de carimbo de tempo entre verdade e sistema parece erro de posição de velocidade × atraso.
+
+| Truth P80 / P80 da verdade | Truth/system ratio / Razão verdade/sistema | Observed P80 if system at 30 m target / P80 observado se o sistema estiver na meta de 30 m | Inflation / Inflação |
+|---:|---:|---:|---:|
+| 0 m | 0 | 30.00 m / 30,00 m | 0% |
+| 3 m | 0.10 / 0,10 | 30.15 m / 30,15 m | 0.50% / 0,50% |
+| 6 m | 0.20 / 0,20 | 30.59 m / 30,59 m | 1.98% / 1,98% |
+| 9 m | 0.30 / 0,30 | 31.32 m / 31,32 m | 4.40% / 4,40% |
+| 15 m | 0.50 / 0,50 | 33.54 m / 33,54 m | 11.80% / 11,80% |
+| 22.5 m / 22,5 m | 0.75 / 0,75 | 37.50 m / 37,50 m | 25.00% / 25,00% |
+| 30 m | 1.00 / 1,00 | 42.43 m / 42,43 m | 41.42% / 41,42% |
+
+| Max inflation allowed / Inflação máxima permitida | Max truth/system ratio / Razão máxima verdade/sistema | Max truth P80 vs 30 m target / P80 máximo da verdade vs meta de 30 m |
+|---:|---:|---:|
+| 2% | 0.201 / 0,201 | 6.03 m / 6,03 m |
+| 5% | 0.320 / 0,320 | 9.60 m / 9,60 m |
+| 10% | 0.458 / 0,458 | 13.75 m / 13,75 m |
+
+| Speed / Velocidade | Phantom error, 0.1 s offset / Erro fantasma, atraso de 0,1 s | 0.5 s / 0,5 s | 1 s |
+|---:|---:|---:|---:|
+| 5 km/h | 0.14 m / 0,14 m | 0.69 m / 0,69 m | 1.39 m / 1,39 m |
+| 30 km/h | 0.83 m / 0,83 m | 4.17 m / 4,17 m | 8.33 m / 8,33 m |
+| 60 km/h | 1.67 m / 1,67 m | 8.33 m / 8,33 m | 16.67 m / 16,67 m |
+| 100 km/h | 2.78 m / 2,78 m | 13.89 m / 13,89 m | 27.78 m / 27,78 m |
+
+Reading: ground truth is a budgeted instrument, not a free reference. Truth at 30% of the target already moves the verdict by 4.4%, truth at half the target by 11.8%, and truth as noisy as the system makes an exactly-at-target system read 42.43 m — the pilot then fails the service for the ruler's own error, or, with correlated truth, passes it for the same reason. Keeping the distortion under 5% against a 30 m target requires truth P80 of at most about 9.6 m in every stratum, including the urban canyon where satellite-derived truth is at its worst; that points to surveyed points, an independent reference, or static checkpoints, with declared datum and antenna lever arm, because a fixed truth bias does not shrink as the sample grows. In motion the clock is part of the ruler: 1 s of timestamp misalignment at 60 km/h is 16.67 m of phantom error, over half the budget, so truth and system timestamps must be aligned and the alignment declared per stratum. Consequences for the plan: each pilot stratum publishes its truth source, truth P80, datum/reference frame, lever arm and timestamp alignment next to the percentile it judges; a percentile measured against unbudgeted truth is reported as measuring the instrument, not the service.
+
+Leitura: verdade de campo é um instrumento orçado, não uma referência gratuita. Verdade a 30% da meta já move o veredito em 4,4%, verdade a metade da meta em 11,8%, e verdade tão ruidosa quanto o sistema faz um sistema exatamente na meta ler 42,43 m — o piloto então reprova o serviço pelo erro da própria régua ou, com verdade correlacionada, aprova pelo mesmo motivo. Manter a distorção abaixo de 5% contra uma meta de 30 m exige P80 da verdade de no máximo cerca de 9,6 m em cada estrato, inclusive no cânion urbano, onde a verdade derivada de satélite está no seu pior; isso aponta para pontos levantados, referência independente ou pontos de controle estáticos, com datum e braço de antena declarados, porque viés fixo da verdade não encolhe quando a amostra cresce. Em movimento, o relógio faz parte da régua: 1 s de desalinhamento de carimbo a 60 km/h são 16,67 m de erro fantasma, mais da metade do orçamento, logo os carimbos de verdade e sistema precisam estar alinhados e o alinhamento declarado por estrato. Consequências para o plano: cada estrato do piloto publica fonte de verdade, P80 da verdade, datum/referencial, braço de antena e alinhamento temporal ao lado do percentil que ela julga; percentil medido contra verdade não orçada é reportado como medindo o instrumento, não o serviço.
+
+## Effective pilot sample size / Tamanho efetivo de amostra do piloto
+
+The pilot sample-size check requires 246 independent positions per stratum for a P80 estimate within ±5 points at 95% confidence. Fixes logged at 1 Hz along one route are not independent: multipath, geometry and atmosphere change slowly, so consecutive errors correlate. This check is exact arithmetic under an assumed AR(1) neighbour correlation rho — an assumption to be measured per stratum, device and speed, not a field result. The variance inflation of a mean is (1+rho)/(1-rho) minus a finite-sample term; effective sample size is the raw count divided by that factor, and the confidence interval widens by its square root. The spatial table reads the same point with an assumed exponential correlation length L (rho = exp(-spacing/L)).
+
+A verificação de amostra do piloto exige 246 posições independentes por estrato para estimar o P80 a ±5 pontos com 95% de confiança. Posições registradas a 1 Hz numa mesma rota não são independentes: multipercurso, geometria e atmosfera mudam devagar, logo erros consecutivos são correlacionados. Esta verificação é aritmética exata sob correlação vizinha AR(1) assumida rho — premissa a medir por estrato, aparelho e velocidade, não resultado de campo. A inflação de variância de uma média é (1+rho)/(1-rho) menos um termo de amostra finita; o tamanho efetivo é a contagem bruta dividida por esse fator, e o intervalo de confiança alarga pela raiz quadrada dele. A tabela espacial lê o mesmo ponto com comprimento de correlação exponencial assumido L (rho = exp(-espaçamento/L)).
+
+| Neighbour correlation rho / Correlação vizinha rho | Effective positions in 3,600 raw fixes (1 h at 1 Hz) / Posições efetivas em 3.600 brutas (1 h a 1 Hz) | Interval width multiplier / Multiplicador da largura do intervalo | Raw fixes for 246 effective / Posições brutas para 246 efetivas | Route at 30 km/h / Rota a 30 km/h |
+|---:|---:|---:|---:|---:|
+| 0 | 3,600.0 / 3.600,0 | 1.00 / 1,00 | 246 | 2.0 km / 2,0 km |
+| 0.5 / 0,5 | 1,200.4 / 1.200,4 | 1.73 / 1,73 | 737 | 6.1 km / 6,1 km |
+| 0.8 / 0,8 | 400.5 / 400,5 | 3.00 / 3,00 | 2,210 / 2.210 | 18.4 km / 18,4 km |
+| 0.9 / 0,9 | 190.0 / 190,0 | 4.35 / 4,35 | 4,665 / 4.665 | 38.9 km / 38,9 km |
+| 0.95 / 0,95 | 92.8 / 92,8 | 6.23 / 6,23 | 9,575 / 9.575 | 79.8 km / 79,8 km |
+| 0.99 / 0,99 | 18.6 / 18,6 | 13.91 / 13,91 | 48,855 / 48.855 | 407.1 km / 407,1 km |
+
+| Assumed correlation length / Comprimento de correlação assumido | Spacing for residual correlation 0.1 / Espaçamento para correlação residual 0,1 | Route for 246 kept positions / Rota para 246 posições mantidas |
+|---:|---:|---:|
+| 25 m | 58 m | 14.1 km / 14,1 km |
+| 50 m | 115 m | 28.2 km / 28,2 km |
+| 100 m | 230 m | 56.4 km / 56,4 km |
+| 200 m | 461 m | 112.8 km / 112,8 km |
+
+Reading: an hour of 1 Hz logging looks like 3,600 samples and can be worth fewer than twenty. At neighbour correlation 0.9 the same hour is about 190 effective positions — still short of the 246 a ±5-point P80 claim needs — and the interval is 4.35 times wider than the raw count advertises; at 0.99, reaching the target at 30 km/h is a 407.1 km route per stratum, not an afternoon drive. Thinning to near-independent fixes does not dodge the cost, it just states it in kilometres: at an assumed 100 m correlation length, 230 m spacing and a 56.4 km route per stratum. Rho and correlation length are properties of the stratum, device and speed, so no universal constant rescues the design. Consequences for the plan: each pilot stratum estimates autocorrelation from its own residuals, publishes effective sample size next to every percentile (or pre-registers thinning/block resampling), and sizes routes by effective length; a percentile backed by raw fix counts alone is reported as unproven, however many hours were logged.
+
+Leitura: uma hora de registro a 1 Hz parece 3.600 amostras e pode valer menos de vinte. Com correlação vizinha de 0,9, a mesma hora são cerca de 190 posições efetivas — ainda abaixo das 246 que uma afirmação de P80 a ±5 pontos exige — e o intervalo é 4,35 vezes mais largo que a contagem bruta anuncia; a 0,99, chegar à meta a 30 km/h é uma rota de 407,1 km por estrato, não uma volta de tarde. Desbastar até posições quase independentes não evita o custo, só o declara em quilômetros: com comprimento de correlação assumido de 100 m, espaçamento de 230 m e rota de 56,4 km por estrato. Rho e comprimento de correlação são propriedades do estrato, do aparelho e da velocidade, logo nenhuma constante universal salva o desenho. Consequências para o plano: cada estrato do piloto estima a autocorrelação dos próprios resíduos, publica o tamanho efetivo de amostra ao lado de cada percentil (ou pré-registra desbaste/re-amostragem em blocos) e dimensiona rotas pelo comprimento efetivo; percentil sustentado só por contagem bruta de posições é reportado como não comprovado, por muitas horas que tenham sido registradas.
+
+## ASF correction-grid spacing / Espaçamento da grade de correção de ASF
+
+The ASF check showed the 10–20 m eLoran target needs a residual of a few tens of nanoseconds after correction grids. This check asks what survey-grid spacing delivers that residual by interpolation alone. The residual field is modelled as stationary with assumed sigma (200 ns around the regional mean — an assumption, since published uncorrected ASF varies by microseconds), assumed correlation length L, and two correlation shapes: Gaussian exp(-(h/L)²) for a smooth field, exponential exp(-h/L) for a rough one. At the centre of a square cell, bilinear interpolation is the mean of the four corners, and its error variance is exact under the assumed covariance. Survey points assume a 100,000 km² pilot area; each point measures every receivable station at once.
+
+A verificação de ASF mostrou que a meta eLoran de 10–20 m exige resíduo de poucas dezenas de nanossegundos após as grades de correção. Esta verificação pergunta qual espaçamento de grade de levantamento entrega esse resíduo só por interpolação. O campo residual é modelado como estacionário, com sigma assumido (200 ns em torno da média regional — premissa, pois o ASF publicado sem correção varia em microssegundos), comprimento de correlação assumido L e duas formas de correlação: gaussiana exp(-(h/L)²) para campo suave, exponencial exp(-h/L) para campo áspero. No centro de uma célula quadrada, a interpolação bilinear é a média dos quatro cantos, e sua variância de erro é exata sob a covariância assumida. Os pontos de levantamento supõem área piloto de 100.000 km²; cada ponto mede todas as estações recebíveis de uma vez.
+
+| Correlation length L / Comprimento de correlação L | Budget / Orçamento | Max spacing, smooth field / Espaçamento máximo, campo suave | Survey points per 100,000 km² (smooth) / Pontos por 100.000 km² (suave) | Max spacing, rough field / Espaçamento máximo, campo áspero |
+|---:|---:|---:|---:|---:|
+| 10 km | 20 ns | 3.87 km / 3,87 km | 6,692 / 6.692 | 0.18 km / 0,18 km |
+| 10 km | 30 ns | 4.80 km / 4,80 km | 4,333 / 4.333 | 0.40 km / 0,40 km |
+| 25 km | 20 ns | 9.66 km / 9,66 km | 1,071 / 1.071 | 0.45 km / 0,45 km |
+| 25 km | 30 ns | 12.01 km / 12,01 km | 693 | 1.00 km / 1,00 km |
+| 50 km | 20 ns | 19.33 km / 19,33 km | 268 | 0.89 km / 0,89 km |
+| 50 km | 30 ns | 24.02 km / 24,02 km | 173 | 2.01 km / 2,01 km |
+| 100 km | 20 ns | 38.66 km / 38,66 km | 67 | 1.78 km / 1,78 km |
+| 100 km | 30 ns | 48.04 km / 48,04 km | 43 | 4.01 km / 4,01 km |
+
+| Spacing at L = 50 km / Espaçamento com L = 50 km | Interpolation sigma, smooth / Sigma de interpolação, suave | Interpolation sigma, rough / Sigma de interpolação, áspero |
+|---:|---:|---:|
+| 5 km | 1.41 ns / 1,41 ns | 47.32 ns / 47,32 ns |
+| 10 km | 5.57 ns / 5,57 ns | 66.79 ns / 66,79 ns |
+| 20 km | 21.33 ns / 21,33 ns | 93.78 ns / 93,78 ns |
+| 40 km | 72.35 ns / 72,35 ns | 129.52 ns / 129,52 ns |
+
+Reading: the shape of the field, not its sigma alone, budgets the survey. With the same assumed sigma (200 ns) and correlation length (50 km), a smooth field needs a survey point about every 19 km to interpolate to a 20 ns residual — a few hundred points for a pilot region — while a rough field needs one about every 0.9 km, over 400 times as many, which no pilot will survey. At a fixed 20 km spacing the interpolation sigma is about 21 ns if the field is smooth and about 94 ns if it is rough, already past the residual the 10–20 m target allows. Consequences for the plan: the eLoran pilot must measure the ASF variogram — sigma, correlation length and shape, per biome and season — before any correction-grid density or cost is promised; where the field is rough, conductivity-model prediction and differential reference stations must carry what survey density cannot, and the published accuracy claim must state which regime it was measured in.
+
+Leitura: a forma do campo, não só o seu sigma, dimensiona o levantamento. Com o mesmo sigma assumido (200 ns) e o mesmo comprimento de correlação (50 km), um campo suave pede um ponto de levantamento a cada ~19 km para interpolar até resíduo de 20 ns — algumas centenas de pontos para uma região piloto —, enquanto um campo áspero pede um a cada ~0,9 km, mais de 400 vezes mais, o que nenhum piloto vai levantar. Com espaçamento fixo de 20 km, o sigma de interpolação é de ~21 ns se o campo for suave e de ~94 ns se for áspero, já além do resíduo que a meta de 10–20 m permite. Consequências para o plano: o piloto eLoran precisa medir o variograma do ASF — sigma, comprimento de correlação e forma, por bioma e estação do ano — antes de prometer densidade ou custo de grade de correção; onde o campo for áspero, predição por modelo de condutividade e estações diferenciais de referência precisam carregar o que a densidade de levantamento não carrega, e a afirmação de precisão publicada precisa declarar em qual regime foi medida.
+
+## Mobile positioning load under crisis surge / Carga de posicionamento móvel em surto de crise
+
+A GNSS outage makes everyone fall back at once, exactly when the mobile network may also be congested or degraded. Per-user methods (round-trip ranging, network-computed fixes) cost one transaction per user per fix, so demand is active users divided by fix interval; passive downlink measurement with broadcast assistance data costs a shared signal plus periodic assistance, independent of user count. Every capacity and message size below is a stated assumption for sensitivity — not a measurement of any operator or standard — and the queue multiplier is the exact M/M/1 mean-response factor 1 / (1 − utilisation), which diverges as demand approaches capacity.
+
+Uma queda de GNSS faz todos migrarem ao mesmo tempo, justamente quando a rede móvel pode estar congestionada ou degradada. Métodos por usuário (ida e volta, posição calculada na rede) custam uma transação por usuário por posição, logo a demanda é usuários ativos divididos pelo intervalo de posição; medição passiva de descida com dados de assistência difundidos custa um sinal compartilhado mais assistência periódica, independente do número de usuários. Toda capacidade e tamanho de mensagem abaixo é premissa declarada para sensibilidade — não medição de operadora ou padrão — e o multiplicador de fila é o fator exato de resposta média M/M/1, 1 / (1 − utilização), que diverge quando a demanda se aproxima da capacidade.
+
+| Active users / Usuários ativos | Fix interval / Intervalo | Fixes/s / Posições/s | Signalling at assumed 4 kB/fix / Sinalização a 4 kB assumidos/posição |
+|---:|---:|---:|---:|
+| 1,000 / 1.000 | 1 s | 1,000.00 / 1.000,00 | 32.00 Mbit/s / 32,00 Mbit/s |
+| 1,000 / 1.000 | 10 s | 100.00 / 100,00 | 3.20 Mbit/s / 3,20 Mbit/s |
+| 1,000 / 1.000 | 60 s | 16.67 / 16,67 | 0.53 Mbit/s / 0,53 Mbit/s |
+| 10,000 / 10.000 | 1 s | 10,000.00 / 10.000,00 | 320.00 Mbit/s / 320,00 Mbit/s |
+| 10,000 / 10.000 | 10 s | 1,000.00 / 1.000,00 | 32.00 Mbit/s / 32,00 Mbit/s |
+| 10,000 / 10.000 | 60 s | 166.67 / 166,67 | 5.33 Mbit/s / 5,33 Mbit/s |
+| 100,000 / 100.000 | 1 s | 100,000.00 / 100.000,00 | 3,200.00 Mbit/s / 3.200,00 Mbit/s |
+| 100,000 / 100.000 | 10 s | 10,000.00 / 10.000,00 | 320.00 Mbit/s / 320,00 Mbit/s |
+| 100,000 / 100.000 | 60 s | 1,666.67 / 1.666,67 | 53.33 Mbit/s / 53,33 Mbit/s |
+
+| Active users per sector / Usuários ativos por setor | Fix interval / Intervalo | Demand vs assumed 20 fixes/s capacity / Demanda vs capacidade assumida de 20 posições/s | Sustainable interval / Intervalo sustentável | M/M/1 response multiplier / Multiplicador de resposta M/M/1 |
+|---:|---:|---:|---:|---:|
+| 100 | 1 s | 5.000× / 5,000× | 5 s | unstable / instável |
+| 100 | 10 s | 0.500× / 0,500× | 5 s | 2.00 / 2,00 |
+| 100 | 60 s | 0.083× / 0,083× | 5 s | 1.09 / 1,09 |
+| 500 | 1 s | 25.000× / 25,000× | 25 s | unstable / instável |
+| 500 | 10 s | 2.500× / 2,500× | 25 s | unstable / instável |
+| 500 | 60 s | 0.417× / 0,417× | 25 s | 1.71 / 1,71 |
+| 2,000 / 2.000 | 1 s | 100.000× / 100,000× | 100 s | unstable / instável |
+| 2,000 / 2.000 | 10 s | 10.000× / 10,000× | 100 s | unstable / instável |
+| 2,000 / 2.000 | 60 s | 1.667× / 1,667× | 100 s | unstable / instável |
+
+Broadcast assistance at an assumed 10 kB every 60 s costs about 1.33 kbit/s, however many phones listen.
+
+Assistência difundida a 10 kB assumidos a cada 60 s custa cerca de 1,33 kbit/s, ouça quem ouvir.
+
+Reading: per-user positioning is a capacity service whose demand peaks exactly in the crisis it insures against. At the assumed sector capacity, a few hundred active users already force fix intervals of tens of seconds, thousands force minutes, and near saturation the queue punishes before the average does — at 50% utilisation mean response has already doubled. Broadcast/passive positioning does not scale with users at all, and on-device computation also keeps each fix from reporting the user's location to the network. Consequences for the plan: passive/broadcast with on-device computation is the default; per-user round-trip is reserved and prioritised for emergency, critical users and calibration; fix rate adapts to speed and need with sensors carrying between corrections; overload degrades to a declared coarse mode, never a silent queue; and the pilot load-tests real per-sector, per-technology capacity under simulated surge and publishes the sustainable users × interval envelope per stratum, because the assumed 20 fixes/s here is a placeholder to be replaced by measurement, not a specification.
+
+Leitura: posicionamento por usuário é um serviço de capacidade cuja demanda tem pico exatamente na crise contra a qual ele segura. Na capacidade assumida por setor, algumas centenas de usuários ativos já forçam intervalos de dezenas de segundos, milhares forçam minutos, e perto da saturação a fila pune antes da média — a 50% de utilização a resposta média já dobrou. Posicionamento passivo/difundido não escala com usuários, e o cálculo no aparelho também evita que cada posição reporte a localização do usuário à rede. Consequências para o plano: passivo/difundido com cálculo no aparelho é o padrão; ida e volta por usuário fica reservada e priorizada para emergência, usuários críticos e calibração; a taxa de posição se adapta a velocidade e necessidade, com sensores carregando entre correções; sobrecarga degrada para modo grosseiro declarado, nunca fila silenciosa; e o piloto testa sob carga a capacidade real por setor e tecnologia em surto simulado e publica o envelope usuários × intervalo sustentável por estrato, porque os 20 posições/s assumidos aqui são um marcador a substituir por medição, não uma especificação.
+
+## Age of the delivered fix / Idade da posição entregue
+
+Accuracy figures describe the position at the measurement epoch. If the consumer treats that fix as "now" after an age t — queueing, network round-trip, computation, display — a user moving at speed v has moved v × t, so staleness alone spends the error budget. Timestamping the fix at its measurement epoch and extrapolating with the estimated velocity removes the v × t term; the residual is the manoeuvre term ½·a·t² for unmodelled acceleration a. Speeds, allocations and accelerations below are stated assumptions for sensitivity, not measurements.
+
+Os números de precisão descrevem a posição na época da medição. Se quem consome trata essa posição como "agora" depois de uma idade t — fila, ida e volta na rede, cálculo, exibição —, um usuário a velocidade v já se moveu v × t, logo só o envelhecimento gasta o orçamento de erro. Carimbar a posição com a época da medição e extrapolar com a velocidade estimada remove o termo v × t; o resíduo é o termo de manobra ½·a·t² para aceleração não modelada a. Velocidades, alocações e acelerações abaixo são premissas declaradas para sensibilidade, não medições.
+
+| Speed / Velocidade | Age 0.1 s / Idade 0,1 s | Age 0.5 s / Idade 0,5 s | Age 1 s / Idade 1 s | Age 2 s / Idade 2 s | Age 5 s / Idade 5 s |
+|---:|---:|---:|---:|---:|---:|
+| 5 km/h | 0.14 m / 0,14 m | 0.69 m / 0,69 m | 1.39 m / 1,39 m | 2.78 m / 2,78 m | 6.94 m / 6,94 m |
+| 30 km/h | 0.83 m / 0,83 m | 4.17 m / 4,17 m | 8.33 m / 8,33 m | 16.67 m / 16,67 m | 41.67 m / 41,67 m |
+| 60 km/h | 1.67 m / 1,67 m | 8.33 m / 8,33 m | 16.67 m / 16,67 m | 33.33 m / 33,33 m | 83.33 m / 83,33 m |
+| 100 km/h | 2.78 m / 2,78 m | 13.89 m / 13,89 m | 27.78 m / 27,78 m | 55.56 m / 55,56 m | 138.89 m / 138,89 m |
+
+| Speed / Velocidade | Max age for 5 m staleness allocation / Idade máxima para alocação de 5 m | Max age for 30 m / Idade máxima para 30 m |
+|---:|---:|---:|
+| 5 km/h | 3.60 s / 3,60 s | 21.60 s / 21,60 s |
+| 30 km/h | 0.60 s / 0,60 s | 3.60 s / 3,60 s |
+| 60 km/h | 0.30 s / 0,30 s | 1.80 s / 1,80 s |
+| 100 km/h | 0.18 s / 0,18 s | 1.08 s / 1,08 s |
+
+| Unmodelled acceleration / Aceleração não modelada | Residual at 1 s / Resíduo a 1 s | Residual at 2 s / Resíduo a 2 s | Residual at 5 s / Resíduo a 5 s |
+|---:|---:|---:|---:|
+| 1 m/s² | 0.50 m / 0,50 m | 2.00 m / 2,00 m | 12.50 m / 12,50 m |
+| 2 m/s² | 1.00 m / 1,00 m | 4.00 m / 4,00 m | 25.00 m / 25,00 m |
+| 5 m/s² | 2.50 m / 2,50 m | 10.00 m / 10,00 m | 62.50 m / 62,50 m |
+
+Reading: at vehicle speeds the delivery pipeline, not the radio, can spend the whole budget — one second of age at 100 km/h is 27.78 m, nearly the entire 30 m urban target, before any measurement error, and a 5 m staleness allocation allows only 0.18–0.30 s of age at 60–100 km/h, which per-user network round-trips under surge queueing will not reliably meet. On foot the same second costs 1.39 m, so age budgets are per speed class, not global. Timestamp plus velocity extrapolation converts the linear v × t term into the quadratic manoeuvre residual — 4 m after 2 s at an assumed 2 m/s² — but hard braking at an assumed 5 m/s² leaves 62.5 m after 5 s, so extrapolation buys seconds, not minutes, and its uncertainty must grow with age. Consequences for the plan: every fix carries its measurement epoch, velocity and an uncertainty that grows with age; consumers extrapolate to their own epoch or reject fixes older than the speed-class age budget; on-device computation is preferred partly because it removes network age; and the pilot publishes the end-to-end age distribution (measurement to consumer) per stratum and speed class alongside accuracy at epoch, because accuracy without age is not the delivered accuracy.
+
+Leitura: em velocidade de veículo, o caminho de entrega, não o rádio, pode gastar o orçamento inteiro — um segundo de idade a 100 km/h são 27,78 m, quase toda a meta urbana de 30 m, antes de qualquer erro de medição, e uma alocação de 5 m para envelhecimento permite só 0,18–0,30 s de idade a 60–100 km/h, o que idas e voltas por usuário sob fila de surto não cumprem com confiabilidade. A pé, o mesmo segundo custa 1,39 m, logo orçamentos de idade são por classe de velocidade, não globais. Carimbo de época mais extrapolação por velocidade converte o termo linear v × t no resíduo quadrático de manobra — 4 m após 2 s a 2 m/s² assumidos —, mas frenagem forte a 5 m/s² assumidos deixa 62,5 m após 5 s, logo extrapolação compra segundos, não minutos, e sua incerteza precisa crescer com a idade. Consequências para o plano: toda posição carrega época da medição, velocidade e incerteza que cresce com a idade; quem consome extrapola para a própria época ou rejeita posições mais velhas que o orçamento de idade da classe de velocidade; cálculo no aparelho é preferido também por remover a idade de rede; e o piloto publica a distribuição de idade ponta a ponta (medição até quem consome) por estrato e classe de velocidade junto da precisão na época, porque precisão sem idade não é a precisão entregue.
+
+## Lifecycle cost, discounting and phased rollout / Custo de ciclo de vida, desconto e implantação faseada
+
+Same published foreign unit costs as the eLoran cost sensitivity above (European 2020 reference: £4 million capital and £0.25 million/year per transmitter, £1 million and £0.1 million/year per control centre, two centres) — still not a Brazilian budget. Exact annuity arithmetic: capital at year 0, operations at the end of years 1–20, NPV = capital + operations × (1 − (1+r)^−20)/r, equivalent annual cost = NPV divided by the same annuity factor. Discount rates are stated assumptions for sensitivity; a Brazilian appraisal must choose its own rate and price Brazilian inputs.
+
+Mesmos custos unitários estrangeiros publicados da sensibilidade de custo do eLoran acima (referência europeia de 2020: £ 4 milhões de capital e £ 0,25 milhão/ano por transmissor, £ 1 milhão e £ 0,1 milhão/ano por centro de controle, dois centros) — continua não sendo orçamento brasileiro. Aritmética exata de anuidade: capital no ano 0, operação ao fim dos anos 1–20, VPL = capital + operação × (1 − (1+r)^−20)/r, custo anual equivalente = VPL dividido pelo mesmo fator de anuidade. As taxas de desconto são premissas declaradas para sensibilidade; uma avaliação brasileira deve escolher a própria taxa e precificar insumos brasileiros.
+
+| Stations / Estações | NPV at 0% / VPL a 0% | NPV at 3% / VPL a 3% | NPV at 6% / VPL a 6% | NPV at 10% / VPL a 10% | Operations share of NPV at 6% / Parcela da operação no VPL a 6% | Equivalent annual cost at 6% / Custo anual equivalente a 6% |
+|---:|---:|---:|---:|---:|---:|---:|
+| 12 | £114.00m / £ 114,00 milhões | £97.61m / £ 97,61 milhões | £86.70m / £ 86,70 milhões | £77.24m / £ 77,24 milhões | 42.33% / 42,33% | £7.56m/year / £ 7,56 milhões/ano |
+| 25 | £231.00m / £ 231,00 milhões | £197.96m / £ 197,96 milhões | £175.98m / £ 175,98 milhões | £156.91m / £ 156,91 milhões | 42.04% / 42,04% | £15.34m/year / £ 15,34 milhões/ano |
+| 44 | £402.00m / £ 402,00 milhões | £344.63m / £ 344,63 milhões | £306.46m / £ 306,46 milhões | £273.35m / £ 273,35 milhões | 41.92% / 41,92% | £26.72m/year / £ 26,72 milhões/ano |
+
+| 25 stations at 6% / 25 estações a 6% | NPV / VPL | Full coverage / Cobertura plena |
+|---|---:|---|
+| All upfront / Tudo de uma vez | £175.98m / £ 175,98 milhões | Year 0 / Ano 0 |
+| Five annual tranches of five stations / Cinco tranches anuais de cinco estações | £154.14m / £ 154,14 milhões | Year 4 / Ano 4 |
+
+Reading: the undiscounted 20-year total overstates present cost by about a quarter at a 6% discount rate (£231 million undiscounted vs £175.98 million NPV for 25 stations), so quoting undiscounted totals inflates the ask; but operations are still about 42% of NPV at 6% (56% undiscounted), so approving capital while starving operations buys a decaying network — the budget must separate capital, operations and transition, with operations funded for the whole horizon, and the honest annual figure to compare against one day or week of national degradation is the equivalent annual cost (£15.34 million/year for 25 stations at 6% under this foreign reference), not the capital headline. Phasing the 25-station case in five annual tranches of five stations (control centres upfront, operations proportional to installed stations) cuts NPV by 12.41% but delivers full coverage four years later: phasing trades money for years of partial service, it is not a free saving, and any phased proposal must state the coverage delivered in each year alongside the saving.
+
+Leitura: o total de 20 anos sem desconto superestima o custo presente em cerca de um quarto a 6% de desconto (£ 231 milhões sem desconto contra VPL de £ 175,98 milhões para 25 estações), logo citar totais sem desconto infla o pedido; mas a operação continua sendo cerca de 42% do VPL a 6% (56% sem desconto), logo aprovar capital e deixar a operação sem verba compra uma rede que decai — o orçamento deve separar capital, operação e transição, com operação financiada por todo o horizonte, e o número anual honesto para comparar com um dia ou uma semana de degradação nacional é o custo anual equivalente (£ 15,34 milhões/ano para 25 estações a 6% nesta referência estrangeira), não a manchete do capital. Fasear o caso de 25 estações em cinco tranches anuais de cinco estações (centros de controle no início, operação proporcional às estações instaladas) corta o VPL em 12,41%, mas entrega cobertura plena quatro anos depois: fasear troca dinheiro por anos de serviço parcial, não é economia gratuita, e qualquer proposta faseada deve declarar a cobertura entregue em cada ano junto da economia.
+
+## Repair-time budget behind availability / Orçamento de tempo de reparo por trás da disponibilidade
+
+The availability sensitivity above assumes each transmitter is up 95% or 99% of the time, but never says what that demands of repair. This is exact steady-state arithmetic: availability A = MTBF / (MTBF + MTTR), so mean repair time — detection, travel, fix and return to service included — must satisfy MTTR ≤ MTBF × (1 − A) / A, and the annual downtime budget is (1 − A) × 8,760 hours, which planned maintenance also spends. MTBF values, repair times and maintenance schedules are stated assumptions for sensitivity, not measured Brazilian figures.
+
+A sensibilidade de disponibilidade acima assume cada transmissor no ar 95% ou 99% do tempo, mas nunca diz o que isso exige do reparo. Isto é aritmética exata de regime permanente: disponibilidade A = MTBF / (MTBF + MTTR), logo o tempo médio de reparo — detecção, deslocamento, conserto e retorno ao serviço incluídos — precisa satisfazer MTTR ≤ MTBF × (1 − A) / A, e o orçamento anual de indisponibilidade é (1 − A) × 8.760 horas, que a manutenção programada também gasta. Valores de MTBF, tempos de reparo e agendas de manutenção são premissas declaradas para sensibilidade, não números brasileiros medidos.
+
+| Availability target / Meta de disponibilidade | Downtime budget / Orçamento de indisponibilidade | Max mean repair at assumed MTBF 30 days / Reparo médio máximo com MTBF assumido de 30 dias | 90 days / 90 dias | 180 days / 180 dias | 365 days / 365 dias |
+|---:|---:|---:|---:|---:|---:|
+| 95% | 438.00 h/year / 438,00 h/ano | 37.89 h / 37,89 h | 113.68 h / 113,68 h | 227.37 h / 227,37 h | 461.05 h / 461,05 h |
+| 99% | 87.60 h/year / 87,60 h/ano | 7.27 h / 7,27 h | 21.82 h / 21,82 h | 43.64 h / 43,64 h | 88.48 h / 88,48 h |
+| 99.9% / 99,9% | 8.76 h/year / 8,76 h/ano | 0.72 h / 0,72 h | 2.16 h / 2,16 h | 4.32 h / 4,32 h | 8.77 h / 8,77 h |
+| 99.99% / 99,99% | 0.88 h/year / 0,88 h/ano | 0.07 h / 0,07 h | 0.22 h / 0,22 h | 0.43 h / 0,43 h | 0.88 h / 0,88 h |
+
+| Mean repair at assumed MTBF 90 days / Reparo médio com MTBF assumido de 90 dias | Delivered availability per transmitter / Disponibilidade entregue por transmissor | Downtime / Indisponibilidade |
+|---:|---:|---:|
+| 4 h | 99.815% / 99,815% | 16.19 h/year / 16,19 h/ano |
+| 24 h | 98.901% / 98,901% | 96.26 h/year / 96,26 h/ano |
+| 72 h | 96.774% / 96,774% | 282.58 h/year / 282,58 h/ano |
+| 168 h (one week / uma semana) | 92.784% / 92,784% | 632.16 h/year / 632,16 h/ano |
+
+| Planned maintenance / Manutenção programada | Share of the 99% downtime budget / Parcela do orçamento de indisponibilidade de 99% | Share of the 99.9% budget / Parcela do orçamento de 99,9% |
+|---:|---:|---:|
+| 24 h/year (2 h/month) / 24 h/ano (2 h/mês) | 27.4% / 27,4% | 274.0% / 274,0% |
+| 32 h/year (8 h/quarter) / 32 h/ano (8 h/trimestre) | 36.5% / 36,5% | 365.3% / 365,3% |
+| 48 h/year (4 h/month) / 48 h/ano (4 h/mês) | 54.8% / 54,8% | 547.9% / 547,9% |
+| 96 h/year (8 h/month) / 96 h/ano (8 h/mês) | 109.6% / 109,6% | 1,095.9% / 1.095,9% |
+
+Reading: the 99% per-transmitter figure used above is a repair commitment in disguise. At an assumed 90-day MTBF it allows a mean repair of only 21.82 hours from detection to return to service; a three-day repair — plausible for a remote site reached by river or dirt road — delivers 96.77% per transmitter, and a week delivers 92.78%, worse than the 95% sensitivity case, which would then be the honest planning figure for that site class. Planned maintenance spends the same budget before any failure: 4 hours a month is 54.8% of the whole 99% budget and 8 hours a month exceeds it outright, so maintenance windows must be staggered across redundant transmitters and counted, never treated as free. And a 99.9% per-transmitter target allows 2.16 hours mean repair at the same MTBF, which no crewed dispatch to a remote site meets — that level has to come from redundancy above the minimum, on-site spares, autonomous restart and remote diagnosis, not from a percentage asserted without a repair plan. Consequences for the plan: every site class publishes assumed or measured MTBF, contracted mean repair time including travel, and planned-downtime hours, and the availability target is checked against that arithmetic before it is promised.
+
+Leitura: o número de 99% por transmissor usado acima é um compromisso de reparo disfarçado. Com MTBF assumido de 90 dias, ele permite reparo médio de só 21,82 horas da detecção ao retorno ao serviço; um reparo de três dias — plausível para sítio remoto alcançado por rio ou estrada de terra — entrega 96,77% por transmissor, e uma semana entrega 92,78%, pior que o caso de sensibilidade de 95%, que passaria a ser o número honesto de planejamento para aquela classe de sítio. A manutenção programada gasta o mesmo orçamento antes de qualquer falha: 4 horas por mês são 54,8% de todo o orçamento de 99% e 8 horas por mês o excedem de saída, logo janelas de manutenção precisam ser escalonadas entre transmissores redundantes e contadas, nunca tratadas como gratuitas. E uma meta de 99,9% por transmissor permite 2,16 horas de reparo médio com o mesmo MTBF, o que nenhum deslocamento de equipe a sítio remoto cumpre — esse nível precisa vir de redundância acima do mínimo, sobressalentes no local, reinício autônomo e diagnóstico remoto, não de uma porcentagem afirmada sem plano de reparo. Consequências para o plano: cada classe de sítio publica MTBF assumido ou medido, tempo médio de reparo contratado incluindo deslocamento e horas de indisponibilidade programada, e a meta de disponibilidade é conferida contra essa aritmética antes de ser prometida.
+
+## Backup-power autonomy / Autonomia de energia de reserva
+
+The availability and repair-time sensitivities above assume a transmitter is up, but a grid outage is exactly the common cause that can take many sites down together in the crisis the network insures against. Exact energy arithmetic: energy = load × hours; fuel volume uses an assumed 0.27 litres per kWh for a small generator; battery mass uses an assumed 150 usable watt-hours per kilogram at pack level. Site loads, conversion figures and tank size are stated assumptions for sensitivity, not measured Brazilian figures and not a claim about any real transmitter's consumption.
+
+As sensibilidades de disponibilidade e de tempo de reparo acima assumem um transmissor no ar, mas queda de rede é justamente a causa comum que pode derrubar vários sítios juntos na crise contra a qual a rede segura. Aritmética exata de energia: energia = carga × horas; o volume de combustível usa 0,27 litro por kWh assumidos para um gerador pequeno; a massa de bateria usa 150 watt-horas utilizáveis por quilograma assumidos em nível de pacote. Cargas de sítio, conversões e tamanho de tanque são premissas declaradas para sensibilidade, não números brasileiros medidos nem afirmação sobre o consumo de qualquer transmissor real.
+
+| Assumed site load / Carga assumida do sítio | Autonomy / Autonomia | Energy / Energia | Fuel at assumed conversion / Combustível na conversão assumida | Battery mass at assumed density / Massa de bateria na densidade assumida |
+|---:|---:|---:|---:|---:|
+| 2 kW | 24 h | 48.0 kWh / 48,0 kWh | 13.0 litres / 13,0 litros | 0.32 tonnes / 0,32 tonelada |
+| 2 kW | 72 h | 144.0 kWh / 144,0 kWh | 38.9 litres / 38,9 litros | 0.96 tonnes / 0,96 tonelada |
+| 2 kW | 168 h (one week / uma semana) | 336.0 kWh / 336,0 kWh | 90.7 litres / 90,7 litros | 2.24 tonnes / 2,24 toneladas |
+| 10 kW | 24 h | 240.0 kWh / 240,0 kWh | 64.8 litres / 64,8 litros | 1.60 tonnes / 1,60 tonelada |
+| 10 kW | 72 h | 720.0 kWh / 720,0 kWh | 194.4 litres / 194,4 litros | 4.80 tonnes / 4,80 toneladas |
+| 10 kW | 168 h (one week / uma semana) | 1,680.0 kWh / 1.680,0 kWh | 453.6 litres / 453,6 litros | 11.20 tonnes / 11,20 toneladas |
+| 50 kW | 24 h | 1,200.0 kWh / 1.200,0 kWh | 324.0 litres / 324,0 litros | 8.00 tonnes / 8,00 toneladas |
+| 50 kW | 72 h | 3,600.0 kWh / 3.600,0 kWh | 972.0 litres / 972,0 litros | 24.00 tonnes / 24,00 toneladas |
+| 50 kW | 168 h (one week / uma semana) | 8,400.0 kWh / 8.400,0 kWh | 2,268.0 litres / 2.268,0 litros | 56.00 tonnes / 56,00 toneladas |
+
+| Assumed 1,000-litre tank / Tanque assumido de 1.000 litros | Autonomy / Autonomia | Annual energy at that load / Energia anual nessa carga |
+|---:|---:|---:|
+| 2 kW | 1,851.9 h / 1.851,9 h | 17.52 MWh/year / 17,52 MWh/ano |
+| 10 kW | 370.4 h / 370,4 h | 87.60 MWh/year / 87,60 MWh/ano |
+| 50 kW | 74.1 h / 74,1 h | 438.00 MWh/year / 438,00 MWh/ano |
+
+Reading: at the assumed conversions, batteries bridge hours and fuel bridges days. An assumed 10 kW site held up for 72 hours needs about 194 litres of fuel but 4.8 tonnes of battery; an assumed 50 kW site for a week needs about 2,268 litres and 56 tonnes of battery, which no site installs — so multi-day autonomy is a fuel-storage and resupply-logistics specification, and the same assumed 1,000-litre tank is a fortnight at 10 kW (370.4 hours) but only about three days at 50 kW (74.1 hours). Annual energy at these assumed loads (17.52–438.00 MWh/year) also belongs in the operations budget, not as an afterthought. Consequences for the plan: every site class publishes load, hours of autonomy without the grid, storage volume, resupply route and lead time under degraded access (flooded road, river-only), fuel rotation and periodic testing under real load, and a lower-load degraded mode where one exists; autonomy hours enter the common-cause availability arithmetic, because a network that dies with the grid insures against the wrong crisis.
+
+Leitura: nas conversões assumidas, bateria faz ponte de horas e combustível faz ponte de dias. Um sítio assumido de 10 kW sustentado por 72 horas precisa de cerca de 194 litros de combustível, mas 4,8 toneladas de bateria; um sítio assumido de 50 kW por uma semana precisa de cerca de 2.268 litros e 56 toneladas de bateria, que nenhum sítio instala — logo autonomia de vários dias é especificação de armazenamento de combustível e logística de reabastecimento, e o mesmo tanque assumido de 1.000 litros é uma quinzena a 10 kW (370,4 horas), mas só cerca de três dias a 50 kW (74,1 horas). A energia anual nessas cargas assumidas (17,52–438,00 MWh/ano) também pertence ao orçamento de operação, não como lembrança tardia. Consequências para o plano: cada classe de sítio publica carga, horas de autonomia sem rede, volume de armazenamento, rota e prazo de reabastecimento com acesso degradado (estrada alagada, só rio), rodízio de combustível e teste periódico sob carga real, e modo degradado de menor carga quando houver; as horas de autonomia entram na aritmética de disponibilidade de causa comum, porque uma rede que morre com a rede elétrica segura contra a crise errada.
+
+## Radio horizon and rural spacing / Horizonte de rádio e espaçamento rural
+
+The mobile layer's rural reach is capped by geometry before power: a receiver cannot use a transmitter below its radio horizon, and a fix needs several transmitters in range at once — four at minimum for pseudoranges, six for redundancy. This is exact geometry under the standard 4/3-Earth refraction model: horizon distance from height h is √(2·R_eff·h + h²), tower and receiver horizons add, and on a square grid of spacing s the mean transmitter count inside radius R is π·R²/s², which caps s for any target mean count. Tower heights, the 1.5 m receiver height and the usable-radius fractions are stated assumptions for sensitivity, not a survey of any real network; the horizon is a ceiling, since terrain, Fresnel clearance, link budget and non-line-of-sight paths all shrink the usable radius below it.
+
+O alcance rural da camada móvel é limitado pela geometria antes da potência: um receptor não usa um transmissor abaixo do seu horizonte de rádio, e uma posição exige vários transmissores ao alcance ao mesmo tempo — quatro no mínimo para pseudodistâncias, seis para redundância. Isto é geometria exata no modelo padrão de refração com raio terrestre efetivo de 4/3: a distância do horizonte a partir da altura h é √(2·R_eff·h + h²), os horizontes da torre e do receptor se somam, e numa grade quadrada de espaçamento s a contagem média de transmissores dentro do raio R é π·R²/s², o que limita s para qualquer contagem média alvo. Alturas de torre, a altura de receptor de 1,5 m e as frações de raio utilizável são premissas declaradas para sensibilidade, não levantamento de nenhuma rede real; o horizonte é um teto, pois terreno, folga de Fresnel, orçamento de enlace e caminhos sem visada encolhem o raio utilizável abaixo dele.
+
+| Assumed tower height / Altura assumida da torre | Combined horizon, receiver at 1.5 m / Horizonte combinado, receptor a 1,5 m | Max grid spacing, mean of 6 in range, 100% of horizon usable / Espaçamento máximo da grade, média de 6 ao alcance, 100% do horizonte utilizável | 70% usable / 70% utilizável | 50% usable / 50% utilizável | Sites per 100,000 km² at 50% usable / Sítios por 100.000 km² a 50% utilizável |
+|---:|---:|---:|---:|---:|---:|
+| 10 m | 18.08 km / 18,08 km | 13.08 km / 13,08 km | 9.16 km / 9,16 km | 6.54 km / 6,54 km | 2,336.4 / 2.336,4 |
+| 30 m | 27.62 km / 27,62 km | 19.99 km / 19,99 km | 13.99 km / 13,99 km | 9.99 km / 9,99 km | 1,001.1 / 1.001,1 |
+| 50 m | 34.19 km / 34,19 km | 24.74 km / 24,74 km | 17.32 km / 17,32 km | 12.37 km / 12,37 km | 653.4 / 653,4 |
+| 100 m | 46.27 km / 46,27 km | 33.48 km / 33,48 km | 23.43 km / 23,43 km | 16.74 km / 16,74 km | 356.9 / 356,9 |
+
+Reading: even under the impossible assumption that the whole horizon is usable, an assumed 30 m tower caps spacing at about 20.0 km for a mean of six transmitters in range (about 250 sites per 100,000 km²; the bare minimum of four allows about 24.5 km, with no redundancy). At an assumed 50% usable fraction — terrain and link budget doing what they do — spacing halves to about 10.0 km and the site count quadruples to about 1,001 per 100,000 km². Height helps only with the square root: a 100 m tower, more than three times taller, stretches the horizon only from 27.62 km to 46.27 km. And a mean count is not a guarantee: grid edges, corridors and angular spread leave places below the mean, which the availability and geometry sensitivities above already tax. Consequences for the plan: rural coverage claims for the mobile layer must state assumed tower and receiver heights, the usable-radius evidence behind them (measured, per terrain class), and the resulting mean and worst-case transmitter count — a coverage radius quoted without heights and a count is not a positioning claim; where the arithmetic demands more sites than exist, the honest answer is another layer (eLoran, civil radio, offline maps and sensors), not a wider circle on a map.
+
+Leitura: mesmo sob a premissa impossível de que o horizonte inteiro é utilizável, uma torre assumida de 30 m limita o espaçamento a cerca de 20,0 km para média de seis transmissores ao alcance (cerca de 250 sítios por 100.000 km²; o mínimo puro de quatro permite cerca de 24,5 km, sem redundância). A uma fração utilizável assumida de 50% — terreno e orçamento de enlace fazendo o que fazem — o espaçamento cai pela metade, para cerca de 10,0 km, e a contagem de sítios quadruplica, para cerca de 1.001 por 100.000 km². Altura ajuda só com a raiz quadrada: uma torre de 100 m, mais de três vezes mais alta, estica o horizonte só de 27,62 km para 46,27 km. E contagem média não é garantia: bordas da grade, corredores e abertura angular deixam lugares abaixo da média, que as sensibilidades de disponibilidade e geometria acima já cobram. Consequências para o plano: afirmações de cobertura rural da camada móvel devem declarar alturas assumidas de torre e receptor, a evidência de raio utilizável por trás delas (medida, por classe de terreno) e a contagem média e de pior caso de transmissores resultante — raio de cobertura citado sem alturas e sem contagem não é afirmação de posicionamento; onde a aritmética exige mais sítios do que existem, a resposta honesta é outra camada (eLoran, rádio civil, mapas offline e sensores), não um círculo maior no mapa.
+
+## Offline map pack storage / Armazenamento de pacotes de mapa offline
+
+Offline maps are a named layer of the plan, so their storage cost is part of the claim. This is exact tile geometry: at zoom z a standard web-map tile spans Earth circumference / 2^z at the equator, shrunk by cos(latitude) on the ground, so each zoom level quadruples the tile count for the same area; the pyramid column multiplies the top zoom by 4/3, the exact sum of all lower zooms. Areas (1,000 / 100,000 / 8,500,000 km²), the 15° latitude and the average compressed tile sizes are stated assumptions for sensitivity, not a measurement of any real pack: real tiles vary hugely (dense urban far larger than empty rural), bounding boxes include water and neighbouring territory, and a vector pack need not store every tile, so a real pack's measured bytes are the number that counts.
+
+Mapas offline são uma camada nomeada do plano, logo o custo de armazenamento deles faz parte da afirmação. Isto é geometria exata de blocos (tiles): no zoom z, um bloco padrão de mapa web abrange circunferência da Terra / 2^z no equador, encolhido por cos(latitude) no solo, logo cada nível de zoom quadruplica a contagem de blocos da mesma área; a coluna da pirâmide multiplica o zoom máximo por 4/3, a soma exata de todos os zooms menores. Áreas (1.000 / 100.000 / 8.500.000 km²), a latitude de 15° e os tamanhos médios de bloco comprimido são premissas declaradas para sensibilidade, não medição de nenhum pacote real: blocos reais variam muito (urbano denso muito maior que rural vazio), caixas envolventes incluem água e território vizinho, e um pacote vetorial não precisa guardar todo bloco, logo os bytes medidos de um pacote real são o número que vale.
+
+| Assumed area / Área assumida | Zoom 12, assumed 30 kB/tile, with pyramid / Zoom 12, 30 kB/bloco assumidos, com pirâmide | Zoom 14 / Zoom 14 | Zoom 16 / Zoom 16 |
+|---:|---:|---:|---:|
+| 1,000 km² / 1.000 km² | 0.000 GB / 0,000 GB | 0.007 GB / 0,007 GB | 0.115 GB / 0,115 GB |
+| 100,000 km² / 100.000 km² | 0.045 GB / 0,045 GB | 0.717 GB / 0,717 GB | 11.465 GB / 11,465 GB |
+| 8,500,000 km² / 8.500.000 km² | 3.807 GB / 3,807 GB | 60.909 GB / 60,909 GB | 974.549 GB / 974,549 GB |
+
+Reading: at the assumed 30 kB per tile, a Brazil-scale assumed area fits a phone as a zoom-12 overview (about 2.86 GB at the top zoom, 3.81 GB with the pyramid) but not at street level: zoom 14 is about 45.68 GB (60.91 GB with the pyramid, about 1.52 million tiles), and even at an assumed 10 kB per tile it is about 15.23 GB — before any other application on the device, and far beyond a crisis-time download over the congested network the load sensitivity above describes. Tiered packs stay small by contrast: an assumed 100,000 km² region at zoom 14 is about 0.54 GB and an assumed 1,000 km² city at zoom 16 about 86 MB (0.115 GB with the pyramid). Consequences for the plan: offline maps are specified as tiered packs — national overview, regional mid-zoom, municipal and corridor high-zoom — pre-positioned and delta-updated before a crisis, each pack stating zoom range, area, measured bytes and data date, with the application declaring where coverage ends; an unqualified "offline map of Brazil" is not a specification.
+
+Leitura: com os 30 kB por bloco assumidos, uma área assumida de escala Brasil cabe num celular como visão geral no zoom 12 (cerca de 2,86 GB no zoom máximo, 3,81 GB com a pirâmide), mas não em nível de rua: o zoom 14 dá cerca de 45,68 GB (60,91 GB com a pirâmide, cerca de 1,52 milhão de blocos), e mesmo com 10 kB por bloco assumidos dá cerca de 15,23 GB — antes de qualquer outro aplicativo no aparelho, e muito além de um download em plena crise pela rede congestionada que a sensibilidade de carga acima descreve. Pacotes escalonados, em contraste, ficam pequenos: uma região assumida de 100.000 km² no zoom 14 dá cerca de 0,54 GB e uma cidade assumida de 1.000 km² no zoom 16, cerca de 86 MB (0,115 GB com a pirâmide). Consequências para o plano: mapas offline são especificados como pacotes escalonados — visão nacional, região em zoom médio, município e corredor em zoom alto — pré-posicionados e atualizados por diferença antes da crise, cada pacote declarando faixa de zoom, área, bytes medidos e data dos dados, com o aplicativo declarando onde a cobertura acaba; um "mapa offline do Brasil" sem qualificação não é especificação.
+
+## Handset battery endurance by mode / Autonomia de bateria do aparelho por modo
+
+The plan promises a low-consumption emergency mode and battery reporting in pilots, so handset endurance is part of the claim. This is exact energy arithmetic: endurance hours = usable watt-hours / average watts, and a duty-cycled mode averages an assumed fix burst with assumed idle draw over the rest of the interval. The assumed 12 Wh usable battery and every power figure (2.5 W screen-on navigation, 0.4 W screen-off continuous positioning, 0.4 W for an assumed 5-second fix, 0.02 W idle) are stated assumptions for sensitivity, not measurements of any real handset: real draw varies with screen brightness, radio conditions, temperature, battery age and everything else the phone is doing, and the idle assumption dominates the duty-cycled rows.
+
+O plano promete modo de emergência de baixo consumo e relato de bateria nos pilotos, logo a autonomia do aparelho faz parte da afirmação. Isto é aritmética exata de energia: horas de autonomia = watt-horas utilizáveis / watts médios, e um modo com ciclo de trabalho tira a média de um pulso de posição assumido com o consumo ocioso assumido no resto do intervalo. A bateria utilizável assumida de 12 Wh e cada potência (2,5 W navegação com tela acesa, 0,4 W posicionamento contínuo com tela apagada, 0,4 W por uma posição assumida de 5 segundos, 0,02 W ocioso) são premissas declaradas para sensibilidade, não medições de nenhum aparelho real: o consumo real varia com brilho da tela, condições de rádio, temperatura, idade da bateria e tudo o mais que o celular estiver fazendo, e a premissa ociosa domina as linhas com ciclo de trabalho.
+
+| Mode / Modo | Assumed average power / Potência média assumida | Endurance on assumed 12 Wh / Autonomia nos 12 Wh assumidos |
+|---|---:|---:|
+| Screen-on navigation / Navegação com tela acesa | 2.5 W / 2,5 W | 4.8 h / 4,8 h |
+| Screen-off continuous / Contínuo com tela apagada | 0.4 W / 0,4 W | 30.0 h / 30,0 h |
+| Fix every 10 s / Posição a cada 10 s | 0.21 W / 0,21 W | 57.1 h (2.38 days) / 57,1 h (2,38 dias) |
+| Fix every 30 s / Posição a cada 30 s | 0.083 W / 0,083 W | 144.0 h (6.00 days) / 144,0 h (6,00 dias) |
+| Fix every 60 s / Posição a cada 60 s | 0.052 W / 0,052 W | 232.3 h (9.68 days) / 232,3 h (9,68 dias) |
+| Fix every 300 s / Posição a cada 300 s | 0.026 W / 0,026 W | 455.7 h (18.99 days) / 455,7 h (18,99 dias) |
+
+Reading: at the assumed figures the screen, not the positioning, is the load — screen-on navigation lasts about 4.8 hours and dies the same day, screen-off continuous positioning about 30 hours, and an assumed 5-second fix (about 0.556 mWh each) every 60 seconds about 232 hours, about 9.7 days, falling to about 57 hours at a 10-second interval. The interval is not a free saving: it trades directly against the dead-reckoning drift and position-age budgets above, so a long interval is a stationary or slow-moving mode, not navigation. Consequences for the plan: the emergency mode is screen-off and duty-cycled by default, waking the screen on demand or on movement, with the fix interval chosen per speed class; battery claims publish measured energy per fix and endurance hours at a stated starting charge, per mode and per device class in the pilot — never an unqualified "low consumption", and never from a full battery the user may not have when the crisis starts.
+
+Leitura: nas premissas assumidas, a tela, não o posicionamento, é a carga — navegação com tela acesa dura cerca de 4,8 horas e morre no mesmo dia, posicionamento contínuo com tela apagada cerca de 30 horas, e uma posição assumida de 5 segundos (cerca de 0,556 mWh cada) a cada 60 segundos cerca de 232 horas, cerca de 9,7 dias, caindo para cerca de 57 horas num intervalo de 10 segundos. O intervalo não é economia gratuita: ele troca diretamente contra os orçamentos de deriva entre correções e de idade da posição acima, logo intervalo longo é modo parado ou de movimento lento, não navegação. Consequências para o plano: o modo de emergência é com tela apagada e ciclo de trabalho por padrão, acordando a tela sob demanda ou por movimento, com o intervalo de posição escolhido por classe de velocidade; afirmações de bateria publicam energia medida por posição e horas de autonomia com carga inicial declarada, por modo e por classe de aparelho no piloto — nunca um "baixo consumo" sem qualificação, e nunca a partir de uma bateria cheia que o usuário pode não ter quando a crise começa.
+
+## Assistance-data staleness / Idade dos dados de assistência
+
+Assistance data carries each transmitter's clock correction, and between refreshes the true clock drifts away from the broadcast value, so the range error grows linearly with correction age: error = c × drift × age, with 1 ppb of residual drift exactly 1 ns of clock error per second. Drift rates, budgets and ages are stated assumptions for sensitivity, not measurements of any real transmitter: real residuals depend on oscillator class, steering loop and temperature, and a well-steered transmitter may sit far below the worst row.
+
+Os dados de assistência carregam a correção de relógio de cada transmissor e, entre atualizações, o relógio verdadeiro se afasta do valor difundido, logo o erro de distância cresce linearmente com a idade da correção: erro = c × deriva × idade, com 1 ppb de deriva residual exatamente 1 ns de erro de relógio por segundo. Derivas, orçamentos e idades são premissas declaradas para sensibilidade, não medições de nenhum transmissor real: resíduos reais dependem da classe do oscilador, da malha de controle e da temperatura, e um transmissor bem controlado pode ficar muito abaixo da pior linha.
+
+| Assumed range budget / Orçamento de distância assumido | Budget in time / Orçamento em tempo | Max correction age at assumed 0.1 ppb / Idade máxima da correção a 0,1 ppb assumidos | 1 ppb / 1 ppb | 10 ppb / 10 ppb | 100 ppb / 100 ppb |
+|---:|---:|---:|---:|---:|---:|
+| 10 m / 10 m | 33.36 ns / 33,36 ns | 333.56 s / 333,56 s | 33.36 s / 33,36 s | 3.34 s / 3,34 s | 0.33 s / 0,33 s |
+| 30 m / 30 m | 100.07 ns / 100,07 ns | 1,000.69 s / 1.000,69 s | 100.07 s / 100,07 s | 10.01 s / 10,01 s | 1.00 s / 1,00 s |
+
+| Correction age at assumed 10 ppb / Idade da correção a 10 ppb assumidos | Clock error / Erro de relógio | Range error / Erro de distância |
+|---:|---:|---:|
+| 1 s / 1 s | 10 ns / 10 ns | 3.0 m / 3,0 m |
+| 10 s / 10 s | 100 ns / 100 ns | 30.0 m / 30,0 m |
+| 60 s / 60 s | 600 ns / 600 ns | 179.9 m / 179,9 m |
+| 300 s / 300 s | 3,000 ns / 3.000 ns | 899.4 m / 899,4 m |
+
+Reading: a 10 m range budget is only about 33.4 ns, so at an assumed 10 ppb residual drift a clock correction may age only about 3.3 seconds before it alone spends the budget, a one-minute-old correction is about 180 m of range error, and even the 30 m budget allows only about 10 seconds at 10 ppb; only sub-ppb residuals tolerate minute-scale refresh, which is a statement about oscillator and steering quality, not about the broadcast schedule alone. One honest softening: drift common to every transmitter is absorbed by the receiver clock-bias estimate and hurts the time output, not the position — the differential drift between transmitters is what spends the position budget. Consequences for the plan: each transmitter publishes differential residual drift and correction age together, every correction carries a validity epoch, refresh cadence is derived from the measured residual rather than fixed by habit, and the receiver discards or down-weights expired corrections instead of using them as if new; stale assistance without a timestamp is silent error, not redundancy.
+
+Leitura: um orçamento de distância de 10 m é só cerca de 33,4 ns, logo a 10 ppb assumidos de deriva residual uma correção de relógio pode envelhecer só cerca de 3,3 segundos antes de consumir sozinha o orçamento, uma correção de um minuto vira cerca de 180 m de erro de distância, e mesmo o orçamento de 30 m permite só cerca de 10 segundos a 10 ppb; só resíduos abaixo de 1 ppb toleram atualização em escala de minutos, o que é uma afirmação sobre qualidade de oscilador e de controle, não só sobre o cronograma de difusão. Um alívio honesto: deriva comum a todos os transmissores é absorvida pelo viés de relógio estimado do receptor e prejudica a saída de tempo, não a posição — quem consome o orçamento de posição é a deriva diferencial entre transmissores. Consequências para o plano: cada transmissor publica deriva residual diferencial e idade da correção juntas, cada correção carrega época de validade, a cadência de atualização deriva do resíduo medido e não de hábito fixo, e o receptor descarta ou desvaloriza correções vencidas em vez de usá-las como se fossem novas; assistência velha sem carimbo é erro silencioso, não redundância.
+
+## eLoran skywave separation / Separação da onda celeste do eLoran
+
+The useful eLoran signal is the groundwave; when an ionospheric reflection is present (the night-time concern), a skywave copy arrives later by the extra path length of the reflected route. Flat-earth single-hop geometry gives that extra path exactly: 2×sqrt((d/2)² + h²) − d, for ground distance d and assumed reflection height h. Heights, distances and clean-window widths are stated assumptions for sensitivity, not measurements: the real reflection height and skywave strength vary with time, season and solar conditions, Earth curvature is ignored, and this says nothing about how strong the skywave is — only how much time separation geometry leaves the receiver to gate it out.
+
+O sinal útil do eLoran é a onda de solo; quando há reflexão ionosférica (a preocupação noturna), uma cópia de onda celeste chega depois pelo comprimento extra do trajeto refletido. A geometria de salto único em Terra plana dá esse comprimento extra exatamente: 2×sqrt((d/2)² + h²) − d, para distância de solo d e altura de reflexão assumida h. Alturas, distâncias e larguras de janela limpa são premissas declaradas para sensibilidade, não medições: a altura real de reflexão e a força da onda celeste variam com hora, estação do ano e condições solares, a curvatura da Terra é ignorada, e isto não diz nada sobre a força da onda celeste — só quanto tempo de separação a geometria deixa para o receptor separá-la.
+
+| Ground distance / Distância de solo | Skywave delay at assumed h=70 km / Atraso da onda celeste a h=70 km assumidos | h=90 km / h=90 km | h=110 km / h=110 km |
+|---:|---:|---:|---:|
+| 100 km / 100 km | 240.3 µs / 240,3 µs | 353.3 µs / 353,3 µs | 472.5 µs / 472,5 µs |
+| 300 km / 300 km | 103.6 µs / 103,6 µs | 166.3 µs / 166,3 µs | 240.2 µs / 240,2 µs |
+| 500 km / 500 km | 64.1 µs / 64,1 µs | 104.8 µs / 104,8 µs | 154.3 µs / 154,3 µs |
+| 800 km / 800 km | 40.6 µs / 40,6 µs | 66.7 µs / 66,7 µs | 99.1 µs / 99,1 µs |
+| 1,000 km / 1.000 km | 32.5 µs / 32,5 µs | 53.6 µs / 53,6 µs | 79.8 µs / 79,8 µs |
+| 1,500 km / 1.500 km | 21.7 µs / 21,7 µs | 35.9 µs / 35,9 µs | 53.5 µs / 53,5 µs |
+
+| Assumed clean groundwave window / Janela limpa de onda de solo assumida | Max radius at assumed h=70 km / Raio máximo a h=70 km assumidos | h=90 km / h=90 km | h=110 km / h=110 km |
+|---:|---:|---:|---:|
+| 30 µs / 30 µs | 1,085.1 km / 1.085,1 km | 1,796.7 km / 1.796,7 km | 2,686.3 km / 2.686,3 km |
+| 50 µs / 50 µs | 646.3 km / 646,3 km | 1,073.3 km / 1.073,3 km | 1,607.0 km / 1.607,0 km |
+| 100 µs / 100 µs | 311.9 km / 311,9 km | 525.4 km / 525,4 km | 792.2 km / 792,2 km |
+
+Reading: separation shrinks with distance, so the far edge of coverage is exactly where groundwave and skywave are hardest to tell apart — at an assumed 90 km reflection height the skywave trails by about 353 µs at 100 km but only about 54 µs at 1,000 km and about 36 µs at 1,500 km, and a lower assumed reflection height separates less at every distance. Inverted, if a receiver design needs an assumed 50 µs of clean groundwave before the skywave arrives, geometry alone caps the usable radius near 1,073 km at that height (near 646 km at an assumed 70 km); an assumed 100 µs window caps it near 525 km. A coverage circle drawn from daytime or groundwave-only range therefore overstates the night service area. Consequences for the plan: day and night service radii are published separately, the reference receiver's gating window is a stated specification rather than a vendor detail, and the pilot measures the day/night difference in residual and availability per distance stratum, including season and solar conditions — accuracy measured only by day is not 24-hour accuracy, and station spacing sized on daytime range silently fails at night at the coverage edge.
+
+Leitura: a separação encolhe com a distância, logo a borda distante da cobertura é exatamente onde onda de solo e onda celeste são mais difíceis de distinguir — com altura de reflexão assumida de 90 km a onda celeste atrasa cerca de 353 µs a 100 km, mas só cerca de 54 µs a 1.000 km e cerca de 36 µs a 1.500 km, e altura de reflexão assumida menor separa menos em toda distância. Invertendo, se um desenho de receptor precisa de 50 µs assumidos de onda de solo limpa antes da chegada da onda celeste, a geometria sozinha limita o raio utilizável a cerca de 1.073 km nessa altura (cerca de 646 km a 70 km assumidos); uma janela assumida de 100 µs limita a cerca de 525 km. Círculo de cobertura desenhado a partir de alcance diurno ou só de onda de solo, portanto, superestima a área de serviço noturna. Consequências para o plano: raios de serviço de dia e de noite são publicados separadamente, a janela de separação (gating) do receptor de referência é especificação declarada e não detalhe de fornecedor, e o piloto mede a diferença dia/noite de resíduo e disponibilidade por estrato de distância, incluindo estação do ano e condições solares — precisão medida só de dia não é precisão de 24 horas, e espaçamento de estações dimensionado pelo alcance diurno falha em silêncio à noite na borda da cobertura.
+
+## eLoran groundwave attenuation / Atenuação da onda de solo do eLoran
+
+The groundwave loses strength with distance twice over: geometric spreading (20×log10(d/d0) dB beyond a reference distance d0) and extra attenuation over the ground it travels, which depends on ground conductivity along the path — sea water and wet lowland carry the signal far, dry or rocky ground eats it. This model adds an assumed linear attenuation term (alpha dB per 100 km beyond d0) and solves for the radius where total loss spends an assumed field-strength margin above the receiver threshold at d0. Margin, reference distance and alpha values are stated assumptions for sensitivity, not measurements of Brazilian soil: real attenuation is not linear in distance, varies with season and moisture, and must be measured path by path before any radius is promised.
+
+A onda de solo perde força com a distância duas vezes: espalhamento geométrico (20×log10(d/d0) dB além de uma distância de referência d0) e atenuação extra sobre o solo que atravessa, que depende da condutividade ao longo do trajeto — mar e baixada úmida carregam o sinal longe, solo seco ou rochoso consome o sinal. Este modelo soma um termo de atenuação linear assumido (alfa dB por 100 km além de d0) e resolve o raio em que a perda total consome uma margem assumida de intensidade de campo acima do limiar do receptor em d0. Margem, distância de referência e valores de alfa são premissas declaradas para sensibilidade, não medições de solo brasileiro: a atenuação real não é linear na distância, varia com estação do ano e umidade, e precisa ser medida trajeto a trajeto antes de qualquer raio ser prometido.
+
+| Assumed attenuation / Atenuação assumida | Max radius (assumed 40 dB margin at 100 km) / Raio máximo (margem assumida de 40 dB a 100 km) | Station lower bound, triple coverage / Limite inferior de estações, cobertura tripla | Extra loss at assumed 1,000 km / Perda extra a 1.000 km assumidos | Power multiplier to hold 1,000 km / Multiplicador de potência para segurar 1.000 km |
+|---:|---:|---:|---:|---:|
+| 0 dB/100 km / 0 dB/100 km | 10,000.0 km / 10.000,0 km | 0.12 / 0,12 | 0.0 dB / 0,0 dB | 1.0× / 1,0× |
+| 1 dB/100 km / 1 dB/100 km | 1,659.9 km / 1.659,9 km | 4.22 / 4,22 | 9.0 dB / 9,0 dB | 7.9× / 7,9× |
+| 2 dB/100 km / 2 dB/100 km | 1,070.4 km / 1.070,4 km | 10.14 / 10,14 | 18.0 dB / 18,0 dB | 63.1× / 63,1× |
+| 3 dB/100 km / 3 dB/100 km | 823.0 km / 823,0 km | 17.15 / 17,15 | 27.0 dB / 27,0 dB | 501.2× / 501,2× |
+| 4 dB/100 km / 4 dB/100 km | 682.8 km / 682,8 km | 24.91 / 24,91 | 36.0 dB / 36,0 dB | 3,981.1× / 3.981,1× |
+
+Reading: attenuation, not spreading, sets the radius — spreading alone would reach about 10,000 km under the assumed margin (a bound, not a coverage claim; its station bound below one station is the tell), while assumed attenuation of 1–4 dB/100 km caps the radius between about 1,660 km and about 683 km, and the triple-coverage station lower bound roughly doubles between the 2 and 4 dB/100 km assumptions (about 10 to about 25 stations). Power does not buy the radius back: holding an assumed 1,000 km target needs about 63× the spreading-only power at 2 dB/100 km and about 501× at 3 dB/100 km. Consequences for the plan: usable radius is published per path class (coast, wet lowland, dry interior, rocky shield), the pilot measures field strength along representative Brazilian paths per season, and station count and spacing are fixed only after that measurement — a national station count announced before Brazilian path attenuation is measured is a guess wearing a uniform, and spacing sized on coastal paths silently fails over dry interior ground.
+
+Leitura: quem define o raio é a atenuação, não o espalhamento — espalhamento sozinho alcançaria cerca de 10.000 km sob a margem assumida (um limite, não promessa de cobertura; o limite de estações abaixo de uma entrega isso), enquanto atenuação assumida de 1–4 dB/100 km limita o raio entre cerca de 1.660 km e cerca de 683 km, e o limite inferior de estações com cobertura tripla quase dobra entre as premissas de 2 e 4 dB/100 km (cerca de 10 para cerca de 25 estações). Potência não compra o raio de volta: segurar um alvo assumido de 1.000 km pede cerca de 63× a potência do caso só-espalhamento a 2 dB/100 km e cerca de 501× a 3 dB/100 km. Consequências para o plano: raio utilizável publicado por classe de trajeto (litoral, baixada úmida, interior seco, escudo rochoso), piloto medindo intensidade de campo ao longo de trajetos brasileiros representativos por estação do ano, e contagem e espaçamento de estações fixados só depois dessa medição — número nacional de estações anunciado antes de medir a atenuação em trajetos brasileiros é chute com uniforme, e espaçamento dimensionado em trajetos costeiros falha em silêncio sobre solo seco do interior.
+
+## Positioning bandwidth and thermal-noise floor / Largura de banda de posicionamento e piso de ruído térmico
+
+For a flat occupied spectrum of width B, the RMS bandwidth is B/sqrt(12) and the Cramér-Rao bound on one-way range from delay estimation is c / (2π·B_rms·sqrt(2·SNR)), with SNR the post-correlation signal-to-noise ratio. Bandwidths and SNR values are stated assumptions for sensitivity, not measurements of any operator, band or handset: real spectra are not flat, real estimators do not reach the bound, and multipath/NLOS bias sits on top of this floor and usually dominates it. The bound is a floor, never a promised accuracy. Echoes closer together than about c/B in path length cannot be separated at any SNR, so they merge into bias.
+
+Para espectro ocupado plano de largura B, a largura de banda RMS é B/sqrt(12) e o limite de Cramér-Rao da distância de ida a partir da estimativa de atraso é c / (2π·B_rms·sqrt(2·SNR)), com SNR a relação sinal-ruído pós-correlação. Larguras de banda e valores de SNR são premissas declaradas para sensibilidade, não medições de operadora, faixa ou aparelho: espectros reais não são planos, estimadores reais não atingem o limite, e o viés de multipercurso/NLOS fica por cima desse piso e em geral o domina. O limite é piso, nunca precisão prometida. Ecos com diferença de trajeto menor que cerca de c/B não se separam em SNR nenhum e se fundem em viés.
+
+| Assumed bandwidth / Largura de banda assumida | Echo-separation scale c/B / Escala de separação de ecos c/B | CRLB range sigma at assumed −10 dB / Sigma de distância CRLB a −10 dB assumidos | 0 dB / 0 dB | 10 dB / 10 dB | 20 dB / 20 dB |
+|---:|---:|---:|---:|---:|---:|
+| 1.4 MHz / 1,4 MHz | 214.14 m / 214,14 m | 263.99 m / 263,99 m | 83.48 m / 83,48 m | 26.40 m / 26,40 m | 8.35 m / 8,35 m |
+| 5 MHz / 5 MHz | 59.96 m / 59,96 m | 73.92 m / 73,92 m | 23.37 m / 23,37 m | 7.39 m / 7,39 m | 2.34 m / 2,34 m |
+| 10 MHz / 10 MHz | 29.98 m / 29,98 m | 36.96 m / 36,96 m | 11.69 m / 11,69 m | 3.70 m / 3,70 m | 1.17 m / 1,17 m |
+| 20 MHz / 20 MHz | 14.99 m / 14,99 m | 18.48 m / 18,48 m | 5.84 m / 5,84 m | 1.85 m / 1,85 m | 0.58 m / 0,58 m |
+| 50 MHz / 50 MHz | 6.00 m / 6,00 m | 7.39 m / 7,39 m | 2.34 m / 2,34 m | 0.74 m / 0,74 m | 0.23 m / 0,23 m |
+| 100 MHz / 100 MHz | 3.00 m / 3,00 m | 3.70 m / 3,70 m | 1.17 m / 1,17 m | 0.37 m / 0,37 m | 0.12 m / 0,12 m |
+
+| Thermal-floor target / Alvo de piso térmico | Required bandwidth at assumed 0 dB / Largura de banda necessária a 0 dB assumidos | At assumed 10 dB / A 10 dB assumidos |
+|---:|---:|---:|
+| 30 m / 30 m | 3.90 MHz / 3,90 MHz | 1.23 MHz / 1,23 MHz |
+| 10 m / 10 m | 11.69 MHz / 11,69 MHz | 3.70 MHz / 3,70 MHz |
+| 3 m / 3 m | 38.96 MHz / 38,96 MHz | 12.32 MHz / 12,32 MHz |
+
+Reading: thermal noise is not the binding constraint for wideband signals — at an assumed 20 MHz and 0 dB the floor is about 5.8 m, at 100 MHz about 1.2 m — but narrowband signals at low SNR cannot time their way to metres: an assumed 1.4 MHz at −10 dB floors near 264 m and even at 0 dB near 83 m, and a 10 m thermal floor needs about 11.7 MHz occupied at an assumed 0 dB while a 3 m floor needs about 39 MHz. Echo separation tells the same story from the multipath side: c/B is about 214 m at 1.4 MHz and about 15 m at 20 MHz, so reflections within that path difference are inseparable bias, not noise averaging can remove. Consequences for the plan: each stratum publishes occupied positioning bandwidth and post-correlation SNR actually delivered ("4G" or "5G" alone names neither), the thermal floor is a stated lower bound and never promised accuracy, and any metre-level claim from a narrowband, low-SNR signal is disproved by arithmetic before the pilot starts.
+
+Leitura: ruído térmico não é a restrição que limita sinais de banda larga — a 20 MHz e 0 dB assumidos o piso é cerca de 5,8 m, a 100 MHz cerca de 1,2 m — mas sinal estreito com SNR baixo não cronometra até metros: 1,4 MHz assumidos a −10 dB têm piso perto de 264 m e mesmo a 0 dB perto de 83 m, e um piso térmico de 10 m pede cerca de 11,7 MHz ocupados a 0 dB assumidos, enquanto um de 3 m pede cerca de 39 MHz. A separação de ecos conta a mesma história pelo lado do multipercurso: c/B é cerca de 214 m a 1,4 MHz e cerca de 15 m a 20 MHz, logo reflexões dentro dessa diferença de trajeto são viés inseparável, não ruído que média remova. Consequências para o plano: cada estrato publica largura de banda ocupada de posicionamento e SNR pós-correlação efetivamente entregue ("4G" ou "5G" sozinhos não nomeiam nenhum dos dois), o piso térmico é limite inferior declarado e nunca precisão prometida, e afirmação de metros a partir de sinal estreito e SNR baixo está refutada pela aritmética antes de o piloto começar.
+
+## Local jamming denial radius / Raio de negação por interferência local
+
+Exact scaling arithmetic, not a propagation measurement. Start from an assumed scenario: a jammer of assumed reference power (1 W) denies service out to an assumed reference radius (10 km) against a weak reference signal. If the desired terrestrial signal arrives at the receiver stronger by an assumed margin of M dB, the same jammer must come closer by a factor 10^(−M/(10n)) to deliver the same jammer-to-signal ratio, where n is the assumed path-loss exponent (2 = free space; larger values stand for obstructed paths, where the jammer also fades faster). Restoring the original radius instead takes 10^(M/10) times the jammer power, independent of n. Margins, exponents, reference radius and reference power are stated assumptions for sensitivity, not measurements of any band, transmitter or receiver: real denial also depends on waveform, processing gain, antennas and terrain, and a jammer close enough beats any layer.
+
+Aritmética exata de escala, não medição de propagação. Parte-se de um cenário assumido: um interferidor de potência de referência assumida (1 W) nega o serviço até um raio de referência assumido (10 km) contra um sinal fraco de referência. Se o sinal terrestre desejado chega ao receptor mais forte por uma margem assumida de M dB, o mesmo interferidor precisa se aproximar por um fator 10^(−M/(10n)) para entregar a mesma relação interferidor/sinal, onde n é o expoente assumido de perda de trajeto (2 = espaço livre; valores maiores representam trajetos obstruídos, onde o interferidor também atenua mais rápido). Restaurar o raio original pede, em vez disso, 10^(M/10) vezes a potência do interferidor, independente de n. Margens, expoentes, raio e potência de referência são premissas declaradas para sensibilidade, não medições de faixa, transmissor ou receptor: a negação real também depende de forma de onda, ganho de processamento, antenas e terreno, e um interferidor perto o bastante vence qualquer camada.
+
+| Assumed desired-signal margin / Margem assumida do sinal desejado | Denial radius, exponent 2 / Raio de negação, expoente 2 | Exponent 3 / Expoente 3 | Exponent 4 / Expoente 4 | Denied area, exponent 2 / Área negada, expoente 2 | Jammer power multiplier to restore 10 km / Multiplicador de potência para restaurar 10 km |
+|---:|---:|---:|---:|---:|---:|
+| 0 dB / 0 dB | 10,000 m / 10.000 m | 10,000 m / 10.000 m | 10,000 m / 10.000 m | 314.16 km² / 314,16 km² | 1× / 1× |
+| 20 dB / 20 dB | 1,000 m / 1.000 m | 2,154.43 m / 2.154,43 m | 3,162.28 m / 3.162,28 m | 3.14 km² / 3,14 km² | 100× / 100× |
+| 40 dB / 40 dB | 100 m / 100 m | 464.16 m / 464,16 m | 1,000 m / 1.000 m | 0.03 km² / 0,03 km² | 10,000× / 10.000× |
+| 60 dB / 60 dB | 10 m / 10 m | 100 m / 100 m | 316.23 m / 316,23 m | 0.0003 km² / 0,0003 km² | 1,000,000× / 1.000.000× |
+
+| Target denial radius / Raio de negação alvo | Required jammer power at assumed 0 dB margin / Potência necessária a 0 dB assumidos | At assumed +40 dB / A +40 dB assumidos | At assumed +60 dB / A +60 dB assumidos |
+|---:|---:|---:|---:|
+| 100 m / 100 m | 0.0001 W / 0,0001 W | 1 W / 1 W | 100 W / 100 W |
+| 1,000 m / 1.000 m | 0.01 W / 0,01 W | 100 W / 100 W | 10,000 W / 10.000 W |
+| 10,000 m / 10.000 m | 1 W / 1 W | 10,000 W / 10.000 W | 1,000,000 W / 1.000.000 W |
+
+Reading: a stronger terrestrial signal shrinks the deniable area, it does not abolish denial — against the assumed 10 km reference radius, an assumed +40 dB margin cuts the denial radius to about 100 m at exponent 2 (about 464 m at exponent 3, about 1 km at exponent 4) and the denied area from about 314 km² to about 0.03 km², while restoring the 10 km radius takes 10,000× the jammer power; an assumed +60 dB margin cuts the exponent-2 radius to about 10 m. Inverted, denying an assumed 1 km radius takes an assumed 0.01 W against the weak reference but about 100 W against a +40 dB signal and about 10 kW against +60 dB, under the same assumed reference. Consequences for the plan: each layer and stratum publishes the measured desired-signal margin and denial-radius scenarios with the exponent stated, interference detection/localisation and a degraded mode are requirements, and "terrestrial" is never presented as "immune" — the honest claim is that jamming a strong terrestrial layer is a local, power-hungry, findable event, not a regional outage from a pocket device.
+
+Leitura: sinal terrestre mais forte encolhe a área negável, não elimina a negação — contra o raio de referência assumido de 10 km, uma margem assumida de +40 dB reduz o raio de negação para cerca de 100 m com expoente 2 (cerca de 464 m com expoente 3, cerca de 1 km com expoente 4) e a área negada de cerca de 314 km² para cerca de 0,03 km², enquanto restaurar o raio de 10 km pede 10.000× a potência do interferidor; uma margem assumida de +60 dB reduz o raio a cerca de 10 m com expoente 2. Invertendo, negar um raio assumido de 1 km pede 0,01 W assumidos contra a referência fraca, mas cerca de 100 W contra um sinal de +40 dB e cerca de 10 kW contra +60 dB, sob a mesma referência assumida. Consequências para o plano: cada camada e estrato publica a margem de sinal desejado medida e cenários de raio de negação com o expoente declarado, detecção/localização de interferência e modo degradado são requisitos, e "terrestre" nunca é apresentado como "imune" — a afirmação honesta é que interferir numa camada terrestre forte é evento local, faminto de potência e localizável, não apagão regional a partir de um aparelho de bolso.
+
+## Two-way time-transfer asymmetry / Assimetria da transferência de tempo de ida e volta
+
+Exact arithmetic, not a measurement of any fibre route or equipment. Two-way time transfer estimates clock offset assuming forward and reverse delays are equal; half their difference (the asymmetry) lands directly in the estimated offset. Assumed refractive index 1.47 converts fibre-length asymmetry to delay asymmetry (n·L/c); equipment asymmetry is stated directly in nanoseconds; the thermal row assumes separate fibres per direction and an assumed delay coefficient of 40 ps/km/K acting differentially — the same fibre used both ways shares most thermal delay and cancels it. All values are stated assumptions for sensitivity.
+
+Aritmética exata, não medição de rota de fibra ou equipamento. A transferência de tempo de ida e volta estima o desvio do relógio supondo atrasos de ida e volta iguais; metade da diferença (a assimetria) cai direto no desvio estimado. O índice de refração assumido de 1,47 converte assimetria de comprimento de fibra em assimetria de atraso (n·L/c); a assimetria de equipamento é declarada direto em nanossegundos; a linha térmica supõe fibras separadas por sentido e coeficiente de atraso assumido de 40 ps/km/K agindo diferencialmente — a mesma fibra nos dois sentidos compartilha a maior parte do atraso térmico e o cancela. Todos os valores são premissas declaradas para sensibilidade.
+
+| Assumed fibre asymmetry / Assimetria de fibra assumida | Delay asymmetry / Assimetria de atraso | Clock error (half) / Erro de relógio (metade) | Range equivalent / Equivalente de distância |
+|---:|---:|---:|---:|
+| 0 m / 0 m | 0 ns / 0 ns | 0 ns / 0 ns | 0 m / 0 m |
+| 1 m / 1 m | 4.90 ns / 4,90 ns | 2.45 ns / 2,45 ns | 0.73 m / 0,73 m |
+| 10 m / 10 m | 49.03 ns / 49,03 ns | 24.52 ns / 24,52 ns | 7.35 m / 7,35 m |
+| 100 m / 100 m | 490.34 ns / 490,34 ns | 245.17 ns / 245,17 ns | 73.50 m / 73,50 m |
+| 1,000 m / 1.000 m | 4,903.39 ns / 4.903,39 ns | 2,451.70 ns / 2.451,70 ns | 735.00 m / 735,00 m |
+
+| Assumed equipment asymmetry / Assimetria de equipamento assumida | Clock error / Erro de relógio | Range equivalent / Equivalente de distância |
+|---:|---:|---:|
+| 20 ns / 20 ns | 10 ns / 10 ns | 3.00 m / 3,00 m |
+| 100 ns / 100 ns | 50 ns / 50 ns | 14.99 m / 14,99 m |
+| 200 ns / 200 ns | 100 ns / 100 ns | 29.98 m / 29,98 m |
+| 1,000 ns / 1.000 ns | 500 ns / 500 ns | 149.90 m / 149,90 m |
+
+| Range budget / Orçamento de distância | Time budget / Orçamento de tempo | Max fibre asymmetry / Assimetria máxima de fibra | Max equipment asymmetry / Assimetria máxima de equipamento |
+|---:|---:|---:|---:|
+| 3 m / 3 m | 10.01 ns / 10,01 ns | 4.08 m / 4,08 m | 20.01 ns / 20,01 ns |
+| 10 m / 10 m | 33.36 ns / 33,36 ns | 13.61 m / 13,61 m | 66.71 ns / 66,71 ns |
+| 30 m / 30 m | 100.07 ns / 100,07 ns | 40.82 m / 40,82 m | 200.14 ns / 200,14 ns |
+
+| Assumed separate-fibre route × differential temperature / Rota assumida em fibras separadas × temperatura diferencial | Delay asymmetry / Assimetria de atraso | Clock error / Erro de relógio | Range equivalent / Equivalente de distância |
+|---:|---:|---:|---:|
+| 10 km × 1 K / 10 km × 1 K | 0.40 ns / 0,40 ns | 0.20 ns / 0,20 ns | 0.06 m / 0,06 m |
+| 100 km × 1 K / 100 km × 1 K | 4.00 ns / 4,00 ns | 2.00 ns / 2,00 ns | 0.60 m / 0,60 m |
+| 100 km × 10 K / 100 km × 10 K | 40.00 ns / 40,00 ns | 20.00 ns / 20,00 ns | 6.00 m / 6,00 m |
+| 1,000 km × 1 K / 1.000 km × 1 K | 40.00 ns / 40,00 ns | 20.00 ns / 20,00 ns | 6.00 m / 6,00 m |
+| 1,000 km × 10 K / 1.000 km × 10 K | 400.00 ns / 400,00 ns | 200.00 ns / 200,00 ns | 59.96 m / 59,96 m |
+
+Reading: the asymmetry budget is metres of fibre, not kilometres of route — at the assumed index, 10 m of direction-to-direction fibre difference already costs about 24.5 ns (7.35 m equivalent) and 100 m costs 73.5 m, while a 10 m range budget tolerates only about 13.6 m of fibre asymmetry or about 66.7 ns of uncalibrated equipment asymmetry; separate fibres add a thermal term that reaches about 60 m equivalent on an assumed 1,000 km route with a 10 K differential. Consequences for the plan: every time link publishes a calibrated asymmetry budget (same-fibre bidirectional where possible, equipment delay calibration, re-measurement after any route, fibre or equipment change — a maintenance reroute silently rewrites the clock), continuous comparison against a second independent route or layer, and an alarm when asymmetry drift eats the budget; fibre time distribution without that budget cannot claim tens-of-nanoseconds synchronization.
+
+Leitura: o orçamento de assimetria é de metros de fibra, não de quilômetros de rota — no índice assumido, 10 m de diferença de fibra entre sentidos já custam cerca de 24,5 ns (7,35 m equivalentes) e 100 m custam 73,5 m, enquanto um orçamento de distância de 10 m tolera só cerca de 13,6 m de assimetria de fibra ou cerca de 66,7 ns de assimetria de equipamento não calibrada; fibras separadas somam um termo térmico que chega a cerca de 60 m equivalentes numa rota assumida de 1.000 km com 10 K de diferença. Consequências para o plano: cada enlace de tempo publica orçamento de assimetria calibrado (mesma fibra bidirecional onde possível, calibração de atraso de equipamento, remedida após qualquer troca de rota, fibra ou equipamento — um desvio de manutenção reescreve o relógio em silêncio), comparação contínua contra uma segunda rota ou camada independente, e alarme quando a deriva de assimetria consome o orçamento; distribuição de tempo por fibra sem esse orçamento não pode afirmar sincronização de dezenas de nanossegundos.
+
+## Receiver near-far dynamic range / Faixa dinâmica perto-longe do receptor
+
+Exact scaling arithmetic, not a measurement of any handset, transmitter or band. A fix needs several transmitters at once, but the nearest can be far closer than the farthest still needed for geometry and redundancy. With assumed equal transmit power and assumed path-loss exponent n, the received-power spread is 10·n·log10(far/near) dB; converter bits use the ideal ~6.02 dB/bit (plus 1.76 dB) relation and exclude noise/fading headroom. Residual interference is the assumed near-far spread minus assumed code/time suppression. Real spreads also depend on transmit-power differences, antennas, shadowing and muting/power-control design.
+
+Aritmética exata de escala, não medição de aparelho, transmissor ou faixa. A posição pede vários transmissores ao mesmo tempo, mas o mais próximo pode estar muito mais perto que o mais distante ainda necessário para geometria e redundância. Com potência transmitida igual assumida e expoente assumido de perda de trajeto n, a dispersão de potência recebida é 10·n·log10(distante/próximo) dB; os bits de conversor usam a relação ideal de ~6,02 dB/bit (mais 1,76 dB) e excluem margem de ruído/desvanecimento. A interferência residual é a dispersão perto-longe assumida menos a supressão assumida por código/tempo. Dispersões reais também dependem de diferenças de potência transmitida, antenas, sombreamento e desenho de silenciamento/controle de potência.
+
+| Assumed far/near distance ratio / Razão de distâncias distante/próximo assumida | Spread, exponent 2 / Dispersão, expoente 2 | Exponent 3 / Expoente 3 | Exponent 3.5 / Expoente 3,5 | Exponent 4 / Expoente 4 | Converter bits at exponent 3.5 / Bits de conversor no expoente 3,5 |
+|---:|---:|---:|---:|---:|---:|
+| 10 / 10 | 20 dB / 20 dB | 30 dB / 30 dB | 35 dB / 35 dB | 40 dB / 40 dB | 6 / 6 |
+| 30 / 30 | 29.54 dB / 29,54 dB | 44.31 dB / 44,31 dB | 51.70 dB / 51,70 dB | 59.08 dB / 59,08 dB | 9 / 9 |
+| 100 / 100 | 40 dB / 40 dB | 60 dB / 60 dB | 70 dB / 70 dB | 80 dB / 80 dB | 12 / 12 |
+| 300 / 300 | 49.54 dB / 49,54 dB | 74.31 dB / 74,31 dB | 86.70 dB / 86,70 dB | 99.08 dB / 99,08 dB | 15 / 15 |
+| 1,000 / 1.000 | 60 dB / 60 dB | 90 dB / 90 dB | 105 dB / 105 dB | 120 dB / 120 dB | 18 / 18 |
+
+| Dynamic-range budget / Orçamento de faixa dinâmica | Max distance ratio, exponent 2 / Razão máxima, expoente 2 | Exponent 3 / Expoente 3 | Exponent 3.5 / Expoente 3,5 | Exponent 4 / Expoente 4 |
+|---:|---:|---:|---:|---:|
+| 40 dB / 40 dB | 100 / 100 | 21.54 / 21,54 | 13.89 / 13,89 | 10 / 10 |
+| 60 dB / 60 dB | 1,000 / 1.000 | 100 / 100 | 51.79 / 51,79 | 31.62 / 31,62 |
+| 80 dB / 80 dB | 10,000 / 10.000 | 464.16 / 464,16 | 193.07 / 193,07 | 100 / 100 |
+
+| Assumed suppression / Supressão assumida | Residual interference above far signal at assumed 70 dB near-far / Interferência residual acima do sinal distante a 70 dB perto-longe assumidos |
+|---:|---:|
+| 20 dB / 20 dB | 50 dB / 50 dB |
+| 30 dB / 30 dB | 40 dB / 40 dB |
+| 40 dB / 40 dB | 30 dB / 30 dB |
+| 50 dB / 50 dB | 20 dB / 20 dB |
+| 60 dB / 60 dB | 10 dB / 10 dB |
+
+Reading: coverage counted in transmitters is not coverage usable by a receiver — at an assumed far/near ratio of 100 and exponent 3.5 the received-power spread is already 70 dB (about 12 converter bits before any noise or fading headroom), a 60 dB dynamic-range budget spans only about a 52× distance ratio at that exponent, and 40 dB of assumed code/time suppression still leaves the near transmitter's residual 30 dB above the far signal geometry needs. Consequences for the plan: each layer and stratum publishes the measured received-power spread between nearest and farthest usable transmitters, the receiver dynamic range and suppression/cancellation it requires, and the network mitigations (coordinated muting, power control, time separation) applied when the spread exceeds the budget; pilot strata report usable transmitters after near-far limits, not transmitters merely detectable one at a time.
+
+Leitura: cobertura contada em transmissores não é cobertura utilizável por um receptor — com razão distante/próximo assumida de 100 e expoente 3,5, a dispersão de potência recebida já é de 70 dB (cerca de 12 bits de conversor antes de qualquer margem de ruído ou desvanecimento), um orçamento de faixa dinâmica de 60 dB alcança só cerca de 52× de razão de distâncias nesse expoente, e 40 dB de supressão assumida por código/tempo ainda deixam o resíduo do transmissor próximo 30 dB acima do sinal distante de que a geometria precisa. Consequências para o plano: cada camada e estrato publica a dispersão medida de potência recebida entre o transmissor utilizável mais próximo e o mais distante, a faixa dinâmica e a supressão/cancelamento exigidos do receptor, e as mitigações de rede (silenciamento coordenado, controle de potência, separação no tempo) aplicadas quando a dispersão passa do orçamento; os estratos do piloto reportam transmissores utilizáveis depois dos limites perto-longe, não transmissores apenas detectáveis um de cada vez.
+
+## Indoor penetration loss / Perda de penetração em interiores
+
+Exact scaling arithmetic, not a measurement of any building, band or handset. An assumed extra penetration loss L (dB) on every path shrinks the usable radius by 10^(−L/(10·n)) at assumed path-loss exponent n and the covered area — hence the mean usable-transmitter count at uniform density — by the square of that factor. The probability of keeping at least four usable transmitters (the 2D pseudorange minimum) is a Poisson count at the reduced mean, starting from an assumed outdoor mean of 10 and an assumed outdoor usable radius of 1,000 m; real sites cluster, so this is a sensitivity bound, not a survey. Compensation is 10^(L/10) in transmit power, or the same factor in averaging/integration time at fixed power from an assumed 0.1 s outdoor fix. Real penetration varies with material, floor, frequency and openings, and surviving paths are usually the reflected (NLOS) ones.
+
+Aritmética exata de escala, não medição de edifício, faixa ou aparelho. Uma perda extra assumida de penetração L (dB) em cada trajeto encolhe o raio utilizável por 10^(−L/(10·n)) no expoente assumido de perda de trajeto n e a área coberta — logo a contagem média de transmissores utilizáveis a densidade uniforme — pelo quadrado desse fator. A probabilidade de manter pelo menos quatro transmissores utilizáveis (o mínimo 2D em pseudodistância) é uma contagem de Poisson na média reduzida, partindo de média externa assumida de 10 e raio utilizável externo assumido de 1.000 m; sítios reais se agrupam, portanto é limite de sensibilidade, não levantamento. A compensação é 10^(L/10) em potência transmitida, ou o mesmo fator em tempo de média/integração a potência fixa a partir de posição externa assumida de 0,1 s. A penetração real varia com material, andar, frequência e aberturas, e os trajetos que sobrevivem costumam ser os refletidos (NLOS).
+
+| Assumed penetration loss / Perda de penetração assumida | Radius factor, exponent 3.5 / Fator de raio, expoente 3,5 | Usable radius / Raio utilizável | Area factor / Fator de área | Mean usable transmitters / Média de transmissores utilizáveis | P(at least 4 usable) / P(pelo menos 4 utilizáveis) |
+|---:|---:|---:|---:|---:|---:|
+| 0 dB / 0 dB | 1.0000 / 1,0000 | 1,000.0 m / 1.000,0 m | 1.0000 / 1,0000 | 10.000 / 10,000 | 98.97% / 98,97% |
+| 10 dB / 10 dB | 0.5179 / 0,5179 | 517.9 m / 517,9 m | 0.2683 / 0,2683 | 2.683 / 2,683 | 28.21% / 28,21% |
+| 20 dB / 20 dB | 0.2683 / 0,2683 | 268.3 m / 268,3 m | 0.0720 / 0,0720 | 0.720 / 0,720 | 0.63% / 0,63% |
+| 30 dB / 30 dB | 0.1389 / 0,1389 | 138.9 m / 138,9 m | 0.0193 / 0,0193 | 0.193 / 0,193 | 0.00% / 0,00% |
+| 40 dB / 40 dB | 0.0720 / 0,0720 | 72.0 m / 72,0 m | 0.0052 / 0,0052 | 0.052 / 0,052 | 0.00% / 0,00% |
+
+| Assumed penetration loss / Perda de penetração assumida | P(at least 4), exponent 2 / P(pelo menos 4), expoente 2 | Exponent 3 / Expoente 3 | Exponent 3.5 / Expoente 3,5 | Exponent 4 / Expoente 4 | Compensation power factor / Fator de potência de compensação | Integration time at fixed power / Tempo de integração a potência fixa |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 dB / 0 dB | 98.97% / 98,97% | 98.97% / 98,97% | 98.97% / 98,97% | 98.97% / 98,97% | 1× / 1× | 0.10 s / 0,10 s |
+| 10 dB / 10 dB | 1.90% / 1,90% | 17.18% / 17,18% | 28.21% / 28,21% | 38.91% / 38,91% | 10× / 10× | 1.00 s / 1,00 s |
+| 20 dB / 20 dB | 0.00% / 0,00% | 0.13% / 0,13% | 0.63% / 0,63% | 1.90% / 1,90% | 100× / 100× | 10.00 s / 10,00 s |
+| 30 dB / 30 dB | 0.00% / 0,00% | 0.00% / 0,00% | 0.00% / 0,00% | 0.03% / 0,03% | 1,000× / 1.000× | 100.00 s / 100,00 s |
+| 40 dB / 40 dB | 0.00% / 0,00% | 0.00% / 0,00% | 0.00% / 0,00% | 0.00% / 0,00% | 10,000× / 10.000× | 1,000.00 s / 1.000,00 s |
+
+Reading: outdoor coverage does not walk indoors — from an assumed outdoor mean of 10 usable transmitters (98.97% chance of at least four), an assumed 10 dB of building penetration at exponent 3.5 already leaves only about a 28% chance of keeping the four-transmitter minimum, and 20 dB shrinks the usable radius to about 268 m of an assumed 1 km, the mean count to 0.72 and the chance of four to 0.63%; buying 20 dB back costs 100× power or 100× integration time (an assumed 0.1 s fix becomes 10 s), and the surviving paths are disproportionately reflected. Consequences for the plan: indoor strata are measured and published separately per building class, floor and depth — penetration loss, mean usable transmitters and P(at least four), not an outdoor coverage circle — critical indoor sites get indoor anchors or another declared layer, and no urban coverage claim is valid without stating where inside the building it holds.
+
+Leitura: cobertura externa não entra no edifício — de uma média externa assumida de 10 transmissores utilizáveis (98,97% de chance de pelo menos quatro), 10 dB assumidos de penetração a expoente 3,5 já deixam só cerca de 28% de chance de manter o mínimo de quatro transmissores, e 20 dB encolhem o raio utilizável para cerca de 268 m de 1 km assumido, a contagem média para 0,72 e a chance de quatro para 0,63%; comprar 20 dB de volta custa 100× em potência ou 100× em tempo de integração (posição assumida de 0,1 s vira 10 s), e os trajetos sobreviventes são desproporcionalmente refletidos. Consequências para o plano: estratos internos são medidos e publicados separadamente por classe de edifício, andar e profundidade — perda de penetração, média de transmissores utilizáveis e P(pelo menos quatro), não um círculo de cobertura externa —, sítios internos críticos recebem âncoras internas ou outra camada declarada, e nenhuma afirmação de cobertura urbana vale sem dizer onde dentro do edifício ela se sustenta.
+
+## Timestamp quantization / Quantização do carimbo de tempo
+
+Exact uniform-quantization arithmetic, not a measurement of any handset, transmitter or clock. A timestamp recorded in steps of q carries a uniform error on [−q/2, q/2] with sigma q/√12; in a one-way pseudorange that is c·q/√12 metres of range sigma before any radio noise, multipath or synchronisation error, with a peak of c·q/2. A two-way (round-trip) range differences two such timestamps and halves, giving c·q/√24. Steps are stated assumptions. Averaging N readings divides sigma by √N only if the quantization phases are independent; a clock phase-locked to the measurement epoch repeats the same rounding every time and averaging buys nothing, so the averaged columns are an independence assumption, not a promise.
+
+Aritmética exata de quantização uniforme, não medição de aparelho, transmissor ou relógio. Um carimbo registrado em passos de q carrega erro uniforme em [−q/2, q/2] com sigma q/√12; numa pseudodistância de ida isso é c·q/√12 metros de sigma de distância antes de qualquer ruído de rádio, multipercurso ou erro de sincronização, com pico de c·q/2. Uma distância de ida e volta diferencia dois carimbos assim e divide por dois, dando c·q/√24. Os passos são premissas declaradas. Tirar média de N leituras divide o sigma por √N só se as fases de quantização forem independentes; relógio travado em fase com a época de medição repete o mesmo arredondamento sempre e a média não compra nada, logo as colunas de média são uma premissa de independência, não promessa.
+
+| Assumed timestamp step / Passo assumido do carimbo | One-way range sigma / Sigma de distância de ida | One-way peak / Pico de ida | Two-way range sigma / Sigma de distância de ida e volta | Sigma averaged over 100, independent phases / Sigma com média de 100, fases independentes |
+|---:|---:|---:|---:|---:|
+| 1 ns / 1 ns | 0.087 m / 0,087 m | 0.15 m / 0,15 m | 0.061 m / 0,061 m | 0.009 m / 0,009 m |
+| 10 ns / 10 ns | 0.865 m / 0,865 m | 1.50 m / 1,50 m | 0.612 m / 0,612 m | 0.087 m / 0,087 m |
+| 33 ns / 33 ns | 2.856 m / 2,856 m | 4.95 m / 4,95 m | 2.019 m / 2,019 m | 0.286 m / 0,286 m |
+| 100 ns / 100 ns | 8.654 m / 8,654 m | 14.99 m / 14,99 m | 6.119 m / 6,119 m | 0.865 m / 0,865 m |
+| 1,000 ns / 1.000 ns | 86.543 m / 86,543 m | 149.90 m / 149,90 m | 61.195 m / 61,195 m | 8.654 m / 8,654 m |
+
+| Sigma allocation for this term / Alocação de sigma para este termo | Max one-way step / Passo máximo de ida | Max two-way step / Passo máximo de ida e volta |
+|---:|---:|---:|
+| 1 m / 1 m | 11.55 ns / 11,55 ns | 16.34 ns / 16,34 ns |
+| 3 m / 3 m | 34.66 ns / 34,66 ns | 49.02 ns / 49,02 ns |
+| 10 m / 10 m | 115.55 ns / 115,55 ns | 163.41 ns / 163,41 ns |
+
+Reading: the timestamp step is an error floor no estimator can go below — an assumed 1 µs step imposes about 86.5 m of one-way range sigma (61.2 m two-way) before the radio contributes anything, an assumed 100 ns step already spends 8.65 m, and holding this term to a 3 m sigma allocation requires a step of at most about 34.7 ns one-way. Averaging rescues a coarse step only under independent quantization phases, which a phase-locked clock does not provide. Consequences for the plan: every measurement interface declares its actual timestamp step, where in the chain the stamp is taken and whether sub-step interpolation is applied; pilot strata measure the quantization residual per handset class rather than trusting the nominal stamp; and no accuracy claim below the timestamp floor of the interfaces involved is valid.
+
+Leitura: o passo do carimbo é um piso de erro abaixo do qual nenhum estimador desce — um passo assumido de 1 µs impõe cerca de 86,5 m de sigma de distância de ida (61,2 m em ida e volta) antes de o rádio contribuir com qualquer coisa, um passo assumido de 100 ns já gasta 8,65 m, e segurar este termo numa alocação de 3 m de sigma exige passo de no máximo cerca de 34,7 ns em ida. Média resgata passo grosso só sob fases de quantização independentes, que um relógio travado em fase não fornece. Consequências para o plano: cada interface de medição declara o passo real do carimbo, onde na cadeia ele é tomado e se há interpolação abaixo do passo; os estratos do piloto medem o resíduo de quantização por classe de aparelho em vez de confiar no carimbo nominal; e nenhuma afirmação de precisão abaixo do piso de carimbo das interfaces envolvidas é válida.
+
+## Air refractivity / Refratividade do ar
+
+Exact scaling arithmetic, not a measurement of any path, band or climate. Air has refractive index n = 1 + N·10⁻⁶ with N of a few hundred (assumed 300 here), so a range computed with the vacuum speed of light is too long by N·10⁻⁶ × range — about 0.3 m per kilometre at the assumed N. Correcting with a standard or assumed N leaves the residual ΔN × range; the dry-air term N_dry = 77.6·P/T (P in hPa, T in K) at the assumed 1,013 hPa and 288 K is about 272.9 ppm, and humidity adds a further term not modelled here. These are per-range biases before the estimator: a part common to all ranges can be absorbed by a receiver clock-bias term, so what reaches the position is chiefly the differential part across transmitters at different ranges and through different air; two-way ranging does not cancel it, because both directions slow by the same fraction. For the low-frequency groundwave layer the analogous propagation correction is the ASF term treated separately — this section is the air-path term for the mobile and other line-of-sight layers, and a reminder that no layer may silently use vacuum c.
+
+Aritmética exata de escala, não medição de trajeto, faixa ou clima. O ar tem índice de refração n = 1 + N·10⁻⁶ com N de algumas centenas (assumido 300 aqui), logo uma distância calculada com a velocidade da luz no vácuo fica longa demais por N·10⁻⁶ × distância — cerca de 0,3 m por quilômetro no N assumido. Corrigir com um N padrão ou assumido deixa o resíduo ΔN × distância; o termo de ar seco N_seco = 77,6·P/T (P em hPa, T em K) nos assumidos 1.013 hPa e 288 K é cerca de 272,9 ppm, e a umidade soma um termo adicional não modelado aqui. São vieses por distância antes do estimador: a parte comum a todas as distâncias pode ser absorvida por um termo de viés de relógio do receptor, logo o que chega à posição é principalmente a parte diferencial entre transmissores a distâncias diferentes e por ares diferentes; ida e volta não cancela, porque os dois sentidos atrasam na mesma fração. Para a camada de onda de solo de baixa frequência, a correção de propagação análoga é o termo ASF tratado separadamente — esta seção é o termo do trajeto no ar para a camada móvel e outras camadas em linha de visada, e um lembrete de que nenhuma camada pode usar c do vácuo em silêncio.
+
+| Assumed range / Distância assumida | Uncorrected bias at assumed N=300 ppm / Viés sem correção no N assumido de 300 ppm | Residual, ΔN=5 ppm / Resíduo, ΔN=5 ppm | ΔN=10 ppm / ΔN=10 ppm | ΔN=30 ppm / ΔN=30 ppm | ΔN=50 ppm / ΔN=50 ppm |
+|---:|---:|---:|---:|---:|---:|
+| 1 km / 1 km | 0.300 / 0,300 m | 0.005 / 0,005 m | 0.010 / 0,010 m | 0.030 / 0,030 m | 0.050 / 0,050 m |
+| 3 km / 3 km | 0.900 / 0,900 m | 0.015 / 0,015 m | 0.030 / 0,030 m | 0.090 / 0,090 m | 0.150 / 0,150 m |
+| 10 km / 10 km | 3.000 / 3,000 m | 0.050 / 0,050 m | 0.100 / 0,100 m | 0.300 / 0,300 m | 0.500 / 0,500 m |
+| 30 km / 30 km | 9.000 / 9,000 m | 0.150 / 0,150 m | 0.300 / 0,300 m | 0.900 / 0,900 m | 1.500 / 1,500 m |
+| 100 km / 100 km | 30.000 / 30,000 m | 0.500 / 0,500 m | 1.000 / 1,000 m | 3.000 / 3,000 m | 5.000 / 5,000 m |
+| 300 km / 300 km | 90.000 / 90,000 m | 1.500 / 1,500 m | 3.000 / 3,000 m | 9.000 / 9,000 m | 15.000 / 15,000 m |
+| 1,000 km / 1.000 km | 300.000 / 300,000 m | 5.000 / 5,000 m | 10.000 / 10,000 m | 30.000 / 30,000 m | 50.000 / 50,000 m |
+
+| Range budget for this term / Orçamento de distância para este termo | Max range uncorrected / Distância máxima sem correção | ΔN=5 ppm / ΔN=5 ppm | ΔN=10 ppm / ΔN=10 ppm | ΔN=30 ppm / ΔN=30 ppm | ΔN=50 ppm / ΔN=50 ppm |
+|---:|---:|---:|---:|---:|---:|
+| 1 / 1 m | 3.33 / 3,33 km | 200.00 / 200,00 km | 100.00 / 100,00 km | 33.33 / 33,33 km | 20.00 / 20,00 km |
+| 3 / 3 m | 10.00 / 10,00 km | 600.00 / 600,00 km | 300.00 / 300,00 km | 100.00 / 100,00 km | 60.00 / 60,00 km |
+| 10 / 10 m | 33.33 / 33,33 km | 2,000.00 / 2.000,00 km | 1,000.00 / 1.000,00 km | 333.33 / 333,33 km | 200.00 / 200,00 km |
+
+Weather sensitivity at the assumed state (dry term only): +10 hPa raises N by about 2.69 ppm and +10 K lowers it by about 9.48 ppm, before any humidity change — so an assumed residual of 10–30 ppm between the correction model and the actual air along the path is a weather-sized quantity, not a rounding error.
+
+Sensibilidade ao tempo no estado assumido (só termo seco): +10 hPa elevam N em cerca de 2,69 ppm e +10 K o reduzem em cerca de 9,48 ppm, antes de qualquer mudança de umidade — logo um resíduo assumido de 10–30 ppm entre o modelo de correção e o ar real ao longo do trajeto é uma quantidade do tamanho do tempo, não erro de arredondamento.
+
+Reading: vacuum c is a bias, not a constant of the system — at the assumed N=300 ppm an uncorrected 10 km range is already about 3 m too long and a 100 km range about 30 m, the whole urban budget, while the short ranges of a dense mobile layer (1–3 km assumed) keep the uncorrected term at about 0.3–0.9 m. A standard correction moves the problem to the residual: an assumed ΔN of 30 ppm still leaves about 3 m at 100 km and 30 m at 1,000 km, and holding this term to a 3 m budget allows only about 10 km uncorrected or about 100 km at ΔN=30 ppm. The common part across similar ranges can hide in the clock-bias term, which is exactly why it must be budgeted differentially rather than declared absorbed. Consequences for the plan: every layer declares its propagation-speed model (assumed refractivity or ASF equivalent, meteorological inputs and their age, correction applied per range), pilot strata publish the residual refractivity error against reference receivers at known points across seasons and weather, and no range or accuracy claim is valid for a layer that cannot state which speed of light it used.
+
+Leitura: c do vácuo é um viés, não uma constante do sistema — no N assumido de 300 ppm, uma distância de 10 km sem correção já fica cerca de 3 m longa demais e uma de 100 km cerca de 30 m, todo o orçamento urbano, enquanto as distâncias curtas de uma camada móvel densa (1–3 km assumidos) mantêm o termo sem correção em cerca de 0,3–0,9 m. Uma correção padrão transfere o problema para o resíduo: um ΔN assumido de 30 ppm ainda deixa cerca de 3 m a 100 km e 30 m a 1.000 km, e segurar este termo num orçamento de 3 m permite só cerca de 10 km sem correção ou cerca de 100 km a ΔN=30 ppm. A parte comum entre distâncias parecidas pode se esconder no termo de viés de relógio, e é exatamente por isso que ele precisa ser orçado diferencialmente em vez de declarado absorvido. Consequências para o plano: cada camada declara seu modelo de velocidade de propagação (refratividade assumida ou equivalente ASF, entradas meteorológicas e sua idade, correção aplicada por distância), os estratos do piloto publicam o erro residual de refratividade contra receptores de referência em pontos conhecidos ao longo de estações e tempos, e nenhuma afirmação de distância ou precisão vale para uma camada que não sabe dizer qual velocidade da luz usou.
+
+## Earth rotation (Sagnac term) / Rotação da Terra (termo de Sagnac)
+
+Exact first-order arithmetic, not a measurement of any path or receiver. Transmitter and receiver both rotate with the Earth, but the signal needs range/c seconds in flight (about 3.34 ms over an assumed 1,000 km) and the endpoints move during that time. A solver that uses transmitter and receiver coordinates at the same epoch, instead of emission versus reception epoch in a rotating frame, misses a term of order v_rot·range/c, where v_rot is the surface rotation speed at the latitude (ω·R_eq·cos(latitude), about 465 m/s at the equator). Only the east-west component of the path projects at first order, so the tables are the maximum (pure east-west path) at an assumed latitude of −15° (v_rot about 449 m/s); a north-south path has about zero first-order term, and opposite-direction paths carry opposite signs, so the differential across transmitters can reach twice the single-path value while any common part hides in the receiver clock bias.
+
+Aritmética exata de primeira ordem, não medição de trajeto ou receptor. Transmissor e receptor giram com a Terra, mas o sinal precisa de distância/c segundos em voo (cerca de 3,34 ms em 1.000 km assumidos) e os extremos se movem nesse intervalo. Um resolvedor que usa coordenadas de transmissor e receptor na mesma época, em vez de época de emissão versus recepção num referencial girante, perde um termo da ordem de v_rot·distância/c, onde v_rot é a velocidade de rotação da superfície na latitude (ω·R_eq·cos(latitude), cerca de 465 m/s no equador). Só a componente leste-oeste do trajeto projeta em primeira ordem, logo as tabelas são o máximo (trajeto puramente leste-oeste) na latitude assumida de −15° (v_rot cerca de 449 m/s); trajeto norte-sul tem termo de primeira ordem cerca de zero, e trajetos de sentidos opostos carregam sinais opostos, logo o diferencial entre transmissores pode chegar ao dobro do valor de um trajeto enquanto a parte comum se esconde no viés de relógio do receptor.
+
+| Assumed range / Distância assumida | Max Sagnac range term at assumed −15° / Termo máximo de Sagnac a −15° assumidos | Time equivalent / Equivalente em tempo | Propagation time / Tempo de propagação |
+|---:|---:|---:|---:|
+| 1 km / 1 km | 0.0015 / 0,0015 m | 0.005 / 0,005 ns | 0.0033 / 0,0033 ms |
+| 3 km / 3 km | 0.0045 / 0,0045 m | 0.015 / 0,015 ns | 0.0100 / 0,0100 ms |
+| 10 km / 10 km | 0.0150 / 0,0150 m | 0.050 / 0,050 ns | 0.0334 / 0,0334 ms |
+| 30 km / 30 km | 0.0450 / 0,0450 m | 0.150 / 0,150 ns | 0.1001 / 0,1001 ms |
+| 100 km / 100 km | 0.1499 / 0,1499 m | 0.500 / 0,500 ns | 0.3336 / 0,3336 ms |
+| 300 km / 300 km | 0.4496 / 0,4496 m | 1.500 / 1,500 ns | 1.0007 / 1,0007 ms |
+| 1,000 km / 1.000 km | 1.4985 / 1,4985 m | 4.999 / 4,999 ns | 3.3356 / 3,3356 ms |
+| 2,000 km / 2.000 km | 2.9971 / 2,9971 m | 9.997 / 9,997 ns | 6.6713 / 6,6713 ms |
+
+| Assumed latitude / Latitude assumida | Surface rotation speed / Velocidade de rotação da superfície | Max term at assumed 1,000 km / Termo máximo a 1.000 km assumidos |
+|---:|---:|---:|
+| 0° / 0° | 465.10 / 465,10 m/s | 1.551 / 1,551 m |
+| −5° / −5° | 463.33 / 463,33 m/s | 1.546 / 1,546 m |
+| −15° / −15° | 449.25 / 449,25 m/s | 1.499 / 1,499 m |
+| −25° / −25° | 421.52 / 421,52 m/s | 1.406 / 1,406 m |
+| −33° / −33° | 390.07 / 390,07 m/s | 1.301 / 1,301 m |
+
+| Range budget for this term / Orçamento de distância para este termo | Max east-west range uncorrected at assumed −15° / Distância leste-oeste máxima sem correção a −15° assumidos |
+|---:|---:|
+| 0.1 / 0,1 m | 66.73 / 66,73 km |
+| 0.3 / 0,3 m | 200.19 / 200,19 km |
+| 1 / 1 m | 667.31 / 667,31 km |
+| 3 / 3 m | 2,001.94 / 2.001,94 km |
+
+Reading: the term is honestly small where the mobile layer lives — about 1.5 mm/km at the assumed −15°, so millimetres at dense-mobile ranges — and honestly material where the long-range layer and nanosecond timing live: about 1.50 m (5.0 ns) at an assumed 1,000 km east-west, about 3.0 m at 2,000 km, and up to about 3.0 m of differential between opposite-direction 1,000 km paths, which no clock-bias term absorbs. Brazil's low latitudes sit near the maximum of the cosine, so a solver imported from high-latitude tuning carries its smallest case into the country where the term is near its largest; and because the sign flips with path direction, the omission does not look like a constant bias in residuals — it looks like geometry-dependent noise that east-west test routes expose and north-south routes hide. Consequences for the plan: every solver declares its rotating-frame/emission-epoch convention, pilot test vectors include east-west, west-east and north-south long-range geometries with the correction on and off, and no long-range accuracy or timing claim is valid from a solver that cannot state its epoch convention.
+
+Leitura: o termo é honestamente pequeno onde a camada móvel vive — cerca de 1,5 mm/km nos −15° assumidos, logo milímetros nas distâncias móveis densas — e honestamente material onde vivem a camada de longo alcance e o tempo em nanossegundos: cerca de 1,50 m (5,0 ns) a 1.000 km leste-oeste assumidos, cerca de 3,0 m a 2.000 km, e até cerca de 3,0 m de diferencial entre trajetos opostos de 1.000 km, que nenhum termo de viés de relógio absorve. As baixas latitudes do Brasil ficam perto do máximo do cosseno, logo um resolvedor importado de ajuste em latitude alta traz seu caso menor para o país onde o termo é quase o maior; e como o sinal inverte com o sentido do trajeto, a omissão não parece viés constante nos resíduos — parece ruído dependente de geometria que rotas de teste leste-oeste expõem e rotas norte-sul escondem. Consequências para o plano: cada resolvedor declara sua convenção de referencial girante/época de emissão, os vetores de teste do piloto incluem geometrias de longo alcance leste-oeste, oeste-leste e norte-sul com a correção ligada e desligada, e nenhuma afirmação de precisão ou de tempo em longo alcance vale de um resolvedor que não sabe dizer sua convenção de época.
+
+## Earth curvature: arc, chord and tangent plane / Curvatura da Terra: arco, corda e plano tangente
+
+Exact spherical geometry, not a measurement. A line-of-sight radio range is the straight chord between endpoints, a groundwave delay follows approximately the surface arc, and a flat local tangent-plane solver places a distant transmitter at the receiver's height instead of below the tangent plane. With an assumed spherical Earth radius of 6,371 km, arc minus chord is d − 2R·sin(d/2R), the tangent-plane drop is R·(1 − cos(d/R)) and the depression angle of a distant transmitter below the local horizontal is d/2R. Ellipticity, terrain and antenna heights are ignored; distances and radius are stated assumptions for sensitivity.
+
+Geometria esférica exata, não medição. Distância de rádio em visada direta é a corda reta entre os extremos, atraso de onda de solo segue aproximadamente o arco da superfície, e resolvedor em plano tangente local plano coloca transmissor distante na altura do receptor em vez de abaixo do plano tangente. Com raio terrestre esférico assumido de 6.371 km, arco menos corda é d − 2R·sin(d/2R), a queda abaixo do plano tangente é R·(1 − cos(d/R)) e o ângulo de depressão de um transmissor distante abaixo da horizontal local é d/2R. Elipticidade, terreno e alturas de antena são ignorados; distâncias e raio são premissas declaradas para sensibilidade.
+
+| Assumed surface distance / Distância de superfície assumida | Arc minus chord / Arco menos corda | Tangent-plane drop / Queda abaixo do plano tangente | Depression angle / Ângulo de depressão |
+|---:|---:|---:|---:|
+| 1 km / 1 km | 0.0000 / 0,0000 m | 0.08 / 0,08 m | 0.0045 / 0,0045° |
+| 3 km / 3 km | 0.0000 / 0,0000 m | 0.71 / 0,71 m | 0.0135 / 0,0135° |
+| 10 km / 10 km | 0.0010 / 0,0010 m | 7.85 / 7,85 m | 0.0450 / 0,0450° |
+| 30 km / 30 km | 0.0277 / 0,0277 m | 70.63 / 70,63 m | 0.1349 / 0,1349° |
+| 100 km / 100 km | 1.0265 / 1,0265 m | 784.79 / 784,79 m | 0.4497 / 0,4497° |
+| 300 km / 300 km | 27.7157 / 27,7157 m | 7,061.95 / 7.061,95 m | 1.3490 / 1,3490° |
+| 1,000 km / 1.000 km | 1,026.22 / 1.026,22 m | 78,319.62 / 78.319,62 m | 4.4966 / 4,4966° |
+| 2,000 km / 2.000 km | 8,202.17 / 8.202,17 m | 311,352.90 / 311.352,90 m | 8.9932 / 8,9932° |
+
+| Range budget for this term / Orçamento de distância para este termo | Max surface distance, arc/chord confusion / Distância máxima de superfície, confusão arco/corda | Max surface distance, flat tangent plane / Distância máxima de superfície, plano tangente plano |
+|---:|---:|---:|
+| 0.1 / 0,1 m | 46.01 / 46,01 km | 1.13 / 1,13 km |
+| 1 / 1 m | 99.13 / 99,13 km | 3.57 / 3,57 km |
+| 10 / 10 m | 213.57 / 213,57 km | 11.29 / 11,29 km |
+
+Reading: the two curvature terms punish different shortcuts. Arc-versus-chord confusion grows with the cube of distance, so it is honestly negligible where the dense mobile layer lives (about 1 mm at an assumed 10 km) and honestly kilometre-scale where the long-range layer lives (about 1.03 m at 100 km, about 27.7 m at 300 km, about 1,026 m at 1,000 km) — and the two layers need opposite conventions, chord for line-of-sight ranges and approximately arc for groundwave delay, so a shared solver that silently picks one is wrong for the other layer by exactly this table. The tangent-plane drop grows with the square and bites much earlier: a distant transmitter assumed at receiver height is already about 7.85 m wrong at an assumed 10 km and about 785 m wrong at 100 km, which corrupts any height constraint, elevation-dependent weighting or vertical geometry long before the chord matters; a 1 m budget allows about 99 km of arc/chord confusion but only about 3.6 km of flat plane. Consequences for the plan: every layer declares whether its modelled range is chord, arc or another convention, assistance coordinates are three-dimensional in a declared frame rather than map distances, flat solvers declare a radius of validity, and pilot test vectors include 100 km and 1,000 km geometries with the convention on and off.
+
+Leitura: os dois termos de curvatura punem atalhos diferentes. A confusão arco versus corda cresce com o cubo da distância, logo é honestamente desprezível onde vive a camada móvel densa (cerca de 1 mm a 10 km assumidos) e honestamente quilométrica onde vive a camada de longo alcance (cerca de 1,03 m a 100 km, cerca de 27,7 m a 300 km, cerca de 1.026 m a 1.000 km) — e as duas camadas precisam de convenções opostas, corda para distâncias em visada direta e aproximadamente arco para atraso de onda de solo, logo um resolvedor compartilhado que escolhe uma em silêncio erra para a outra camada exatamente por esta tabela. A queda abaixo do plano tangente cresce com o quadrado e morde muito antes: transmissor distante assumido na altura do receptor já erra cerca de 7,85 m a 10 km assumidos e cerca de 785 m a 100 km, o que corrompe qualquer restrição de altura, ponderação dependente de elevação ou geometria vertical muito antes de a corda importar; um orçamento de 1 m permite cerca de 99 km de confusão arco/corda, mas só cerca de 3,6 km de plano plano. Consequências para o plano: cada camada declara se sua distância modelada é corda, arco ou outra convenção, coordenadas de assistência são tridimensionais num referencial declarado em vez de distâncias de mapa, resolvedores planos declaram raio de validade, e os vetores de teste do piloto incluem geometrias de 100 km e 1.000 km com a convenção ligada e desligada.
+
+## Fresnel clearance: line of sight is not enough / Folga de Fresnel: visada livre não basta
+
+Exact midpoint geometry, not a measurement. The first Fresnel radius at the midpoint of a path of length D and wavelength λ is 0.5·√(λ·D); the Earth bulge at the midpoint under an assumed refraction factor k = 4/3 and assumed Earth radius of 6,371 km is D²/(8·k·R). The required tower height keeps an assumed 60% of the Fresnel radius clear above flat, obstacle-free ground with the receiver at an assumed 1.5 m: tower = 2·(bulge + 0.6·radius) − 1.5 m. The 60% fraction is an assumed design criterion for the pilot to validate, not a physical law; frequencies, distances and heights are stated sensitivity assumptions, and real usable range needs measured path profiles per terrain class.
+
+Geometria exata no ponto médio, não medição. O raio da primeira zona de Fresnel no meio de um trajeto de comprimento D e comprimento de onda λ é 0,5·√(λ·D); o bojo da Terra no ponto médio, com fator de refração assumido k = 4/3 e raio terrestre assumido de 6.371 km, é D²/(8·k·R). A altura de torre exigida mantém 60% assumidos do raio de Fresnel livres sobre terreno plano sem obstáculo, com receptor a 1,5 m assumidos: torre = 2·(bojo + 0,6·raio) − 1,5 m. A fração de 60% é critério de projeto assumido, a validar no piloto, não lei física; frequências, distâncias e alturas são premissas declaradas de sensibilidade, e o raio utilizável real exige perfil de trajeto medido por classe de terreno.
+
+| Assumed frequency / Frequência assumida | Assumed distance / Distância assumida | First Fresnel radius, midpoint / Raio da primeira zona de Fresnel, ponto médio | Earth bulge, midpoint / Bojo da Terra, ponto médio | Required tower height / Altura de torre exigida |
+|---:|---:|---:|---:|---:|
+| 700 MHz | 1 km | 10.35 / 10,35 m | 0.01 / 0,01 m | 10.95 / 10,95 m |
+| 700 MHz | 3 km | 17.92 / 17,92 m | 0.13 / 0,13 m | 20.27 / 20,27 m |
+| 700 MHz | 10 km | 32.72 / 32,72 m | 1.47 / 1,47 m | 40.71 / 40,71 m |
+| 700 MHz | 20 km | 46.27 / 46,27 m | 5.89 / 5,89 m | 65.80 / 65,80 m |
+| 900 MHz | 1 km | 9.13 / 9,13 m | 0.01 / 0,01 m | 9.48 / 9,48 m |
+| 900 MHz | 3 km | 15.81 / 15,81 m | 0.13 / 0,13 m | 17.73 / 17,73 m |
+| 900 MHz | 10 km | 28.86 / 28,86 m | 1.47 / 1,47 m | 36.07 / 36,07 m |
+| 900 MHz | 20 km | 40.81 / 40,81 m | 5.89 / 5,89 m | 59.24 / 59,24 m |
+| 1800 MHz | 1 km | 6.45 / 6,45 m | 0.01 / 0,01 m | 6.27 / 6,27 m |
+| 1800 MHz | 3 km | 11.18 / 11,18 m | 0.13 / 0,13 m | 12.18 / 12,18 m |
+| 1800 MHz | 10 km | 20.41 / 20,41 m | 1.47 / 1,47 m | 25.93 / 25,93 m |
+| 1800 MHz | 20 km | 28.86 / 28,86 m | 5.89 / 5,89 m | 44.90 / 44,90 m |
+| 3500 MHz | 1 km | 4.63 / 4,63 m | 0.01 / 0,01 m | 4.08 / 4,08 m |
+| 3500 MHz | 3 km | 8.02 / 8,02 m | 0.13 / 0,13 m | 8.38 / 8,38 m |
+| 3500 MHz | 10 km | 14.63 / 14,63 m | 1.47 / 1,47 m | 19.00 / 19,00 m |
+| 3500 MHz | 20 km | 20.69 / 20,69 m | 5.89 / 5,89 m | 35.11 / 35,11 m |
+
+Reading: the clearance bill is paid in tower height, and it is not small. At an assumed 900 MHz the Fresnel radius alone is about 28.9 m at 10 km and 40.8 m at 20 km — wider than the midpoint height of the line from an assumed 30 m tower to a handset — so 60% clearance over flat, obstacle-free ground already requires about a 36.1 m tower at 10 km and 59.2 m at 20 km, before any tree, building or hill is added, and each metre of midpoint obstacle costs two metres of tower. Lower frequency is not a free rural answer: at an assumed 700 MHz/10 km the required height rises to about 40.7 m, while at 3,500 MHz/10 km it falls to about 19.0 m, without higher frequency thereby promising the same reach. Consequences for the plan: mobile-layer spacing and site counts state frequency, clearance fraction, measured terrain profile and real existing tower heights; a usable radius derived from the radio horizon alone overstates coverage, and pilot path surveys record clearance fraction alongside received power so the 60% criterion is validated or replaced with evidence.
+
+Leitura: a conta da folga é paga em altura de torre, e não é pequena. A 900 MHz assumidos o raio de Fresnel sozinho é de cerca de 28,9 m a 10 km e 40,8 m a 20 km — mais largo que a altura no ponto médio da linha de uma torre assumida de 30 m até o aparelho —, logo folga de 60% sobre terreno plano sem obstáculo já exige torre de cerca de 36,1 m a 10 km e 59,2 m a 20 km, antes de qualquer árvore, prédio ou morro, e cada metro de obstáculo no ponto médio custa dois metros de torre. Frequência menor não é resposta rural gratuita: a 700 MHz/10 km assumidos a altura exigida sobe para cerca de 40,7 m, enquanto a 3.500 MHz/10 km cai para cerca de 19,0 m, sem que frequência maior prometa por isso o mesmo alcance. Consequências para o plano: espaçamento e contagem de sítios da camada móvel declaram frequência, fração de folga, perfil de terreno medido e altura real das torres existentes; raio utilizável derivado só do horizonte de rádio superestima cobertura, e o levantamento de trajetos do piloto registra fração de folga junto com potência recebida para validar ou substituir o critério de 60% com evidência.
+
+## Motion during integration: a fix is a window, not an instant / Movimento durante a integração: a posição é uma janela, não um instante
+
+Exact arithmetic, not a measurement. Integrating for T seconds at speed v averages the measurement over a travel span of v·T metres; timestamping that average at the window end instead of its midpoint offsets it by v·T/2 along the direction of travel. An assumed smear budget B caps integration at B/v. Motion also Doppler-shifts the carrier by at most f·v/c for radial motion. Speeds, integration times, frequencies and budgets below are stated sensitivity assumptions.
+
+Aritmética exata, não medição. Integrar por T segundos à velocidade v média a medição sobre um trecho percorrido de v·T metros; carimbar essa média no fim da janela em vez do meio a desloca de v·T/2 no sentido do movimento. Orçamento de borrão assumido B limita a integração a B/v. O movimento também desloca a portadora por Doppler de até f·v/c em movimento radial. Velocidades, tempos de integração, frequências e orçamentos abaixo são premissas declaradas de sensibilidade.
+
+| Assumed speed / Velocidade assumida | Span at 0.01 s / Trecho a 0,01 s | Span at 0.1 s / Trecho a 0,1 s | Span at 1 s / Trecho a 1 s | Span at 10 s / Trecho a 10 s | End-timestamp offset at 1 s / Deslocamento de carimbo no fim a 1 s | Max integration, 3 m budget / Integração máxima, orçamento de 3 m |
+|---:|---:|---:|---:|---:|---:|---:|
+| 5 km/h | 0.01 / 0,01 m | 0.14 / 0,14 m | 1.39 / 1,39 m | 13.89 / 13,89 m | 0.69 / 0,69 m | 2.16 / 2,16 s |
+| 30 km/h | 0.08 / 0,08 m | 0.83 / 0,83 m | 8.33 / 8,33 m | 83.33 / 83,33 m | 4.17 / 4,17 m | 0.36 / 0,36 s |
+| 60 km/h | 0.17 / 0,17 m | 1.67 / 1,67 m | 16.67 / 16,67 m | 166.67 / 166,67 m | 8.33 / 8,33 m | 0.18 / 0,18 s |
+| 100 km/h | 0.28 / 0,28 m | 2.78 / 2,78 m | 27.78 / 27,78 m | 277.78 / 277,78 m | 13.89 / 13,89 m | 0.108 / 0,108 s |
+
+| Assumed frequency / Frequência assumida | Max Doppler at 5 km/h / Doppler máximo a 5 km/h | At 30 km/h / A 30 km/h | At 60 km/h / A 60 km/h | At 100 km/h / A 100 km/h | Uncompensated cycles in 0.1 s at 100 km/h / Ciclos não compensados em 0,1 s a 100 km/h |
+|---:|---:|---:|---:|---:|---:|
+| 0.1 / 0,1 MHz | 0.0005 / 0,0005 Hz | 0.0028 / 0,0028 Hz | 0.0056 / 0,0056 Hz | 0.0093 / 0,0093 Hz | 0.0009 / 0,0009 |
+| 700 MHz | 3.24 / 3,24 Hz | 19.46 / 19,46 Hz | 38.92 / 38,92 Hz | 64.86 / 64,86 Hz | 6.49 / 6,49 |
+| 900 MHz | 4.17 / 4,17 Hz | 25.02 / 25,02 Hz | 50.03 / 50,03 Hz | 83.39 / 83,39 Hz | 8.34 / 8,34 |
+| 3,500 / 3.500 MHz | 16.21 / 16,21 Hz | 97.29 / 97,29 Hz | 194.58 / 194,58 Hz | 324.30 / 324,30 Hz | 32.43 / 32,43 |
+
+Reading: averaging is not free while moving. At an assumed 100 km/h a 1 s integration already spans about 27.8 m — nearly the whole urban target — and the assumed 10 s integration that buys back indoor penetration loss spans about 277.8 m, so that fix is a route segment, not a point; timestamping it at the window end adds a systematic half-span offset (about 13.9 m at 100 km/h / 1 s) in the direction of travel. An assumed 3 m smear budget allows about 2.16 s of integration at walking speed but only about 0.11 s at 100 km/h, and uncompensated Doppler at an assumed 900 MHz / 100 km/h accumulates about 8.3 carrier cycles in 0.1 s, so coherent integration at vehicle speed requires Doppler compensation or non-coherent combining, while the assumed 0.1 MHz long-wave layer barely notices the same motion (about 0.009 Hz). Consequences for the plan: each layer declares maximum integration time per speed class and midpoint timestamping, Doppler handling is a declared design choice, and pilot accuracy is reported per speed class with integration time stated — a static or pedestrian result does not license a vehicle claim.
+
+Leitura: média não é gratuita em movimento. A 100 km/h assumidos, integração de 1 s já cobre cerca de 27,8 m — quase toda a meta urbana — e a integração assumida de 10 s que compra de volta a perda de penetração em interiores cobre cerca de 277,8 m, logo essa posição é um trecho de rota, não um ponto; carimbá-la no fim da janela soma deslocamento sistemático de meio trecho (cerca de 13,9 m a 100 km/h/1 s) no sentido do movimento. Orçamento de borrão assumido de 3 m permite cerca de 2,16 s de integração a pé, mas só cerca de 0,11 s a 100 km/h, e o Doppler não compensado a 900 MHz/100 km/h assumidos acumula cerca de 8,3 ciclos de portadora em 0,1 s, logo integração coerente em velocidade de veículo exige compensação de Doppler ou combinação não coerente, enquanto a camada assumida de onda longa a 0,1 MHz mal percebe o mesmo movimento (cerca de 0,009 Hz). Consequências para o plano: cada camada declara tempo de integração máximo por classe de velocidade e carimbo no meio da janela, o tratamento de Doppler é escolha de projeto declarada, e a precisão do piloto é reportada por classe de velocidade com o tempo de integração declarado — resultado parado ou a pé não autoriza afirmação para veículo.
+
+## Assistance coordinate precision: the file format spends the budget / Precisão das coordenadas de assistência: o formato do arquivo gasta o orçamento
+
+Exact arithmetic, not a measurement. On an assumed spherical Earth of radius 6,371 km, one degree of latitude is about 111,194.93 m; rounding latitude to d decimal places quantizes it in steps of 10^-d degrees, with worst rounding half a step and rounding sigma step/√12. Longitude steps scale by cos(latitude). A binary32 float has 24 significand bits, so its spacing at magnitude m is 2^(floor(log2(m)) − 23). Radii, latitudes, budgets and magnitudes below are stated sensitivity assumptions.
+
+Aritmética exata, não medição. Numa Terra esférica assumida de raio 6.371 km, um grau de latitude vale cerca de 111.194,93 m; arredondar a latitude a d casas decimais a quantiza em passos de 10^-d graus, com pior arredondamento de meio passo e sigma de arredondamento passo/√12. Passos de longitude escalam com cos(latitude). Um float binário de 32 bits tem 24 bits de significando, logo seu espaçamento à magnitude m é 2^(floor(log2(m)) − 23). Raios, latitudes, orçamentos e magnitudes abaixo são premissas declaradas de sensibilidade.
+
+| Assumed decimal places / Casas decimais assumidas | Latitude step / Passo de latitude | Worst rounding / Pior arredondamento | Rounding sigma / Sigma de arredondamento | Longitude step at −15° / Passo de longitude a −15° | Longitude step at −33° / Passo de longitude a −33° |
+|---:|---:|---:|---:|---:|---:|
+| 3 | 111.1949 / 111,1949 m | 55.5975 / 55,5975 m | 32.0992 / 32,0992 m | 107.4061 / 107,4061 m | 93.2559 / 93,2559 m |
+| 4 | 11.1195 / 11,1195 m | 5.5597 / 5,5597 m | 3.2099 / 3,2099 m | 10.7406 / 10,7406 m | 9.3256 / 9,3256 m |
+| 5 | 1.1119 / 1,1119 m | 0.5560 / 0,5560 m | 0.3210 / 0,3210 m | 1.0741 / 1,0741 m | 0.9326 / 0,9326 m |
+| 6 | 0.1112 / 0,1112 m | 0.0556 / 0,0556 m | 0.0321 / 0,0321 m | 0.1074 / 0,1074 m | 0.0933 / 0,0933 m |
+| 7 | 0.0111 / 0,0111 m | 0.0056 / 0,0056 m | 0.0032 / 0,0032 m | 0.0107 / 0,0107 m | 0.0093 / 0,0093 m |
+| 8 | 0.0011 / 0,0011 m | 0.0006 / 0,0006 m | 0.0003 / 0,0003 m | 0.0011 / 0,0011 m | 0.0009 / 0,0009 m |
+
+| Assumed step budget / Orçamento de passo assumido | Minimum decimal places, latitude / Casas decimais mínimas, latitude |
+|---:|---:|
+| 10 / 10 m | 5 |
+| 3 / 3 m | 5 |
+| 1 / 1 m | 6 |
+| 0.1 / 0,1 m | 7 |
+
+| Assumed coordinate magnitude / Magnitude de coordenada assumida | Float32 spacing / Espaçamento float32 | Worst rounding / Pior arredondamento |
+|---:|---:|---:|
+| 6,371,000 / 6.371.000 m (Earth-centred / centrada na Terra) | 0.5 / 0,5 m | 0.25 / 0,25 m |
+| 100,000 / 100.000 m | 0.0078125 / 0,0078125 m | 0.00390625 / 0,00390625 m |
+| 10,000 / 10.000 m (local offset / deslocamento local) | 0.0009765625 / 0,0009765625 m | 0.00048828125 / 0,00048828125 m |
+| 1,000 / 1.000 m | 0.00006103515625 / 0,00006103515625 m | 0.000030517578125 / 0,000030517578125 m |
+
+Reading: the coordinate format is an error term with a sign and a size, chosen by whoever writes the assistance file. Four decimal places — tidy on a map — quantize every transmitter latitude in about 11.12 m steps, worst rounding about 5.56 m, before propagation, noise or geometry enter; five places leave about 1.11 m steps, and only six places bring the step to about 0.11 m. Longitude is never the binding axis at Brazilian latitudes because its step shrinks with cos(latitude) (about 1.07 m at an assumed −15° and 0.93 m at −33° for five places). The binary choice bites separately: a 32-bit float holding an Earth-centred coordinate spaces exactly 0.5 m, silently rounding every transmitter to a half-metre grid, while the same float holding a local offset from a declared origin is effectively exact at these budgets, and a signed 32-bit integer of millimetres spans about ±2,147 km — regional offsets yes, Earth-centred coordinates no. Consequences for the plan: the assistance protocol declares decimal places or integer unit, absolute versus local-offset coordinates with origin, frame and epoch, rounding rather than truncation (which doubles the worst error and biases it one way), and round-trip test vectors; a coordinate tolerance in the plan is meaningless until the format that carries it is specified.
+
+Leitura: o formato da coordenada é um termo de erro com sinal e tamanho, escolhido por quem escreve o arquivo de assistência. Quatro casas decimais — bonitas no mapa — quantizam cada latitude de transmissor em passos de cerca de 11,12 m, pior arredondamento de cerca de 5,56 m, antes de propagação, ruído ou geometria entrarem; cinco casas deixam passos de cerca de 1,11 m, e só seis casas levam o passo a cerca de 0,11 m. A longitude nunca é o eixo que manda nas latitudes brasileiras, porque seu passo encolhe com cos(latitude) (cerca de 1,07 m a −15° assumidos e 0,93 m a −33° com cinco casas). A escolha binária morde separadamente: float de 32 bits guardando coordenada centrada na Terra espaça exatamente 0,5 m, arredondando em silêncio cada transmissor para uma grade de meio metro, enquanto o mesmo float guardando deslocamento local de uma origem declarada é efetivamente exato nestes orçamentos, e inteiro assinado de 32 bits em milímetros cobre cerca de ±2.147 km — deslocamentos regionais sim, coordenadas centradas na Terra não. Consequências para o plano: o protocolo de assistência declara casas decimais ou unidade inteira, coordenadas absolutas versus deslocamento local com origem, referencial e época, arredondamento em vez de truncamento (que dobra o pior erro e o enviesa num sentido só) e vetores de teste de ida e volta; tolerância de coordenada no plano não significa nada até o formato que a carrega estar especificado.
+
+## Signal repetition ambiguity: ranges repeat every c·T / Ambiguidade de repetição do sinal: distâncias repetem a cada c·T
+
+Exact arithmetic, not a measurement. A signal repeating every T seconds measures arrival time modulo T, so range is known only modulo c·T; picking the correct cycle needs coarse time better than T/2 (or a prior position better than c·T/2), and a wrong cycle jumps by the whole unambiguous range. For time-difference measurements the largest possible arrival-time difference is baseline/c, which sets the minimum period that avoids wrap. Periods, ranges and baselines below are stated sensitivity assumptions, not a claim about any deployed signal.
+
+Aritmética exata, não medição. Sinal que se repete a cada T segundos mede chegada módulo T, logo distância só é conhecida módulo c·T; escolher o ciclo certo exige tempo grosseiro melhor que T/2 (ou posição prévia melhor que c·T/2), e ciclo errado salta o alcance não ambíguo inteiro. Em diferença de tempo, a maior diferença de chegada possível é linha de base/c, o que fixa o período mínimo sem volta. Períodos, alcances e linhas de base abaixo são premissas declaradas de sensibilidade, não afirmação sobre sinal implantado algum.
+
+| Assumed repetition period / Período de repetição assumido | Unambiguous range c·T / Alcance não ambíguo c·T | Wrong-cycle jump / Salto de ciclo errado | Coarse time needed (< T/2) / Tempo grosseiro necessário (< T/2) | Coarse position needed / Posição grosseira necessária |
+|---:|---:|---:|---:|---:|
+| 0.01 / 0,01 ms | 2.9979 / 2,9979 km | 2.9979 / 2,9979 km | 0.005 / 0,005 ms | 1.4990 / 1,4990 km |
+| 0.1 / 0,1 ms | 29.9792 / 29,9792 km | 29.9792 / 29,9792 km | 0.05 / 0,05 ms | 14.9896 / 14,9896 km |
+| 1 / 1 ms | 299.7925 / 299,7925 km | 299.7925 / 299,7925 km | 0.5 / 0,5 ms | 149.8962 / 149,8962 km |
+| 10 / 10 ms | 2,997.9246 / 2.997,9246 km | 2,997.9246 / 2.997,9246 km | 5 / 5 ms | 1,498.9623 / 1.498,9623 km |
+| 100 / 100 ms | 29,979.2458 / 29.979,2458 km | 29,979.2458 / 29.979,2458 km | 50 / 50 ms | 14,989.6229 / 14.989,6229 km |
+
+| Assumed max range / Alcance máximo assumido | Minimum period without wrap / Período mínimo sem volta |
+|---:|---:|
+| 1 / 1 km | 0.003336 / 0,003336 ms |
+| 10 / 10 km | 0.033356 / 0,033356 ms |
+| 100 / 100 km | 0.333564 / 0,333564 ms |
+| 1,000 / 1.000 km | 3.335641 / 3,335641 ms |
+| 2,000 / 2.000 km | 6.671282 / 6,671282 ms |
+
+| Assumed baseline / Linha de base assumida | Max arrival-time difference / Maior diferença de chegada | Minimum period without wrap / Período mínimo sem volta |
+|---:|---:|---:|
+| 10 / 10 km | 0.033356 / 0,033356 ms | 0.033356 / 0,033356 ms |
+| 100 / 100 km | 0.333564 / 0,333564 ms | 0.333564 / 0,333564 ms |
+| 1,000 / 1.000 km | 3.335641 / 3,335641 ms | 3.335641 / 3,335641 ms |
+
+Reading: repetition is a cold-start bill. An assumed 0.1 ms period repeats ranges every about 29.98 km, so a receiver starting without coarse time better than 50 µs (or a prior position better than about 14.99 km) cannot tell which cycle it is on, and guessing wrong is a roughly 30 km jump, not noise; an assumed 1 ms period relaxes coarse time to 0.5 ms and repeats only at about 299.79 km, while 10 ms is effectively unambiguous at national scale (about 2,997.92 km) at the price of fewer occasions. For time differences the baseline decides: an assumed 1,000 km transmitter baseline can produce arrival differences up to about 3.34 ms, so any period at or below that wraps somewhere in the service area, whereas an assumed 100 km baseline wraps only below about 0.33 ms. Consequences for the plan: each layer declares repetition period, unambiguous range, the cold-start coarse time/position source and its accuracy, degraded-and-declared behaviour when that source is absent (the crisis case, when network time and GNSS may both be gone), and pilot test vectors that force cycle wrap; a fine-accuracy claim that silently assumes the cycle was already known overstates cold-start performance.
+
+Leitura: repetição é conta de partida a frio. Período assumido de 0,1 ms repete distâncias a cada cerca de 29,98 km, logo receptor que parte sem tempo grosseiro melhor que 50 µs (ou posição prévia melhor que cerca de 14,99 km) não sabe em que ciclo está, e chutar errado é salto de cerca de 30 km, não ruído; período assumido de 1 ms relaxa o tempo grosseiro para 0,5 ms e só repete a cerca de 299,79 km, enquanto 10 ms é efetivamente não ambíguo em escala nacional (cerca de 2.997,92 km) ao preço de menos ocasiões. Em diferença de tempo quem decide é a linha de base: linha de base assumida de 1.000 km entre transmissores pode gerar diferenças de chegada de até cerca de 3,34 ms, logo qualquer período igual ou menor dá a volta em algum ponto da área de serviço, enquanto linha de base assumida de 100 km só dá a volta abaixo de cerca de 0,33 ms. Consequências para o plano: cada camada declara período de repetição, alcance não ambíguo, fonte e precisão do tempo/posição grosseiros de partida a frio, comportamento degradado e declarado quando essa fonte falta (o caso de crise, quando tempo de rede e GNSS podem ter sumido juntos) e vetores de teste do piloto que forçam a volta de ciclo; afirmação de precisão fina que pressupõe em silêncio o ciclo já conhecido superestima o desempenho de partida a frio.
+
+## Channel sharing: time division pays propagation guard / Compartilhamento do canal: divisão no tempo paga guarda de propagação
+
+Exact arithmetic, not a measurement. If the transmitters a receiver hears share one channel in time, each slot must hold the signal plus a guard at least as long as the spread of propagation delays across the service area, about max range/c: a receiver next to one transmitter hears it almost at once, while the previous slot's signal from the far edge of the service area is still arriving. The cycle is transmitter count times slot, the update rate is its inverse, and the measurements inside one fix span the whole cycle, so a moving user is in a different place for the first and last measurement unless all are referred to a common epoch. Signal durations, ranges, counts, targets and speeds below are stated sensitivity assumptions, not a claim about any deployed signal.
+
+Aritmética exata, não medição. Se os transmissores que um receptor ouve dividem um canal no tempo, cada slot precisa caber o sinal mais uma guarda pelo menos tão longa quanto a dispersão dos atrasos de propagação na área de serviço, cerca de alcance máximo/c: receptor colado num transmissor o ouve quase na hora, enquanto o sinal do slot anterior, vindo da borda distante da área, ainda está chegando. O ciclo é contagem de transmissores vezes slot, a taxa de atualização é o inverso dele, e as medições de uma posição atravessam o ciclo inteiro, logo usuário em movimento está em lugar diferente na primeira e na última medição, salvo se todas forem referidas a uma época comum. Durações de sinal, alcances, contagens, metas e velocidades abaixo são premissas declaradas de sensibilidade, não afirmação sobre sinal implantado algum.
+
+| Assumed max range / Alcance máximo assumido | Guard / Guarda | Guard share of slot / Parcela da guarda no slot | Slot (1 ms signal / sinal de 1 ms) | Cycle, 10 transmitters / Ciclo, 10 transmissores | Max update rate / Taxa máxima de atualização |
+|---:|---:|---:|---:|---:|---:|
+| 1 / 1 km | 0.003336 / 0,003336 ms | 0.33 / 0,33% | 1.003336 / 1,003336 ms | 10.0334 / 10,0334 ms | 99.668 / 99,668 Hz |
+| 10 / 10 km | 0.033356 / 0,033356 ms | 3.23 / 3,23% | 1.033356 / 1,033356 ms | 10.3336 / 10,3336 ms | 96.772 / 96,772 Hz |
+| 100 / 100 km | 0.333564 / 0,333564 ms | 25.01 / 25,01% | 1.333564 / 1,333564 ms | 13.3356 / 13,3356 ms | 74.987 / 74,987 Hz |
+| 1,000 / 1.000 km | 3.335641 / 3,335641 ms | 76.94 / 76,94% | 4.335641 / 4,335641 ms | 43.3564 / 43,3564 ms | 23.065 / 23,065 Hz |
+
+| Assumed transmitters at 1,000 km / Transmissores assumidos a 1.000 km | Cycle / Ciclo | Max update rate / Taxa máxima de atualização | Skew at 5 km/h / Deslocamento a 5 km/h | Skew at 100 km/h / Deslocamento a 100 km/h |
+|---:|---:|---:|---:|---:|
+| 4 / 4 | 17.3426 / 17,3426 ms | 57.662 / 57,662 Hz | 0.0241 / 0,0241 m | 0.4817 / 0,4817 m |
+| 6 / 6 | 26.0138 / 26,0138 ms | 38.441 / 38,441 Hz | 0.0361 / 0,0361 m | 0.7226 / 0,7226 m |
+| 10 / 10 | 43.3564 / 43,3564 ms | 23.065 / 23,065 Hz | 0.0602 / 0,0602 m | 1.2043 / 1,2043 m |
+| 20 / 20 | 86.7128 / 86,7128 ms | 11.532 / 11,532 Hz | 0.1204 / 0,1204 m | 2.4087 / 2,4087 m |
+| 40 / 40 | 173.4256 / 173,4256 ms | 5.766 / 5,766 Hz | 0.2409 / 0,2409 m | 4.8174 / 4,8174 m |
+
+| Assumed signal duration at 100 km, 10 transmitters / Duração de sinal assumida a 100 km, 10 transmissores | Slot / Slot | Cycle / Ciclo | Max update rate / Taxa máxima de atualização |
+|---:|---:|---:|---:|
+| 0.1 / 0,1 ms | 0.433564 / 0,433564 ms | 4.3356 / 4,3356 ms | 230.646 / 230,646 Hz |
+| 1 / 1 ms | 1.333564 / 1,333564 ms | 13.3356 / 13,3356 ms | 74.987 / 74,987 Hz |
+| 10 / 10 ms | 10.333564 / 10,333564 ms | 103.3356 / 103,3356 ms | 9.677 / 9,677 Hz |
+| 100 / 100 ms | 100.333564 / 100,333564 ms | 1,003.3356 / 1.003,3356 ms | 0.997 / 0,997 Hz |
+
+| Assumed update-rate target at 1,000 km / Meta de taxa assumida a 1.000 km | Max time-shared transmitters / Máximo de transmissores divididos no tempo |
+|---:|---:|
+| 1 / 1 Hz | 230 / 230 |
+| 10 / 10 Hz | 23 / 23 |
+| 100 / 100 Hz | 2 / 2 |
+
+Reading: guard time is where range taxes update rate. With an assumed 1 ms signal, ten time-shared transmitters cycle in about 10.03 ms at an assumed 1 km range (about 99.7 fixes/s, guard about 0.33% of the slot) but need about 43.36 ms at an assumed 1,000 km (about 23.1/s), because about 77% of every slot is guard waiting for the far edge of the service area to finish arriving. Redundancy and rate trade directly: at 1,000 km, going from the minimum four transmitters to forty cuts the rate from about 57.7 Hz to about 5.77 Hz and stretches the first-to-last measurement skew for an assumed 100 km/h user from about 0.48 m to about 4.82 m, so a solver that treats the cycle as one instant builds that motion into the fix. The hard edge is the target table: an assumed 100 Hz update at 1,000 km admits at most two time-shared transmitters, below the four a pseudorange fix needs, so that combination cannot be promised in time division at all, while 10 Hz admits at most 23. A long signal taxes itself the same way: an assumed 100 ms signal at 100 km with ten transmitters allows only about one fix per second. Consequences for the plan: each layer declares its sharing scheme (time, code or frequency), slot and guard budget against max range, update rate at the transmitter count its coverage promises rather than at the minimum, common-epoch referral of every measurement, and the rate cost of each added redundant transmitter; code/frequency sharing must declare its own bill (codes, spectrum, near-far range) instead of inheriting time division's numbers.
+
+Leitura: a guarda é onde o alcance cobra a taxa de atualização. Com sinal assumido de 1 ms, dez transmissores divididos no tempo ciclam em cerca de 10,03 ms a alcance assumido de 1 km (cerca de 99,7 posições/s, guarda de cerca de 0,33% do slot), mas precisam de cerca de 43,36 ms a 1.000 km assumidos (cerca de 23,1/s), porque cerca de 77% de cada slot é guarda esperando a borda distante da área de serviço terminar de chegar. Redundância e taxa trocam direto: a 1.000 km, sair do mínimo de quatro transmissores para quarenta corta a taxa de cerca de 57,7 Hz para cerca de 5,77 Hz e estica o deslocamento entre primeira e última medição de usuário assumido a 100 km/h de cerca de 0,48 m para cerca de 4,82 m, logo resolvedor que trata o ciclo como um instante só embute esse movimento na posição. A borda dura é a tabela de metas: atualização assumida de 100 Hz a 1.000 km admite no máximo dois transmissores divididos no tempo, abaixo dos quatro que pseudodistância exige, logo essa combinação não pode ser prometida em divisão no tempo de jeito nenhum, enquanto 10 Hz admite no máximo 23. Sinal longo se cobra do mesmo jeito: sinal assumido de 100 ms a 100 km com dez transmissores permite só cerca de uma posição por segundo. Consequências para o plano: cada camada declara esquema de compartilhamento (tempo, código ou frequência), orçamento de slot e guarda contra o alcance máximo, taxa de atualização na contagem de transmissores que sua cobertura promete — não no mínimo —, referência de cada medição a época comum e o custo em taxa de cada transmissor redundante somado; divisão por código/frequência declara a própria conta (códigos, espectro, faixa perto-longe) em vez de herdar os números da divisão no tempo.
+
+## Time scale and leap seconds: bookkeeping error dwarfs the budget / Escala de tempo e segundos bissextos: erro de contabilidade esmaga o orçamento
+
+Exact arithmetic, not a measurement. Each layer must say which time scale its timestamps live in: a continuous scale with no leap seconds, or civil time (UTC), where an inserted leap second repeats/skips a labelled second. A stale leap table, a mixed fleet or a different leap policy makes part of the system disagree by whole seconds; smearing the leap trades the step for a frequency error and still leaves mismatched ends disagreeing mid-event. Counts, durations, speeds and budgets below are stated sensitivity assumptions, not a claim about any deployed clock or announced leap second.
+
+Aritmética exata, não medição. Cada camada precisa dizer em que escala de tempo seus carimbos vivem: escala contínua sem segundos bissextos ou tempo civil (UTC), em que segundo bissexto inserido repete/pula um segundo rotulado. Tabela vencida, frota mista ou política diferente faz parte do sistema discordar por segundos inteiros; espalhar o segundo (smear) troca o degrau por erro de frequência e ainda deixa pontas desencontradas discordando no meio do evento. Contagens, durações, velocidades e orçamentos abaixo são premissas declaradas de sensibilidade, não afirmação sobre relógio implantado nem segundo bissexto anunciado algum.
+
+| Assumed missed leap seconds / Segundos bissextos perdidos assumidos | Offset error / Erro de deslocamento | One-way pseudorange error / Erro de pseudodistância de ida |
+|---:|---:|---:|
+| 1 / 1 | 1 / 1 s | 299,792.458 / 299.792,458 km |
+| 2 / 2 | 2 / 2 s | 599,584.916 / 599.584,916 km |
+| 5 / 5 | 5 / 5 s | 1,498,962.290 / 1.498.962,290 km |
+| 18 / 18 | 18 / 18 s | 5,396,264.244 / 5.396.264,244 km |
+
+| Assumed smear duration / Duração de smear assumida | Rate error / Erro de frequência | Max disagreement vs. a step / Discordância máxima contra o degrau | Pseudorange equivalent / Equivalente em pseudodistância |
+|---:|---:|---:|---:|
+| 1 / 1 h | 277.7778 / 277,7778 ppm | 0.5 / 0,5 s | 149,896.229 / 149.896,229 km |
+| 12 / 12 h | 23.1481 / 23,1481 ppm | 0.5 / 0,5 s | 149,896.229 / 149.896,229 km |
+| 24 / 24 h | 11.5741 / 11,5741 ppm | 0.5 / 0,5 s | 149,896.229 / 149.896,229 km |
+| 168 / 168 h | 1.6534 / 1,6534 ppm | 0.5 / 0,5 s | 149,896.229 / 149.896,229 km |
+
+| Assumed speed / Velocidade assumida | Travel inside a repeated second / Deslocamento dentro do segundo repetido |
+|---:|---:|
+| 5 / 5 km/h | 1.3889 / 1,3889 m |
+| 30 / 30 km/h | 8.3333 / 8,3333 m |
+| 100 / 100 km/h | 27.7778 / 27,7778 m |
+
+| Assumed range budget / Orçamento de distância assumido | Max differential offset / Deslocamento diferencial máximo | Fraction of one leap second / Fração de um segundo bissexto |
+|---:|---:|---:|
+| 0.1 / 0,1 m | 0.3336 / 0,3336 ns | 3.34e-10 / 3,34e-10 |
+| 1 / 1 m | 3.3356 / 3,3356 ns | 3.34e-9 / 3,34e-9 |
+| 3 / 3 m | 10.0069 / 10,0069 ns | 1.00e-8 / 1,00e-8 |
+| 10 / 10 m | 33.3564 / 33,3564 ns | 3.34e-8 / 3,34e-8 |
+
+Reading: this is the largest error in the whole budget and it comes from a calendar, not from physics. One assumed missed leap second is about 299,792 km of one-way pseudorange, and an assumed 18 is about 5.40 million km; no solver averages that away, it can only hide a fully common offset inside the estimated clock bias while still delivering time wrong by the whole amount. Smearing does not shrink the disagreement, it reschedules it: an assumed 1 s over 24 h runs the clock about 11.57 ppm off rate (11,574 ppb, far above oscillator drift budgets) and any end that steps, or smears on a different schedule, disagrees by up to about 0.5 s — about 149,896 km — mid-event. Even the benign case costs: timestamps inside a repeated labelled second are ambiguous by up to 1 s, about 27.78 m of travel at an assumed 100 km/h, which corrupts ordering, age and dead-reckoning hand-off unless the scale disambiguates them. Set against a 3 m range budget, which allows only about 10.01 ns of differential disagreement — about 1e-8 of one leap second — the conclusion is that agreement on the scale must be effectively exact. Consequences for the plan: each layer declares its time scale, leap-table epoch and validity window, how a receiver with an expired table degrades and declares it, smear policy or its explicit absence, behaviour across the event (including the repeated second), and pilot test vectors that cross a leap second with mixed policies; assistance data that carries time must carry its scale and table epoch with it.
+
+Leitura: este é o maior erro de todo o orçamento e vem de um calendário, não da física. Um segundo bissexto perdido assumido são cerca de 299.792 km de pseudodistância de ida, e 18 assumidos são cerca de 5,40 milhões de km; nenhum resolvedor tira média disso, só consegue esconder deslocamento totalmente comum dentro do viés de relógio estimado, entregando ainda assim tempo errado pelo valor inteiro. Espalhar não encolhe a discordância, reagenda ela: 1 s assumido em 24 h roda o relógio cerca de 11,57 ppm fora da frequência (11.574 ppb, muito acima de orçamentos de deriva de oscilador) e qualquer ponta que dê o degrau, ou espalhe em outra agenda, discorda até cerca de 0,5 s — cerca de 149.896 km — no meio do evento. Até o caso benigno cobra: carimbos dentro de segundo rotulado repetido são ambíguos em até 1 s, cerca de 27,78 m de deslocamento a 100 km/h assumidos, o que corrompe ordenação, idade e passagem para navegação estimada, salvo se a escala desambiguar. Contra orçamento de distância de 3 m, que permite só cerca de 10,01 ns de discordância diferencial — cerca de 1e-8 de um segundo bissexto —, a conclusão é que o acordo sobre a escala precisa ser efetivamente exato. Consequências para o plano: cada camada declara sua escala de tempo, época e validade da tabela de segundos bissextos, como receptor com tabela vencida degrada e declara isso, política de smear ou sua ausência explícita, comportamento através do evento (incluindo o segundo repetido) e vetores de teste do piloto que atravessam um segundo bissexto com políticas mistas; dado de assistência que carrega tempo carrega junto sua escala e época de tabela.
+
+## Datum epoch and crustal motion: coordinates have a date / Época do datum e movimento da crosta: coordenada tem data
+
+Exact arithmetic, not a measurement. Transmitter and map coordinates live in a reference frame at a stated epoch, and the ground moves: a coordinate surveyed at one epoch and used at another without propagation is displaced by velocity times epoch gap. Motion common to every transmitter and the map cancels; mixing epochs shifts the whole fix against the map with no residual signature, differential motion between sites distorts the geometry, and propagating to a common epoch with a velocity model leaves only velocity uncertainty times horizon. Velocities, gaps and budgets below are stated sensitivity assumptions, not a claim about the motion of any Brazilian site.
+
+Aritmética exata, não medição. Coordenadas de transmissor e de mapa vivem num referencial numa época declarada, e o solo se move: coordenada levantada numa época e usada noutra sem propagação desloca velocidade vezes intervalo de época. Movimento comum a todos os transmissores e ao mapa cancela; misturar épocas desloca a posição inteira contra o mapa sem assinatura em resíduo, movimento diferencial entre sítios distorce a geometria, e propagar a época comum com modelo de velocidade deixa só incerteza de velocidade vezes horizonte. Velocidades, intervalos e orçamentos abaixo são premissas declaradas de sensibilidade, não afirmação sobre o movimento de sítio brasileiro algum.
+
+| Assumed epoch gap / Intervalo de época assumido | Displacement at 10 mm/year / Deslocamento a 10 mm/ano | At 20 mm/year / A 20 mm/ano | At 30 mm/year / A 30 mm/ano | At 50 mm/year / A 50 mm/ano |
+|---:|---:|---:|---:|---:|
+| 1 / 1 year / ano | 0.01 / 0,01 m | 0.02 / 0,02 m | 0.03 / 0,03 m | 0.05 / 0,05 m |
+| 5 / 5 years / anos | 0.05 / 0,05 m | 0.1 / 0,1 m | 0.15 / 0,15 m | 0.25 / 0,25 m |
+| 10 / 10 years / anos | 0.1 / 0,1 m | 0.2 / 0,2 m | 0.3 / 0,3 m | 0.5 / 0,5 m |
+| 25 / 25 years / anos | 0.25 / 0,25 m | 0.5 / 0,5 m | 0.75 / 0,75 m | 1.25 / 1,25 m |
+| 50 / 50 years / anos | 0.5 / 0,5 m | 1.0 / 1,0 m | 1.5 / 1,5 m | 2.5 / 2,5 m |
+
+| Assumed position budget / Orçamento de posição assumido | Max epoch gap at 10 mm/year / Intervalo máximo a 10 mm/ano | At 20 mm/year / A 20 mm/ano | At 30 mm/year / A 30 mm/ano | At 50 mm/year / A 50 mm/ano |
+|---:|---:|---:|---:|---:|
+| 0.1 / 0,1 m | 10 / 10 years / anos | 5 / 5 years / anos | 3.3333 / 3,3333 years / anos | 2 / 2 years / anos |
+| 0.3 / 0,3 m | 30 / 30 years / anos | 15 / 15 years / anos | 10 / 10 years / anos | 6 / 6 years / anos |
+| 1 / 1 m | 100 / 100 years / anos | 50 / 50 years / anos | 33.3333 / 33,3333 years / anos | 20 / 20 years / anos |
+| 3 / 3 m | 300 / 300 years / anos | 150 / 150 years / anos | 100 / 100 years / anos | 60 / 60 years / anos |
+
+| Assumed epoch gap / Intervalo de época assumido | Differential displacement at 1 mm/year / Deslocamento diferencial a 1 mm/ano | At 5 mm/year / A 5 mm/ano | At 10 mm/year / A 10 mm/ano |
+|---:|---:|---:|---:|
+| 10 / 10 years / anos | 0.01 / 0,01 m | 0.05 / 0,05 m | 0.1 / 0,1 m |
+| 25 / 25 years / anos | 0.025 / 0,025 m | 0.125 / 0,125 m | 0.25 / 0,25 m |
+| 50 / 50 years / anos | 0.05 / 0,05 m | 0.25 / 0,25 m | 0.5 / 0,5 m |
+
+| Assumed propagation horizon / Horizonte de propagação assumido | Residual at 1 mm/year uncertainty / Resíduo com incerteza de 1 mm/ano | At 3 mm/year / A 3 mm/ano | At 10 mm/year / A 10 mm/ano |
+|---:|---:|---:|---:|
+| 10 / 10 years / anos | 0.01 / 0,01 m | 0.03 / 0,03 m | 0.1 / 0,1 m |
+| 25 / 25 years / anos | 0.025 / 0,025 m | 0.075 / 0,075 m | 0.25 / 0,25 m |
+| 50 / 50 years / anos | 0.05 / 0,05 m | 0.15 / 0,15 m | 0.5 / 0,5 m |
+
+Reading: this error is slow, silent and entirely bookkeeping. At an assumed 30 mm/year, an assumed 25-year epoch gap between assistance coordinates and the map is 0.75 m of common shift — invisible in residuals, irrelevant to a 30 m urban budget, and fatal to a 0.1 m precise layer, which exhausts its budget in about 3.33 years of gap at that velocity; even a 1 m budget allows only about 33.3 years, well inside the lifetime of a national network and its maps. Differential motion is the geometry tax: an assumed 5 mm/year between sites is 0.125 m of relative displacement over 25 years that no common-shift correction removes. Propagation is cheap insurance: carrying every coordinate to a common epoch with a velocity model turns centimetres-per-year of motion into millimetres-per-year of uncertainty — an assumed 3 mm/year of velocity uncertainty leaves 0.075 m after 25 years instead of 0.75 m unpropagated. Consequences for the plan: assistance data, maps and every layer declare reference frame, coordinate epoch, velocity model and its uncertainty; fixes are delivered at a declared epoch; mixed-epoch inputs are propagated before use or rejected; and the re-survey cadence is derived from the position budget and the site velocity, not from habit.
+
+Leitura: este erro é lento, silencioso e inteiramente de contabilidade. A 30 mm/ano assumidos, intervalo de época assumido de 25 anos entre coordenadas de assistência e o mapa são 0,75 m de deslocamento comum — invisível em resíduos, irrelevante para orçamento urbano de 30 m e fatal para camada precisa de 0,1 m, que consome o orçamento em cerca de 3,33 anos de intervalo a essa velocidade; mesmo orçamento de 1 m permite só cerca de 33,3 anos, bem dentro da vida útil de uma rede nacional e de seus mapas. Movimento diferencial é o imposto sobre a geometria: 5 mm/ano assumidos entre sítios são 0,125 m de deslocamento relativo em 25 anos que nenhuma correção de deslocamento comum remove. Propagação é seguro barato: levar toda coordenada a época comum com modelo de velocidade transforma centímetros por ano de movimento em milímetros por ano de incerteza — 3 mm/ano de incerteza de velocidade assumidos deixam 0,075 m após 25 anos em vez de 0,75 m sem propagação. Consequências para o plano: dados de assistência, mapas e cada camada declaram referencial, época da coordenada, modelo de velocidade e sua incerteza; posições são entregues numa época declarada; entradas de épocas mistas são propagadas antes do uso ou rejeitadas; e a cadência de novo levantamento deriva do orçamento de posição e da velocidade do sítio, não do hábito.
+
+## Polarization mismatch: the handset points wherever it points / Descasamento de polarização: o aparelho aponta para onde aponta
+
+Exact arithmetic, not a measurement. A linearly polarized signal received by a linearly polarized antenna misaligned by an angle theta delivers a power factor of cos²(theta). The mean over uniformly random orientations is a benign-looking factor 0.5 (−3.01 dB), but the tail is the design problem; circular polarization at one end costs a fixed 3.01 dB at every rotation angle and removes the tail, while two orthogonal linear antennas, best-of selected, cap the loss at 3.01 dB and ideally combined recover the full power (cos² + sin² = 1). Angles, thresholds and exponents below are stated sensitivity assumptions, not a claim about any handset, antenna or deployed signal.
+
+Aritmética exata, não medição. Sinal de polarização linear recebido por antena de polarização linear desalinhada de um ângulo teta entrega fator de potência cos²(teta). A média sobre orientações uniformes parece benigna (fator 0,5, −3,01 dB), mas a cauda é o problema de projeto; polarização circular numa ponta custa 3,01 dB fixos em todo ângulo de rotação e elimina a cauda, enquanto duas antenas lineares ortogonais, escolhida a melhor, limitam a perda a 3,01 dB e, combinadas idealmente, recuperam a potência inteira (cos² + sen² = 1). Ângulos, limiares e expoentes abaixo são premissas declaradas de sensibilidade, não afirmação sobre aparelho, antena ou sinal implantado algum.
+
+| Assumed misalignment / Desalinhamento assumido | Power factor / Fator de potência | Loss / Perda | Range factor, exponent 2.0 / Fator de alcance, expoente 2,0 | Range factor, exponent 3.5 / Fator de alcance, expoente 3,5 | Best of two orthogonal, loss / Melhor de duas ortogonais, perda |
+|---:|---:|---:|---:|---:|---:|
+| 0 / 0° | 1.0 / 1,0 | 0.0 / 0,0 dB | 1.0 / 1,0 | 1.0 / 1,0 | 0.0 / 0,0 dB |
+| 15 / 15° | 0.933 / 0,933 | 0.3011 / 0,3011 dB | 0.9659 / 0,9659 | 0.9804 / 0,9804 | 0.3011 / 0,3011 dB |
+| 30 / 30° | 0.75 / 0,75 | 1.2494 / 1,2494 dB | 0.866 / 0,866 | 0.9211 / 0,9211 | 1.2494 / 1,2494 dB |
+| 45 / 45° | 0.5 / 0,5 | 3.0103 / 3,0103 dB | 0.7071 / 0,7071 | 0.8203 / 0,8203 | 3.0103 / 3,0103 dB |
+| 60 / 60° | 0.25 / 0,25 | 6.0206 / 6,0206 dB | 0.5 / 0,5 | 0.673 / 0,673 | 1.2494 / 1,2494 dB |
+| 75 / 75° | 0.067 / 0,067 | 11.7401 / 11,7401 dB | 0.2588 / 0,2588 | 0.4619 / 0,4619 | 0.3011 / 0,3011 dB |
+| 80 / 80° | 0.0302 / 0,0302 | 15.2066 / 15,2066 dB | 0.1736 / 0,1736 | 0.3677 / 0,3677 | 0.133 / 0,133 dB |
+| 85 / 85° | 0.0076 / 0,0076 | 21.1941 / 21,1941 dB | 0.0872 / 0,0872 | 0.248 / 0,248 | 0.0331 / 0,0331 dB |
+
+| Assumed loss threshold / Limiar de perda assumido | Fraction of uniform orientations exceeding it / Fração das orientações uniformes acima dele |
+|---:|---:|
+| 3 / 3 dB | 0.5008 / 0,5008 |
+| 6 / 6 dB | 0.3342 / 0,3342 |
+| 10 / 10 dB | 0.2048 / 0,2048 |
+| 15 / 15 dB | 0.1138 / 0,1138 |
+| 20 / 20 dB | 0.0638 / 0,0638 |
+| 30 / 30 dB | 0.0201 / 0,0201 |
+
+Reading: this loss needs no jammer, no building and no failure — only a handset held at an angle. At an assumed 60° of misalignment the link loses 6.02 dB and half its free-space range; at an assumed 85° it loses 21.19 dB and keeps about 8.72% of that range. Writing the budget at the uniform-orientation mean (−3.01 dB) hides the tail: about 20.48% of orientations lose more than an assumed 10 dB and about 6.38% more than an assumed 20 dB, so coverage claimed at the mean is coverage denied to roughly one user in five at the 10 dB line, with the denied users determined by grip, not geography. The cures are priced in the same currency: circular polarization at one end pays a fixed 3.01 dB at every angle and deletes the tail; two orthogonal linear antennas cap best-of loss at 3.01 dB and, ideally combined, recover the full power. Consequences for the plan: each layer declares transmitter polarization, handset diversity or its absence, and the orientation percentile its coverage claim is written at; pilot coverage tests rotate the handset across grips and body shadowing instead of aligning it on a bench; and any layer that cannot afford either cure must carry the tail explicitly in its link budget.
+
+Leitura: esta perda não precisa de bloqueador, prédio nem falha — só de aparelho segurado num ângulo. A 60° assumidos de desalinhamento o enlace perde 6,02 dB e metade do alcance em espaço livre; a 85° assumidos perde 21,19 dB e mantém cerca de 8,72% desse alcance. Escrever o orçamento na média das orientações uniformes (−3,01 dB) esconde a cauda: cerca de 20,48% das orientações perdem mais de 10 dB assumidos e cerca de 6,38% mais de 20 dB, logo cobertura alegada na média é cobertura negada a cerca de um usuário em cinco na linha dos 10 dB, com os negados determinados pela pegada, não pela geografia. As curas são precificadas na mesma moeda: polarização circular numa ponta paga 3,01 dB fixos em todo ângulo e apaga a cauda; duas antenas lineares ortogonais limitam a perda da melhor a 3,01 dB e, combinadas idealmente, recuperam a potência inteira. Consequências para o plano: cada camada declara polarização do transmissor, diversidade no aparelho ou sua ausência e o percentil de orientação em que a alegação de cobertura é escrita; testes de cobertura do piloto giram o aparelho em pegadas e com sombra do corpo em vez de alinhá-lo na bancada; e camada que não pode pagar nenhuma das curas carrega a cauda explicitamente no orçamento de enlace.
+
+## Fading margin: coverage at mean power is not coverage / Margem de desvanecimento: cobertura na potência média não é cobertura
+
+Exact arithmetic under an assumed Rayleigh model, not a measurement. Where no dominant direct path exists, received power is exponentially distributed about its mean, so a link whose mean sits M dB above the usability threshold is below that threshold a fraction 1 − exp(−10^(−M/10)) of the time. Margins, targets and exponents below are stated sensitivity assumptions, not a claim about any band or site; a dominant direct path fades far less than Rayleigh, which is exactly what the pilot must measure per stratum.
+
+Aritmética exata sob modelo de Rayleigh assumido, não medição. Onde não há caminho direto dominante, a potência recebida se distribui exponencialmente em torno da média, logo enlace cuja média está M dB acima do limiar de uso fica abaixo desse limiar uma fração 1 − exp(−10^(−M/10)) do tempo. Margens, metas e expoentes abaixo são premissas declaradas de sensibilidade, não afirmação sobre faixa ou sítio algum; caminho direto dominante desvanece bem menos que Rayleigh, e é exatamente isso que o piloto deve medir por estrato.
+
+| Assumed margin / Margem assumida | Single-link outage / Indisponibilidade de um enlace | Two-branch selection outage / Indisponibilidade, melhor de dois ramos | Fix failure, any 4 of 6 / Falha de posição, quaisquer 4 de 6 | Range factor, exponent 2.0 / Fator de alcance, expoente 2,0 | Range factor, exponent 3.5 / Fator de alcance, expoente 3,5 |
+|---:|---:|---:|---:|---:|---:|
+| 0 / 0 dB | 0.632121 / 0,632121 | 0.399576 / 0,399576 | 0.862189 / 0,862189 | 1.0 / 1,0 | 1.0 / 1,0 |
+| 3 / 3 dB | 0.394189 / 0,394189 | 0.155385 / 0,155385 | 0.443632 / 0,443632 | 0.7079 / 0,7079 | 0.8209 / 0,8209 |
+| 5 / 5 dB | 0.271107 / 0,271107 | 0.073499 / 0,073499 | 0.20418 / 0,20418 | 0.5623 / 0,5623 | 0.7197 / 0,7197 |
+| 10 / 10 dB | 0.095163 / 0,095163 | 0.009056 / 0,009056 | 0.013819 / 0,013819 | 0.3162 / 0,3162 | 0.5179 / 0,5179 |
+| 15 / 15 dB | 0.031128 / 0,031128 | 0.000969 / 0,000969 | 0.000562 / 0,000562 | 0.1778 / 0,1778 | 0.3728 / 0,3728 |
+| 20 / 20 dB | 0.00995 / 0,00995 | 0.000099 / 0,000099 | 0.000019 / 0,000019 | 0.1 / 0,1 | 0.2683 / 0,2683 |
+| 25 / 25 dB | 0.003157 / 0,003157 | 0.00001 / 0,00001 | 0.000001 / 0,000001 | 0.0562 / 0,0562 | 0.1931 / 0,1931 |
+| 30 / 30 dB | 0.001 / 0,001 | 0.000001 / 0,000001 | 0.0 / 0,0 | 0.0316 / 0,0316 | 0.1389 / 0,1389 |
+
+| Assumed outage target / Meta de indisponibilidade assumida | Margin, single link / Margem, um enlace | Margin, two-branch selection / Margem, melhor de dois ramos | Margin, any 4 of 6 / Margem, quaisquer 4 de 6 |
+|---:|---:|---:|---:|
+| 0.1 / 0,1 | 9.7732 / 9,7732 dB | 4.2007 / 4,2007 dB | 6.4921 / 6,4921 dB |
+| 0.05 / 0,05 | 12.8994 / 12,8994 dB | 5.9671 / 5,9671 dB | 7.7925 / 7,7925 dB |
+| 0.01 / 0,01 | 19.9782 / 19,9782 dB | 9.7732 / 9,7732 dB | 10.5288 / 10,5288 dB |
+| 0.001 / 0,001 | 29.9978 / 29,9978 dB | 14.9304 / 14,9304 dB | 14.1281 / 14,1281 dB |
+| 0.0001 / 0,0001 | 39.9998 / 39,9998 dB | 19.9782 / 19,9782 dB | 17.5755 / 17,5755 dB |
+
+Reading: a coverage map drawn where mean received power equals the threshold is a map of places unusable about 63.21% of the time under the assumed Rayleigh model, and even an assumed 10 dB of margin leaves a single link down about 9.52% of the time. Availability is expensive in margin alone — about 19.98 dB for 99% on one link, about 30.00 dB for 99.9%, roughly 10 dB per extra nine — and margin is bought with range, an assumed 20 dB shrinking usable radius to 10% at exponent 2 and about 26.8% at 3.5, so mean-power area claims overstate by the square. Diversity and redundancy are the cheaper currency: two independent branches square the outage (99% at about 9.77 dB) and any 4 of an assumed 6 transmitters in range reach 99% fix availability at about 10.53 dB, provided fades are independent — a shared obstruction, grip or body shadow breaks that proviso and must be measured, not assumed. Consequences for the plan: each layer declares per stratum the measured fading distribution, the margin in its link budget and the availability percentile of its coverage claim; no coverage figure is published at mean power.
+
+Leitura: mapa de cobertura desenhado onde a potência média recebida iguala o limiar é mapa de lugares inutilizáveis cerca de 63,21% do tempo sob o modelo de Rayleigh assumido, e mesmo 10 dB assumidos de margem deixam um enlace fora cerca de 9,52% do tempo. Disponibilidade sai cara só em margem — cerca de 19,98 dB para 99% num enlace, cerca de 30,00 dB para 99,9%, perto de 10 dB por nove extra — e margem se compra com alcance, 20 dB assumidos encolhendo o raio utilizável a 10% com expoente 2 e a cerca de 26,8% com 3,5, logo alegações de área na potência média superestimam pelo quadrado. Diversidade e redundância são a moeda mais barata: dois ramos independentes elevam a indisponibilidade ao quadrado (99% com cerca de 9,77 dB) e quaisquer 4 de 6 transmissores assumidos ao alcance chegam a 99% de disponibilidade de posição com cerca de 10,53 dB, desde que os desvanecimentos sejam independentes — obstrução, pegada ou sombra do corpo compartilhadas quebram essa condição, que deve ser medida, não assumida. Consequências para o plano: cada camada declara por estrato a distribuição de desvanecimento medida, a margem no orçamento de enlace e o percentil de disponibilidade da alegação de cobertura; nenhum número de cobertura é publicado na potência média.
+
+## Shadowing margin: the median map leaves half the places out / Margem de sombreamento: o mapa na mediana deixa metade dos lugares de fora
+
+Exact arithmetic under an assumed lognormal model, not a measurement. Slow shadowing by buildings, terrain and the body scatters received power, in dB, about its local median with an assumed standard deviation sigma. A coverage edge drawn at the median (assumed 0 dB margin) serves only 50% of locations at that radius, however long the receiver averages over time: shadowing is a property of place, not of time, so the fast-fading margin does not buy it back. Location availability A needs margin z(A) times sigma. Sigmas, margins and exponents below are stated sensitivity assumptions, not a claim about any band, city or site.
+
+Aritmética exata sob modelo lognormal assumido, não medição. O sombreamento lento por prédios, relevo e corpo espalha a potência recebida, em dB, em torno da mediana local com desvio-padrão sigma assumido. Borda de cobertura desenhada na mediana (margem assumida de 0 dB) atende só 50% dos lugares naquele raio, por mais que o receptor faça média no tempo: sombreamento é propriedade do lugar, não do tempo, logo a margem de desvanecimento rápido não o compra de volta. Disponibilidade de lugar A pede margem de z(A) vezes sigma. Sigmas, margens e expoentes abaixo são premissas declaradas de sensibilidade, não afirmação sobre faixa, cidade ou sítio algum.
+
+| Assumed sigma / Sigma assumido | Unserved locations, 0 dB margin / Lugares sem atendimento, margem 0 dB | 5 dB / 5 dB | 10 dB / 10 dB | 15 dB / 15 dB | 20 dB / 20 dB |
+|---:|---:|---:|---:|---:|---:|
+| 4 / 4 dB | 0.5 / 0,5 | 0.10565 / 0,10565 | 0.00621 / 0,00621 | 0.000088 / 0,000088 | 0.0 / 0,0 |
+| 6 / 6 dB | 0.5 / 0,5 | 0.202328 / 0,202328 | 0.04779 / 0,04779 | 0.00621 / 0,00621 | 0.000429 / 0,000429 |
+| 8 / 8 dB | 0.5 / 0,5 | 0.265986 / 0,265986 | 0.10565 / 0,10565 | 0.030396 / 0,030396 | 0.00621 / 0,00621 |
+| 10 / 10 dB | 0.5 / 0,5 | 0.308538 / 0,308538 | 0.158655 / 0,158655 | 0.066807 / 0,066807 | 0.02275 / 0,02275 |
+
+| Assumed sigma / Sigma assumido | Margin for 90% of locations / Margem para 90% dos lugares | 95% / 95% | 99% / 99% | 99.9% / 99,9% |
+|---:|---:|---:|---:|---:|
+| 4 / 4 dB | 5.1262 / 5,1262 dB | 6.5794 / 6,5794 dB | 9.3054 / 9,3054 dB | 12.3609 / 12,3609 dB |
+| 6 / 6 dB | 7.6893 / 7,6893 dB | 9.8691 / 9,8691 dB | 13.9581 / 13,9581 dB | 18.5414 / 18,5414 dB |
+| 8 / 8 dB | 10.2524 / 10,2524 dB | 13.1588 / 13,1588 dB | 18.6108 / 18,6108 dB | 24.7219 / 24,7219 dB |
+| 10 / 10 dB | 12.8155 / 12,8155 dB | 16.4485 / 16,4485 dB | 23.2635 / 23,2635 dB | 30.9023 / 30,9023 dB |
+
+Reading: the same assumed 10 dB margin leaves unserved about 0.62% of locations at sigma 4 dB but about 10.56% at sigma 8 dB and about 15.87% at sigma 10 dB, so one map is a different promise in each stratum, and a median edge is 50% location availability everywhere. Serving 99% of locations costs about 9.31 dB at sigma 4 dB and about 18.61 dB at sigma 8 dB, and margin is bought with range — that 18.61 dB shrinks usable radius to about 11.7% at path-loss exponent 2 and about 29.3% at 3.5 (worst assumed sigma 10 dB: 23.2635 dB for 99%, radius factors 0.0687 and 0.2164). Consequences for the plan: each layer declares per stratum the measured shadowing sigma and its spatial correlation — transmitters seen through the same building or body shadow together, so redundancy across directions helps only as far as the shadows differ — plus the margin carried and the location percentile of its coverage claim; no coverage figure is published at the median.
+
+Leitura: a mesma margem assumida de 10 dB deixa sem atendimento cerca de 0,62% dos lugares a sigma 4 dB, mas cerca de 10,56% a sigma 8 dB e cerca de 15,87% a sigma 10 dB, logo um mesmo mapa é promessa diferente em cada estrato, e borda na mediana é disponibilidade de 50% dos lugares em toda parte. Atender 99% dos lugares custa cerca de 9,31 dB a sigma 4 dB e cerca de 18,61 dB a sigma 8 dB, e margem se compra com alcance — esses 18,61 dB encolhem o raio utilizável a cerca de 11,7% com expoente de perda de trajeto 2 e a cerca de 29,3% com 3,5 (pior sigma assumido, 10 dB: 23,2635 dB para 99%, fatores de raio 0,0687 e 0,2164). Consequências para o plano: cada camada declara por estrato o sigma de sombreamento medido e sua correlação espacial — transmissores vistos através do mesmo prédio ou corpo sombreiam juntos, logo redundância entre direções ajuda só até onde as sombras diferem — mais a margem carregada e o percentil de lugares da alegação de cobertura; nenhum número de cobertura é publicado na mediana.
+
+## Carrier-phase ambiguity: millimetre noise, unknown integer / Ambiguidade de fase da portadora: ruído de milímetros, inteiro desconhecido
+
+Exact arithmetic under stated assumptions, not a measurement. Phase measures range modulo one wavelength, so small phase noise is small range noise only inside a cycle whose whole-cycle count is unknown; rounding that integer from a code estimate, beating two frequencies to a longer synthetic wavelength, and losing the integer to a cycle slip or a tracking gap are priced below. Frequencies, noises, sigmas and rates are stated sensitivity assumptions, not a claim about any band, receiver or site.
+
+Aritmética exata sob premissas declaradas, não medição. A fase mede alcance módulo um comprimento de onda, logo ruído pequeno de fase é ruído pequeno de alcance só dentro de um ciclo cuja contagem de ciclos inteiros é desconhecida; arredondar esse inteiro a partir de uma estimativa de código, bater duas frequências num comprimento de onda sintético mais longo e perder o inteiro num salto de ciclo ou numa interrupção de rastreio têm preço abaixo. Frequências, ruídos, sigmas e taxas são premissas declaradas de sensibilidade, não afirmação sobre faixa, receptor ou sítio algum.
+
+| Assumed frequency / Frequência assumida | Wavelength / Comprimento de onda | Range noise at assumed 10° phase noise / Ruído de alcance com ruído de fase assumido de 10° | Max code sigma for 3-sigma rounding / Sigma máximo de código para arredondamento a 3 sigmas | Rounding success, code sigma 0.1 m / Acerto do arredondamento, sigma de código 0,1 m | 1 m / 1 m | 3 m / 3 m |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.1 / 0,1 MHz | 2997.9246 / 2.997,9246 m | 83.275683 / 83,275683 m | 499.6541 / 499,6541 m | 1.0 / 1,0 | 1.0 / 1,0 | 1.0 / 1,0 |
+| 700 / 700 MHz | 0.4283 / 0,4283 m | 0.011897 / 0,011897 m | 0.0714 / 0,0714 m | 0.9678 / 0,9678 | 0.1696 / 0,1696 | 0.0569 / 0,0569 |
+| 900 / 900 MHz | 0.3331 / 0,3331 m | 0.009253 / 0,009253 m | 0.0555 / 0,0555 m | 0.90419 / 0,90419 | 0.132277 / 0,132277 | 0.044274 / 0,044274 |
+| 1800 / 1.800 MHz | 0.1666 / 0,1666 m | 0.004626 / 0,004626 m | 0.0278 / 0,0278 m | 0.5950 / 0,5950 | 0.0664 / 0,0664 | 0.0222 / 0,0222 |
+| 3500 / 3.500 MHz | 0.0857 / 0,0857 m | 0.002379 / 0,002379 m | 0.0143 / 0,0143 m | 0.3315 / 0,3315 | 0.0342 / 0,0342 | 0.0114 / 0,0114 |
+
+| Assumed frequency separation / Separação de frequências assumida | Synthetic wavelength / Comprimento de onda sintético | Max code sigma for 3-sigma rounding / Sigma máximo de código para arredondamento a 3 sigmas |
+|---:|---:|---:|
+| 10 / 10 MHz | 29.9792 / 29,9792 m | 4.9965 / 4,9965 m |
+| 50 / 50 MHz | 5.9958 / 5,9958 m | 0.9993 / 0,9993 m |
+| 100 / 100 MHz | 2.9979 / 2,9979 m | 0.4997 / 0,4997 m |
+| 900 / 900 MHz | 0.3331 / 0,3331 m | 0.0555 / 0,0555 m |
+
+Reading: at an assumed 900 MHz the phase observable is precise to about 9.25 mm at assumed 10° noise and ambiguous every 0.3331 m, and the code estimate that must choose the cycle succeeds only about 13.23% of the time at an assumed sigma of 1 m — so single-epoch, single-frequency phase cannot deliver its noise floor as absolute position, and any centimetre claim must name the procedure that resolves the integer (multi-frequency beat, about 29.98 m synthetic wavelength at an assumed 10 MHz separation; motion and geometry change over epochs; known-point initialization) plus its time to fix. The same wavelength is the failure step: one undetected cycle slip moves range by 0.3331 m at 900 MHz and by 2,997.92 m at 0.1 MHz, a tracking gap longer than about 0.1666 s at assumed velocity uncertainty 1 m/s loses the integer outright, and an assumed slip rate of 0.1 per hour means at least one slip in 24 h with probability about 90.93%, so slip detection/repair and loss-of-lock behaviour are part of the accuracy claim, not receiver trivia. Consequences for the plan: each layer declares whether phase is used and, per stratum, the ambiguity-resolution method, time to fix, slip handling and post-lock-loss behaviour; phase noise quoted without the integer is not an accuracy figure.
+
+Leitura: a 900 MHz assumidos, o observável de fase é preciso a cerca de 9,25 mm com ruído assumido de 10° e ambíguo a cada 0,3331 m, e a estimativa de código que precisa escolher o ciclo acerta só cerca de 13,23% das vezes com sigma assumido de 1 m — logo fase de uma época e uma frequência não entrega seu piso de ruído como posição absoluta, e qualquer alegação de centímetros precisa nomear o procedimento que resolve o inteiro (batimento multifrequência, comprimento de onda sintético de cerca de 29,98 m com separação assumida de 10 MHz; movimento e mudança de geometria entre épocas; inicialização em ponto conhecido), mais seu tempo até fixar. O mesmo comprimento de onda é o passo da falha: um salto de ciclo não detectado desloca o alcance de 0,3331 m a 900 MHz e de 2.997,92 m a 0,1 MHz, interrupção de rastreio maior que cerca de 0,1666 s com incerteza de velocidade assumida de 1 m/s perde o inteiro de vez, e taxa de saltos assumida de 0,1 por hora significa pelo menos um salto em 24 h com probabilidade de cerca de 90,93%, logo detecção/reparo de saltos e comportamento após perda de trava fazem parte da alegação de precisão, não são detalhe de receptor. Consequências para o plano: cada camada declara se usa fase e, por estrato, o método de resolução de ambiguidade, o tempo até fixar, o tratamento de saltos e o comportamento após perda de trava; ruído de fase citado sem o inteiro não é número de precisão.
+
+## Hardware internal delay: late before it leaves / Atraso interno de hardware: atrasado antes de sair
+
+Exact arithmetic under stated assumptions, not a measurement. Cable, filters and electronics delay the signal between the timestamp's reference plane and the antenna; at an assumed cable velocity factor of 0.66 each cable metre is about 5.05 ns and about 1.52 m of equivalent one-way range. What bends position is the delay difference between transmitters — a delay common to all is absorbed by the receiver clock estimate and corrupts the timing output instead — and maintenance swaps and temperature move a unit's delay without touching the radiated signal. Lengths, velocity factor, allocations, delay changes, base delays, temperature coefficients and swing are stated sensitivity assumptions, not a claim about any cable, unit or site.
+
+Aritmética exata sob premissas declaradas, não medição. Cabo, filtros e eletrônica atrasam o sinal entre o plano de referência do carimbo de tempo e a antena; com fator de velocidade de cabo assumido de 0,66, cada metro de cabo é cerca de 5,05 ns e cerca de 1,52 m de alcance equivalente de ida. O que entorta a posição é a diferença de atraso entre transmissores — atraso comum a todos é absorvido pela estimativa de relógio do receptor e corrompe a saída de tempo —, e trocas de manutenção e temperatura movem o atraso de uma unidade sem tocar no sinal irradiado. Comprimentos, fator de velocidade, alocações, mudanças de atraso, atrasos-base, coeficientes de temperatura e oscilação são premissas declaradas de sensibilidade, não afirmação sobre cabo, unidade ou sítio algum.
+
+| Assumed cable length / Comprimento de cabo assumido | Delay / Atraso | Equivalent range / Alcance equivalente | Assumed range allocation / Alocação de alcance assumida | Max delay error / Erro máximo de atraso | Max cable-length knowledge error / Erro máximo de conhecimento do comprimento |
+|---:|---:|---:|---:|---:|---:|
+| 0.1 / 0,1 m | 0.5054 / 0,5054 ns | 0.1515 / 0,1515 m | 0.1 / 0,1 m | 0.3336 / 0,3336 ns | 0.066 / 0,066 m |
+| 1 / 1 m | 5.054 / 5,054 ns | 1.5152 / 1,5152 m | 1 / 1 m | 3.3356 / 3,3356 ns | 0.66 / 0,66 m |
+| 10 / 10 m | 50.54 / 50,54 ns | 15.1515 / 15,1515 m | 3 / 3 m | 10.0069 / 10,0069 ns | 1.98 / 1,98 m |
+| 30 / 30 m | 151.62 / 151,62 ns | 45.4545 / 45,4545 m | 10 / 10 m | 33.3564 / 33,3564 ns | 6.6 / 6,6 m |
+| 100 / 100 m | 505.4001 / 505,4001 ns | 151.5152 / 151,5152 m | 30 / 30 m | 100.0692 / 100,0692 ns | 19.8 / 19,8 m |
+
+| Assumed delay change on swap / Mudança de atraso assumida na troca | Pseudorange step / Passo de pseudodistância | Assumed base delay / Atraso-base assumido | Drift at assumed 50 ppm/K over assumed 40 K / Deriva a 50 ppm/K assumidos em 40 K assumidos | Drift at assumed 200 ppm/K / Deriva a 200 ppm/K assumidos |
+|---:|---:|---:|---:|---:|
+| 1 / 1 ns | 0.2998 / 0,2998 m | 50 / 50 ns | 0.1 ns = 0.03 / 0,03 m | 0.4 ns = 0.1199 / 0,1199 m |
+| 5 / 5 ns | 1.499 / 1,499 m | 150 / 150 ns | 0.3 ns = 0.0899 / 0,0899 m | 1.2 ns = 0.3598 / 0,3598 m |
+| 10 / 10 ns | 2.9979 / 2,9979 m | 1000 / 1.000 ns | 2.0 ns = 0.5996 / 0,5996 m | 8.0 ns = 2.3983 / 2,3983 m |
+| 50 / 50 ns | 14.9896 / 14,9896 m | — | — | — |
+| 100 / 100 ns | 29.9792 / 29,9792 m | — | — | — |
+
+Reading: an assumed uncalibrated 30 m tower cable at assumed velocity factor 0.66 is about 151.62 ns, about 45.45 m of pseudorange — larger than the whole 30 m urban target if it differs between transmitters, while a 1 m cable-length difference between two sites is already about 1.52 m and 10 cm about 0.15 m, so cable lengths are positioning data, not installation trivia. The budget inverts tightly: a 1 m allocation tolerates only about 0.66 m of cable-length knowledge error (about 3.34 ns) and a 0.1 m allocation about 6.6 cm, which means precise layers need measured, per-serial-number delay calibration against a declared reference plane, not nominal datasheet values. The failure modes are silent: a maintenance swap changing one unit's delay by an assumed 10 ns steps its pseudorange about 3.00 m (50 ns: about 14.99 m) with the radiated signal unchanged, and an assumed 1,000 ns electronics delay at an assumed 200 ppm/K over an assumed 40 K swing drifts about 8.00 ns, about 2.40 m, between a cold morning and a hot afternoon. Consequences for the plan: each layer calibrates end-to-end internal delay per transmitter and receiver class over its operating temperature range, records it per serial number, recalibrates after any hardware or cable swap, and declares the reference plane its timestamps refer to; accuracy quoted from the radiated signal alone is arithmetic missing its first metres.
+
+Leitura: cabo de torre assumido de 30 m sem calibração, a fator de velocidade assumido de 0,66, é cerca de 151,62 ns, cerca de 45,45 m de pseudodistância — mais que a meta urbana inteira de 30 m se diferir entre transmissores —, enquanto diferença de 1 m de cabo entre dois sítios já é cerca de 1,52 m e 10 cm cerca de 0,15 m, logo comprimento de cabo é dado de posicionamento, não detalhe de instalação. O orçamento inverte apertado: alocação de 1 m tolera só cerca de 0,66 m de erro de conhecimento do comprimento (cerca de 3,34 ns) e alocação de 0,1 m cerca de 6,6 cm, ou seja, camadas precisas precisam de calibração de atraso medida, por número de série, contra plano de referência declarado, não valor nominal de folha de dados. Os modos de falha são silenciosos: troca de manutenção que muda o atraso de uma unidade em 10 ns assumidos desloca sua pseudodistância em cerca de 3,00 m (50 ns: cerca de 14,99 m) com o sinal irradiado igual, e atraso de eletrônica assumido de 1.000 ns a coeficiente assumido de 200 ppm/K numa oscilação assumida de 40 K deriva cerca de 8,00 ns, cerca de 2,40 m, entre manhã fria e tarde quente. Consequências para o plano: cada camada calibra o atraso interno de ponta a ponta por transmissor e classe de receptor na faixa de temperatura de operação, registra por número de série, recalibra após qualquer troca de hardware ou cabo e declara o plano de referência dos seus carimbos; precisão citada só do sinal irradiado é aritmética faltando os primeiros metros.
+
+## Sampling-clock jitter: the ceiling falls with the carrier / Jitter do relógio de amostragem: o teto cai com a portadora
+
+Exact arithmetic under stated assumptions, not a measurement. Random error t_j (rms) in the instant a converter samples a sinusoid of frequency f caps achievable SNR at −20·log10(2π·f·t_j), whatever the converter's nominal resolution: the voltage error is the signal's slope times the timing error, so the ceiling falls 20 dB per decade of input frequency and per decade of jitter. Frequencies, jitters, targets and the assumed 40 dB thermal SNR are stated sensitivity assumptions, not a claim about any receiver or clock.
+
+Aritmética exata sob premissas declaradas, não medição. Erro aleatório t_j (rms) no instante em que um conversor amostra uma senoide de frequência f limita o SNR alcançável a −20·log10(2π·f·t_j), qualquer que seja a resolução nominal do conversor: o erro de tensão é a inclinação do sinal vezes o erro de tempo, logo o teto cai 20 dB por década de frequência de entrada e por década de jitter. Frequências, jitters, metas e o SNR térmico assumido de 40 dB são premissas declaradas de sensibilidade, não afirmação sobre receptor ou relógio algum.
+
+| Assumed input frequency / Frequência de entrada assumida | SNR ceiling at assumed 0.1 ps / Teto de SNR a 0,1 ps assumidos | At assumed 1 ps / A 1 ps assumido | At assumed 10 ps / A 10 ps assumidos | At assumed 100 ps / A 100 ps assumidos | Max jitter for 50 dB ceiling / Jitter máximo para teto de 50 dB |
+|---:|---:|---:|---:|---:|---:|
+| 0.1 / 0,1 MHz | 144.0364 / 144,0364 dB | 124.0364 / 124,0364 dB | 104.0364 / 104,0364 dB | 84.0364 / 84,0364 dB | 5,032.9212 / 5.032,9212 ps |
+| 10 / 10 MHz | 104.0364 / 104,0364 dB | 84.0364 / 84,0364 dB | 64.0364 / 64,0364 dB | 44.0364 / 44,0364 dB | 50.3292 / 50,3292 ps |
+| 100 / 100 MHz | 84.0364 / 84,0364 dB | 64.0364 / 64,0364 dB | 44.0364 / 44,0364 dB | 24.0364 / 24,0364 dB | 5.0329 / 5,0329 ps |
+| 900 / 900 MHz | 64.9516 / 64,9516 dB | 44.9516 / 44,9516 dB | 24.9516 / 24,9516 dB | 4.9516 / 4,9516 dB | 0.5592 / 0,5592 ps |
+| 1800 / 1.800 MHz | 58.931 / 58,931 dB | 38.931 / 38,931 dB | 18.931 / 18,931 dB | −1.069 / −1,069 dB | 0.2796 / 0,2796 ps |
+| 3500 / 3.500 MHz | 53.155 / 53,155 dB | 33.155 / 33,155 dB | 13.155 / 13,155 dB | −6.845 / −6,845 dB | 0.1438 / 0,1438 ps |
+
+Reading: the same assumed 1 ps rms clock is a non-issue at an assumed 10 MHz intermediate frequency (about 84.04 dB ceiling) and the binding limit sampling an assumed 900 MHz carrier directly (about 44.95 dB) or an assumed 3,500 MHz one (about 33.16 dB); an assumed 10 ps at 900 MHz leaves about 24.95 dB, about 3.85 effective bits, however many bits the converter advertises. Inverting, a 50 dB ceiling allows at most about 0.559 ps at 900 MHz and about 0.144 ps at 3,500 MHz but about 50.33 ps at 10 MHz, so the intermediate-frequency versus direct-RF choice moves the clock requirement by about the frequency ratio — about 90x between 10 and 900 MHz — and is a positioning-accuracy decision, not only a radio-architecture one. The ceiling adds in power with thermal noise: against an assumed 40 dB thermal SNR, a 35 dB jitter ceiling leaves about 33.81 dB total (about 6.19 dB lost) and a 45 dB ceiling about 38.81 dB (about 1.19 dB lost), so jitter must sit well above the thermal SNR before it stops costing decibels. The direct range effect is tiny by comparison — c·t_j is about 0.03 m even at an assumed 100 ps — so this term harms through SNR and phase, not through the timestamp. Consequences for the plan: each layer declares the frequency actually presented to the converter, the sampling clock's rms jitter over a stated integration bandwidth, and measured SNR/effective bits at the operating input frequency, budgeted against thermal noise; converter resolution quoted at a low test frequency does not transfer to a carrier sampled directly.
+
+Leitura: o mesmo relógio assumido de 1 ps rms é irrelevante numa frequência intermediária assumida de 10 MHz (teto de cerca de 84,04 dB) e é o limite que aperta amostrando direto uma portadora assumida de 900 MHz (cerca de 44,95 dB) ou de 3.500 MHz assumidos (cerca de 33,16 dB); 10 ps assumidos a 900 MHz deixam cerca de 24,95 dB, cerca de 3,85 bits efetivos, anuncie o conversor quantos bits anunciar. Invertendo, teto de 50 dB admite no máximo cerca de 0,559 ps a 900 MHz e cerca de 0,144 ps a 3.500 MHz, mas cerca de 50,33 ps a 10 MHz, logo a escolha entre frequência intermediária e RF direto muda a exigência do relógio por cerca da razão de frequências — cerca de 90 vezes entre 10 e 900 MHz — e é decisão de precisão de posicionamento, não só de arquitetura de rádio. O teto soma em potência com o ruído térmico: contra SNR térmico assumido de 40 dB, teto de jitter de 35 dB deixa cerca de 33,81 dB no total (cerca de 6,19 dB perdidos) e teto de 45 dB deixa cerca de 38,81 dB (cerca de 1,19 dB perdido), logo o jitter precisa ficar bem acima do SNR térmico para parar de custar decibéis. O efeito direto em distância é pequeno em comparação — c·t_j é cerca de 0,03 m mesmo com 100 ps assumidos —, ou seja, esse termo prejudica pelo SNR e pela fase, não pelo carimbo de tempo. Consequências para o plano: cada camada declara a frequência efetivamente apresentada ao conversor, o jitter rms do relógio de amostragem numa largura de integração declarada e o SNR/bits efetivos medidos na frequência de operação, orçados contra o ruído térmico; resolução de conversor citada em frequência de teste baixa não se transfere para portadora amostrada direto.
+
+## Cold-start acquisition search: code phase x frequency / Busca de aquisição a frio: fase de código x frequência
+
+Exact arithmetic under stated assumptions, not a measurement. Before tracking, a receiver must find the signal in code phase and in frequency (Doppler plus oscillator error): cells = code bins x frequency bins, search time = cells x dwell / parallelism. Assumed code of 1,023 chips searched every assumed 0.5 chip (2,046 code bins), assumed bin width 1/(2*dwell), assumed 1 ms dwell unless stated; uncertainties, correlator counts, oscillator errors and false-alarm rates are stated sensitivity assumptions, not a claim about any receiver or signal.
+
+Aritmética exata sob premissas declaradas, não medição. Antes de rastrear, o receptor precisa achar o sinal em fase de código e em frequência (Doppler mais erro do oscilador): células = faixas de código x faixas de frequência, tempo de busca = células x permanência / paralelismo. Código assumido de 1.023 chips buscado a cada 0,5 chip assumidos (2.046 faixas de código), largura de faixa assumida 1/(2·permanência), permanência assumida de 1 ms salvo indicação; incertezas, correlatores, erros de oscilador e taxas de alarme falso são premissas declaradas de sensibilidade, não afirmação sobre receptor ou sinal algum.
+
+| Assumed frequency uncertainty / Incerteza de frequência assumida | Frequency bins / Faixas de frequência | Search cells / Células de busca | Serial worst case / Serial no pior caso | Serial mean / Serial na média | Assumed 100 correlators / 100 correlatores assumidos | Correlators for 1 s / Correlatores para 1 s |
+|---:|---:|---:|---:|---:|---:|---:|
+| ±10,000 / ±10.000 Hz | 41 | 83,886 / 83.886 | 83.886 / 83,886 s | 41.943 / 41,943 s | 0.8389 / 0,8389 s | 84 |
+| ±5,000 / ±5.000 Hz | 21 | 42,966 / 42.966 | 42.966 / 42,966 s | 21.483 / 21,483 s | 0.4297 / 0,4297 s | 43 |
+| ±1,000 / ±1.000 Hz | 5 | 10,230 / 10.230 | 10.23 / 10,23 s | 5.115 / 5,115 s | 0.1023 / 0,1023 s | 11 |
+| ±100 / ±100 Hz | 2 | 4,092 / 4.092 | 4.092 / 4,092 s | 2.046 / 2,046 s | 0.0409 / 0,0409 s | 5 |
+
+Reading: at an assumed +-10 kHz uncertainty the search is 83,886 cells -- about 83.89 s serial worst case, about 41.94 s mean, about 0.84 s with an assumed 100 parallel correlators -- so a 1 s cold-start search budget needs at least 84 correlators under these assumptions, and assistance to an assumed +-100 Hz still leaves 4,092 cells and about 4.09 s serial because code phase binds once frequency is known. The oscillator alone can recreate the wide search: at an assumed 900 MHz carrier, an assumed 1 ppm is 900 Hz, 10 ppm is 9,000 Hz and 20 ppm 18,000 Hz before any Doppler. Longer dwell bills quadratically under the assumed bin rule: an assumed 10 ms dwell at +-10 kHz narrows bins to 50 Hz, giving 820,446 cells and about 8,204 s serial, about 98x the 1 ms case, which is why weak-signal acquisition needs parallelism or assistance rather than patience. The cell count also taxes false alarms: at an assumed 1e-4 per cell, 83,886 cells expect about 8.39 false alarms per search (about 0.084 even at 1e-6), so thresholds and verification dwells are budgeted against the whole space. Consequences for the plan: each layer declares cold-start search space, assumed assistance, parallel capacity, time to first fix worst case and mean without assistance, and false-alarm/verification budget; tracking accuracy without its acquisition bill assumes the receiver was already locked when the crisis started.
+
+Leitura: com incerteza assumida de ±10 kHz a busca tem 83.886 células — cerca de 83,89 s serial no pior caso, cerca de 41,94 s na média, cerca de 0,84 s com 100 correlatores paralelos assumidos —, logo orçamento de busca a frio de 1 s exige pelo menos 84 correlatores nessas premissas, e assistência até ±100 Hz assumidos ainda deixa 4.092 células e cerca de 4,09 s serial porque, conhecida a frequência, quem manda é a fase de código. O oscilador sozinho recria a busca larga: numa portadora assumida de 900 MHz, 1 ppm assumido são 900 Hz, 10 ppm são 9.000 Hz e 20 ppm, 18.000 Hz, antes de qualquer Doppler. Permanência maior cobra ao quadrado pela regra assumida de faixas: permanência assumida de 10 ms a ±10 kHz estreita as faixas para 50 Hz, dando 820.446 células e cerca de 8.204 s serial, cerca de 98 vezes o caso de 1 ms, por isso aquisição de sinal fraco pede paralelismo ou assistência, não paciência. A contagem de células também cobra em alarmes falsos: a 1e-4 assumido por célula, 83.886 células esperam cerca de 8,39 alarmes falsos por busca (cerca de 0,084 mesmo a 1e-6), logo limiares e permanências de verificação se orçam contra o espaço inteiro. Consequências para o plano: cada camada declara espaço de busca a frio, assistência presumida, capacidade paralela, tempo até a primeira posição no pior caso e na média sem assistência e orçamento de alarme falso/verificação; precisão de rastreamento sem a conta de aquisição presume receptor já travado quando a crise começou.
+
+## Code-tracking loop jitter: spacing, loop bandwidth and squaring loss / Jitter do laço de rastreio de código: espaçamento, largura do laço e perda por quadratura
+
+Exact arithmetic under a stated discriminator model, not a measurement. Early-late code-tracking thermal jitter in chips is modelled as sqrt(B_L*d/(2*C/N0)) coherent, times sqrt(1 + 2/((2-d)*T*C/N0)) noncoherent, with B_L loop noise bandwidth, d early-late spacing in chips, T predetection integration and metres from chip length c/chip-rate. Assumed chip rate 1.023 Mchip/s (chip 293.0523 m) and assumed B_L 1 Hz unless stated; chip rates, C/N0 values, bandwidths, spacings, integrations and allocations are stated sensitivity assumptions, not a claim about any signal or receiver.
+
+Aritmética exata sob modelo de discriminador declarado, não medição. O jitter térmico do rastreio de código precoce-tardio em chips é modelado como √(B_L·d/(2·C/N0)) no caso coerente, vezes √(1 + 2/((2−d)·T·C/N0)) no não coerente, com B_L a largura de banda de ruído do laço, d o espaçamento precoce-tardio em chips, T a integração pré-detecção e metros pelo comprimento do chip c/taxa. Taxa assumida de 1,023 Mchip/s (chip de 293,0523 m) e B_L assumida de 1 Hz salvo indicação; taxas, valores de C/N0, larguras, espaçamentos, integrações e alocações são premissas declaradas de sensibilidade, não afirmação sobre sinal ou receptor algum.
+
+| Assumed C/N0 / C/N0 assumido | Assumed spacing / Espaçamento assumido | Coherent jitter / Jitter coerente | Noncoherent, assumed T 1 ms / Não coerente, T assumido de 1 ms | Noncoherent, assumed T 20 ms / Não coerente, T assumido de 20 ms |
+|---:|---:|---:|---:|---:|
+| 25 dB-Hz | 1 chip | 11.6528 / 11,6528 m | 31.537 / 31,537 m | 13.3689 / 13,3689 m |
+| 25 dB-Hz | 0.5 / 0,5 chip | 8.2398 / 8,2398 m | 18.8191 / 18,8191 m | 9.0668 / 9,0668 m |
+| 25 dB-Hz | 0.1 / 0,1 chip | 3.6849 / 3,6849 m | 7.6667 / 7,6667 m | 3.9798 / 3,9798 m |
+| 35 dB-Hz | 1 chip | 3.6849 / 3,6849 m | 4.7082 / 4,7082 m | 3.7427 / 3,7427 m |
+| 35 dB-Hz | 0.5 / 0,5 chip | 2.6056 / 2,6056 m | 3.1068 / 3,1068 m | 2.633 / 2,633 m |
+| 35 dB-Hz | 0.1 / 0,1 chip | 1.1653 / 1,1653 m | 1.3453 / 1,3453 m | 1.1749 / 1,1749 m |
+| 45 dB-Hz | 1 chip | 1.1653 / 1,1653 m | 1.2016 / 1,2016 m | 1.1671 / 1,1671 m |
+| 45 dB-Hz | 0.5 / 0,5 chip | 0.824 / 0,824 m | 0.8412 / 0,8412 m | 0.8248 / 0,8248 m |
+| 45 dB-Hz | 0.1 / 0,1 chip | 0.3685 / 0,3685 m | 0.3746 / 0,3746 m | 0.3688 / 0,3688 m |
+
+| Assumed range allocation / Alocação de distância assumida | Required C/N0, spacing 1, coherent / C/N0 exigido, espaçamento 1, coerente | Noncoherent T 1 ms / Não coerente T 1 ms | Required C/N0, spacing 0.1, coherent / C/N0 exigido, espaçamento 0,1, coerente | Noncoherent T 1 ms / Não coerente T 1 ms |
+|---:|---:|---:|---:|---:|
+| 1 m | 46.3286 / 46,3286 dB-Hz | 46.5181 / 46,5181 dB-Hz | 36.3286 / 36,3286 dB-Hz | 37.1336 / 37,1336 dB-Hz |
+| 3 m | 36.7862 / 36,7862 dB-Hz | 37.9855 / 37,9855 dB-Hz | 26.7862 / 26,7862 dB-Hz | 29.9401 / 29,9401 dB-Hz |
+| 10 m | 26.3286 / 26,3286 dB-Hz | 30.6668 / 30,6668 dB-Hz | 16.3286 / 16,3286 dB-Hz | 23.7135 / 23,7135 dB-Hz |
+
+Reading: at the assumed 1.023 Mchip/s and B_L 1 Hz, coherent jitter at spacing 1 chip runs from about 11.65 m at assumed C/N0 25 dB-Hz to about 1.17 m at 45, and spacing 0.1 chip divides by about sqrt(10) -- about 1.17 m already at 35 dB-Hz -- but only if the front-end bandwidth preserves the sharper correlation peak, so narrow-correlator figures behind a narrow filter are promises without a signal. Noncoherent squaring loss bites exactly where the signal is weak: at assumed T 1 ms it multiplies jitter by about 2.71 at 25 dB-Hz (about 31.54 m at spacing 1) and about 1.28 at 35, while assumed T 20 ms brings the 25 dB-Hz factor to about 1.15, and long integration is not free under motion or data transitions. Loop bandwidth trades noise against dynamics: at assumed 35 dB-Hz, spacing 1 and T 1 ms, assumed B_L of 0.1/1/10 Hz gives about 1.49/4.71/14.89 m, so jitter without B_L, aiding and required dynamics means nothing. Inverting, a 1 m allocation needs about 46.52 dB-Hz noncoherent at spacing 1 and about 37.13 at spacing 0.1, a 10 m allocation about 30.67 and about 23.71 -- the noncoherent term, not the coherent formula (about 16.33 dB-Hz there), sets the weak-signal floor. Chip rate scales metres directly: an assumed 10.23 Mchip/s (chip about 29.31 m) divides every figure by ten at the same C/N0 (about 0.47 m in the 35 dB-Hz, spacing-1, T 1 ms case). Consequences for the plan: each layer declares discriminator type, spacing, front-end bandwidth, loop bandwidth and aiding, integration time and measured jitter against C/N0 per stratum.
+
+Leitura: com 1,023 Mchip/s e B_L de 1 Hz assumidos, o jitter coerente com espaçamento de 1 chip vai de cerca de 11,65 m com C/N0 assumido de 25 dB-Hz a cerca de 1,17 m a 45, e espaçamento de 0,1 chip divide por cerca de √10 — cerca de 1,17 m já a 35 dB-Hz —, mas só se a largura de banda de entrada preservar o pico de correlação mais afiado, logo números de correlator estreito atrás de filtro estreito são promessas sem sinal. A perda por quadratura não coerente morde justamente no sinal fraco: com T assumido de 1 ms ela multiplica o jitter por cerca de 2,71 a 25 dB-Hz (cerca de 31,54 m com espaçamento de 1) e cerca de 1,28 a 35, enquanto T assumido de 20 ms traz o fator a 25 dB-Hz para cerca de 1,15, e integração longa não é grátis sob movimento ou transições de dados. A largura do laço troca ruído por dinâmica: a 35 dB-Hz assumidos, espaçamento de 1 e T de 1 ms, B_L assumidas de 0,1/1/10 Hz dão cerca de 1,49/4,71/14,89 m, logo jitter sem B_L, ajuda externa e dinâmica exigida não significa nada. Invertendo, alocação de 1 m pede cerca de 46,52 dB-Hz não coerente com espaçamento de 1 e cerca de 37,13 com 0,1, alocação de 10 m cerca de 30,67 e cerca de 23,71 — quem fixa o piso de sinal fraco é o termo não coerente, não a fórmula coerente (cerca de 16,33 dB-Hz ali). A taxa de chips escala os metros direto: 10,23 Mchip/s assumidos (chip de cerca de 29,31 m) dividem cada número por dez no mesmo C/N0 (cerca de 0,47 m no caso de 35 dB-Hz, espaçamento 1, T de 1 ms). Consequências para o plano: cada camada declara tipo de discriminador, espaçamento, largura de banda de entrada, largura do laço e ajuda externa, tempo de integração e jitter medido contra C/N0 por estrato.
+
+## Code multipath envelope: short reflections no correlator resolves / Envelope de multipercurso de código: reflexões curtas que nenhum correlator resolve
+
+Exact arithmetic under a stated ideal model, not a measurement: one direct ray plus one reflected ray of relative amplitude alpha and excess path delta, ideal triangular code correlation R(tau) = max(0, 1 - |tau|) in chips, early-late discriminator zero crossing nearest the direct ray. The reflection phase is unknown, so the envelope is the in-phase and out-of-phase bounds, not a typical value. Assumed chip rate 1.023 Mchip/s (chip 293.0523 m) in the first table; amplitudes, excess paths, rates and spacings are stated sensitivity assumptions, not a claim about any environment or receiver.
+
+Aritmética exata sob modelo ideal declarado, não medição: um raio direto mais um raio refletido de amplitude relativa α e caminho excedente δ, correlação de código triangular ideal R(τ) = max(0, 1 − |τ|) em chips, zero do discriminador precoce-tardio mais próximo do raio direto. A fase da reflexão é desconhecida, logo o envelope são os limites em fase e em oposição de fase, não um valor típico. Taxa assumida de 1,023 Mchip/s (chip de 293,0523 m) na primeira tabela; amplitudes, excessos, taxas e espaçamentos são premissas declaradas de sensibilidade, não afirmação sobre ambiente ou receptor algum.
+
+| Assumed alpha / α assumido | Assumed excess path / Excesso assumido | Spacing 1 chip, in phase / Espaçamento de 1 chip, em fase | Spacing 1, out of phase / Espaçamento de 1, em oposição | Spacing 0.1 chip envelope / Envelope com espaçamento de 0,1 chip |
+|---:|---:|---:|---:|---:|
+| 0.1 / 0,1 | 10 / 10 m | 0.9091 / 0,9091 m | -1.1111 / -1,1111 m | ±1.1111 / 1,1111 m |
+| 0.1 / 0,1 | 30 / 30 m | 2.7273 / 2,7273 m | -3.3333 / -3,3333 m | ±1.4653 / 1,4653 m |
+| 0.1 / 0,1 | 100 / 100 m | 9.0909 / 9,0909 m | -11.1111 / -11,1111 m | ±1.4653 / 1,4653 m |
+| 0.1 / 0,1 | 300 / 300 m | 7.3462 / 7,3462 m | -6.6466 / -6,6466 m | ±0.4055 / 0,4055 m |
+| 0.3 / 0,3 | 10 / 10 m | 2.3077 / 2,3077 m | -4.2857 / -4,2857 m | ±4.2857 / 4,2857 m |
+| 0.3 / 0,3 | 30 / 30 m | 6.9231 / 6,9231 m | -12.8571 / -12,8571 m | ±4.3958 / 4,3958 m |
+| 0.3 / 0,3 | 100 / 100 m | 23.0769 / 23,0769 m | -42.8571 / -42,8571 m | ±4.3958 / 4,3958 m |
+| 0.3 / 0,3 | 300 / 300 m | 24.6315 / 24,6315 m | -18.2059 / -18,2059 m | ±1.3597 / 1,3597 m |
+| 0.5 / 0,5 | 10 / 10 m | 3.3333 / 3,3333 m | -10 / -10 m | ±7.3263 / 7,3263 m |
+| 0.5 / 0,5 | 30 / 30 m | 10 / 10 m | -30 / -30 m | ±7.3263 / 7,3263 m |
+| 0.5 / 0,5 | 100 / 100 m | 33.3333 / 33,3333 m | -67.9157 / -67,9157 m | ±7.3263 / 7,3263 m |
+| 0.5 / 0,5 | 300 / 300 m | 46.5261 / 46,5261 m | -27.9157 / -27,9157 m | ±2.5683 / 2,5683 m |
+
+| Assumed chip rate / Taxa assumida | Assumed alpha / α assumido | Assumed excess / Excesso assumido | Spacing 1, in/out of phase / Espaçamento de 1, em fase/oposição | Spacing 0.1 envelope / Envelope com 0,1 |
+|---:|---:|---:|---:|---:|
+| 10.23 / 10,23 Mchip/s | 0.5 / 0,5 | 10 / 10 m | 3.3333 / 3,3333 / -6.7916 / -6,7916 m | ±0.7326 / 0,7326 m |
+| 10.23 / 10,23 Mchip/s | 0.5 / 0,5 | 30 / 30 m | 4.6526 / 4,6526 / -2.7916 / -2,7916 m | ±0.2568 / 0,2568 m |
+| 10.23 / 10,23 Mchip/s | 0.5 / 0,5 | 100 / 100 m | 0 / 0 / 0 / 0 m | ±0 / 0 m |
+| 10.23 / 10,23 Mchip/s | 0.5 / 0,5 | 300 / 300 m | 0 / 0 / 0 / 0 m | ±0 / 0 m |
+
+Reading: a reflection much shorter than the correlator spacing cannot be resolved by spacing or chip rate -- the error tends to alpha/(1+alpha)*delta in phase and -alpha/(1-alpha)*delta out of phase, so an assumed alpha 0.5 reflection with an assumed 10 m excess at spacing 1 chip and 1.023 Mchip/s already bounds the error between about +3.33 m and -10 m, and at assumed alpha 0.3 the about 4.29 m envelope is identical at spacing 1 and 0.1 chip. Once the excess exceeds the spacing, a narrow correlator caps the error near alpha*d/2 chips: assumed alpha 0.5 and 100 m excess give about +33.33/-67.92 m at spacing 1 and about +/-7.33 m at spacing 0.1 (assumed alpha 0.3: about +23.08/-42.86 m against about +/-4.40 m). A faster code resolves longer reflections outright: at an assumed 10.23 Mchip/s (chip about 29.31 m) an assumed 100 m excess lies beyond the ideal correlation support and the modelled error is zero -- an artefact boundary of the triangular idealisation, since real front-end filtering rounds the peak and leaves sidelobes, and that reflection then belongs to the separate NLOS/long-bias treatment, not to "no multipath"; an assumed 10 m excess at alpha 0.5 still gives about +3.33/-6.79 m at spacing 1 and about +/-0.73 m at spacing 0.1. Consequences for the plan: each layer declares its multipath envelope against excess path and reflection strength per stratum, the discriminator and front-end bandwidth behind it, and measured error in reflective strata, because thermal jitter alone understates urban code error exactly where reflections are short and strong.
+
+Leitura: reflexão muito mais curta que o espaçamento do correlator não se resolve com espaçamento nem taxa de chips — o erro tende a α/(1+α)·δ em fase e −α/(1−α)·δ em oposição, logo reflexão com α assumido de 0,5 e excesso assumido de 10 m, espaçamento de 1 chip a 1,023 Mchip/s, já limita o erro entre cerca de +3,33 m e −10 m, e com α assumido de 0,3 o envelope de cerca de 4,29 m é idêntico com espaçamento de 1 e de 0,1 chip. Excesso maior que o espaçamento, o correlator estreito limita o erro perto de α·d/2 chips: α assumido de 0,5 e excesso de 100 m dão cerca de +33,33/−67,92 m com espaçamento de 1 e cerca de ±7,33 m com 0,1 (α assumido de 0,3: cerca de +23,08/−42,86 m contra cerca de ±4,40 m). Código mais rápido resolve reflexões mais longas de vez: a 10,23 Mchip/s assumidos (chip de cerca de 29,31 m), excesso assumido de 100 m cai fora do suporte triangular ideal e o erro modelado é zero — fronteira da idealização triangular, pois filtro real arredonda o pico e deixa lóbulos, e essa reflexão passa ao tratamento separado de viés longo/NLOS, não a "sem multipercurso"; excesso assumido de 10 m com α de 0,5 ainda dá cerca de +3,33/−6,79 m com espaçamento de 1 e cerca de ±0,73 m com 0,1. Consequências para o plano: cada camada declara o envelope de multipercurso contra caminho excedente e força da reflexão por estrato, discriminador e largura de banda de entrada por trás dele, e erro medido em estratos reflexivos, porque jitter térmico sozinho subestima o erro de código urbano justamente onde as reflexões são curtas e fortes.
+
+## Converter quantization loss: bits and gain-control error / Perda de quantização do conversor: bits e erro de controle de ganho
+
+Exact arithmetic under a stated model, not a measurement: noise-dominated Gaussian input, optimal Lloyd-Max quantizer with 2**bits levels found by Lloyd iteration for unit input variance (every loss is a lower bound; a uniform-step converter loses slightly more), detection efficiency eta = E[x*Q(x)]**2/(E[x**2]*E[Q(x)**2]), C/N0 loss -10*log10(eta) dB, coherent jitter scaled by 1/sqrt(eta) under the tracking-loop model above. Assumed chip rate 1.023 Mchip/s (chip 293.0523 m), spacing 1 chip and loop bandwidth 1 Hz in the jitter columns; bits, gain factors and C/N0 values are stated sensitivity assumptions, not a claim about any handset or receiver.
+
+Aritmética exata sob modelo declarado, não medição: entrada gaussiana dominada por ruído, quantizador ótimo de Lloyd-Max com 2**bits níveis achado por iteração de Lloyd para variância de entrada unitária (cada perda é limite inferior; conversor de passo uniforme perde um pouco mais), eficiência de detecção η = E[x·Q(x)]²/(E[x²]·E[Q(x)²]), perda de C/N0 de −10·log10(η) dB, jitter coerente escalado por 1/√η sob o modelo de laço acima. Taxa assumida de 1,023 Mchip/s (chip de 293,0523 m), espaçamento de 1 chip e largura do laço de 1 Hz nas colunas de jitter; bits, fatores de ganho e valores de C/N0 são premissas declaradas de sensibilidade, não afirmação sobre aparelho ou receptor algum.
+
+| Assumed bits / Bits assumidos | Efficiency / Eficiência | C/N0 loss / Perda de C/N0 | Jitter multiplier / Multiplicador de jitter | Jitter at assumed C/N0 25 dB-Hz / Jitter com C/N0 assumido de 25 dB-Hz | Jitter at assumed 35 dB-Hz / Jitter com 35 dB-Hz assumidos |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0.63662 / 0,63662 | 1.9612 / 1,9612 dB | 1.2533 / 1,2533 | 14.6046 / 14,6046 m | 4.6184 / 4,6184 m |
+| 2 | 0.882518 / 0,882518 | 0.5428 / 0,5428 dB | 1.0645 / 1,0645 | 12.4042 / 12,4042 m | 3.9225 / 3,9225 m |
+| 3 | 0.965452 / 0,965452 | 0.1527 / 0,1527 dB | 1.0177 / 1,0177 | 11.8595 / 11,8595 m | 3.7503 / 3,7503 m |
+| 4 | 0.990499 / 0,990499 | 0.0415 / 0,0415 dB | 1.0048 / 1,0048 | 11.7085 / 11,7085 m | 3.7026 / 3,7026 m |
+
+Unquantized reference jitter / Jitter de referência sem quantização: 11.6528 / 11,6528 m at assumed C/N0 25 dB-Hz; 3.6849 / 3,6849 m at assumed 35 dB-Hz.
+
+| Assumed bits / Bits assumidos | Loss at assumed gain factor 0.5 / Perda com fator de ganho assumido de 0,5 | 0.7071 / 0,7071 | 1.0 (design) / 1,0 (projeto) | 1.4142 / 1,4142 | 2.0 / 2,0 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.9612 / 1,9612 dB | 1.9612 / 1,9612 dB | 1.9612 / 1,9612 dB | 1.9612 / 1,9612 dB | 1.9612 / 1,9612 dB |
+| 2 | 1.1872 / 1,1872 dB | 0.6946 / 0,6946 dB | 0.5428 / 0,5428 dB | 0.6445 / 0,6445 dB | 0.8586 / 0,8586 dB |
+| 3 | 0.3698 / 0,3698 dB | 0.2107 / 0,2107 dB | 0.1527 / 0,1527 dB | 0.2268 / 0,2268 dB | 0.4351 / 0,4351 dB |
+| 4 | 0.1037 / 0,1037 dB | 0.0583 / 0,0583 dB | 0.0415 / 0,0415 dB | 0.0787 / 0,0787 dB | 0.2297 / 0,2297 dB |
+
+Reading: one bit costs about 1.96 dB of C/N0 (efficiency 2/pi) and multiplies coherent jitter by about 1.25, and it is scale-invariant -- no gain control rescues it; two bits cost about 0.54 dB at the design point, three about 0.15 dB and four about 0.04 dB, so the tax belongs to cheap front ends, not to physics. Gain-control error spends the extra bits: two bits with input RMS an assumed factor 0.7071 below design lose about 0.69 dB and an assumed factor 0.5 below about 1.19 dB, more than double the design point, while four bits stay under about 0.23 dB across the whole assumed factor range 0.5-2.0. In metres, at assumed C/N0 25 dB-Hz, spacing 1 chip, loop bandwidth 1 Hz and 1.023 Mchip/s, jitter of about 11.65 m unquantized becomes about 14.60 m with one bit and about 12.40 m with two -- the converter alone can spend more than the spacing-0.1 correlator gains back elsewhere in this file. Consequences for the plan: each layer declares converter bits, gain-control accuracy and measured loss against input level, and no C/N0 budget counts without saying which side of the converter it starts on.
+
+Leitura: um bit custa cerca de 1,96 dB de C/N0 (eficiência 2/π) e multiplica o jitter coerente por cerca de 1,25, e é invariante de escala — nenhum controle de ganho o resgata; dois bits custam cerca de 0,54 dB no ponto de projeto, três cerca de 0,15 dB e quatro cerca de 0,04 dB, logo o imposto é da entrada barata, não da física. Erro de controle de ganho gasta os bits extras: dois bits com RMS de entrada um fator assumido de 0,7071 abaixo do projeto perdem cerca de 0,69 dB e um fator assumido de 0,5 abaixo cerca de 1,19 dB, mais que o dobro do ponto de projeto, enquanto quatro bits ficam abaixo de cerca de 0,23 dB em toda a faixa assumida de fatores 0,5–2,0. Em metros, com C/N0 assumido de 25 dB-Hz, espaçamento de 1 chip, largura do laço de 1 Hz e 1,023 Mchip/s, jitter de cerca de 11,65 m sem quantização vira cerca de 14,60 m com um bit e cerca de 12,40 m com dois — o conversor sozinho pode gastar mais do que o correlator de espaçamento 0,1 ganha de volta em outra parte deste arquivo. Consequências para o plano: cada camada declara bits do conversor, precisão do controle de ganho e perda medida contra nível de entrada, e nenhum orçamento de C/N0 vale sem dizer de que lado do conversor ele começa.
+
+## Receiver noise figure and system temperature / Figura de ruído do receptor e temperatura do sistema
+
+Exact arithmetic under a stated model, not a measurement: noise density N0 = k*(T_ant + T_e), Boltzmann constant k = 1.380649e-23 J/K (exact SI), receiver noise temperature T_e = (F - 1)*T0 with F = 10**(NF/10) and assumed reference T0 = 290 K; the first table assumes a 290 K antenna, so system temperature is 290*F and N0 is about -173.98 + NF dBm/Hz. Range, area and site-count ratios are against the assumed NF 2 dB reference at the stated assumed path-loss exponents. Thermal noise is a floor, not the whole noise -- atmospheric and man-made noise sit on top, decisively at low frequencies -- so every figure is an optimistic bound. Noise figures, antenna temperatures, C/N0 targets, exponents and cable loss are stated sensitivity assumptions, not a claim about any handset or receiver.
+
+Aritmética exata sob modelo declarado, não medição: densidade de ruído N0 = k·(T_ant + T_e), constante de Boltzmann k = 1,380649e-23 J/K (exata do SI), temperatura de ruído do receptor T_e = (F − 1)·T0 com F = 10**(NF/10) e referência assumida T0 = 290 K; a primeira tabela assume antena a 290 K, logo a temperatura do sistema é 290·F e N0 é cerca de −173,98 + NF dBm/Hz. Razões de alcance, área e contagem de sítios são contra a referência assumida de NF de 2 dB nos expoentes assumidos declarados. Ruído térmico é piso, não o ruído inteiro — ruído atmosférico e artificial fica por cima, decisivamente nas frequências baixas —, logo cada número é limite otimista. Figuras de ruído, temperaturas de antena, metas de C/N0, expoentes e perda de cabo são premissas declaradas de sensibilidade, não afirmação sobre aparelho ou receptor algum.
+
+| Assumed noise figure / Figura de ruído assumida | System temperature, 290 K antenna / Temperatura do sistema, antena a 290 K | Noise density N0 / Densidade de ruído N0 | Required power, assumed C/N0 25 dB-Hz / Potência exigida, C/N0 assumido de 25 dB-Hz | Assumed 35 dB-Hz / 35 dB-Hz assumidos | Assumed 45 dB-Hz / 45 dB-Hz assumidos | Jitter multiplier vs NF 2 / Multiplicador de jitter contra NF 2 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 / 1 dB | 365.1 / 365,1 K | -172.975 / -172,975 dBm/Hz | -147.98 / -147,98 dBm | -137.98 / -137,98 dBm | -127.98 / -127,98 dBm | 0.8913 / 0,8913 |
+| 2 / 2 dB | 459.6 / 459,6 K | -171.975 / -171,975 dBm/Hz | -146.98 / -146,98 dBm | -136.98 / -136,98 dBm | -126.98 / -126,98 dBm | 1 / 1 |
+| 4 / 4 dB | 728.4 / 728,4 K | -169.975 / -169,975 dBm/Hz | -144.98 / -144,98 dBm | -134.98 / -134,98 dBm | -124.98 / -124,98 dBm | 1.2589 / 1,2589 |
+| 7 / 7 dB | 1453.4 / 1453,4 K | -166.975 / -166,975 dBm/Hz | -141.98 / -141,98 dBm | -131.98 / -131,98 dBm | -121.98 / -121,98 dBm | 1.7783 / 1,7783 |
+| 10 / 10 dB | 2900 / 2900 K | -163.975 / -163,975 dBm/Hz | -138.98 / -138,98 dBm | -128.98 / -128,98 dBm | -118.98 / -118,98 dBm | 2.5119 / 2,5119 |
+
+| Assumed noise figure / Figura de ruído assumida | Range ratio vs NF 2, assumed exponent 2 / Razão de alcance contra NF 2, expoente assumido 2 | Site-count multiplier, exponent 2 / Multiplicador de sítios, expoente 2 | Range ratio, assumed exponent 3.5 / Razão de alcance, expoente assumido 3,5 | Site-count multiplier, exponent 3.5 / Multiplicador de sítios, expoente 3,5 | N0 at assumed 50 K antenna / N0 com antena assumida a 50 K | N0 at assumed 290 K antenna / N0 com antena assumida a 290 K |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 / 1 dB | 1.122 / 1,122 | 0.7943 / 0,7943 | 1.068 / 1,068 | 0.8767 / 0,8767 | -177.627 / -177,627 dBm/Hz | -172.975 / -172,975 dBm/Hz |
+| 2 / 2 dB | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | -175.183 / -175,183 dBm/Hz | -171.975 / -171,975 dBm/Hz |
+| 4 / 4 dB | 0.7943 / 0,7943 | 1.5849 / 1,5849 | 0.8767 / 0,8767 | 1.301 / 1,301 | -171.711 / -171,711 dBm/Hz | -169.975 / -169,975 dBm/Hz |
+| 7 / 7 dB | 0.5623 / 0,5623 | 3.1623 / 3,1623 | 0.7197 / 0,7197 | 1.9307 / 1,9307 | -167.759 / -167,759 dBm/Hz | -166.975 / -166,975 dBm/Hz |
+| 10 / 10 dB | 0.3981 / 0,3981 | 6.3096 / 6,3096 | 0.5908 / 0,5908 | 2.8651 / 2,8651 | -164.35 / -164,35 dBm/Hz | -163.975 / -163,975 dBm/Hz |
+
+Reading: with an assumed 290 K antenna, noise density runs from about -172.98 dBm/Hz at an assumed noise figure of 1 dB to about -163.98 dBm/Hz at an assumed 10 dB, and required received power follows decibel for decibel -- an assumed C/N0 target of 35 dB-Hz needs about -136.98 dBm at assumed NF 2 dB and about -128.98 dBm at assumed NF 10 dB. That assumed 8 dB gap cuts free-space range to about 0.398 of the NF 2 reference, area to about 0.158 and multiplies the site count for the same covered area by about 6.31 (assumed exponent 3.5: range about 0.591, sites about 2.87), while code jitter at fixed received power grows by about 2.51x -- so the cheapest receiver in the fleet, not the best, sets the density the network must build. Antenna temperature only matters once the receiver is quiet: cooling the antenna from an assumed 290 K to an assumed 50 K gains about 3.21 dB at assumed NF 2 dB but only about 0.38 dB at assumed NF 10 dB, where receiver noise swamps the antenna, and passive cable loss before the first amplifier adds decibel for decibel to noise figure, so an assumed 3 dB of cable before the first gain stage cuts free-space range to about 0.708 before any signal processing. Thermal noise is a floor: atmospheric and man-made noise sit on top of it, decisively at low frequencies, so these are optimistic bounds, not sensitivity promises. Consequences for the plan: each layer declares noise figure (or system temperature), where the first gain stage sits relative to cable and antenna losses, and measured C/N0 against received power per device class.
+
+Leitura: com antena assumida a 290 K, a densidade de ruído vai de cerca de −172,98 dBm/Hz com figura de ruído assumida de 1 dB a cerca de −163,98 dBm/Hz com 10 dB assumidos, e a potência recebida exigida acompanha decibel a decibel — meta assumida de C/N0 de 35 dB-Hz pede cerca de −136,98 dBm com NF assumida de 2 dB e cerca de −128,98 dBm com NF assumida de 10 dB. Essa diferença assumida de 8 dB corta o alcance em espaço livre para cerca de 0,398 da referência de NF 2, a área para cerca de 0,158 e multiplica os sítios para a mesma área coberta por cerca de 6,31 (expoente assumido de 3,5: alcance cerca de 0,591, sítios cerca de 2,87), enquanto o jitter de código a potência recebida fixa cresce cerca de 2,51 vezes — logo é o receptor mais barato da frota, não o melhor, que fixa a densidade que a rede precisa construir. Temperatura de antena só importa com receptor silencioso: resfriar a antena de 290 K para 50 K assumidos ganha cerca de 3,21 dB com NF assumida de 2 dB, mas só cerca de 0,38 dB com NF assumida de 10 dB, onde o ruído do receptor afoga a antena, e perda passiva de cabo antes do primeiro amplificador soma decibel a decibel à figura de ruído, logo 3 dB assumidos de cabo antes do primeiro estágio de ganho cortam o alcance em espaço livre para cerca de 0,708 antes de qualquer processamento. Ruído térmico é piso: ruído atmosférico e artificial fica por cima, decisivamente nas frequências baixas, logo estes são limites otimistas, não promessas de sensibilidade. Consequências para o plano: cada camada declara figura de ruído (ou temperatura do sistema), onde fica o primeiro estágio de ganho em relação a perdas de cabo e antena, e C/N0 medido contra potência recebida por classe de aparelho.
+
+## Oscillator frequency against temperature / Frequência do oscilador contra temperatura
+
+Exact arithmetic under a stated model, not a measurement. Three assumed oscillator classes zeroed at an assumed 25 C reference: uncompensated crystal with assumed parabolic offset -0.04 ppm/C^2, compensated with assumed residual slope 0.02 ppm/C, ovenized with assumed residual slope 0.0001 ppm/C. One ppm is 1 us of time error per second free-running; holdover columns spend assumed budgets of 100 ns and 1 us; carrier offset uses an assumed 900 MHz carrier. Coefficients, temperatures, carrier and budgets are stated sensitivity assumptions, not a claim about any oscillator, handset or cabinet.
+
+Aritmética exata sob modelo declarado, não medição. Três classes assumidas de oscilador zeradas numa referência assumida de 25 °C: cristal sem compensação com desvio parabólico assumido de −0,04 ppm/°C², compensado com inclinação residual assumida de 0,02 ppm/°C, em forno com inclinação residual assumida de 0,0001 ppm/°C. Um ppm é 1 µs de erro de tempo por segundo em corrida livre; as colunas de holdover gastam orçamentos assumidos de 100 ns e 1 µs; o desvio de portadora usa portadora assumida de 900 MHz. Coeficientes, temperaturas, portadora e orçamentos são premissas declaradas de sensibilidade, não afirmação sobre oscilador, aparelho ou caixa algum.
+
+| Assumed enclosure temperature / Temperatura de caixa assumida | Uncompensated offset / Desvio sem compensação | Compensated / Compensado | Ovenized / Em forno | Uncompensated drift / Deriva sem compensação | Compensated drift / Deriva compensado | Ovenized drift / Deriva em forno |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 / 0 C / °C | -25 / -25 ppm | -0.5 / -0,5 ppm | -0.0025 / -0,0025 ppm | 90000 / 90000 us/h / µs/h | 1800 / 1800 us/h / µs/h | 9 / 9 us/h / µs/h |
+| 25 / 25 C / °C | -0 / -0 ppm | 0 / 0 ppm | 0 / 0 ppm | 0 / 0 us/h / µs/h | 0 / 0 us/h / µs/h | 0 / 0 us/h / µs/h |
+| 40 / 40 C / °C | -9 / -9 ppm | 0.3 / 0,3 ppm | 0.0015 / 0,0015 ppm | 32400 / 32400 us/h / µs/h | 1080 / 1080 us/h / µs/h | 5.4 / 5,4 us/h / µs/h |
+| 60 / 60 C / °C | -49 / -49 ppm | 0.7 / 0,7 ppm | 0.0035 / 0,0035 ppm | 176400 / 176400 us/h / µs/h | 2520 / 2520 us/h / µs/h | 12.6 / 12,6 us/h / µs/h |
+| 85 / 85 C / °C | -144 / -144 ppm | 1.2 / 1,2 ppm | 0.006 / 0,006 ppm | 518400 / 518400 us/h / µs/h | 4320 / 4320 us/h / µs/h | 21.6 / 21,6 us/h / µs/h |
+
+| Assumed enclosure temperature / Temperatura de caixa assumida | Holdover to assumed 100 ns, uncompensated / Holdover até 100 ns assumidos, sem compensação | Compensated / Compensado | Ovenized / Em forno | Carrier offset at assumed 900 MHz, uncompensated / Desvio de portadora a 900 MHz assumidos, sem compensação | Compensated / Compensado | Ovenized / Em forno |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 / 0 C / °C | 0.004 / 0,004 s | 0.2 / 0,2 s | 40 / 40 s | 22500 / 22500 Hz | 450 / 450 Hz | 2.25 / 2,25 Hz |
+| 25 / 25 C / °C | unbounded in model / ilimitado no modelo | unbounded in model / ilimitado no modelo | unbounded in model / ilimitado no modelo | 0 / 0 Hz | 0 / 0 Hz | 0 / 0 Hz |
+| 40 / 40 C / °C | 0.011111 / 0,011111 s | 0.333333 / 0,333333 s | 66.6667 / 66,6667 s | 8100 / 8100 Hz | 270 / 270 Hz | 1.35 / 1,35 Hz |
+| 60 / 60 C / °C | 0.002041 / 0,002041 s | 0.142857 / 0,142857 s | 28.5714 / 28,5714 s | 44100 / 44100 Hz | 630 / 630 Hz | 3.15 / 3,15 Hz |
+| 85 / 85 C / °C | 0.000694 / 0,000694 s | 0.083333 / 0,083333 s | 16.6667 / 16,6667 s | 129600 / 129600 Hz | 1080 / 1080 Hz | 5.4 / 5,4 Hz |
+
+Assumed warming ramp / Rampa de aquecimento assumida: 25 C to 40 C over 3600 s / de 25 °C a 40 °C em 3600 s -- accumulated time error / erro de tempo acumulado: uncompensated / sem compensação 10800 / 10800 us / µs ; compensated / compensado 540 / 540 us / µs ; ovenized / em forno 2.7 / 2,7 us / µs.
+
+Reading: temperature turns oscillator class into effective drift. At an assumed 60 C enclosure the uncompensated class sits at an assumed -49 ppm -- 49 us of time error per second free-running, about 176.4 ms per hour -- and spends an assumed 100 ns holdover budget in about 2 ms and an assumed 1 us budget in about 20 ms; the compensated class at an assumed 0.7 ppm spends them in about 0.14 s and 1.4 s, and only the ovenized class at an assumed 3.5 ppb holds 100 ns for about 29 s (1 us for about 286 s). At an assumed 85 C the uncompensated offset reaches an assumed -144 ppm and the 100 ns budget lasts under a millisecond. The parabola is one-signed, so cold drifts the same way as hot: at an assumed 0 C the uncompensated class is at an assumed -25 ppm, and a hot day plus cold night do not cancel. The same offset is frequency uncertainty before any Doppler: at an assumed 900 MHz carrier, assumed 49 ppm is about 44.1 kHz of acquisition search width, against about 630 Hz compensated and about 3.2 Hz ovenized, so a hot cheap clock recreates the whole cold-start search by itself. Warming integrates rather than averaging away: an assumed linear ramp from 25 C to 40 C over an hour accumulates about 10.8 ms uncompensated, about 540 us compensated and about 2.7 us ovenized. Consequences for the plan: each layer declares oscillator class and measured offset against temperature over the enclosure range it will actually sit in, holdover quoted at the hottest assumed enclosure temperature rather than at room temperature, and the frequency-search width that offset forces, because a clock specified at 25 C is unspecified where Brazil will run it.
+
+Leitura: a temperatura transforma a classe do oscilador em deriva efetiva. Com caixa a 60 °C assumidos, a classe sem compensação fica em −49 ppm assumidos — 49 µs de erro de tempo por segundo em corrida livre, cerca de 176,4 ms por hora — e gasta orçamento assumido de holdover de 100 ns em cerca de 2 ms e o de 1 µs em cerca de 20 ms; a classe compensada, a 0,7 ppm assumidos, gasta os mesmos em cerca de 0,14 s e 1,4 s, e só a classe em forno, a 3,5 ppb assumidos, segura 100 ns por cerca de 29 s (1 µs por cerca de 286 s). A 85 °C assumidos o desvio sem compensação chega a −144 ppm assumidos e o orçamento de 100 ns dura menos de um milissegundo. A parábola tem sinal único, logo frio deriva para o mesmo lado que calor: a 0 °C assumidos a classe sem compensação está em −25 ppm assumidos, e dia quente mais noite fria não se cancelam. O mesmo desvio é incerteza de frequência antes de qualquer Doppler: em portadora assumida de 900 MHz, 49 ppm assumidos são cerca de 44,1 kHz de largura de busca de aquisição, contra cerca de 630 Hz compensado e cerca de 3,2 Hz em forno, logo relógio barato quente recria sozinho a busca inteira da partida a frio. Aquecimento integra em vez de se anular na média: rampa linear assumida de 25 °C a 40 °C em uma hora acumula cerca de 10,8 ms sem compensação, cerca de 540 µs compensado e cerca de 2,7 µs em forno. Consequências para o plano: cada camada declara classe do oscilador e desvio medido contra temperatura em toda a faixa de caixa em que realmente vai ficar, holdover cotado na temperatura de caixa mais quente assumida e não na ambiente, e a largura de busca de frequência que esse desvio impõe, porque relógio especificado a 25 °C está inespecificado onde o Brasil vai rodá-lo.
+
+## Vegetation attenuation / Atenuação por vegetação
+
+Exact arithmetic under a stated model, not a measurement. Each assumed band carries an assumed specific attenuation in dB per metre of foliage depth, loss capped at an assumed 30 dB saturation ceiling, rain-soaked foliage multiplying the coefficient by an assumed wet factor of 1.5.
+
+Aritmética exata sob modelo declarado, não medição. Cada faixa assumida carrega atenuação específica assumida em dB por metro de profundidade de folhagem, perda limitada a teto de saturação assumido de 30 dB, folhagem encharcada multiplicando o coeficiente por fator úmido assumido de 1,5.
+
+| Assumed frequency / Frequência assumida | Assumed specific attenuation / Atenuação específica assumida | Dry loss at assumed 10/50/100/400 m / Perda seca a 10/50/100/400 m assumidos | Wet loss at assumed 100 m / Perda úmida a 100 m assumidos | Range ratio at assumed 100 m dry / Razão de alcance a 100 m seco assumidos | Site multiplier / Multiplicador de sítios | Jitter multiplier / Multiplicador de jitter | Depth spending assumed 10 dB dry/wet / Profundidade que gasta 10 dB assumidos seco/úmido |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.1 / 0,1 MHz | 0.0005 / 0,0005 dB/m | 0.005 / 0,005/0.025 / 0,025/0.05 / 0,05/0.2 / 0,2 dB | 0.075 / 0,075 dB | 0.9943 / 0,9943 | 1.0116 / 1,0116 | 1.0058 / 1,0058 | 20000 / 20000 / 13333.3 / 13333,3 m |
+| 900 / 900 MHz | 0.15 / 0,15 dB/m | 1.5 / 1,5/7.5 / 7,5/15 / 15/30 / 30 dB | 22.5 / 22,5 dB | 0.1778 / 0,1778 | 31.6228 / 31,6228 | 5.6234 / 5,6234 | 66.6667 / 66,6667 / 44.4444 / 44,4444 m |
+| 1800 / 1800 MHz | 0.25 / 0,25 dB/m | 2.5 / 2,5/12.5 / 12,5/25 / 25/30 / 30 dB | 30 / 30 dB | 0.0562 / 0,0562 | 316.228 / 316,228 | 17.7828 / 17,7828 | 40 / 40 / 26.6667 / 26,6667 m |
+| 3500 / 3500 MHz | 0.4 / 0,4 dB/m | 4 / 4/20 / 20/30 / 30/30 / 30 dB | 30 / 30 dB | 0.0316 / 0,0316 | 1000 / 1000 | 31.6228 / 31,6228 | 25 / 25 / 16.6667 / 16,6667 m |
+
+| Assumed elevation through assumed 30 m canopy / Elevação assumida através de dossel assumido de 30 m | Slant path / Caminho inclinado | Dry loss at assumed 0.1/900/1800/3500 MHz / Perda seca a 0,1/900/1.800/3.500 MHz assumidos |
+|---:|---:|---:|
+| 90 / 90 degrees / graus | 30 / 30 m | 0.015 / 0,015/4.5 / 4,5/7.5 / 7,5/12 / 12 dB |
+| 30 / 30 degrees / graus | 60 / 60 m | 0.03 / 0,03/9 / 9/15 / 15/24 / 24 dB |
+| 10 / 10 degrees / graus | 172.763 / 172,763 m | 0.0864 / 0,0864/25.9145 / 25,9145/30 / 30/30 / 30 dB |
+
+Reading: the canopy is a frequency filter. At an assumed 0.1 MHz even an assumed 400 m of foliage costs only about 0.2 dB dry, while at an assumed 900 MHz an assumed 100 m costs about 15 dB dry and about 22.5 dB wet -- range cut to about 0.178, about 31.6 times the sites, jitter about 5.62 times -- and a low link through an assumed 30 m canopy pays about 25.9 dB where the overhead link pays about 4.5 dB. Coefficients are stated assumptions, not measurements; forest strata need measured foliage loss by season, elevated antennas, the low-frequency layer, or no coverage claim.
+
+Leitura: o dossel é um filtro de frequência. A 0,1 MHz assumidos mesmo 400 m assumidos de folhagem custam só cerca de 0,2 dB seco, enquanto a 900 MHz assumidos 100 m assumidos custam cerca de 15 dB seco e cerca de 22,5 dB úmido — alcance cortado para cerca de 0,178, cerca de 31,6 vezes os sítios, jitter cerca de 5,62 vezes — e enlace baixo através de dossel assumido de 30 m paga cerca de 25,9 dB onde o enlace vertical paga cerca de 4,5 dB. Coeficientes são premissas declaradas, não medições; estratos de floresta pedem perda de folhagem medida por estação, antenas elevadas, a camada de baixa frequência, ou nenhuma alegação de cobertura.

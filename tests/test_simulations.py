@@ -1,0 +1,2585 @@
+import math
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "simulations"))
+
+from terrapnt_sim import (
+    SCENARIOS,
+    clock_drift_after_seconds,
+    cross_layer_disagreement_sensitivity,
+    dead_reckoning_sensitivity,
+    delayed_orders_scenario,
+    eloran_asf_grid_sensitivity,
+    eloran_asf_sensitivity,
+    eloran_cost_sensitivity,
+    eloran_station_sensitivity,
+    estimate_eloran_stations,
+    geometry_dilution_sensitivity,
+    ground_truth_error_sensitivity,
+    assistance_data_staleness_sensitivity,
+    eloran_skywave_separation_sensitivity,
+    eloran_groundwave_attenuation_sensitivity,
+    positioning_bandwidth_sensitivity,
+    jamming_denial_radius_sensitivity,
+    two_way_time_transfer_asymmetry_sensitivity,
+    receiver_dynamic_range_sensitivity,
+    indoor_penetration_sensitivity,
+    timestamp_quantization_sensitivity,
+    air_refractivity_sensitivity,
+    earth_rotation_sagnac_sensitivity,
+    earth_curvature_sensitivity,
+    fresnel_clearance_sensitivity,
+    motion_integration_sensitivity,
+    assistance_coordinate_precision_sensitivity,
+    signal_repetition_ambiguity_sensitivity,
+    channel_sharing_sensitivity,
+    time_scale_leap_second_sensitivity,
+    datum_epoch_crustal_motion_sensitivity,
+    fading_margin_sensitivity,
+    shadowing_margin_sensitivity,
+    carrier_phase_ambiguity_sensitivity,
+    hardware_internal_delay_sensitivity,
+    sampling_clock_jitter_sensitivity,
+    acquisition_search_sensitivity,
+    code_tracking_loop_sensitivity,
+    code_multipath_envelope_sensitivity,
+    adc_quantization_sensitivity,
+    receiver_noise_figure_sensitivity,
+    oscillator_temperature_sensitivity,
+    vegetation_attenuation_sensitivity,
+    polarization_mismatch_sensitivity,
+    handset_battery_sensitivity,
+    holdover_seconds_to_budget,
+    holdover_table,
+    integrity_detection_sensitivity,
+    lifecycle_cost_sensitivity,
+    mobile_positioning_load_sensitivity,
+    offline_map_storage_sensitivity,
+    pilot_effective_sample_sensitivity,
+    pilot_sample_size,
+    pilot_sample_table,
+    position_age_sensitivity,
+    power_autonomy_sensitivity,
+    radio_horizon_sensitivity,
+    repair_time_sensitivity,
+    rare_event_demonstration_sensitivity,
+    service_availability,
+    service_availability_sensitivity,
+    simulate_nlos_sensitivity,
+    simulate_receiver_clock_bias,
+    simulate_scenario,
+    solve_multilateration,
+    solve_multilateration_robust,
+    solve_pseudoranges_with_clock_bias,
+    timing_error_to_range_m,
+    transmitter_coordinate_sensitivity,
+    velocity_estimation_sensitivity,
+    vertical_observability_sensitivity,
+)
+
+
+class MultilaterationTests(unittest.TestCase):
+    def test_exact_ranges_recover_position(self):
+        transmitters = [(0.0, 0.0), (1_000.0, 0.0), (0.0, 1_000.0), (1_000.0, 1_000.0)]
+        true_position = (320.0, 410.0)
+        ranges = [
+            math.hypot(true_position[0] - x, true_position[1] - y)
+            for x, y in transmitters
+        ]
+        estimated = solve_multilateration(transmitters, ranges, initial_guess=(500.0, 500.0))
+        self.assertAlmostEqual(estimated[0], true_position[0], places=5)
+        self.assertAlmostEqual(estimated[1], true_position[1], places=5)
+
+    def test_requires_three_transmitters(self):
+        with self.assertRaises(ValueError):
+            solve_multilateration([(0.0, 0.0), (1.0, 0.0)], [1.0, 1.0])
+
+    def test_urban_scenario_is_more_accurate_than_rural(self):
+        by_name = {scenario.name: scenario for scenario in SCENARIOS}
+        urban = simulate_scenario(by_name["urban_5g_rtt"], trials=500)
+        rural = simulate_scenario(by_name["rural_sparse"], trials=500)
+        self.assertLess(urban["median_error_m"], rural["median_error_m"])
+        self.assertLess(urban["p80_error_m"], 50.0)
+
+    def test_eloran_scenario_stays_in_tens_of_metres(self):
+        by_name = {scenario.name: scenario for scenario in SCENARIOS}
+        result = simulate_scenario(by_name["eloran_regional"], trials=500)
+        self.assertLess(result["p80_error_m"], 50.0)
+
+
+    def test_pseudoranges_recover_position_and_clock_bias(self):
+        transmitters = [(0.0, 0.0), (1_000.0, 0.0), (0.0, 1_000.0), (1_000.0, 1_000.0)]
+        true_position = (320.0, 410.0)
+        # 250 m of common bias is an ~834 ns receiver clock offset.
+        pseudoranges = [
+            math.hypot(true_position[0] - x, true_position[1] - y) + 250.0
+            for x, y in transmitters
+        ]
+        x, y, bias = solve_pseudoranges_with_clock_bias(
+            transmitters, pseudoranges, initial_guess=(500.0, 500.0)
+        )
+        self.assertAlmostEqual(x, true_position[0], places=5)
+        self.assertAlmostEqual(y, true_position[1], places=5)
+        self.assertAlmostEqual(bias, 250.0, places=5)
+        # Three transmitters no longer suffice once the bias is unknown.
+        with self.assertRaises(ValueError):
+            solve_pseudoranges_with_clock_bias(transmitters[:3], pseudoranges[:3])
+
+    def test_ignoring_receiver_clock_bias_destroys_the_fix(self):
+        rows = {r["receiver_clock_bias_m"]: r for r in simulate_receiver_clock_bias(trials=500)}
+        # Estimating the bias makes the result indifferent to its size...
+        self.assertAlmostEqual(
+            rows[0.0]["bias_estimating_median_error_m"],
+            rows[300.0]["bias_estimating_median_error_m"],
+            places=2,
+        )
+        # ...while treating pseudoranges as true ranges degrades fast:
+        # a 100 m (~334 ns) bias already more than doubles the median.
+        self.assertGreater(
+            rows[100.0]["naive_median_error_m"],
+            2 * rows[100.0]["bias_estimating_median_error_m"],
+        )
+        self.assertGreater(rows[300.0]["naive_median_error_m"], 100.0)
+
+
+    def test_robust_solver_discounts_one_long_nlos_range(self):
+        transmitters = [
+            (0.0, 0.0), (1_000.0, 0.0), (0.0, 1_000.0),
+            (1_000.0, 1_000.0), (500.0, -500.0), (-500.0, 500.0),
+        ]
+        true_position = (320.0, 410.0)
+        ranges = [
+            math.hypot(true_position[0] - x, true_position[1] - y)
+            for x, y in transmitters
+        ]
+        # One reflected path: 200 m too long, never too short.
+        ranges[0] += 200.0
+        naive = solve_multilateration(transmitters, ranges)
+        robust = solve_multilateration_robust(transmitters, ranges)
+        naive_error = math.hypot(
+            naive[0] - true_position[0], naive[1] - true_position[1]
+        )
+        robust_error = math.hypot(
+            robust[0] - true_position[0], robust[1] - true_position[1]
+        )
+        self.assertLess(robust_error, naive_error / 2)
+
+    def test_nlos_sensitivity_and_redundancy(self):
+        rows = {
+            (r["nlos_probability"], r["transmitters"]): r
+            for r in simulate_nlos_sensitivity(trials=1_000)
+        }
+        # More contamination can only hurt ordinary least squares.
+        medians = [
+            rows[(p, 6)]["least_squares_median_error_m"]
+            for p in (0.0, 0.10, 0.25, 0.50)
+        ]
+        self.assertEqual(medians, sorted(medians))
+        # The robust estimator helps while a minority is contaminated...
+        self.assertLess(
+            rows[(0.25, 6)]["robust_median_error_m"],
+            rows[(0.25, 6)]["least_squares_median_error_m"],
+        )
+        # ...but with half the ranges NLOS it cannot rescue the 30 m
+        # P80 target at six transmitters: honest degradation required.
+        self.assertGreater(rows[(0.50, 6)]["robust_p80_error_m"], 30.0)
+        # Redundancy is the lever: ten transmitters beat six under NLOS.
+        self.assertLess(
+            rows[(0.25, 10)]["robust_median_error_m"],
+            rows[(0.25, 6)]["robust_median_error_m"],
+        )
+
+
+class TimingAndPlanningTests(unittest.TestCase):
+    def test_one_microsecond_is_about_300_metres(self):
+        self.assertAlmostEqual(timing_error_to_range_m(1e-6), 299.79, places=2)
+
+    def test_clock_drift_accumulates_linearly(self):
+        self.assertAlmostEqual(clock_drift_after_seconds(10, 86_400), 0.000864)
+
+    def test_eloran_station_bound_is_tens_not_thousands(self):
+        estimate = estimate_eloran_stations()
+        self.assertGreater(estimate, 5)
+        self.assertLess(estimate, 50)
+
+    def test_eloran_sensitivity_is_monotonic_and_bounded(self):
+        rows = eloran_station_sensitivity()
+        by_key = {(r["effective_radius_km"], r["required_overlap"]): r["station_lower_bound"] for r in rows}
+        # Shorter effective radius or more overlap can only raise the bound.
+        self.assertGreater(by_key[(600.0, 3)], by_key[(1_000.0, 3)])
+        self.assertGreater(by_key[(1_000.0, 4)], by_key[(1_000.0, 3)])
+        # Even the pessimistic corner stays in the dozens, not hundreds.
+        self.assertAlmostEqual(by_key[(600.0, 4)], 43.02, places=2)
+        self.assertLess(max(by_key.values()), 50)
+        self.assertAlmostEqual(by_key[(1_000.0, 3)], 11.62, places=2)
+
+    def test_holdover_budget_arithmetic(self):
+        # 1 ppb accumulates 1 ns/s, so 100 ns lasts 100 s.
+        self.assertAlmostEqual(holdover_seconds_to_budget(1.0, 100.0), 100.0)
+        # Even 0.01 ppb holds the 100 ns positioning budget under 3 hours:
+        # holdover alone cannot sustain time-difference positioning for days.
+        hours = holdover_seconds_to_budget(0.01, 100.0) / 3_600.0
+        self.assertAlmostEqual(hours, 2.778, places=3)
+        self.assertLess(hours, 3.0)
+        # Ten times the budget or a tenth of the drift: ten times longer.
+        rows = {(r["drift_ppb"], r["budget_ns"]): r["holdover_hours"] for r in holdover_table()}
+        self.assertAlmostEqual(rows[(0.001, 100.0)], 27.778, places=3)
+        self.assertAlmostEqual(rows[(0.01, 1_000.0)], rows[(0.001, 100.0)], places=3)
+        with self.assertRaises(ValueError):
+            holdover_seconds_to_budget(0.0, 100.0)
+
+    def test_pilot_sample_size_for_percentile_target(self):
+        # Estimating the 80%-within-30 m share to +/-5 points at 95%
+        # confidence needs 246 independent fixes per stratum; +/-3
+        # points needs 683. A handful of demonstration drives cannot
+        # confirm or refute the plan's 80th-percentile target.
+        self.assertEqual(pilot_sample_size(0.10), 62)
+        self.assertEqual(pilot_sample_size(0.05), 246)
+        self.assertEqual(pilot_sample_size(0.03), 683)
+        self.assertEqual(pilot_sample_size(0.02), 1537)
+        rows = pilot_sample_table()
+        sizes = [r["independent_fixes_per_stratum"] for r in rows]
+        self.assertEqual(sizes, sorted(sizes))
+        with self.assertRaises(ValueError):
+            pilot_sample_size(0.0)
+        with self.assertRaises(ValueError):
+            pilot_sample_size(0.05, proportion=1.0)
+
+    def test_eloran_cost_sensitivity_bounds_not_budget(self):
+        rows = {r["stations"]: r for r in eloran_cost_sensitivity()}
+        # European 2020 unit costs: GBP 4m + GBP 0.25m/yr per
+        # transmitter, two control centres at GBP 1m + GBP 0.1m/yr.
+        self.assertAlmostEqual(rows[12]["european_2020_capex_gbp_millions"], 50.0)
+        self.assertAlmostEqual(
+            rows[12]["european_2020_opex_gbp_millions_per_year"], 3.2
+        )
+        self.assertAlmostEqual(
+            rows[44]["european_2020_undiscounted_total_gbp_millions"], 402.0
+        )
+        # US 2009 reference, kept in dollars, never converted:
+        # about USD 15m per new transmitter.
+        self.assertAlmostEqual(
+            rows[25]["us_2009_transmitter_capex_usd_millions"], 375.0
+        )
+        # More stations can only cost more, in either reference.
+        for key in (
+            "european_2020_capex_gbp_millions",
+            "us_2009_transmitter_capex_usd_millions",
+        ):
+            values = [rows[n][key] for n in (12, 25, 44)]
+            self.assertEqual(values, sorted(values))
+        with self.assertRaises(ValueError):
+            eloran_cost_sensitivity(station_counts=(0,))
+
+    def test_narrow_sector_breaks_pseudoranges_not_round_trip(self):
+        rows = {
+            (r["transmitters"], r["angular_spread_deg"]): r
+            for r in geometry_dilution_sensitivity()
+        }
+        # All around, estimating the clock bias is free (symmetry):
+        # GDOP = 2/sqrt(6), RMS = 15 m sigma * GDOP.
+        full = rows[(6, 360.0)]
+        self.assertAlmostEqual(full["gdop_round_trip"], 2 / math.sqrt(6), places=3)
+        self.assertAlmostEqual(
+            full["rms_pseudorange_m"], full["rms_round_trip_m"], places=2
+        )
+        # A 90-degree sector barely hurts round-trip ranges but the
+        # unknown bias is confounded with position along the sector.
+        sector = rows[(6, 90.0)]
+        self.assertLess(sector["rms_round_trip_m"], 15.0)
+        self.assertGreater(sector["rms_pseudorange_m"], 50.0)
+        # Narrower sector, worse pseudorange RMS, monotonically.
+        pseudo = [
+            rows[(6, spread)]["rms_pseudorange_m"]
+            for spread in (360.0, 180.0, 120.0, 90.0, 60.0, 30.0)
+        ]
+        self.assertEqual(pseudo, sorted(pseudo))
+        # More transmitters inside the same narrow sector do not fix
+        # it: ten at 60 degrees are still far past the 30 m target.
+        self.assertGreater(rows[(10, 60.0)]["rms_pseudorange_m"], 90.0)
+        with self.assertRaises(ValueError):
+            geometry_dilution_sensitivity(spreads_deg=(0.0,))
+        with self.assertRaises(ValueError):
+            geometry_dilution_sensitivity(transmitter_counts=(3,))
+
+    def test_minimum_coverage_is_fragile_and_common_cause_caps(self):
+        # Exactly the minimum four transmitters, each up 99% of the
+        # time: a fix needing all four exists 0.99**4 of the time,
+        # about 96.06% -- roughly 345 hours a year with no fix.
+        self.assertAlmostEqual(
+            service_availability(4, per_transmitter_availability=0.99),
+            0.99**4,
+        )
+        rows = {
+            (
+                r["per_transmitter_availability"],
+                r["transmitters_in_range"],
+                r["common_cause_outage_probability"],
+            ): r
+            for r in service_availability_sensitivity()
+        }
+        self.assertAlmostEqual(
+            rows[(0.99, 4, 0.0)]["downtime_hours_per_year"], 345.18, places=2
+        )
+        # One spare transmitter cuts downtime by a factor of about
+        # forty; two spares bring it under an hour a year.
+        self.assertLess(rows[(0.99, 5, 0.0)]["downtime_hours_per_year"], 9.0)
+        self.assertLess(rows[(0.99, 6, 0.0)]["downtime_hours_per_year"], 1.0)
+        # At 95% per transmitter the bare minimum is unusable as a
+        # service (about 81.45%) and even six in range leaves about
+        # 19.5 hours a year down.
+        self.assertAlmostEqual(
+            rows[(0.95, 4, 0.0)]["service_availability_percent"],
+            81.4506,
+            places=3,
+        )
+        self.assertAlmostEqual(
+            rows[(0.95, 6, 0.0)]["downtime_hours_per_year"], 19.53, places=2
+        )
+        # A 1% common-cause outage caps every configuration at 99%
+        # service (about 88 hours a year), however many transmitters
+        # are counted: diversity, not just redundancy.
+        for count in (4, 5, 6, 8):
+            self.assertLessEqual(
+                rows[(0.99, count, 0.01)]["service_availability_percent"],
+                99.0,
+            )
+        self.assertAlmostEqual(
+            rows[(0.99, 8, 0.01)]["downtime_hours_per_year"], 87.6, places=1
+        )
+        # More transmitters in range never hurt, at fixed assumptions.
+        for availability in (0.95, 0.99):
+            values = [
+                rows[(availability, count, 0.0)]["service_availability_percent"]
+                for count in (4, 5, 6, 8)
+            ]
+            self.assertEqual(values, sorted(values))
+        with self.assertRaises(ValueError):
+            service_availability(3, required=4)
+        with self.assertRaises(ValueError):
+            service_availability(4, per_transmitter_availability=0.0)
+        with self.assertRaises(ValueError):
+            service_availability(4, common_cause_outage_probability=1.0)
+
+    def test_residual_monitoring_misses_moderate_single_bias(self):
+        rows = {
+            (row["transmitters"], row["single_measurement_bias_m"]): row
+            for row in integrity_detection_sensitivity()
+        }
+        # False alarms stay near the 0.1% design rate with no bias.
+        for count in (4, 5, 6, 8):
+            self.assertLess(rows[(count, 0.0)]["detection_percent"], 0.5)
+        # A 60 m bias (4 sigma) is mostly missed at every count,
+        # yet pulls the median position past the 30 m target at
+        # the four-transmitter minimum.
+        for count in (4, 5, 6, 8):
+            self.assertLess(rows[(count, 60.0)]["detection_percent"], 25.0)
+        self.assertGreater(
+            rows[(4, 60.0)]["median_position_error_m"], 30.0
+        )
+        # Larger biases are caught more often, and more
+        # transmitters help -- but even 100 m escapes about half
+        # the time at the minimum.
+        self.assertLess(rows[(4, 100.0)]["detection_percent"], 60.0)
+        self.assertGreater(rows[(8, 100.0)]["detection_percent"], 80.0)
+        self.assertGreater(rows[(8, 150.0)]["detection_percent"], 99.0)
+        with self.assertRaises(ValueError):
+            integrity_detection_sensitivity(transmitter_counts=(3,))
+        with self.assertRaises(ValueError):
+            integrity_detection_sensitivity(range_noise_sigma_m=0.0)
+
+    def test_dead_reckoning_consumes_budget_within_bounded_distance(self):
+        rows = {
+            (row["heading_error_deg"], row["scale_error_percent"]): row
+            for row in dead_reckoning_sensitivity()
+        }
+        # Even a good 1-degree heading with 2% scale error grows
+        # about 26.66 m per kilometre: the 30 m budget alone is
+        # gone after about 1,125 m, under 40 s at highway speed.
+        good = rows[(1.0, 2.0)]
+        self.assertAlmostEqual(good["error_growth_m_per_km"], 26.66, places=2)
+        self.assertAlmostEqual(good["distance_to_budget_m"], 1125.3, places=1)
+        self.assertLess(good["seconds_to_budget_at_30_m_s"], 40.0)
+        # A disturbed 10-degree compass consumes the budget in
+        # about 162 m -- about two minutes on foot -- however
+        # good the last fix was.
+        disturbed = rows[(10.0, 5.0)]
+        self.assertLess(disturbed["distance_to_budget_m"], 200.0)
+        self.assertLess(disturbed["seconds_to_budget_at_1.4_m_s"], 130.0)
+        # Worse heading or scale never helps.
+        for scale in (0.0, 2.0, 5.0):
+            distances = [
+                rows[(heading, scale)]["distance_to_budget_m"]
+                for heading in (1.0, 3.0, 10.0)
+            ]
+            self.assertEqual(distances, sorted(distances, reverse=True))
+        with self.assertRaises(ValueError):
+            dead_reckoning_sensitivity(
+                heading_errors_deg=(0.0,), scale_errors_percent=(0.0,)
+            )
+        with self.assertRaises(ValueError):
+            dead_reckoning_sensitivity(error_budget_m=0.0)
+
+    def test_common_coordinate_shift_is_not_diluted_by_redundancy(self):
+        rows = {
+            (row["error_mode"], row["coordinate_error_m"], row["transmitters"]): row
+            for row in transmitter_coordinate_sensitivity()
+        }
+        # Independent 30 m coordinate errors act like extra range
+        # noise: ten transmitters dilute them below the 30 m P80
+        # target, six do not.
+        self.assertGreater(rows[("independent", 30.0, 6)]["p80_error_m"], 30.0)
+        self.assertLess(rows[("independent", 30.0, 10)]["p80_error_m"], 30.0)
+        # A few metres of survey error is negligible next to the
+        # 15 m range noise.
+        self.assertLess(
+            rows[("independent", 3.0, 6)]["p80_error_m"]
+            - rows[("independent", 0.0, 6)]["p80_error_m"],
+            1.0,
+        )
+        # A 30 m common shift (datum/frame mismatch) spends the
+        # whole budget at any count: median stays at about 31 m
+        # with six or ten transmitters, residuals unchanged.
+        for count in (6, 10):
+            self.assertGreater(
+                rows[("common_shift", 30.0, count)]["median_error_m"], 30.0
+            )
+            self.assertGreater(
+                rows[("common_shift", 30.0, count)]["p80_error_m"], 35.0
+            )
+        with self.assertRaises(ValueError):
+            transmitter_coordinate_sensitivity(independent_sigmas_m=(-1.0,))
+        with self.assertRaises(ValueError):
+            transmitter_coordinate_sensitivity(transmitter_counts=(2,))
+
+
+    def test_eloran_asf_residual_spends_position_budget_common_offset_hits_timing(self):
+        rows = {
+            (row["error_mode"], row["asf_error_ns"], row["stations"]): row
+            for row in eloran_asf_sensitivity()
+        }
+        # Independent residual ASF is range error at light speed:
+        # 65 ns sigma already pushes P80 past 25 m with four
+        # stations, 100 ns past the tens-of-metres target.
+        self.assertGreater(
+            rows[("independent_residual", 65.0, 4)]["p80_position_error_m"], 25.0
+        )
+        self.assertGreater(
+            rows[("independent_residual", 100.0, 4)]["p80_position_error_m"], 35.0
+        )
+        self.assertLess(
+            rows[("independent_residual", 0.0, 4)]["p80_position_error_m"], 15.0
+        )
+        # A fifth station helps only modestly against residual ASF.
+        self.assertLess(
+            rows[("independent_residual", 100.0, 5)]["p80_position_error_m"],
+            rows[("independent_residual", 100.0, 4)]["p80_position_error_m"],
+        )
+        # A common ASF offset is absorbed by the clock estimate:
+        # position identical to the zero-residual row, timing wrong
+        # by the full offset.
+        for count in (4, 5):
+            self.assertEqual(
+                rows[("common_offset", 1_000.0, count)]["p80_position_error_m"],
+                rows[("independent_residual", 0.0, count)]["p80_position_error_m"],
+            )
+            self.assertGreater(
+                rows[("common_offset", 1_000.0, count)]["median_timing_error_ns"],
+                990.0,
+            )
+        with self.assertRaises(ValueError):
+            eloran_asf_sensitivity(residual_sigmas_ns=(-1.0,))
+        with self.assertRaises(ValueError):
+            eloran_asf_sensitivity(station_counts=(3,))
+
+
+    def test_vertical_observability_height_needs_a_prior(self):
+        rows = {row["scenario"]: row for row in vertical_observability_sensitivity()}
+        # Equal-height transmitters: the vertical line-of-sight
+        # component is identical in every row, hence collinear
+        # with the clock-bias column -- height is not
+        # identifiable from pseudoranges at all, urban or eLoran.
+        self.assertFalse(rows["urban_equal_height_pseudorange"]["height_identifiable"])
+        self.assertIsNone(rows["urban_equal_height_pseudorange"]["vertical_sigma_m"])
+        self.assertFalse(rows["eloran_equal_mast_pseudorange"]["height_identifiable"])
+        # Round-trip ranges remove the clock column but the
+        # vertical sigma stays an order of magnitude above the
+        # horizontal RMS (urban), and kilometres for eLoran.
+        urban_rtt = rows["urban_equal_height_round_trip"]
+        self.assertGreater(urban_rtt["vertical_sigma_m"], 100.0)
+        self.assertLess(urban_rtt["horizontal_rms_m"], 15.0)
+        self.assertGreater(rows["eloran_equal_mast_round_trip"]["vertical_sigma_m"], 10_000.0)
+        # Varied tower heights break the exact collinearity yet
+        # leave a vertical sigma in the hundreds of metres, and
+        # estimating that free height degrades the horizontal fix.
+        varied = rows["urban_varied_height_pseudorange"]
+        self.assertGreater(varied["vertical_sigma_m"], 400.0)
+        self.assertGreater(varied["horizontal_rms_m"], 20.0)
+        # A stated height prior (barometer/terrain/floor data)
+        # restores the horizontal RMS and the vertical sigma is
+        # essentially the prior: ranges add almost nothing.
+        prior_row = rows["urban_equal_height_pseudorange_height_prior"]
+        self.assertLess(prior_row["horizontal_rms_m"], 15.0)
+        self.assertAlmostEqual(prior_row["vertical_sigma_m"], 5.0, places=1)
+        self.assertAlmostEqual(
+            rows["eloran_pseudorange_height_prior"]["vertical_sigma_m"], 5.0, places=1
+        )
+        # Only short-range anchors with real height diversity get
+        # a metre-class vertical sigma, still above horizontal.
+        indoor = rows["indoor_varied_anchor_round_trip"]
+        self.assertLess(indoor["vertical_sigma_m"], 3.0)
+        self.assertGreater(indoor["vertical_sigma_m"], indoor["horizontal_rms_m"])
+        with self.assertRaises(ValueError):
+            vertical_observability_sensitivity(height_prior_sigma_m=0.0)
+
+
+    def test_velocity_from_differenced_fixes_is_noise_amplified(self):
+        rows = {row["scenario"]: row for row in velocity_estimation_sensitivity()}
+        # Differencing 10 m fixes at 1 Hz: sqrt(2)*10 m/s of noise,
+        # useless as a speedometer; even 10 s leaves 1.41 m/s.
+        self.assertAlmostEqual(rows["difference_1s"]["velocity_sigma_mps"], 14.142, places=2)
+        self.assertAlmostEqual(rows["difference_10s"]["velocity_sigma_mps"], 1.414, places=2)
+        # A least-squares slope over the same 10 s window beats the
+        # endpoint difference, but precision is bought with age:
+        # the 30 s window reaches 0.20 m/s describing 15 s ago.
+        self.assertLess(
+            rows["slope_11_fixes"]["velocity_sigma_mps"],
+            rows["difference_10s"]["velocity_sigma_mps"],
+        )
+        self.assertAlmostEqual(rows["slope_31_fixes"]["velocity_sigma_mps"], 0.201, places=2)
+        self.assertEqual(rows["slope_31_fixes"]["estimate_age_s"], 15.0)
+        # Heading from velocity is worst at walking speed.
+        self.assertGreater(
+            rows["slope_31_fixes"]["heading_sigma_deg_walking_1_4_mps"], 5.0
+        )
+        self.assertLess(
+            rows["slope_31_fixes"]["heading_sigma_deg_vehicle_15_mps"], 1.0
+        )
+        # Correlated fix errors partly cancel in a difference.
+        self.assertLess(
+            rows["difference_10s_correlated"]["velocity_sigma_mps"],
+            rows["difference_10s"]["velocity_sigma_mps"],
+        )
+        with self.assertRaises(ValueError):
+            velocity_estimation_sensitivity(position_sigma_m=0.0)
+        with self.assertRaises(ValueError):
+            velocity_estimation_sensitivity(slope_windows_fixes=(1,))
+
+    def test_cross_layer_comparison_misses_small_spoof_offsets(self):
+        rows = {
+            row["scenario"]: row
+            for row in cross_layer_disagreement_sensitivity()
+        }
+        # Two 10 m layers differ with sigma ~14.14 m per axis, so the
+        # 0.1% false-alarm radius is ~52.6 m: a 30 m spoof offset --
+        # the whole urban budget -- is caught under 10% of the time,
+        # and 90% detection needs an offset of about 69 m.
+        row = rows["sigma_10_10_offset_30_averaged_1"]
+        self.assertAlmostEqual(row["difference_sigma_m"], 14.14, places=2)
+        self.assertAlmostEqual(row["alarm_threshold_m"], 52.57, places=1)
+        self.assertLess(row["detection_probability_percent"], 10.0)
+        self.assertAlmostEqual(
+            row["min_detectable_offset_90pct_m"], 69.0, places=0
+        )
+        # Detection rises with offset and falls as layers get coarser.
+        self.assertGreater(
+            rows["sigma_10_10_offset_100_averaged_1"][
+                "detection_probability_percent"
+            ],
+            99.0,
+        )
+        self.assertLess(
+            rows["sigma_15_15_offset_100_averaged_1"][
+                "detection_probability_percent"
+            ],
+            rows["sigma_10_10_offset_100_averaged_1"][
+                "detection_probability_percent"
+            ],
+        )
+        self.assertLess(
+            rows["sigma_10_30_offset_100_averaged_1"][
+                "detection_probability_percent"
+            ],
+            50.0,
+        )
+        # Averaging independent comparisons helps sharply on paper;
+        # the plan must not promise it for correlated bias.
+        self.assertGreater(
+            rows["sigma_10_10_offset_30_averaged_10"][
+                "detection_probability_percent"
+            ],
+            99.0,
+        )
+        with self.assertRaises(ValueError):
+            cross_layer_disagreement_sensitivity(false_alarm_rate=0.0)
+        with self.assertRaises(ValueError):
+            cross_layer_disagreement_sensitivity(cases=((0.0, 10.0, 30.0, 1),))
+
+    def test_rare_event_targets_need_long_failure_free_runs(self):
+        result = rare_event_demonstration_sensitivity()
+        rows = {
+            row["scenario"]: row
+            for row in result["demonstration_requirements"]
+        }
+        # Exact binomial (rule of three): zero failures demonstrate
+        # q <= 1% only after 299 independent epochs, q <= 0.1% after
+        # 2,995 and q <= 0.01% after 29,956, at 95% confidence.
+        self.assertEqual(
+            rows["q_0.01_allowed_0"]["independent_epochs_needed"], 299
+        )
+        self.assertEqual(
+            rows["q_0.001_allowed_0"]["independent_epochs_needed"], 2995
+        )
+        self.assertEqual(
+            rows["q_0.0001_allowed_0"]["independent_epochs_needed"], 29956
+        )
+        # Allowing a failure lengthens the required run.
+        self.assertGreater(
+            rows["q_0.001_allowed_1"]["independent_epochs_needed"],
+            rows["q_0.001_allowed_0"]["independent_epochs_needed"],
+        )
+        # A 30-day pilot at one independent epoch per hour, even with
+        # zero failures, demonstrates only about 99.58% availability --
+        # not 99.9%. A full year still does not reach 99.99%.
+        bounds = {
+            row["scenario"]: row for row in result["pilot_duration_bounds"]
+        }
+        self.assertAlmostEqual(
+            bounds["zero_failures_720_hourly_epochs"][
+                "demonstrated_min_availability_percent"
+            ],
+            99.58,
+            places=2,
+        )
+        self.assertLess(
+            bounds["zero_failures_8760_hourly_epochs"][
+                "demonstrated_min_availability_percent"
+            ],
+            99.99,
+        )
+        with self.assertRaises(ValueError):
+            rare_event_demonstration_sensitivity(confidence=1.0)
+        with self.assertRaises(ValueError):
+            rare_event_demonstration_sensitivity(failure_rates=(0.0,))
+
+    def test_ground_truth_must_be_far_better_than_target(self):
+        result = ground_truth_error_sensitivity()
+        rows = {
+            row["scenario"]: row
+            for row in result["truth_error_inflation"]
+        }
+        # Independent errors add in variance: truth at 30% of the
+        # system inflates observed P80 by ~4.4% (30 -> 31.32 m),
+        # truth at 50% by ~11.8%, and truth as noisy as the system
+        # makes a system exactly at target read as 42.43 m.
+        self.assertAlmostEqual(
+            rows["truth_ratio_0.3"]["observed_p80_m_if_system_at_target"],
+            31.32, places=2)
+        self.assertAlmostEqual(
+            rows["truth_ratio_0.5"]["inflation_percent"], 11.8, places=1)
+        self.assertAlmostEqual(
+            rows["truth_ratio_1"]["observed_p80_m_if_system_at_target"],
+            42.43, places=2)
+        # Keeping inflation under 5% needs truth P80 <= ~9.6 m
+        # against a 30 m target; under 2%, <= ~6.0 m.
+        budgets = {
+            row["scenario"]: row
+            for row in result["truth_accuracy_budgets"]
+        }
+        self.assertAlmostEqual(
+            budgets["inflation_budget_0.05"]["max_truth_p80_m"],
+            9.6, places=1)
+        self.assertAlmostEqual(
+            budgets["inflation_budget_0.02"]["max_truth_p80_m"],
+            6.03, places=2)
+        # Timestamp misalignment is phantom position error:
+        # 1 s at 60 km/h is 16.67 m before either system errs.
+        align = {
+            row["scenario"]: row
+            for row in result["timestamp_alignment"]
+        }
+        self.assertAlmostEqual(
+            align["speed_60_kmh_offset_1_s"]["phantom_error_m"],
+            16.67, places=2)
+        with self.assertRaises(ValueError):
+            ground_truth_error_sensitivity(target_p80_m=0.0)
+        with self.assertRaises(ValueError):
+            ground_truth_error_sensitivity(truth_ratios=(-0.1,))
+
+    def test_correlated_fixes_shrink_effective_pilot_sample(self):
+        result = pilot_effective_sample_sensitivity()
+        rows = {row["scenario"]: row for row in result["effective_sample"]}
+        # One hour at 1 Hz is 3,600 raw fixes but, at neighbour
+        # correlation 0.9, only ~190 effective independent positions;
+        # at 0.99, ~19. The interval is sqrt(inflation) wider.
+        self.assertAlmostEqual(
+            rows["rho_0.9"]["effective_independent"], 190.0, places=1)
+        self.assertAlmostEqual(
+            rows["rho_0.99"]["effective_independent"], 18.6, places=1)
+        self.assertAlmostEqual(
+            rows["rho_0.9"]["interval_width_multiplier"], 4.35, places=2)
+        self.assertEqual(rows["rho_0"]["effective_independent"], 3600.0)
+        # Reaching 246 effective positions needs ~4,665 raw fixes at
+        # rho=0.9 (38.9 km at 30 km/h) and ~48,855 at rho=0.99.
+        self.assertEqual(rows["rho_0.9"]["raw_fixes_for_target"], 4665)
+        self.assertAlmostEqual(
+            rows["rho_0.9"]["route_km_at_speed_for_target"], 38.9, places=1)
+        self.assertEqual(rows["rho_0.99"]["raw_fixes_for_target"], 48855)
+        # Spatial reading: assumed 100 m correlation length needs
+        # ~230 m spacing for residual correlation 0.1, a 56.4 km
+        # route per stratum for 246 kept positions.
+        spatial = {row["scenario"]: row for row in result["spatial_thinning"]}
+        self.assertEqual(
+            spatial["correlation_length_100_m"]
+            ["spacing_m_for_residual_correlation"], 230)
+        self.assertAlmostEqual(
+            spatial["correlation_length_100_m"]["route_km_for_target"],
+            56.4, places=1)
+        with self.assertRaises(ValueError):
+            pilot_effective_sample_sensitivity(correlations=(1.0,))
+        with self.assertRaises(ValueError):
+            pilot_effective_sample_sensitivity(correlation_lengths_m=(0.0,))
+
+    def test_asf_grid_spacing_depends_on_field_shape(self):
+        result = eloran_asf_grid_sensitivity()
+        rows = {row["scenario"]: row for row in result["max_spacing"]}
+        # Assumed sigma=200 ns, L=50 km: a smooth (Gaussian) field
+        # allows ~19.3 km spacing for a 20 ns interpolation sigma
+        # (~268 survey points per 100,000 km2 pilot area); a rough
+        # (exponential) field with the same sigma and L allows only
+        # ~0.9 km. Shape, not sigma alone, budgets the survey.
+        row = rows["length_50_km_budget_20_ns"]
+        self.assertAlmostEqual(row["max_spacing_km_gaussian"], 19.33, places=2)
+        self.assertEqual(row["survey_points_gaussian_per_pilot_area"], 268)
+        self.assertAlmostEqual(row["max_spacing_km_exponential"], 0.89, places=2)
+        self.assertAlmostEqual(
+            rows["length_25_km_budget_20_ns"]["max_spacing_km_gaussian"],
+            9.66, places=2)
+        # At fixed 20 km spacing and L=50 km the interpolation sigma
+        # is ~21 ns if the field is smooth, ~94 ns if it is rough --
+        # past the few-tens-of-ns residual the target allows.
+        errors = {row["scenario"]: row for row in result["error_at_spacing"]}
+        self.assertAlmostEqual(
+            errors["spacing_20_km"]["error_sigma_ns_gaussian"], 21.33, places=2)
+        self.assertAlmostEqual(
+            errors["spacing_20_km"]["error_sigma_ns_exponential"], 93.78, places=2)
+        with self.assertRaises(ValueError):
+            eloran_asf_grid_sensitivity(sigma_ns=0.0)
+        with self.assertRaises(ValueError):
+            eloran_asf_grid_sensitivity(correlation_lengths_km=(0.0,))
+
+    def test_mobile_load_scales_per_user_but_broadcast_does_not(self):
+        result = mobile_positioning_load_sensitivity()
+        demand = {row["scenario"]: row for row in result["demand"]}
+        # Assumed 4 kB signalling per fix: 100,000 users fixing every
+        # 10 s are 10,000 fixes/s and 320 Mbit/s of aggregate
+        # signalling; every 60 s still 53.33 Mbit/s.
+        row = demand["users_100000_interval_10_s"]
+        self.assertEqual(row["fixes_per_s"], 10000.0)
+        self.assertEqual(row["signalling_mbit_per_s"], 320.0)
+        self.assertAlmostEqual(
+            demand["users_100000_interval_60_s"]["signalling_mbit_per_s"],
+            53.33, places=2)
+        sector = {row["scenario"]: row for row in result["sector"]}
+        # Assumed capacity 20 fixes/s per sector: 500 active users
+        # sustain only one fix per 25 s each (10 s fixes overload
+        # 2.5x, queue unstable); 2,000 users need 100 s intervals.
+        row = sector["sector_users_500_interval_10_s"]
+        self.assertEqual(row["utilisation"], 2.5)
+        self.assertEqual(row["sustainable_interval_s"], 25.0)
+        self.assertIsNone(row["mm1_response_multiplier"])
+        self.assertEqual(
+            sector["sector_users_2000_interval_60_s"]
+            ["sustainable_interval_s"], 100.0)
+        # Below capacity the M/M/1 response factor already doubles at
+        # 50% utilisation: the cliff, not the average, binds.
+        self.assertEqual(
+            sector["sector_users_100_interval_10_s"]
+            ["mm1_response_multiplier"], 2.0)
+        # Broadcast assistance (assumed 10 kB per 60 s) is ~1.33
+        # kbit/s however many phones listen.
+        self.assertAlmostEqual(
+            result["broadcast_assistance_kbit_per_s"], 1.33, places=2)
+        with self.assertRaises(ValueError):
+            mobile_positioning_load_sensitivity(active_users=(0,))
+        with self.assertRaises(ValueError):
+            mobile_positioning_load_sensitivity(
+                assumed_sector_capacity_fixes_per_s=0.0)
+
+    def test_position_age_spends_budget_without_timestamp(self):
+        result = position_age_sensitivity()
+        stale = {row["scenario"]: row for row in result["stale"]}
+        # Treating a fix as "now" after age t errs by v*t: at
+        # 100 km/h one second of age is 27.78 m, nearly the whole
+        # 30 m urban budget; five seconds is 138.89 m. Walking
+        # (5 km/h) tolerates seconds: 5 s is only 6.94 m.
+        self.assertAlmostEqual(
+            stale["speed_100_kmh_age_1_s"]["stale_error_m"], 27.78, places=2)
+        self.assertAlmostEqual(
+            stale["speed_100_kmh_age_5_s"]["stale_error_m"], 138.89, places=2)
+        self.assertAlmostEqual(
+            stale["speed_5_kmh_age_5_s"]["stale_error_m"], 6.94, places=2)
+        max_age = {row["scenario"]: row for row in result["max_age"]}
+        # A 5 m staleness allocation allows only 0.30 s of age at
+        # 60 km/h and 0.18 s at 100 km/h, but 3.6 s on foot.
+        self.assertAlmostEqual(
+            max_age["speed_60_kmh_allocation_5_m"]["max_age_s"], 0.30, places=2)
+        self.assertAlmostEqual(
+            max_age["speed_100_kmh_allocation_5_m"]["max_age_s"], 0.18, places=2)
+        self.assertAlmostEqual(
+            max_age["speed_5_kmh_allocation_5_m"]["max_age_s"], 3.6, places=2)
+        extrapolated = {row["scenario"]: row for row in result["extrapolated"]}
+        # Timestamp + velocity extrapolation leaves only the
+        # manoeuvre term 0.5*a*t^2: 4 m after 2 s at an assumed
+        # 2 m/s^2, but 62.5 m after 5 s at an assumed 5 m/s^2 --
+        # extrapolation buys seconds, not minutes.
+        self.assertAlmostEqual(
+            extrapolated["accel_2_age_2_s"]["residual_m"], 4.0, places=2)
+        self.assertAlmostEqual(
+            extrapolated["accel_5_age_5_s"]["residual_m"], 62.5, places=2)
+        with self.assertRaises(ValueError):
+            position_age_sensitivity(speeds_kmh=(0.0,))
+        with self.assertRaises(ValueError):
+            position_age_sensitivity(ages_s=(-1.0,))
+
+    def test_lifecycle_cost_discounting_and_phasing(self):
+        result = lifecycle_cost_sensitivity()
+        rows = {row["scenario"]: row for row in result["npv_by_rate"]}
+        # At a zero discount rate NPV is the undiscounted total
+        # already published for 25 stations: GBP 231 million.
+        self.assertAlmostEqual(
+            rows["stations_25_rate_0"]["npv_gbp_millions"], 231.0, places=2)
+        # At 6% the same stream is GBP 175.98 million -- the
+        # undiscounted total overstates present cost by about a
+        # quarter -- and operations are still about 42% of NPV, so
+        # capital-only funding starves the network.
+        row6 = rows["stations_25_rate_0.06"]
+        self.assertAlmostEqual(row6["npv_gbp_millions"], 175.98, places=2)
+        self.assertAlmostEqual(
+            row6["opex_share_of_npv_percent"], 42.04, places=2)
+        self.assertAlmostEqual(
+            row6["equivalent_annual_cost_gbp_millions"], 15.34, places=2)
+        # Phasing 25 stations in five annual tranches cuts NPV at
+        # 6% by 12.41% but delays full coverage by four years:
+        # money traded for years of partial service.
+        phased = result["phased_rollout"]
+        self.assertAlmostEqual(
+            phased["phased_npv_gbp_millions"], 154.14, places=2)
+        self.assertAlmostEqual(phased["npv_saving_percent"], 12.41, places=2)
+        self.assertEqual(phased["full_coverage_delay_years"], 4)
+        with self.assertRaises(ValueError):
+            lifecycle_cost_sensitivity(discount_rates=(-0.01,))
+        with self.assertRaises(ValueError):
+            lifecycle_cost_sensitivity(phased_stations=24, phased_tranches=5)
+
+    def test_repair_time_budget_behind_availability(self):
+        result = repair_time_sensitivity()
+        rows = {row["scenario"]: row for row in result["max_mean_repair"]}
+        # 99% allows 87.6 downtime hours a year; at an assumed
+        # 90-day MTBF the mean repair (detection to return to
+        # service) must fit in 21.82 hours.
+        row = rows["target_0.99_mtbf_90_days"]
+        self.assertAlmostEqual(
+            row["downtime_budget_hours_per_year"], 87.6, places=2)
+        self.assertAlmostEqual(row["max_mean_repair_hours"], 21.82, places=2)
+        # 99.9% at the same MTBF allows only 2.16 hours -- no crewed
+        # dispatch to a remote site meets that.
+        self.assertAlmostEqual(
+            rows["target_0.999_mtbf_90_days"]["max_mean_repair_hours"],
+            2.16, places=2)
+        delivered = {row["scenario"]: row
+                     for row in result["delivered_availability"]}
+        # A three-day mean repair delivers 96.77% per transmitter,
+        # a week 92.78% -- worse than the 95% sensitivity case.
+        self.assertAlmostEqual(
+            delivered["mtbf_90_days_repair_72_hours"]["availability_percent"],
+            96.774, places=3)
+        self.assertAlmostEqual(
+            delivered["mtbf_90_days_repair_168_hours"]["availability_percent"],
+            92.784, places=3)
+        planned = {row["scenario"]: row
+                   for row in result["planned_maintenance"]}
+        # 4 hours of planned maintenance a month (48 h/year) spends
+        # 54.8% of the whole 99% budget before any failure; 8 hours
+        # a month exceeds it outright.
+        self.assertAlmostEqual(
+            planned["planned_48_hours_per_year"]
+            ["share_of_99_percent_budget_percent"], 54.8, places=1)
+        self.assertGreater(
+            planned["planned_96_hours_per_year"]
+            ["share_of_99_percent_budget_percent"], 100.0)
+        with self.assertRaises(ValueError):
+            repair_time_sensitivity(availability_targets=(1.0,))
+        with self.assertRaises(ValueError):
+            repair_time_sensitivity(mtbf_days=(0.0,))
+
+
+    def test_power_autonomy_battery_hours_fuel_days(self):
+        result = power_autonomy_sensitivity()
+        rows = {row["scenario"]: row for row in result["autonomy"]}
+        # Assumed 10 kW for 72 hours: 720 kWh, about 194 litres of
+        # fuel at the assumed conversion but 4.8 tonnes of battery
+        # at the assumed usable Wh/kg.
+        row = rows["load_10_kw_72_hours"]
+        self.assertAlmostEqual(row["energy_kwh"], 720.0, places=1)
+        self.assertAlmostEqual(row["fuel_litres"], 194.4, places=1)
+        self.assertAlmostEqual(row["battery_mass_tonnes"], 4.8, places=2)
+        # Assumed 50 kW for a week: 8,400 kWh and 56 tonnes of
+        # battery -- batteries bridge hours, fuel bridges days.
+        week = rows["load_50_kw_168_hours"]
+        self.assertAlmostEqual(week["energy_kwh"], 8400.0, places=1)
+        self.assertAlmostEqual(week["fuel_litres"], 2268.0, places=1)
+        self.assertAlmostEqual(week["battery_mass_tonnes"], 56.0, places=2)
+        tank = {row["scenario"]: row for row in result["tank_autonomy"]}
+        # The same assumed 1,000-litre tank lasts about 370 hours
+        # at 10 kW but only about 74 hours at 50 kW.
+        self.assertAlmostEqual(
+            tank["tank_1000_litres_load_10_kw"]["autonomy_hours"],
+            370.4, places=1)
+        self.assertAlmostEqual(
+            tank["tank_1000_litres_load_50_kw"]["autonomy_hours"],
+            74.1, places=1)
+        with self.assertRaises(ValueError):
+            power_autonomy_sensitivity(site_loads_kw=(0.0,))
+        with self.assertRaises(ValueError):
+            power_autonomy_sensitivity(fuel_litres_per_kwh=0.0)
+
+
+    def test_radio_horizon_caps_rural_spacing(self):
+        result = radio_horizon_sensitivity()
+        rows = {row["scenario"]: row for row in result["spacing"]}
+        # Assumed 30 m tower, receiver at 1.5 m: combined horizon
+        # about 27.6 km; even fully usable, a mean of six
+        # transmitters in range caps grid spacing near 20 km.
+        row = rows["tower_30_m_usable_1_mean_6"]
+        self.assertAlmostEqual(row["combined_horizon_km"], 27.62, places=2)
+        self.assertAlmostEqual(row["max_grid_spacing_km"], 19.99, places=2)
+        self.assertAlmostEqual(row["sites_per_100k_km2"], 250.3, places=1)
+        # At an assumed 50% usable fraction the spacing halves and
+        # the site count quadruples.
+        half = rows["tower_30_m_usable_0.5_mean_6"]
+        self.assertAlmostEqual(half["max_grid_spacing_km"], 9.99, places=2)
+        self.assertAlmostEqual(half["sites_per_100k_km2"], 1001.1, places=1)
+        # Square-root law: a 100 m tower stretches the horizon only
+        # to about 46.3 km, not proportionally to height.
+        tall = rows["tower_100_m_usable_1_mean_6"]
+        self.assertAlmostEqual(tall["combined_horizon_km"], 46.27, places=2)
+        self.assertAlmostEqual(tall["max_grid_spacing_km"], 33.48, places=2)
+        # The bare minimum of four allows wider spacing than six.
+        minimum = rows["tower_30_m_usable_1_mean_4"]
+        self.assertGreater(
+            minimum["max_grid_spacing_km"], row["max_grid_spacing_km"])
+        with self.assertRaises(ValueError):
+            radio_horizon_sensitivity(tower_heights_m=(0.0,))
+        with self.assertRaises(ValueError):
+            radio_horizon_sensitivity(usable_radius_fractions=(1.5,))
+
+
+    def test_offline_map_packs_must_be_tiered_by_zoom(self):
+        result = offline_map_storage_sensitivity()
+        rows = {row["scenario"]: row for row in result["packs"]}
+        # Assumed 30 kB tiles, Brazil-scale assumed area: zoom 12
+        # fits a phone at about 2.86 GB, zoom 14 does not, at
+        # about 45.68 GB (60.91 GB with the lower-zoom pyramid).
+        overview = rows["zoom_12_area_8500000_km2_tile_30_kb"]
+        self.assertAlmostEqual(
+            overview["storage_gb_top_zoom"], 2.855, places=3)
+        self.assertAlmostEqual(
+            overview["storage_gb_with_pyramid"], 3.807, places=3)
+        street = rows["zoom_14_area_8500000_km2_tile_30_kb"]
+        self.assertAlmostEqual(street["tiles"], 1_522_733, delta=2)
+        self.assertAlmostEqual(
+            street["storage_gb_top_zoom"], 45.682, places=3)
+        self.assertAlmostEqual(
+            street["storage_gb_with_pyramid"], 60.909, places=3)
+        # Two zoom levels multiply the tile count by 16.
+        self.assertAlmostEqual(
+            street["tiles"] / overview["tiles"], 16.0, places=2)
+        # Tiered packs stay small: an assumed region at zoom 14
+        # and an assumed city at zoom 16.
+        region = rows["zoom_14_area_100000_km2_tile_30_kb"]
+        self.assertAlmostEqual(
+            region["storage_gb_top_zoom"], 0.537, places=3)
+        city = rows["zoom_16_area_1000_km2_tile_30_kb"]
+        self.assertAlmostEqual(
+            city["storage_gb_top_zoom"], 0.086, places=3)
+        with self.assertRaises(ValueError):
+            offline_map_storage_sensitivity(areas_km2=(0.0,))
+        with self.assertRaises(ValueError):
+            offline_map_storage_sensitivity(assumed_tile_kb=(0.0,))
+
+
+    def test_handset_battery_screen_dominates_duty_cycle_saves_days(self):
+        result = handset_battery_sensitivity()
+        rows = {row["scenario"]: row for row in result["modes"]}
+        # Assumed 12 Wh usable: screen-on navigation at an assumed
+        # 2.5 W dies the same day, about 4.8 hours.
+        screen = rows["screen_on_navigation"]
+        self.assertAlmostEqual(screen["endurance_hours"], 4.8, places=1)
+        # Screen-off continuous positioning at an assumed 0.4 W
+        # lasts about 30 hours.
+        continuous = rows["screen_off_continuous"]
+        self.assertAlmostEqual(
+            continuous["endurance_hours"], 30.0, places=1)
+        # Duty-cycling an assumed 5 s fix every 60 s stretches
+        # endurance to about 232 hours (about 9.7 days); every
+        # 10 s only to about 57 hours.
+        minute = rows["duty_cycled_fix_every_60_s"]
+        self.assertAlmostEqual(minute["endurance_hours"], 232.3, places=1)
+        self.assertAlmostEqual(minute["endurance_days"], 9.68, places=2)
+        ten = rows["duty_cycled_fix_every_10_s"]
+        self.assertAlmostEqual(ten["endurance_hours"], 57.1, places=1)
+        self.assertGreater(
+            minute["endurance_hours"], continuous["endurance_hours"])
+        # One assumed fix costs about 0.556 mWh.
+        self.assertAlmostEqual(result["fix_energy_mwh"], 0.556, places=3)
+        with self.assertRaises(ValueError):
+            handset_battery_sensitivity(usable_battery_wh=0.0)
+        with self.assertRaises(ValueError):
+            handset_battery_sensitivity(fix_intervals_seconds=(5.0,))
+
+
+    def test_assistance_data_staleness_spends_range_budget(self):
+        result = assistance_data_staleness_sensitivity()
+        max_age = {
+            (row["range_budget_m"], row["assumed_drift_ppb"]):
+                row["max_correction_age_seconds"]
+            for row in result["max_correction_age"]
+        }
+        # A 10 m budget is about 33.36 ns: at an assumed 10 ppb
+        # residual drift a clock correction may age only about
+        # 3.34 s; at 1 ppb about 33.36 s; only 0.1 ppb tolerates
+        # minutes.
+        self.assertAlmostEqual(max_age[(10.0, 10.0)], 3.34, places=2)
+        self.assertAlmostEqual(max_age[(10.0, 1.0)], 33.36, places=2)
+        self.assertAlmostEqual(max_age[(10.0, 0.1)], 333.56, places=2)
+        # The 30 m budget (about 100.07 ns) allows about 10 s at
+        # 10 ppb and about 1 s at 100 ppb.
+        self.assertAlmostEqual(max_age[(30.0, 10.0)], 10.01, places=2)
+        self.assertAlmostEqual(max_age[(30.0, 100.0)], 1.0, places=2)
+        # Error by age at the assumed 10 ppb reference: 10 s old is
+        # about 30 m of range error, 60 s about 180 m.
+        by_age = {row["correction_age_seconds"]: row
+                  for row in result["error_by_age"]}
+        self.assertAlmostEqual(by_age[10.0]["range_error_m"], 30.0, places=1)
+        self.assertAlmostEqual(by_age[60.0]["range_error_m"], 179.9, places=1)
+        self.assertAlmostEqual(by_age[300.0]["range_error_m"], 899.4, places=1)
+        with self.assertRaises(ValueError):
+            assistance_data_staleness_sensitivity(drift_ppb_values=(0.0,))
+        with self.assertRaises(ValueError):
+            assistance_data_staleness_sensitivity(range_budgets_m=(0.0,))
+
+
+    def test_skywave_separation_shrinks_with_distance(self):
+        result = eloran_skywave_separation_sensitivity()
+        by_distance = {row["distance_km"]: row
+                       for row in result["separation_by_distance"]}
+        # At an assumed 90 km reflection height the skywave trails
+        # the groundwave by about 353 us at 100 km, about 105 us at
+        # 500 km and only about 54 us at 1,000 km: the far edge of
+        # coverage is where the two are hardest to separate.
+        self.assertAlmostEqual(by_distance[100.0]["delay_us_h90"], 353.3, places=1)
+        self.assertAlmostEqual(by_distance[500.0]["delay_us_h90"], 104.8, places=1)
+        self.assertAlmostEqual(by_distance[1000.0]["delay_us_h90"], 53.6, places=1)
+        self.assertAlmostEqual(by_distance[1500.0]["delay_us_h90"], 35.9, places=1)
+        delays = [row["delay_us_h90"] for row in result["separation_by_distance"]]
+        self.assertEqual(delays, sorted(delays, reverse=True))
+        # A lower assumed reflection height separates less at the
+        # same distance.
+        self.assertLess(by_distance[500.0]["delay_us_h70"],
+                        by_distance[500.0]["delay_us_h90"])
+        # Inverted geometry: an assumed 50 us clean window caps the
+        # usable radius near 1,073 km at h=90 km and near 646 km at
+        # h=70 km; an assumed 100 us window caps it near 525 km.
+        by_window = {row["assumed_clean_window_us"]: row
+                     for row in result["max_radius_by_window"]}
+        self.assertAlmostEqual(by_window[50.0]["max_radius_km_h90"], 1073.3, places=1)
+        self.assertAlmostEqual(by_window[50.0]["max_radius_km_h70"], 646.3, places=1)
+        self.assertAlmostEqual(by_window[100.0]["max_radius_km_h90"], 525.4, places=1)
+        with self.assertRaises(ValueError):
+            eloran_skywave_separation_sensitivity(distances_km=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_skywave_separation_sensitivity(reflection_heights_km=(0.0,))
+
+
+    def test_groundwave_attenuation_sets_eloran_radius(self):
+        result = eloran_groundwave_attenuation_sensitivity()
+        by_alpha = {row["assumed_attenuation_db_per_100km"]: row
+                    for row in result["radius_by_attenuation"]}
+        # With an assumed 40 dB margin at 100 km, spreading alone
+        # reaches about 10,000 km (a bound, not coverage), while
+        # assumed ground attenuation caps the radius near 1,660 km
+        # at 1 dB/100 km, 1,070 km at 2, 823 km at 3 and 683 km
+        # at 4: attenuation, not spreading, sets the radius.
+        self.assertAlmostEqual(by_alpha[0.0]["max_radius_km"], 10000.0, places=0)
+        self.assertAlmostEqual(by_alpha[1.0]["max_radius_km"], 1659.9, places=0)
+        self.assertAlmostEqual(by_alpha[2.0]["max_radius_km"], 1070.4, places=0)
+        self.assertAlmostEqual(by_alpha[3.0]["max_radius_km"], 823.0, places=0)
+        self.assertAlmostEqual(by_alpha[4.0]["max_radius_km"], 682.8, places=0)
+        radii = [row["max_radius_km"] for row in result["radius_by_attenuation"]]
+        self.assertEqual(radii, sorted(radii, reverse=True))
+        # The triple-coverage station lower bound roughly doubles
+        # between the 2 and 4 dB/100 km assumptions.
+        self.assertAlmostEqual(
+            by_alpha[2.0]["station_lower_bound_triple_coverage"], 10.14, places=1)
+        self.assertAlmostEqual(
+            by_alpha[4.0]["station_lower_bound_triple_coverage"], 24.91, places=1)
+        # Power cannot buy the radius back: holding an assumed
+        # 1,000 km target needs about 63x the spreading-only power
+        # at 2 dB/100 km and about 501x at 3 dB/100 km.
+        self.assertAlmostEqual(
+            by_alpha[2.0]["power_multiplier_to_hold_target_radius"], 63.1, places=0)
+        self.assertAlmostEqual(
+            by_alpha[3.0]["power_multiplier_to_hold_target_radius"], 501.2, places=0)
+        with self.assertRaises(ValueError):
+            eloran_groundwave_attenuation_sensitivity(
+                attenuation_db_per_100km_values=(-1.0,))
+        with self.assertRaises(ValueError):
+            eloran_groundwave_attenuation_sensitivity(assumed_margin_db=0.0)
+
+
+    def test_bandwidth_sets_thermal_timing_floor(self):
+        result = positioning_bandwidth_sensitivity()
+        by_bw = {row["assumed_bandwidth_mhz"]: row
+                 for row in result["floor_by_bandwidth"]}
+        # Wideband floors are metres; narrowband low-SNR floors are
+        # hundreds of metres: thermal noise binds only the latter.
+        self.assertAlmostEqual(by_bw[20.0]["crlb_range_sigma_m_snr0db"], 5.84, places=1)
+        self.assertAlmostEqual(by_bw[100.0]["crlb_range_sigma_m_snr0db"], 1.17, places=1)
+        self.assertAlmostEqual(by_bw[1.4]["crlb_range_sigma_m_snr-10db"], 263.99, places=0)
+        self.assertAlmostEqual(by_bw[1.4]["crlb_range_sigma_m_snr0db"], 83.48, places=0)
+        sigmas = [row["crlb_range_sigma_m_snr0db"]
+                  for row in result["floor_by_bandwidth"]]
+        self.assertEqual(sigmas, sorted(sigmas, reverse=True))
+        # Echoes closer than c/B in path length cannot be separated.
+        self.assertAlmostEqual(by_bw[1.4]["echo_separation_scale_m"], 214.14, places=0)
+        self.assertAlmostEqual(by_bw[20.0]["echo_separation_scale_m"], 14.99, places=1)
+        # Inverted: a 10 m floor needs ~11.7 MHz at assumed 0 dB;
+        # a 3 m floor ~39 MHz.
+        by_target = {row["range_floor_target_m"]: row
+                     for row in result["required_bandwidth"]}
+        self.assertAlmostEqual(
+            by_target[10.0]["required_bandwidth_mhz_snr0db"], 11.69, places=1)
+        self.assertAlmostEqual(
+            by_target[3.0]["required_bandwidth_mhz_snr0db"], 38.96, places=1)
+        self.assertAlmostEqual(
+            by_target[30.0]["required_bandwidth_mhz_snr10db"], 1.23, places=1)
+        with self.assertRaises(ValueError):
+            positioning_bandwidth_sensitivity(bandwidths_mhz=(0.0,))
+        with self.assertRaises(ValueError):
+            positioning_bandwidth_sensitivity(range_targets_m=(0.0,))
+
+
+
+    def test_signal_margin_shrinks_jamming_denial_radius(self):
+        result = jamming_denial_radius_sensitivity()
+        by_margin = {row["assumed_signal_margin_db"]: row
+                     for row in result["denial_radius_by_margin"]}
+        # Assumed 10 km reference radius: +40 dB of desired-signal
+        # margin cuts denial to ~100 m at exponent 2 (~464 m at 3,
+        # ~1 km at 4); +60 dB cuts it to ~10 m at exponent 2.
+        self.assertAlmostEqual(by_margin[0.0]["denial_radius_m_exponent2"], 10000.0, places=0)
+        self.assertAlmostEqual(by_margin[40.0]["denial_radius_m_exponent2"], 100.0, places=0)
+        self.assertAlmostEqual(by_margin[40.0]["denial_radius_m_exponent3"], 464.16, places=0)
+        self.assertAlmostEqual(by_margin[40.0]["denial_radius_m_exponent4"], 1000.0, places=0)
+        self.assertAlmostEqual(by_margin[60.0]["denial_radius_m_exponent2"], 10.0, places=0)
+        radii = [row["denial_radius_m_exponent2"]
+                 for row in result["denial_radius_by_margin"]]
+        self.assertEqual(radii, sorted(radii, reverse=True))
+        # Denied area collapses with the square of the radius, and
+        # restoring the radius costs 10**(M/10) jammer power.
+        self.assertAlmostEqual(by_margin[0.0]["denied_area_km2_exponent2"], 314.16, places=1)
+        self.assertAlmostEqual(by_margin[40.0]["denied_area_km2_exponent2"], 0.0314, places=3)
+        self.assertAlmostEqual(
+            by_margin[40.0]["jammer_power_multiplier_to_restore_radius"], 10000.0, places=0)
+        # Inverted (assumed 1 W reference, exponent 2): denying
+        # 1 km takes 0.01 W against the weak reference, ~100 W
+        # against +40 dB and ~10 kW against +60 dB.
+        by_target = {row["target_denial_radius_m"]: row
+                     for row in result["required_jammer_power"]}
+        self.assertAlmostEqual(
+            by_target[1000.0]["required_jammer_power_w_margin0db"], 0.01, places=2)
+        self.assertAlmostEqual(
+            by_target[1000.0]["required_jammer_power_w_margin40db"], 100.0, places=0)
+        self.assertAlmostEqual(
+            by_target[1000.0]["required_jammer_power_w_margin60db"], 10000.0, places=0)
+        with self.assertRaises(ValueError):
+            jamming_denial_radius_sensitivity(signal_margin_db_values=(-1.0,))
+        with self.assertRaises(ValueError):
+            jamming_denial_radius_sensitivity(path_loss_exponents=(0.0,))
+
+    def test_two_way_transfer_asymmetry_lands_half_in_clock(self):
+        result = two_way_time_transfer_asymmetry_sensitivity()
+        by_len = {r["assumed_fiber_asymmetry_m"]: r for r in result["fiber_asymmetry"]}
+        # Assumed n=1.47: 10 m of fiber asymmetry = ~49.0 ns delay
+        # difference, half = ~24.5 ns clock error = 7.35 m range;
+        # 100 m = 73.5 m, dwarfing a 30 m budget.
+        self.assertAlmostEqual(by_len[10.0]["clock_error_ns"], 24.52, places=1)
+        self.assertAlmostEqual(by_len[10.0]["range_equivalent_m"], 7.35, places=1)
+        self.assertAlmostEqual(by_len[100.0]["range_equivalent_m"], 73.5, places=0)
+        self.assertAlmostEqual(by_len[0.0]["range_equivalent_m"], 0.0, places=2)
+        by_equip = {r["assumed_equipment_asymmetry_ns"]: r
+                    for r in result["equipment_asymmetry"]}
+        # 200 ns of uncalibrated equipment asymmetry = 100 ns clock
+        # error = ~30 m; 20 ns = ~3 m.
+        self.assertAlmostEqual(by_equip[200.0]["range_equivalent_m"], 29.98, places=0)
+        self.assertAlmostEqual(by_equip[20.0]["range_equivalent_m"], 3.0, places=1)
+        by_budget = {r["range_budget_m"]: r for r in result["asymmetry_budgets"]}
+        # A 10 m budget tolerates only ~13.6 m of fiber asymmetry
+        # (or ~66.7 ns of equipment asymmetry); 3 m only ~4.1 m.
+        self.assertAlmostEqual(by_budget[10.0]["max_fiber_asymmetry_m"], 13.61, places=1)
+        self.assertAlmostEqual(by_budget[10.0]["max_equipment_asymmetry_ns"], 66.71, places=0)
+        self.assertAlmostEqual(by_budget[3.0]["max_fiber_asymmetry_m"], 4.08, places=1)
+        thermal = {(r["assumed_route_km"], r["assumed_differential_temperature_k"]): r
+                   for r in result["separate_fiber_thermal"]}
+        # Assumed 40 ps/km/K on separate fibers: 1,000 km x 10 K
+        # differential = 400 ns asymmetry = ~60 m range equivalent.
+        self.assertAlmostEqual(thermal[(1000.0, 10.0)]["range_equivalent_m"], 59.96, places=0)
+        self.assertAlmostEqual(thermal[(100.0, 1.0)]["range_equivalent_m"], 0.6, places=1)
+        with self.assertRaises(ValueError):
+            two_way_time_transfer_asymmetry_sensitivity(assumed_refractive_index=0.5)
+        with self.assertRaises(ValueError):
+            two_way_time_transfer_asymmetry_sensitivity(fiber_asymmetry_m_values=(-1.0,))
+
+
+    def test_near_far_spread_eats_receiver_dynamic_range(self):
+        result = receiver_dynamic_range_sensitivity()
+        by_ratio = {r["assumed_far_near_distance_ratio"]: r
+                    for r in result["power_spread_by_distance_ratio"]}
+        # Assumed equal transmit power: far/near = 100 at exponent 3.5
+        # is 70 dB of received-power spread (~12 converter bits);
+        # exponent 2 gives 40 dB, exponent 4 gives 80 dB.
+        self.assertAlmostEqual(by_ratio[100.0]["spread_db_exponent_3.5"], 70.0, places=1)
+        self.assertAlmostEqual(by_ratio[100.0]["spread_db_exponent_2.0"], 40.0, places=1)
+        self.assertAlmostEqual(by_ratio[100.0]["spread_db_exponent_4.0"], 80.0, places=1)
+        self.assertEqual(by_ratio[100.0]["converter_bits_exponent_3.5"], 12)
+        self.assertAlmostEqual(by_ratio[1000.0]["spread_db_exponent_3.5"], 105.0, places=1)
+        by_budget = {r["dynamic_range_budget_db"]: r
+                     for r in result["max_ratio_by_dynamic_range_budget"]}
+        # A 60 dB receiver budget spans a distance ratio of 1,000 in
+        # free space but only ~52 at exponent 3.5 and ~32 at 4.
+        self.assertAlmostEqual(by_budget[60.0]["max_distance_ratio_exponent_2.0"], 1000.0, places=0)
+        self.assertAlmostEqual(by_budget[60.0]["max_distance_ratio_exponent_3.5"], 51.79, places=1)
+        self.assertAlmostEqual(by_budget[60.0]["max_distance_ratio_exponent_4.0"], 31.62, places=1)
+        by_supp = {r["assumed_suppression_db"]: r
+                   for r in result["residual_interference_by_suppression"]}
+        # Assumed 70 dB near-far with only 40 dB of code/time
+        # suppression leaves interference 30 dB above the far signal.
+        self.assertAlmostEqual(
+            by_supp[40.0]["residual_interference_above_far_signal_db"], 30.0, places=1)
+        self.assertAlmostEqual(
+            by_supp[60.0]["residual_interference_above_far_signal_db"], 10.0, places=1)
+        with self.assertRaises(ValueError):
+            receiver_dynamic_range_sensitivity(distance_ratios=(0.5,))
+        with self.assertRaises(ValueError):
+            receiver_dynamic_range_sensitivity(path_loss_exponents=(0.0,))
+
+
+    def test_building_penetration_collapses_outdoor_transmitter_count(self):
+        result = indoor_penetration_sensitivity()
+        by_loss = {r["assumed_penetration_loss_db"]: r
+                   for r in result["by_penetration_loss"]}
+        # No loss: assumed outdoor mean of 10 usable transmitters gives
+        # ~99% chance of at least the four-transmitter 2D minimum
+        # (Poisson count at uniform density).
+        self.assertAlmostEqual(
+            by_loss[0.0]["prob_at_least_four_usable_exponent_3.5"], 0.9897, places=3)
+        # Assumed 20 dB penetration at exponent 3.5 shrinks the usable
+        # radius to ~27% (268 m of an assumed 1 km) and the area to
+        # ~7.2%, so the mean usable count falls to ~0.72 and the chance
+        # of keeping four collapses below 1%.
+        self.assertAlmostEqual(by_loss[20.0]["radius_factor_exponent_3.5"], 0.2683, places=3)
+        self.assertAlmostEqual(by_loss[20.0]["usable_radius_m_exponent_3.5"], 268.3, places=0)
+        self.assertAlmostEqual(
+            by_loss[20.0]["mean_usable_transmitters_exponent_3.5"], 0.720, places=2)
+        self.assertLess(by_loss[20.0]["prob_at_least_four_usable_exponent_3.5"], 0.01)
+        # Even an assumed 10 dB leaves only ~28% chance of four.
+        self.assertAlmostEqual(
+            by_loss[10.0]["prob_at_least_four_usable_exponent_3.5"], 0.2815, places=2)
+        # Buying the loss back costs 100x power at 20 dB, or 100x the
+        # averaging time at fixed power (assumed 0.1 s fix -> 10 s).
+        self.assertAlmostEqual(by_loss[20.0]["compensation_power_factor"], 100.0, places=0)
+        self.assertAlmostEqual(
+            by_loss[20.0]["integration_time_s_at_fixed_power"], 10.0, places=1)
+        self.assertAlmostEqual(by_loss[30.0]["compensation_power_factor"], 1000.0, places=0)
+        with self.assertRaises(ValueError):
+            indoor_penetration_sensitivity(penetration_loss_db_values=(-5.0,))
+        with self.assertRaises(ValueError):
+            indoor_penetration_sensitivity(assumed_outdoor_mean_usable_transmitters=0.0)
+
+
+    def test_timestamp_granularity_sets_range_floor(self):
+        result = timestamp_quantization_sensitivity()
+        by_step = {r["assumed_quantization_step_ns"]: r
+                   for r in result["by_quantization_step"]}
+        # Assumed 1 us timestamp step: uniform quantization sigma
+        # q/sqrt(12) is ~86.5 m of one-way range sigma, peak ~149.9 m,
+        # before any radio noise; two-way differencing gives ~61.2 m.
+        self.assertAlmostEqual(by_step[1000.0]["one_way_range_sigma_m"], 86.543, places=2)
+        self.assertAlmostEqual(by_step[1000.0]["one_way_range_peak_m"], 149.90, places=1)
+        self.assertAlmostEqual(by_step[1000.0]["two_way_range_sigma_m"], 61.195, places=2)
+        # Assumed 100 ns step already spends ~8.65 m sigma one-way;
+        # 10 ns is sub-metre (~0.87 m).
+        self.assertAlmostEqual(by_step[100.0]["one_way_range_sigma_m"], 8.654, places=2)
+        self.assertAlmostEqual(by_step[10.0]["one_way_range_sigma_m"], 0.865, places=2)
+        # Averaging 100 readings helps only under independent phases:
+        # ~8.65 m from the 1 us step, still not a 3 m allocation.
+        self.assertAlmostEqual(
+            by_step[1000.0]["one_way_sigma_m_averaged_100_independent"], 8.654, places=2)
+        by_alloc = {r["sigma_allocation_m"]: r
+                    for r in result["step_budget_by_allocation"]}
+        # A 3 m sigma allocation allows at most ~34.7 ns one-way
+        # (~49.0 ns two-way); even 10 m allows only ~115.5 ns.
+        self.assertAlmostEqual(by_alloc[3.0]["max_one_way_step_ns"], 34.66, places=1)
+        self.assertAlmostEqual(by_alloc[3.0]["max_two_way_step_ns"], 49.02, places=1)
+        self.assertAlmostEqual(by_alloc[10.0]["max_one_way_step_ns"], 115.55, places=1)
+        with self.assertRaises(ValueError):
+            timestamp_quantization_sensitivity(quantization_steps_ns=(0.0,))
+        with self.assertRaises(ValueError):
+            timestamp_quantization_sensitivity(assumed_averaging_counts=(0,))
+
+
+    def test_air_refractivity_scales_with_range_and_weather(self):
+        result = air_refractivity_sensitivity()
+        by_range = {r["assumed_range_km"]: r for r in result["by_range"]}
+        # Assumed N=300 ppm: vacuum-c ranges are ~0.3 m/km too long,
+        # so 10 km carries ~3 m and 1,000 km ~300 m uncorrected.
+        self.assertAlmostEqual(by_range[1.0]["uncorrected_bias_m"], 0.3, places=3)
+        self.assertAlmostEqual(by_range[10.0]["uncorrected_bias_m"], 3.0, places=3)
+        self.assertAlmostEqual(by_range[1000.0]["uncorrected_bias_m"], 300.0, places=2)
+        # After a standard correction, an assumed residual of 30 ppm
+        # still leaves ~3 m at 100 km and ~30 m at 1,000 km.
+        self.assertAlmostEqual(
+            by_range[100.0]["residual_bias_m_delta_30_ppm"], 3.0, places=3)
+        self.assertAlmostEqual(
+            by_range[1000.0]["residual_bias_m_delta_30_ppm"], 30.0, places=2)
+        by_budget = {r["range_budget_m"]: r
+                     for r in result["max_range_by_budget"]}
+        # A 3 m budget is spent by ~10 km uncorrected, or by ~300 km
+        # at an assumed 10 ppm residual.
+        self.assertAlmostEqual(by_budget[3.0]["max_range_km_uncorrected"], 10.0, places=2)
+        self.assertAlmostEqual(
+            by_budget[3.0]["max_range_km_delta_10_ppm"], 300.0, places=2)
+        weather = result["weather_sensitivity"]
+        # Dry term at assumed 1013 hPa / 288 K is ~272.9 ppm;
+        # +10 K lowers it by ~9.5 ppm, +10 hPa raises it by ~2.7 ppm.
+        self.assertAlmostEqual(weather["dry_refractivity_ppm"], 272.93, places=1)
+        self.assertAlmostEqual(weather["delta_ppm_for_plus_10_k"], -9.48, places=1)
+        self.assertAlmostEqual(weather["delta_ppm_for_plus_10_hpa"], 2.69, places=1)
+        with self.assertRaises(ValueError):
+            air_refractivity_sensitivity(assumed_ranges_km=(0.0,))
+        with self.assertRaises(ValueError):
+            air_refractivity_sensitivity(assumed_temperature_k=0.0)
+
+
+    def test_earth_rotation_sagnac_scales_with_range_and_latitude(self):
+        result = earth_rotation_sagnac_sensitivity()
+        # Assumed latitude -15 deg: surface speed ~449.25 m/s, so the
+        # maximum (east-west) term is ~1.5 mm/km -- millimetres on
+        # dense-mobile ranges, ~1.50 m (5.0 ns) at 1,000 km.
+        self.assertAlmostEqual(
+            result["surface_rotation_speed_m_s"], 449.25, places=1)
+        by_range = {r["assumed_range_km"]: r for r in result["by_range"]}
+        self.assertAlmostEqual(
+            by_range[3.0]["max_sagnac_range_term_m"], 0.0045, places=4)
+        self.assertAlmostEqual(
+            by_range[100.0]["max_sagnac_range_term_m"], 0.1499, places=3)
+        self.assertAlmostEqual(
+            by_range[1000.0]["max_sagnac_range_term_m"], 1.4985, places=3)
+        self.assertAlmostEqual(
+            by_range[1000.0]["time_equivalent_ns"], 4.999, places=2)
+        # Opposite-direction paths carry opposite signs: differential
+        # at 1,000 km each reaches twice the single-path term.
+        self.assertAlmostEqual(
+            result["opposite_direction_differential_at_1000_km_m"],
+            2.997, places=2)
+        by_lat = {r["assumed_latitude_deg"]: r
+                  for r in result["by_latitude"]}
+        # Equator is the maximum; assumed -33 deg is ~16% smaller.
+        self.assertAlmostEqual(
+            by_lat[0.0]["surface_rotation_speed_m_s"], 465.10, places=1)
+        self.assertAlmostEqual(
+            by_lat[-33.0]["max_term_at_1000_km_m"], 1.301, places=2)
+        by_budget = {r["range_budget_m"]: r
+                     for r in result["max_range_by_budget"]}
+        # A 0.1 m budget is spent by ~66.7 km east-west uncorrected;
+        # 1 m allows ~667 km.
+        self.assertAlmostEqual(
+            by_budget[0.1]["max_range_km_uncorrected_east_west"],
+            66.73, places=1)
+        self.assertAlmostEqual(
+            by_budget[1.0]["max_range_km_uncorrected_east_west"],
+            667.31, places=0)
+        with self.assertRaises(ValueError):
+            earth_rotation_sagnac_sensitivity(assumed_latitude_deg=91.0)
+        with self.assertRaises(ValueError):
+            earth_rotation_sagnac_sensitivity(assumed_ranges_km=(0.0,))
+
+
+    def test_earth_curvature_arc_chord_and_tangent_drop(self):
+        result = earth_curvature_sensitivity()
+        by_distance = {r["assumed_surface_distance_km"]: r
+                       for r in result["by_surface_distance"]}
+        # Arc minus chord grows with distance cubed: ~1 mm at an
+        # assumed 10 km, ~1.03 m at 100 km, ~1,026 m at 1,000 km.
+        self.assertAlmostEqual(
+            by_distance[10.0]["arc_minus_chord_m"], 0.0010, places=3)
+        self.assertAlmostEqual(
+            by_distance[100.0]["arc_minus_chord_m"], 1.0265, places=3)
+        self.assertAlmostEqual(
+            by_distance[1000.0]["arc_minus_chord_m"], 1026.22, places=1)
+        # Tangent-plane drop grows with distance squared: ~7.85 m
+        # already at an assumed 10 km, ~784.79 m at 100 km.
+        self.assertAlmostEqual(
+            by_distance[10.0]["tangent_plane_drop_m"], 7.85, places=1)
+        self.assertAlmostEqual(
+            by_distance[100.0]["tangent_plane_drop_m"], 784.79, places=1)
+        self.assertAlmostEqual(
+            by_distance[1000.0]["depression_angle_deg"], 4.4966, places=3)
+        by_budget = {r["range_budget_m"]: r
+                     for r in result["max_distance_by_budget"]}
+        # A 1 m budget allows ~99 km of arc/chord confusion but only
+        # ~3.57 km of flat tangent-plane height error.
+        self.assertAlmostEqual(
+            by_budget[1.0]["max_surface_distance_km_arc_chord"],
+            99.13, places=1)
+        self.assertAlmostEqual(
+            by_budget[1.0]["max_surface_distance_km_tangent_drop"],
+            3.57, places=1)
+        self.assertAlmostEqual(
+            by_budget[0.1]["max_surface_distance_km_arc_chord"],
+            46.01, places=1)
+        with self.assertRaises(ValueError):
+            earth_curvature_sensitivity(assumed_surface_distances_km=(0.0,))
+        with self.assertRaises(ValueError):
+            earth_curvature_sensitivity(assumed_earth_radius_km=0.0)
+
+
+    def test_fresnel_clearance_required_tower_height(self):
+        result = fresnel_clearance_sensitivity()
+        rows = {(r["assumed_frequency_mhz"], r["assumed_distance_km"]): r
+                for r in result["by_frequency_and_distance"]}
+        # Midpoint first-Fresnel radius 0.5*sqrt(lambda*D): ~28.86 m
+        # at an assumed 900 MHz / 10 km, ~14.63 m at 3,500 MHz / 10 km.
+        self.assertAlmostEqual(
+            rows[(900.0, 10.0)]["first_fresnel_radius_midpoint_m"],
+            28.86, places=1)
+        self.assertAlmostEqual(
+            rows[(3500.0, 10.0)]["first_fresnel_radius_midpoint_m"],
+            14.63, places=1)
+        # Radius grows with sqrt(distance): quadrupling distance
+        # only doubles it.
+        self.assertAlmostEqual(
+            rows[(900.0, 20.0)]["first_fresnel_radius_midpoint_m"]
+            / rows[(900.0, 10.0)]["first_fresnel_radius_midpoint_m"],
+            2 ** 0.5, places=2)
+        # 60% clearance + Earth bulge over flat ground, receiver at
+        # 1.5 m: ~36.08 m tower at 900 MHz/10 km, ~59.25 m at
+        # 900 MHz/20 km, ~19.00 m at 3,500 MHz/10 km.
+        self.assertAlmostEqual(
+            rows[(900.0, 10.0)]["required_tower_height_m"], 36.08, places=1)
+        self.assertAlmostEqual(
+            rows[(900.0, 20.0)]["required_tower_height_m"], 59.25, places=1)
+        self.assertAlmostEqual(
+            rows[(3500.0, 10.0)]["required_tower_height_m"], 19.00, places=1)
+        # Every metre of midpoint obstacle costs two metres of tower.
+        with_obstacle = fresnel_clearance_sensitivity(
+            assumed_obstacle_height_m=10.0)
+        rows_obs = {(r["assumed_frequency_mhz"], r["assumed_distance_km"]): r
+                    for r in with_obstacle["by_frequency_and_distance"]}
+        self.assertAlmostEqual(
+            rows_obs[(900.0, 10.0)]["required_tower_height_m"]
+            - rows[(900.0, 10.0)]["required_tower_height_m"],
+            20.0, places=1)
+        with self.assertRaises(ValueError):
+            fresnel_clearance_sensitivity(assumed_frequencies_mhz=(0.0,))
+        with self.assertRaises(ValueError):
+            fresnel_clearance_sensitivity(assumed_clearance_fraction=0.0)
+        with self.assertRaises(ValueError):
+            fresnel_clearance_sensitivity(assumed_distances_km=(-1.0,))
+
+
+    def test_motion_integration_span_and_doppler(self):
+        result = motion_integration_sensitivity()
+        rows = {(r["assumed_speed_kmh"], r["assumed_integration_time_s"]): r
+                for r in result["by_speed_and_integration_time"]}
+        # Span is v*T: ~27.78 m at an assumed 100 km/h / 1 s,
+        # ~277.78 m at 10 s; end-timestamping offsets by half.
+        self.assertAlmostEqual(
+            rows[(100.0, 1.0)]["travel_span_during_integration_m"],
+            27.78, places=1)
+        self.assertAlmostEqual(
+            rows[(100.0, 10.0)]["travel_span_during_integration_m"],
+            277.78, places=1)
+        self.assertAlmostEqual(
+            rows[(100.0, 1.0)]["midpoint_offset_if_timestamped_at_end_m"],
+            13.89, places=1)
+        # A 3 m smear budget caps integration at ~2.16 s walking
+        # (assumed 5 km/h) but only ~0.108 s at 100 km/h.
+        caps = {(r["assumed_speed_kmh"], r["assumed_smear_budget_m"]): r
+                for r in result["max_integration_time_by_budget"]}
+        self.assertAlmostEqual(
+            caps[(5.0, 3.0)]["max_integration_time_s"], 2.16, places=2)
+        self.assertAlmostEqual(
+            caps[(100.0, 3.0)]["max_integration_time_s"], 0.108, places=3)
+        # Doppler f*v/c: ~83.39 Hz at an assumed 900 MHz / 100 km/h
+        # (~8.34 uncompensated cycles in 0.1 s), ~0.0093 Hz at an
+        # assumed 0.1 MHz.
+        doppler = {(r["assumed_frequency_mhz"], r["assumed_speed_kmh"]): r
+                   for r in result["doppler_by_frequency_and_speed"]}
+        self.assertAlmostEqual(
+            doppler[(900.0, 100.0)]["max_doppler_shift_hz"], 83.39, places=1)
+        self.assertAlmostEqual(
+            doppler[(900.0, 100.0)]["uncompensated_cycles_in_0_1s"],
+            8.34, places=1)
+        self.assertAlmostEqual(
+            doppler[(0.1, 100.0)]["max_doppler_shift_hz"], 0.0093, places=4)
+        with self.assertRaises(ValueError):
+            motion_integration_sensitivity(assumed_speeds_kmh=(-1.0,))
+        with self.assertRaises(ValueError):
+            motion_integration_sensitivity(assumed_integration_times_s=(0.0,))
+        with self.assertRaises(ValueError):
+            motion_integration_sensitivity(assumed_smear_budgets_m=(0.0,))
+
+
+    def test_assistance_coordinate_precision_steps_and_float32(self):
+        result = assistance_coordinate_precision_sensitivity()
+        # Assumed spherical Earth, R = 6,371 km: ~111,195 m per
+        # degree of latitude.
+        self.assertAlmostEqual(
+            result["metres_per_degree_latitude"], 111194.93, places=1)
+        rows = {r["assumed_decimal_places"]: r
+                for r in result["by_decimal_places"]}
+        # 4 places quantize latitude in ~11.12 m steps (worst
+        # rounding ~5.56 m); 5 places ~1.11 m; 6 places ~0.11 m.
+        self.assertAlmostEqual(rows[4]["latitude_step_m"], 11.12, places=2)
+        self.assertAlmostEqual(
+            rows[4]["latitude_worst_rounding_m"], 5.56, places=2)
+        self.assertAlmostEqual(rows[5]["latitude_step_m"], 1.11, places=2)
+        self.assertAlmostEqual(rows[6]["latitude_step_m"], 0.11, places=2)
+        # Longitude steps shrink with cos(latitude): at an assumed
+        # -15 degrees the 5-place step is ~1.07 m, below latitude.
+        self.assertAlmostEqual(
+            rows[5]["longitude_step_at_-15_deg_m"], 1.07, places=2)
+        self.assertLess(rows[5]["longitude_step_at_-15_deg_m"],
+                        rows[5]["latitude_step_m"])
+        # Step budgets: 1 m needs 6 places, 0.1 m needs 7.
+        budgets = {r["assumed_step_budget_m"]: r
+                   for r in result["min_decimal_places_by_budget"]}
+        self.assertEqual(budgets[1.0]["min_decimal_places_latitude"], 6)
+        self.assertEqual(budgets[0.1]["min_decimal_places_latitude"], 7)
+        # Binary32 spacing: exactly 0.5 m at Earth-centred magnitude
+        # (~6,371,000 m), about 0.001 m for a 10,000 m local offset.
+        spacing = {r["assumed_coordinate_magnitude_m"]: r
+                   for r in result["float32_spacing_by_magnitude"]}
+        self.assertEqual(spacing[6_371_000.0]["float32_spacing_m"], 0.5)
+        self.assertAlmostEqual(
+            spacing[10_000.0]["float32_spacing_m"], 0.0009765625)
+        # Signed 32-bit millimetres span about +/-2,147 km.
+        self.assertAlmostEqual(
+            result["int32_millimetre_half_range_km"], 2147.48, places=2)
+        with self.assertRaises(ValueError):
+            assistance_coordinate_precision_sensitivity(
+                assumed_decimal_places=(-1,))
+        with self.assertRaises(ValueError):
+            assistance_coordinate_precision_sensitivity(
+                assumed_latitudes_deg=(-91.0,))
+        with self.assertRaises(ValueError):
+            assistance_coordinate_precision_sensitivity(
+                assumed_step_budgets_m=(0.0,))
+
+    def test_signal_repetition_ambiguity_ranges_and_coarse_time(self):
+        result = signal_repetition_ambiguity_sensitivity()
+        rows = {r["assumed_repetition_period_ms"]: r
+                for r in result["by_repetition_period"]}
+        # c*T: 0.1 ms repeats every ~29.98 km, 1 ms every ~299.79 km,
+        # 10 ms every ~2,997.92 km; a wrong cycle jumps the whole span.
+        self.assertAlmostEqual(rows[0.1]["unambiguous_range_km"], 29.98, places=2)
+        self.assertAlmostEqual(rows[1.0]["unambiguous_range_km"], 299.79, places=2)
+        self.assertAlmostEqual(rows[10.0]["unambiguous_range_km"], 2997.92, places=2)
+        self.assertEqual(rows[1.0]["wrong_cycle_jump_km"],
+                         rows[1.0]["unambiguous_range_km"])
+        # Correct cycle needs coarse time better than half a period:
+        # under 0.05 ms at 0.1 ms, under 0.5 ms at 1 ms.
+        self.assertAlmostEqual(rows[0.1]["coarse_time_needed_ms"], 0.05)
+        self.assertAlmostEqual(rows[1.0]["coarse_time_needed_ms"], 0.5)
+        # No-wrap period: ~3.336 ms for an assumed 1,000 km range or
+        # baseline, ~0.334 ms for 100 km.
+        ranges = {r["assumed_max_range_km"]: r
+                  for r in result["min_period_by_max_range"]}
+        self.assertAlmostEqual(ranges[1000.0]["min_period_ms_no_wrap"], 3.336, places=3)
+        baselines = {r["assumed_baseline_km"]: r
+                     for r in result["min_period_by_baseline"]}
+        self.assertAlmostEqual(baselines[100.0]["min_period_ms_no_wrap"], 0.334, places=3)
+        self.assertAlmostEqual(baselines[1000.0]["max_time_difference_ms"], 3.336, places=3)
+        with self.assertRaises(ValueError):
+            signal_repetition_ambiguity_sensitivity(
+                assumed_repetition_periods_ms=(0.0,))
+        with self.assertRaises(ValueError):
+            signal_repetition_ambiguity_sensitivity(
+                assumed_max_ranges_km=(-1.0,))
+        with self.assertRaises(ValueError):
+            signal_repetition_ambiguity_sensitivity(
+                assumed_baselines_km=(0.0,))
+
+
+    def test_channel_sharing_guard_time_caps_update_rate(self):
+        result = channel_sharing_sensitivity()
+        rows = {r["assumed_max_range_km"]: r for r in result["by_max_range"]}
+        # Guard = max_range/c: ~0.0033 ms at 1 km, ~3.336 ms at
+        # 1,000 km; with an assumed 1 ms signal and ten transmitters
+        # the cycle grows from ~10.03 ms to ~43.36 ms.
+        self.assertAlmostEqual(rows[1.0]["guard_ms"], 0.003336, places=6)
+        self.assertAlmostEqual(rows[1000.0]["guard_ms"], 3.335641, places=6)
+        self.assertAlmostEqual(rows[1.0]["guard_share_of_slot_percent"],
+                               0.33, places=2)
+        self.assertAlmostEqual(rows[1000.0]["guard_share_of_slot_percent"],
+                               76.94, places=2)
+        self.assertAlmostEqual(rows[1.0]["cycle_ms"], 10.0334, places=3)
+        self.assertAlmostEqual(rows[1000.0]["max_update_rate_hz"],
+                               23.065, places=3)
+        # More transmitters divide the rate and stretch the skew:
+        # 40 at 1,000 km cycle in ~173.43 ms (~5.77 Hz) and an
+        # assumed 100 km/h user moves ~4.82 m across one fix.
+        counts = {r["assumed_transmitter_count"]: r
+                  for r in result["by_transmitter_count"]}
+        self.assertAlmostEqual(counts[4]["max_update_rate_hz"], 57.662,
+                               places=3)
+        self.assertAlmostEqual(counts[40]["cycle_ms"], 173.4256, places=3)
+        self.assertAlmostEqual(
+            counts[40]["measurement_skew_m_at_100_kmh"], 4.8174, places=3)
+        self.assertAlmostEqual(
+            counts[10]["measurement_skew_m_at_100_kmh"], 1.2043, places=3)
+        # A long signal dominates its own slot: an assumed 100 ms
+        # signal at 100 km and ten transmitters allows ~1 fix/s.
+        signals = {r["assumed_signal_duration_ms"]: r
+                   for r in result["by_signal_duration"]}
+        self.assertAlmostEqual(signals[100.0]["max_update_rate_hz"],
+                               0.997, places=3)
+        self.assertAlmostEqual(signals[0.1]["max_update_rate_hz"],
+                               230.646, places=3)
+        # At 1,000 km a 100 Hz target admits at most two
+        # time-shared transmitters -- below the pseudorange minimum.
+        targets = {r["assumed_update_rate_target_hz"]: r
+                   for r in result["max_transmitters_by_update_target"]}
+        self.assertEqual(targets[10.0]["max_time_shared_transmitters"], 23)
+        self.assertEqual(targets[100.0]["max_time_shared_transmitters"], 2)
+        with self.assertRaises(ValueError):
+            channel_sharing_sensitivity(assumed_signal_duration_ms=0.0)
+        with self.assertRaises(ValueError):
+            channel_sharing_sensitivity(assumed_max_ranges_km=(0.0,))
+        with self.assertRaises(ValueError):
+            channel_sharing_sensitivity(assumed_transmitter_counts=(0,))
+        with self.assertRaises(ValueError):
+            channel_sharing_sensitivity(assumed_update_rate_targets_hz=(-1.0,))
+
+
+    def test_time_scale_leap_second_bookkeeping_dwarfs_budgets(self):
+        result = time_scale_leap_second_sensitivity()
+        # One missed leap second is a full second of disagreement:
+        # ~299,792 km of one-way pseudorange; an assumed 18 missed
+        # is ~5.40 million km.
+        missed = {r["assumed_missed_leap_seconds"]: r
+                  for r in result["by_missed_leap_seconds"]}
+        self.assertAlmostEqual(
+            missed[1]["one_way_pseudorange_error_km"],
+            299792.458, places=3)
+        self.assertAlmostEqual(
+            missed[18]["one_way_pseudorange_error_km"],
+            5396264.244, places=3)
+        # Smearing 1 s over an assumed 24 h is ~11.57 ppm of rate
+        # error, and mismatched smear/step policies disagree by up
+        # to ~0.5 s (~149,896 km) whatever the duration.
+        smear = {r["assumed_smear_duration_hours"]: r
+                 for r in result["by_smear_duration"]}
+        self.assertAlmostEqual(smear[24.0]["rate_error_ppm"],
+                               11.5741, places=4)
+        self.assertAlmostEqual(smear[1.0]["rate_error_ppm"],
+                               277.7778, places=4)
+        self.assertAlmostEqual(
+            smear[168.0]["max_disagreement_pseudorange_km"],
+            149896.229, places=3)
+        # A repeated labelled second is up to 1 s of timestamp
+        # ambiguity: ~27.78 m of travel at an assumed 100 km/h.
+        speeds = {r["assumed_speed_kmh"]: r
+                  for r in result["by_speed"]}
+        self.assertAlmostEqual(
+            speeds[100.0]["travel_in_repeated_second_m"],
+            27.7778, places=4)
+        self.assertAlmostEqual(
+            speeds[5.0]["travel_in_repeated_second_m"],
+            1.3889, places=4)
+        # A 3 m range budget allows only ~10.01 ns of differential
+        # time-scale disagreement, ~1e-8 of one leap second.
+        budgets = {r["assumed_range_budget_m"]: r
+                   for r in result["by_range_budget"]}
+        self.assertAlmostEqual(
+            budgets[3.0]["max_differential_offset_ns"],
+            10.0069, places=4)
+        self.assertAlmostEqual(
+            budgets[3.0]["fraction_of_one_leap_second"],
+            1.0007e-8, places=12)
+        with self.assertRaises(ValueError):
+            time_scale_leap_second_sensitivity(
+                assumed_missed_leap_seconds=(0,))
+        with self.assertRaises(ValueError):
+            time_scale_leap_second_sensitivity(
+                assumed_smear_durations_hours=(0.0,))
+        with self.assertRaises(ValueError):
+            time_scale_leap_second_sensitivity(
+                assumed_speeds_kmh=(-1.0,))
+        with self.assertRaises(ValueError):
+            time_scale_leap_second_sensitivity(
+                assumed_range_budgets_m=(0.0,))
+
+
+    def test_datum_epoch_gap_eats_precise_budgets(self):
+        result = datum_epoch_crustal_motion_sensitivity()
+        gaps = {r["assumed_epoch_gap_years"]: r
+                for r in result["by_epoch_gap"]}
+        # Assumed 30 mm/year over 25 years = 0.75 m; over 50, 1.5 m.
+        self.assertAlmostEqual(
+            gaps[25.0]["displacement_m_by_velocity"]["30.0"], 0.75, places=4)
+        self.assertAlmostEqual(
+            gaps[50.0]["displacement_m_by_velocity"]["30.0"], 1.5, places=4)
+        self.assertAlmostEqual(
+            gaps[25.0]["displacement_m_by_velocity"]["50.0"], 1.25, places=4)
+        # Differential motion distorts geometry: assumed 5 mm/year
+        # is 0.125 m relative over 25 years.
+        self.assertAlmostEqual(
+            gaps[25.0]["differential_displacement_m_by_velocity"]["5.0"],
+            0.125, places=4)
+        # Propagation residual is uncertainty x horizon: assumed
+        # 3 mm/year leaves 0.075 m after 25 years.
+        self.assertAlmostEqual(
+            gaps[25.0]["propagation_residual_m_by_uncertainty"]["3.0"],
+            0.075, places=4)
+        budgets = {r["assumed_position_budget_m"]: r
+                   for r in result["by_position_budget"]}
+        # At assumed 30 mm/year a 0.1 m budget allows ~3.33 years
+        # of epoch gap; a 1 m budget ~33.33 years.
+        self.assertAlmostEqual(
+            budgets[0.1]["max_epoch_gap_years_by_velocity"]["30.0"],
+            3.3333, places=4)
+        self.assertAlmostEqual(
+            budgets[1.0]["max_epoch_gap_years_by_velocity"]["30.0"],
+            33.3333, places=4)
+        with self.assertRaises(ValueError):
+            datum_epoch_crustal_motion_sensitivity(
+                assumed_velocities_mm_per_year=(0.0,))
+        with self.assertRaises(ValueError):
+            datum_epoch_crustal_motion_sensitivity(
+                assumed_epoch_gaps_years=(0.0,))
+        with self.assertRaises(ValueError):
+            datum_epoch_crustal_motion_sensitivity(
+                assumed_position_budgets_m=(0.0,))
+        with self.assertRaises(ValueError):
+            datum_epoch_crustal_motion_sensitivity(
+                assumed_differential_velocities_mm_per_year=(-1.0,))
+        with self.assertRaises(ValueError):
+            datum_epoch_crustal_motion_sensitivity(
+                assumed_velocity_uncertainties_mm_per_year=(-1.0,))
+
+
+    def test_polarization_mismatch_tail_beats_the_mean(self):
+        result = polarization_mismatch_sensitivity()
+        rows = {r["assumed_misalignment_degrees"]: r
+                for r in result["by_misalignment"]}
+        # cos^2 law: assumed 45 degrees = half power = 3.01 dB;
+        # assumed 60 degrees = quarter power = 6.02 dB and half
+        # the free-space range; assumed 85 degrees = 21.19 dB.
+        self.assertAlmostEqual(rows[45.0]["power_factor"], 0.5, places=4)
+        self.assertAlmostEqual(rows[45.0]["loss_db"], 3.0103, places=4)
+        self.assertAlmostEqual(rows[60.0]["loss_db"], 6.0206, places=4)
+        self.assertAlmostEqual(
+            rows[60.0]["range_factor_by_path_loss_exponent"]["2.0"],
+            0.5, places=4)
+        self.assertAlmostEqual(rows[85.0]["loss_db"], 21.1941, places=4)
+        # Best of two orthogonal antennas caps loss at 3.01 dB
+        # (the 45-degree point) and nearly vanishes at 85 degrees.
+        self.assertAlmostEqual(
+            rows[45.0]["best_of_two_orthogonal_loss_db"], 3.0103, places=4)
+        self.assertLess(
+            rows[85.0]["best_of_two_orthogonal_loss_db"], 0.04)
+        # Uniform orientations: ~20.48% lose more than an assumed
+        # 10 dB and ~6.38% more than an assumed 20 dB, although
+        # the mean power factor is a benign 0.5.
+        thresholds = {r["assumed_loss_threshold_db"]: r
+                      for r in result["by_loss_threshold"]}
+        self.assertAlmostEqual(
+            thresholds[10.0]
+            ["fraction_of_uniform_orientations_exceeding"],
+            0.2048, places=4)
+        self.assertAlmostEqual(
+            thresholds[20.0]
+            ["fraction_of_uniform_orientations_exceeding"],
+            0.0638, places=4)
+        self.assertAlmostEqual(
+            result["circular_to_linear_loss_db"], 3.0103, places=4)
+        self.assertEqual(result["mean_power_factor_uniform_orientation"],
+                         0.5)
+        self.assertEqual(result["combined_orthogonal_power_factor"], 1.0)
+        with self.assertRaises(ValueError):
+            polarization_mismatch_sensitivity(
+                assumed_misalignment_degrees=(90.0,))
+        with self.assertRaises(ValueError):
+            polarization_mismatch_sensitivity(
+                assumed_misalignment_degrees=(-1.0,))
+        with self.assertRaises(ValueError):
+            polarization_mismatch_sensitivity(
+                assumed_loss_thresholds_db=(0.0,))
+        with self.assertRaises(ValueError):
+            polarization_mismatch_sensitivity(
+                assumed_path_loss_exponents=(0.0,))
+
+
+    def test_fading_margin_mean_power_is_not_coverage(self):
+        result = fading_margin_sensitivity()
+        rows = {r["assumed_margin_db"]: r for r in result["by_margin"]}
+        # Rayleigh law: mean exactly at threshold (0 dB assumed)
+        # is below it ~63.21% of the time; 10 dB assumed ~9.52%;
+        # 20 dB ~0.995%; 30 dB ~0.1%.
+        self.assertAlmostEqual(
+            rows[0.0]["single_link_outage_fraction"], 0.632121, places=6)
+        self.assertAlmostEqual(
+            rows[10.0]["single_link_outage_fraction"], 0.095163, places=6)
+        self.assertAlmostEqual(
+            rows[20.0]["single_link_outage_fraction"], 0.00995, places=6)
+        self.assertAlmostEqual(
+            rows[30.0]["single_link_outage_fraction"], 0.001, places=6)
+        # Two independent branches square the outage; needing any
+        # 4 of 6 in range beats a single link at the same margin.
+        self.assertAlmostEqual(
+            rows[10.0]["two_branch_selection_outage_fraction"],
+            0.009056, places=6)
+        self.assertLess(rows[10.0]["fix_failure_fraction"],
+                        rows[10.0]["single_link_outage_fraction"])
+        # Margin is bought with range: 20 dB assumed leaves 10%
+        # of radius at exponent 2, ~26.83% at 3.5.
+        self.assertAlmostEqual(
+            rows[20.0]["range_factor_by_path_loss_exponent"]["2.0"],
+            0.1, places=4)
+        self.assertAlmostEqual(
+            rows[20.0]["range_factor_by_path_loss_exponent"]["3.5"],
+            0.2683, places=4)
+        # Inverted: 99% single-link needs ~19.98 dB, 99.9% ~30 dB
+        # (about 10 dB per extra nine); diversity and redundancy
+        # cut the 99% margin to ~9.77 dB and ~10.53 dB.
+        targets = {r["assumed_outage_target"]: r
+                   for r in result["by_outage_target"]}
+        self.assertAlmostEqual(
+            targets[0.01]["margin_db_single_link"], 19.9782, places=4)
+        self.assertAlmostEqual(
+            targets[0.001]["margin_db_single_link"], 29.9978, places=4)
+        self.assertAlmostEqual(
+            targets[0.01]["margin_db_two_branch_selection"],
+            9.7732, places=4)
+        self.assertAlmostEqual(
+            targets[0.01]["margin_db_fix"], 10.5288, places=4)
+        with self.assertRaises(ValueError):
+            fading_margin_sensitivity(assumed_margins_db=(-1.0,))
+        with self.assertRaises(ValueError):
+            fading_margin_sensitivity(assumed_outage_targets=(1.0,))
+        with self.assertRaises(ValueError):
+            fading_margin_sensitivity(assumed_path_loss_exponents=(0.0,))
+        with self.assertRaises(ValueError):
+            fading_margin_sensitivity(assumed_transmitters_needed=7)
+
+
+    def test_shadowing_median_map_leaves_half_the_places_out(self):
+        result = shadowing_margin_sensitivity()
+        rows = {r["assumed_sigma_db"]: r for r in result["by_sigma"]}
+        # Edge drawn at the median (0 dB assumed margin) serves
+        # only 50% of locations, whatever sigma is assumed.
+        for row in rows.values():
+            self.assertAlmostEqual(
+                row["unserved_location_fraction_by_margin_db"]["0.0"],
+                0.5, places=6)
+        # Same assumed 10 dB margin, different promise per
+        # stratum: ~0.62% unserved at sigma 4 dB, ~10.56% at
+        # 8 dB, ~15.87% at 10 dB.
+        self.assertAlmostEqual(
+            rows[4.0]["unserved_location_fraction_by_margin_db"]["10.0"],
+            0.00621, places=5)
+        self.assertAlmostEqual(
+            rows[8.0]["unserved_location_fraction_by_margin_db"]["10.0"],
+            0.10565, places=5)
+        self.assertAlmostEqual(
+            rows[10.0]["unserved_location_fraction_by_margin_db"]["10.0"],
+            0.158655, places=6)
+        # Margin for location availability is z * sigma: 99%
+        # needs ~9.31 dB at sigma 4 dB and ~18.61 dB at 8 dB;
+        # 90/95/99.9% at sigma 8 dB are ~10.25/13.16/24.72 dB.
+        self.assertAlmostEqual(
+            rows[4.0]["margin_db_by_location_availability"]["0.99"],
+            9.3054, places=4)
+        self.assertAlmostEqual(
+            rows[8.0]["margin_db_by_location_availability"]["0.99"],
+            18.6108, places=4)
+        self.assertAlmostEqual(
+            rows[8.0]["margin_db_by_location_availability"]["0.9"],
+            10.2524, places=4)
+        self.assertAlmostEqual(
+            rows[8.0]["margin_db_by_location_availability"]["0.999"],
+            24.7219, places=4)
+        # Margin is bought with range: worst-sigma 99% margin
+        # (sigma 10 dB, ~23.26 dB) leaves ~6.87% of radius at
+        # exponent 2 and ~21.6% at 3.5.
+        ref = {r["assumed_location_availability"]: r
+               for r in result["worst_sigma_range_reference"]}
+        self.assertAlmostEqual(ref[0.99]["margin_db"], 23.2635, places=4)
+        self.assertAlmostEqual(
+            ref[0.99]["range_factor_by_path_loss_exponent"]["2.0"],
+            0.0687, places=4)
+        self.assertAlmostEqual(
+            ref[0.99]["range_factor_by_path_loss_exponent"]["3.5"],
+            0.216, places=3)
+        with self.assertRaises(ValueError):
+            shadowing_margin_sensitivity(assumed_sigmas_db=(0.0,))
+        with self.assertRaises(ValueError):
+            shadowing_margin_sensitivity(assumed_margins_db=(-1.0,))
+        with self.assertRaises(ValueError):
+            shadowing_margin_sensitivity(
+                assumed_location_availabilities=(1.0,))
+        with self.assertRaises(ValueError):
+            shadowing_margin_sensitivity(
+                assumed_path_loss_exponents=(0.0,))
+
+
+    def test_carrier_phase_millimetre_noise_unknown_integer(self):
+        result = carrier_phase_ambiguity_sensitivity()
+        rows = {r["assumed_frequency_mhz"]: r
+                for r in result["by_frequency"]}
+        # Wavelength is c/f: ~0.3331 m at an assumed 900 MHz,
+        # ~2,997.92 m at 0.1 MHz; 10 assumed degrees of phase
+        # noise is ~9.25 mm at 900 MHz but ~83.28 m at 0.1 MHz.
+        self.assertAlmostEqual(rows[900.0]["wavelength_m"],
+                               0.3331, places=4)
+        self.assertAlmostEqual(rows[0.1]["wavelength_m"],
+                               2997.9246, places=4)
+        self.assertAlmostEqual(
+            rows[900.0]["phase_range_noise_m_by_assumed_degrees"]
+            ["10.0"], 0.009253, places=6)
+        self.assertAlmostEqual(
+            rows[0.1]["phase_range_noise_m_by_assumed_degrees"]
+            ["10.0"], 83.275683, places=6)
+        # Rounding the integer from code: reliable only below
+        # lambda/6 (~0.0555 m at 900 MHz); success ~99.91% at
+        # assumed code sigma 0.05 m, ~90.42% at 0.1 m, ~13.23%
+        # at 1 m and ~4.43% at 3 m.
+        self.assertAlmostEqual(
+            rows[900.0]["max_code_sigma_m_for_3sigma_rounding"],
+            0.0555, places=4)
+        probs = rows[900.0][
+            "rounding_success_probability_by_assumed_code_sigma_m"]
+        self.assertAlmostEqual(probs["0.05"], 0.999135, places=6)
+        self.assertAlmostEqual(probs["0.1"], 0.90419, places=5)
+        self.assertAlmostEqual(probs["1.0"], 0.132277, places=6)
+        self.assertAlmostEqual(probs["3.0"], 0.044274, places=6)
+        # One slip steps range by exactly one wavelength; a gap
+        # loses the integer after ~0.1666 s at assumed velocity
+        # uncertainty 1 m/s (900 MHz).
+        self.assertAlmostEqual(rows[900.0]["one_cycle_slip_step_m"],
+                               0.3331, places=4)
+        self.assertAlmostEqual(
+            rows[900.0]["max_tracking_gap_s_by_assumed_velocity_"
+                        "uncertainty_m_s"]["1.0"], 0.1666, places=4)
+        # Two frequencies beat to a longer synthetic wavelength:
+        # ~29.98 m at an assumed 10 MHz separation, ~6.00 m at
+        # 50 MHz.
+        beat = {r["assumed_frequency_difference_mhz"]: r
+                for r in result["two_frequency_beat"]}
+        self.assertAlmostEqual(beat[10.0]["synthetic_wavelength_m"],
+                               29.9792, places=4)
+        self.assertAlmostEqual(beat[50.0]["synthetic_wavelength_m"],
+                               5.9958, places=4)
+        # Assumed slip rate 0.1/hour: ~90.93% chance of at
+        # least one slip in 24 h.
+        slips = {r["assumed_cycle_slip_rate_per_hour"]: r
+                 for r in result["cycle_slips"]}
+        self.assertAlmostEqual(
+            slips[0.1]["probability_at_least_one_in_24h"],
+            0.909282, places=6)
+        with self.assertRaises(ValueError):
+            carrier_phase_ambiguity_sensitivity(
+                assumed_frequencies_mhz=(0.0,))
+        with self.assertRaises(ValueError):
+            carrier_phase_ambiguity_sensitivity(
+                assumed_code_sigmas_m=(0.0,))
+        with self.assertRaises(ValueError):
+            carrier_phase_ambiguity_sensitivity(
+                assumed_frequency_differences_mhz=(0.0,))
+        with self.assertRaises(ValueError):
+            carrier_phase_ambiguity_sensitivity(
+                assumed_cycle_slip_rates_per_hour=(-0.1,))
+
+    def test_hardware_internal_delay_before_the_antenna(self):
+        result = hardware_internal_delay_sensitivity()
+        cables = {r["assumed_cable_length_m"]: r
+                  for r in result["by_cable_length"]}
+        # Assumed velocity factor 0.66: each cable metre is
+        # ~5.05 ns and ~1.5152 m of equivalent range; an assumed
+        # uncalibrated 30 m tower cable is ~151.62 ns / ~45.45 m.
+        self.assertAlmostEqual(cables[1.0]["delay_ns"], 5.054,
+                               places=3)
+        self.assertAlmostEqual(cables[1.0]["equivalent_range_m"],
+                               1.5152, places=4)
+        self.assertAlmostEqual(cables[30.0]["delay_ns"], 151.62,
+                               places=2)
+        self.assertAlmostEqual(cables[30.0]["equivalent_range_m"],
+                               45.4545, places=4)
+        self.assertAlmostEqual(cables[0.1]["equivalent_range_m"],
+                               0.1515, places=4)
+        # A 1 m allocation tolerates only ~0.66 m of cable-length
+        # knowledge error (~3.34 ns); 0.1 m tolerates ~6.6 cm.
+        allocations = {r["assumed_range_allocation_m"]: r
+                       for r in result["by_range_allocation"]}
+        self.assertAlmostEqual(
+            allocations[1.0]
+            ["max_cable_length_knowledge_error_m"], 0.66, places=4)
+        self.assertAlmostEqual(
+            allocations[1.0]["max_delay_error_ns"], 3.3356,
+            places=4)
+        self.assertAlmostEqual(
+            allocations[0.1]
+            ["max_cable_length_knowledge_error_m"], 0.066, places=4)
+        self.assertAlmostEqual(
+            allocations[30.0]
+            ["max_cable_length_knowledge_error_m"], 19.8, places=4)
+        # A maintenance swap changing one unit's delay by an
+        # assumed 10 ns steps its pseudorange ~3.00 m; 50 ns is
+        # ~14.99 m.
+        changes = {r["assumed_delay_change_ns"]: r
+                   for r in result["delay_changes"]}
+        self.assertAlmostEqual(changes[10.0]["pseudorange_step_m"],
+                               2.9979, places=4)
+        self.assertAlmostEqual(changes[50.0]["pseudorange_step_m"],
+                               14.9896, places=4)
+        # Temperature: assumed 1,000 ns base at 200 ppm/K over an
+        # assumed 40 K swing drifts 8.00 ns (~2.40 m); 150 ns at
+        # 50 ppm/K drifts 0.30 ns (~0.09 m).
+        temperature = {
+            (r["assumed_base_delay_ns"],
+             r["assumed_temperature_coefficient_ppm_per_k"]): r
+            for r in result["temperature_drift"]}
+        self.assertAlmostEqual(
+            temperature[(1000.0, 200.0)]["delay_drift_ns"], 8.0,
+            places=4)
+        self.assertAlmostEqual(
+            temperature[(1000.0, 200.0)]["equivalent_range_m"],
+            2.3983, places=4)
+        self.assertAlmostEqual(
+            temperature[(150.0, 50.0)]["equivalent_range_m"],
+            0.0899, places=4)
+        with self.assertRaises(ValueError):
+            hardware_internal_delay_sensitivity(
+                assumed_velocity_factor=0.0)
+        with self.assertRaises(ValueError):
+            hardware_internal_delay_sensitivity(
+                assumed_velocity_factor=1.5)
+        with self.assertRaises(ValueError):
+            hardware_internal_delay_sensitivity(
+                assumed_cable_lengths_m=(-1.0,))
+        with self.assertRaises(ValueError):
+            hardware_internal_delay_sensitivity(
+                assumed_range_allocations_m=(0.0,))
+
+    def test_sampling_clock_jitter_ceiling_falls_with_frequency(self):
+        result = sampling_clock_jitter_sensitivity()
+        rows = {(r["assumed_input_frequency_mhz"],
+                 r["assumed_jitter_ps"]): r
+                for r in result["by_frequency_and_jitter"]}
+        # Assumed 1 ps rms: ~84.04 dB at assumed 10 MHz IF, but
+        # only ~44.95 dB sampling assumed 900 MHz directly and
+        # ~33.16 dB at assumed 3,500 MHz.
+        self.assertAlmostEqual(
+            rows[(10.0, 1.0)]["jitter_snr_ceiling_db"], 84.0364,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(900.0, 1.0)]["jitter_snr_ceiling_db"], 44.9516,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(3500.0, 1.0)]["jitter_snr_ceiling_db"], 33.155,
+            places=4)
+        # Assumed 10 ps at 900 MHz: ~24.95 dB, ~3.85 effective
+        # bits; a decade of jitter costs exactly 20 dB.
+        self.assertAlmostEqual(
+            rows[(900.0, 10.0)]["jitter_snr_ceiling_db"], 24.9516,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(900.0, 10.0)]["effective_bits"], 3.8524,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(900.0, 1.0)]["jitter_snr_ceiling_db"]
+            - rows[(900.0, 10.0)]["jitter_snr_ceiling_db"], 20.0,
+            places=4)
+        # A 50 dB ceiling allows ~0.559 ps at 900 MHz and
+        # ~0.144 ps at 3,500 MHz, but ~50.33 ps at 10 MHz.
+        max_jitter = {(r["assumed_input_frequency_mhz"],
+                       r["assumed_snr_target_db"]): r
+                      for r in result["max_jitter_for_target"]}
+        self.assertAlmostEqual(
+            max_jitter[(900.0, 50.0)]["max_jitter_ps"], 0.5592,
+            places=4)
+        self.assertAlmostEqual(
+            max_jitter[(3500.0, 50.0)]["max_jitter_ps"], 0.1438,
+            places=4)
+        self.assertAlmostEqual(
+            max_jitter[(10.0, 50.0)]["max_jitter_ps"], 50.3292,
+            places=4)
+        # Combined with assumed 40 dB thermal SNR, the assumed
+        # 10 ps / 900 MHz ceiling (~24.95 dB) dominates the total.
+        combined = {(r["assumed_input_frequency_mhz"],
+                     r["assumed_jitter_ps"]): r
+                    for r in result["combined_with_thermal"]}
+        self.assertLess(
+            combined[(900.0, 10.0)]["combined_snr_db"], 25.0)
+        self.assertGreater(
+            combined[(900.0, 10.0)]["loss_vs_thermal_db"], 15.0)
+        self.assertAlmostEqual(
+            combined[(10.0, 1.0)]["combined_snr_db"], 40.0,
+            places=2)
+        # Direct range sigma c*t_j is tiny: ~0.03 m at 100 ps.
+        sigma = {r["assumed_jitter_ps"]: r
+                 for r in result["direct_range_sigma"]}
+        self.assertAlmostEqual(
+            sigma[100.0]["direct_range_sigma_m"], 0.029979,
+            places=6)
+        with self.assertRaises(ValueError):
+            sampling_clock_jitter_sensitivity(
+                assumed_jitter_ps=(0.0,))
+        with self.assertRaises(ValueError):
+            sampling_clock_jitter_sensitivity(
+                assumed_input_frequencies_mhz=(-900.0,))
+
+    def test_acquisition_search_space_scales_with_uncertainty(self):
+        result = acquisition_search_sensitivity()
+        # Assumed 1,023 chips every 0.5 chip: 2,046 code bins.
+        self.assertEqual(result["code_bins"], 2046)
+        rows = {r["assumed_frequency_uncertainty_hz"]: r
+                for r in result["by_frequency_uncertainty"]}
+        # Assumed +-10 kHz in 500 Hz bins: 41 bins, 83,886 cells,
+        # ~83.886 s serial at assumed 1 ms dwell, half on mean.
+        self.assertEqual(rows[10_000.0]["frequency_bins"], 41)
+        self.assertEqual(rows[10_000.0]["search_cells"], 83_886)
+        self.assertAlmostEqual(
+            rows[10_000.0]["serial_worst_case_s"], 83.886, places=4)
+        self.assertAlmostEqual(
+            rows[10_000.0]["serial_mean_s"], 41.943, places=4)
+        self.assertAlmostEqual(
+            rows[10_000.0]["parallel_s"]["100"], 0.8389, places=4)
+        self.assertEqual(rows[10_000.0]["correlators_for_1s"], 84)
+        # Assistance to assumed +-100 Hz leaves code phase binding.
+        self.assertEqual(rows[100.0]["search_cells"], 4_092)
+        self.assertAlmostEqual(
+            rows[100.0]["serial_worst_case_s"], 4.092, places=4)
+        # Longer dwell narrows bins: assumed 10 ms at +-10 kHz is
+        # 820,446 cells and ~8,204.46 s serial (quadratic bill).
+        dwell = {r["assumed_dwell_ms"]: r
+                 for r in result["by_dwell_at_widest_uncertainty"]}
+        self.assertEqual(dwell[10.0]["search_cells"], 820_446)
+        self.assertAlmostEqual(
+            dwell[10.0]["serial_worst_case_s"], 8204.46, places=4)
+        # Assumed 10 ppm at assumed 900 MHz is 9,000 Hz by itself.
+        osc = {r["assumed_oscillator_ppm"]: r
+               for r in result["oscillator_frequency_uncertainty"]}
+        self.assertAlmostEqual(
+            osc[10.0]["frequency_uncertainty_hz"], 9000.0, places=4)
+        # Assumed 1e-4 per cell over 83,886 cells: ~8.3886 expected
+        # false alarms per search.
+        fa = {r["assumed_false_alarm_per_cell"]: r
+              for r in result["expected_false_alarms"]}
+        self.assertAlmostEqual(
+            fa[1e-4]["expected_false_alarms_per_search"], 8.3886,
+            places=4)
+        with self.assertRaises(ValueError):
+            acquisition_search_sensitivity(assumed_dwell_ms=(0.0,))
+        with self.assertRaises(ValueError):
+            acquisition_search_sensitivity(
+                assumed_false_alarm_per_cell=(1.0,))
+
+    def test_code_tracking_jitter_scales_with_cn0_and_spacing(self):
+        result = code_tracking_loop_sensitivity()
+        rows = {(r["assumed_cn0_dbhz"],
+                 r["assumed_early_late_spacing_chips"]): r
+                for r in result["by_cn0_and_spacing"]}
+        # Assumed 1.023 Mchip/s, B_L 1 Hz, spacing 1 chip:
+        # coherent jitter ~11.65 m at assumed 25 dB-Hz,
+        # ~3.68 m at 35, ~1.17 m at 45 (10 dB -> sqrt(10)).
+        self.assertAlmostEqual(
+            rows[(25.0, 1.0)]["coherent_jitter_m"], 11.6528,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(35.0, 1.0)]["coherent_jitter_m"], 3.6849,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(45.0, 1.0)]["coherent_jitter_m"], 1.1653,
+            places=4)
+        # Spacing 0.1 chip divides coherent jitter by sqrt(10).
+        self.assertAlmostEqual(
+            rows[(35.0, 0.1)]["coherent_jitter_m"], 1.1653,
+            places=4)
+        # Noncoherent squaring loss at assumed T 1 ms: ~31.54 m
+        # at 25 dB-Hz spacing 1 (about 2.71x coherent); assumed
+        # T 20 ms recovers to ~13.37 m.
+        self.assertAlmostEqual(
+            rows[(25.0, 1.0)]["noncoherent_jitter_m"]["1.0"],
+            31.537, places=4)
+        self.assertAlmostEqual(
+            rows[(25.0, 1.0)]["noncoherent_jitter_m"]["20.0"],
+            13.3689, places=4)
+        # Loop bandwidth: assumed 0.1/1/10 Hz at 35 dB-Hz,
+        # spacing 1, T 1 ms -> ~1.49/4.71/14.89 m.
+        bw = {(r["assumed_loop_bandwidth_hz"],
+               r["assumed_early_late_spacing_chips"]): r
+              for r in result["by_loop_bandwidth"]}
+        self.assertAlmostEqual(
+            bw[(0.1, 1.0)]["noncoherent_jitter_m"], 1.4888,
+            places=4)
+        self.assertAlmostEqual(
+            bw[(10.0, 1.0)]["noncoherent_jitter_m"], 14.8885,
+            places=4)
+        # Ten times the chip rate divides metres by ten.
+        rates = {r["assumed_chip_rate_mcps"]: r
+                 for r in result["by_chip_rate"]}
+        self.assertAlmostEqual(
+            rates[10.23]["chip_length_m"], 29.3052, places=4)
+        self.assertAlmostEqual(
+            rates[10.23]["noncoherent_jitter_m"], 0.4708,
+            places=4)
+        # Inverting: 1 m allocation needs ~46.52 dB-Hz
+        # noncoherent at spacing 1, ~37.13 at spacing 0.1;
+        # 10 m at spacing 0.1 needs ~23.71, not the coherent
+        # ~16.33 (squaring loss sets the weak-signal floor).
+        req = {(r["assumed_range_allocation_m"],
+                r["assumed_early_late_spacing_chips"]): r
+               for r in result["required_cn0"]}
+        self.assertAlmostEqual(
+            req[(1.0, 1.0)]["required_cn0_noncoherent_dbhz"],
+            46.5181, places=4)
+        self.assertAlmostEqual(
+            req[(1.0, 0.1)]["required_cn0_noncoherent_dbhz"],
+            37.1336, places=4)
+        self.assertAlmostEqual(
+            req[(10.0, 0.1)]["required_cn0_coherent_dbhz"],
+            16.3286, places=4)
+        self.assertAlmostEqual(
+            req[(10.0, 0.1)]["required_cn0_noncoherent_dbhz"],
+            23.7135, places=4)
+        with self.assertRaises(ValueError):
+            code_tracking_loop_sensitivity(
+                assumed_early_late_spacings_chips=(0.0,))
+        with self.assertRaises(ValueError):
+            code_tracking_loop_sensitivity(
+                assumed_loop_bandwidths_hz=(-1.0,))
+
+    def test_code_multipath_envelope_short_and_narrow(self):
+        result = code_multipath_envelope_sensitivity()
+        rows = {(r["assumed_chip_rate_mcps"],
+                 r["assumed_reflection_amplitude"],
+                 r["assumed_excess_path_m"],
+                 r["assumed_early_late_spacing_chips"]): r
+                for r in result["rows"]}
+        # Short reflection, spacing 1 chip, assumed 1.023
+        # Mchip/s: assumed alpha 0.5 / 10 m excess bounds the
+        # error between +3.33 m in phase and -10 m out of phase
+        # (alpha/(1+alpha) and -alpha/(1-alpha) of the excess).
+        self.assertAlmostEqual(
+            rows[(1.023, 0.5, 10.0, 1.0)]["in_phase_error_m"],
+            3.3333, places=4)
+        self.assertAlmostEqual(
+            rows[(1.023, 0.5, 10.0, 1.0)]
+            ["out_of_phase_error_m"], -10.0, places=4)
+        # Same short reflection at assumed alpha 0.3 is
+        # unresolved by spacing 0.1 chip too (excess below the
+        # spacing scale): identical envelope.
+        self.assertAlmostEqual(
+            rows[(1.023, 0.3, 10.0, 0.1)]["envelope_max_abs_m"],
+            rows[(1.023, 0.3, 10.0, 1.0)]["envelope_max_abs_m"],
+            places=4)
+        # Longer reflection: narrow correlator caps the error
+        # near alpha*d/2 chips -- assumed alpha 0.5, 100 m
+        # excess, 1.023 Mchip/s: spacing 1 gives about
+        # +33.33/-67.92 m, spacing 0.1 about +/-7.33 m.
+        self.assertAlmostEqual(
+            rows[(1.023, 0.5, 100.0, 1.0)]["in_phase_error_m"],
+            33.3333, places=4)
+        self.assertAlmostEqual(
+            rows[(1.023, 0.5, 100.0, 1.0)]
+            ["out_of_phase_error_m"], -67.9157, places=4)
+        self.assertAlmostEqual(
+            rows[(1.023, 0.5, 100.0, 0.1)]["envelope_max_abs_m"],
+            7.3263, places=4)
+        self.assertAlmostEqual(
+            rows[(1.023, 0.5, 100.0, 0.1)]
+            ["narrow_correlator_cap_m"], 7.3263, places=4)
+        # Faster assumed code resolves the 100 m reflection
+        # beyond the ideal triangular support: modelled zero
+        # (artefact boundary, not "no multipath").
+        self.assertAlmostEqual(
+            rows[(10.23, 0.5, 100.0, 1.0)]["envelope_max_abs_m"],
+            0.0, places=4)
+        # Short-reflection limits table.
+        limits = {(r["assumed_reflection_amplitude"],
+                   r["assumed_excess_path_m"]): r
+                  for r in result["short_reflection_limits"]}
+        self.assertAlmostEqual(
+            limits[(0.3, 30.0)]["out_of_phase_limit_m"],
+            -12.8571, places=4)
+        with self.assertRaises(ValueError):
+            code_multipath_envelope_sensitivity(
+                assumed_reflection_amplitudes=(1.0,))
+        with self.assertRaises(ValueError):
+            code_multipath_envelope_sensitivity(
+                assumed_excess_paths_m=(-1.0,))
+
+    def test_adc_quantization_bits_and_agc_error(self):
+        result = adc_quantization_sensitivity()
+        rows = {r["assumed_bits"]: r for r in result["rows"]}
+        # One bit: efficiency 2/pi, about 1.96 dB C/N0 loss,
+        # jitter multiplied by about 1.25 -- a permanent tax.
+        self.assertAlmostEqual(
+            rows[1]["efficiency"], 0.63662, places=5)
+        self.assertAlmostEqual(
+            rows[1]["cn0_loss_db"], 1.9612, places=4)
+        self.assertAlmostEqual(
+            rows[1]["jitter_multiplier"], 1.2533, places=4)
+        # Two/three/four bits at the design point.
+        self.assertAlmostEqual(
+            rows[2]["cn0_loss_db"], 0.5428, places=4)
+        self.assertAlmostEqual(
+            rows[3]["cn0_loss_db"], 0.1527, places=4)
+        self.assertAlmostEqual(
+            rows[4]["cn0_loss_db"], 0.0415, places=4)
+        # Jitter tie-in at assumed C/N0 25 dB-Hz, spacing 1,
+        # loop bandwidth 1 Hz, 1.023 Mchip/s: about 11.65 m
+        # unquantized, about 14.60 m with one bit, about
+        # 12.40 m with two.
+        jitter = rows[1]["coherent_jitter_by_assumed_cn0_dbhz"]
+        self.assertAlmostEqual(
+            jitter["25.0"]["unquantized_jitter_m"],
+            11.6528, places=4)
+        self.assertAlmostEqual(
+            jitter["25.0"]["quantized_jitter_m"],
+            14.6046, places=4)
+        self.assertAlmostEqual(
+            rows[2]["coherent_jitter_by_assumed_cn0_dbhz"]
+            ["25.0"]["quantized_jitter_m"], 12.4042, places=4)
+        # Gain-control mismatch: one bit is scale-invariant;
+        # two bits lose about 1.19 dB with input RMS an
+        # assumed factor 0.5 low, about 0.69 dB at 0.7071.
+        agc = {(r["assumed_bits"],
+                r["assumed_agc_scale_factor"]): r
+               for r in result["agc_mismatch_rows"]}
+        self.assertAlmostEqual(
+            agc[(1, 0.5)]["cn0_loss_db"],
+            agc[(1, 2.0)]["cn0_loss_db"], places=4)
+        self.assertAlmostEqual(
+            agc[(2, 0.5)]["cn0_loss_db"], 1.1872, places=4)
+        self.assertAlmostEqual(
+            agc[(2, 0.7071)]["cn0_loss_db"], 0.6946, places=4)
+        self.assertAlmostEqual(
+            agc[(2, 1.0)]["cn0_loss_db"],
+            rows[2]["cn0_loss_db"], places=4)
+        with self.assertRaises(ValueError):
+            adc_quantization_sensitivity(assumed_bits=(0,))
+        with self.assertRaises(ValueError):
+            adc_quantization_sensitivity(
+                assumed_agc_scale_factors=(0.0,))
+
+    def test_receiver_noise_figure_costs_range_and_sites(self):
+        result = receiver_noise_figure_sensitivity()
+        rows = {r["assumed_noise_figure_db"]: r
+                for r in result["rows"]}
+        # At a 290 K antenna, N0 is about -173.98 + NF dBm/Hz:
+        # each decibel of noise figure is a decibel of required
+        # received power at any C/N0 target.
+        self.assertAlmostEqual(
+            rows[2.0]["noise_density_dbm_hz"], -171.9752,
+            places=4)
+        self.assertAlmostEqual(
+            rows[10.0]["noise_density_dbm_hz"], -163.9752,
+            places=4)
+        self.assertAlmostEqual(
+            rows[2.0]["required_received_power_dbm_by_cn0_target"]
+            ["35.0"], -136.98, places=2)
+        self.assertAlmostEqual(
+            rows[10.0]["required_received_power_dbm_by_cn0_target"]
+            ["35.0"], -128.98, places=2)
+        # The assumed 8 dB gap (NF 10 vs reference NF 2) cuts
+        # free-space range to about 0.398 and multiplies the
+        # site count for the same area by about 6.31; jitter at
+        # fixed received power grows about 2.51x.
+        free_space = rows[10.0][
+            "range_by_assumed_path_loss_exponent"]["2.0"]
+        self.assertAlmostEqual(
+            free_space["range_ratio_vs_reference"], 0.3981,
+            places=4)
+        self.assertAlmostEqual(
+            free_space["site_count_multiplier_vs_reference"],
+            6.3096, places=4)
+        self.assertAlmostEqual(
+            rows[10.0]["range_by_assumed_path_loss_exponent"]
+            ["3.5"]["site_count_multiplier_vs_reference"],
+            2.8651, places=4)
+        self.assertAlmostEqual(
+            rows[10.0]["jitter_multiplier_vs_reference"], 2.5119,
+            places=4)
+        self.assertAlmostEqual(
+            rows[2.0]["jitter_multiplier_vs_reference"], 1.0,
+            places=4)
+        # Antenna temperature only matters once the receiver is
+        # quiet: 290 K to 50 K gains about 3.21 dB at NF 2 but
+        # only about 0.38 dB at NF 10.
+        antenna = {r["assumed_noise_figure_db"]: r[
+            "noise_density_dbm_hz_by_antenna_k"]
+            for r in result["antenna_temperature_rows"]}
+        self.assertAlmostEqual(
+            antenna[2.0]["290.0"] - antenna[2.0]["50.0"],
+            3.2073, places=4)
+        self.assertAlmostEqual(
+            antenna[10.0]["290.0"] - antenna[10.0]["50.0"],
+            0.3752, places=4)
+        # Assumed 3 dB of cable before the first gain stage
+        # adds to noise figure and cuts free-space range to
+        # about 0.708.
+        self.assertAlmostEqual(
+            result["cable_loss_range_ratio_by_exponent"]["2.0"],
+            0.7079, places=4)
+        with self.assertRaises(ValueError):
+            receiver_noise_figure_sensitivity(
+                assumed_noise_figures_db=(-1.0,))
+        with self.assertRaises(ValueError):
+            receiver_noise_figure_sensitivity(
+                assumed_antenna_temperatures_k=(0.0,))
+
+    def test_oscillator_temperature_turns_heat_into_clock_error(self):
+        result = oscillator_temperature_sensitivity()
+        rows = {r["assumed_temperature_c"]: r["classes"]
+                for r in result["rows"]}
+        # At the assumed 25 C reference every class is zeroed;
+        # the parabola is one-signed, so cold and hot both drift
+        # the same way and a day/night cycle does not cancel.
+        for name in ("uncompensated", "compensated", "ovenized"):
+            self.assertEqual(rows[25.0][name]["offset_ppm"], 0.0)
+        self.assertAlmostEqual(
+            rows[0.0]["uncompensated"]["offset_ppm"], -25.0)
+        self.assertAlmostEqual(
+            rows[60.0]["uncompensated"]["offset_ppm"], -49.0)
+        self.assertAlmostEqual(
+            rows[85.0]["uncompensated"]["offset_ppm"], -144.0)
+        # Assumed 60 C enclosure: uncompensated spends an assumed
+        # 100 ns budget in about 2 ms, compensated (0.7 ppm) in
+        # about 0.14 s, ovenized (3.5 ppb) holds about 29 s.
+        self.assertAlmostEqual(
+            rows[60.0]["compensated"]["offset_ppm"], 0.7)
+        self.assertAlmostEqual(
+            rows[60.0]["ovenized"]["offset_ppm"], 0.0035)
+        self.assertAlmostEqual(
+            rows[60.0]["uncompensated"]
+            ["holdover_seconds_by_budget_ns"]["100.0"],
+            0.002041, places=6)
+        self.assertAlmostEqual(
+            rows[60.0]["compensated"]
+            ["holdover_seconds_by_budget_ns"]["100.0"],
+            0.142857, places=6)
+        self.assertAlmostEqual(
+            rows[60.0]["ovenized"]
+            ["holdover_seconds_by_budget_ns"]["100.0"],
+            28.571429, places=6)
+        self.assertAlmostEqual(
+            rows[60.0]["ovenized"]
+            ["holdover_seconds_by_budget_ns"]["1000.0"],
+            285.714286, places=6)
+        # Same offset is acquisition frequency uncertainty at the
+        # assumed 900 MHz carrier: about 44.1 kHz uncompensated,
+        # 630 Hz compensated, 3.15 Hz ovenized.
+        self.assertAlmostEqual(
+            rows[60.0]["uncompensated"]["carrier_offset_hz"],
+            44_100.0)
+        self.assertAlmostEqual(
+            rows[60.0]["compensated"]["carrier_offset_hz"], 630.0)
+        self.assertAlmostEqual(
+            rows[60.0]["ovenized"]["carrier_offset_hz"], 3.15)
+        # Drift per hour: 49 ppm is 49 us/s, about 176.4 ms/h.
+        self.assertAlmostEqual(
+            rows[60.0]["uncompensated"]["drift_us_per_hour"],
+            176_400.0)
+        # Assumed ramp 25 C to 40 C over an hour integrates to
+        # about 10.8 ms uncompensated, 540 us compensated,
+        # 2.7 us ovenized.
+        ramp = result["assumed_ramp"]
+        self.assertAlmostEqual(
+            ramp["uncompensated_time_error_us"], 10_800.0)
+        self.assertAlmostEqual(
+            ramp["compensated_time_error_us"], 540.0)
+        self.assertAlmostEqual(
+            ramp["ovenized_time_error_us"], 2.7)
+        with self.assertRaises(ValueError):
+            oscillator_temperature_sensitivity(
+                assumed_parabolic_ppm_per_c2=0.0)
+        with self.assertRaises(ValueError):
+            oscillator_temperature_sensitivity(
+                assumed_carrier_hz=0.0)
+
+    def test_vegetation_attenuation_splits_layers_by_frequency(self):
+        result = vegetation_attenuation_sensitivity()
+        rows = {r["assumed_frequency_mhz"]: r for r in result["rows"]}
+        # Assumed low-frequency layer barely notices foliage:
+        # 400 m at assumed 0.0005 dB/m is 0.2 dB dry, 0.3 wet.
+        low = rows[0.1]["by_depth_m"]["400.0"]
+        self.assertAlmostEqual(low["dry_loss_db"], 0.2)
+        self.assertAlmostEqual(low["wet_loss_db"], 0.3)
+        # Assumed 900 MHz, 100 m: 15 dB dry, 22.5 wet; range
+        # ratio about 0.1778, sites about 31.62x, jitter 5.62x.
+        mid = rows[900.0]["by_depth_m"]["100.0"]
+        self.assertAlmostEqual(mid["dry_loss_db"], 15.0)
+        self.assertAlmostEqual(mid["wet_loss_db"], 22.5)
+        self.assertAlmostEqual(mid["dry_range_ratio_free_space"], 0.1778, places=4)
+        self.assertAlmostEqual(mid["dry_site_multiplier"], 31.6228, places=4)
+        self.assertAlmostEqual(mid["dry_jitter_multiplier"], 5.6234, places=4)
+        # Saturation cap: 400 m at 900 MHz stops at assumed 30 dB.
+        self.assertAlmostEqual(
+            rows[900.0]["by_depth_m"]["400.0"]["dry_loss_db"], 30.0)
+        self.assertAlmostEqual(
+            rows[3500.0]["by_depth_m"]["100.0"]["dry_loss_db"], 30.0)
+        # Depth spending an assumed 10 dB margin.
+        self.assertAlmostEqual(
+            rows[900.0]["depth_to_spend_margin_m"]["10.0"]["dry"],
+            66.6667, places=4)
+        self.assertAlmostEqual(
+            rows[900.0]["depth_to_spend_margin_m"]["10.0"]["wet"],
+            44.4444, places=4)
+        self.assertAlmostEqual(
+            rows[3500.0]["depth_to_spend_margin_m"]["10.0"]["dry"], 25.0)
+        self.assertAlmostEqual(
+            rows[0.1]["depth_to_spend_margin_m"]["10.0"]["dry"], 20000.0)
+        # Slant through assumed 30 m canopy: 30/60/about 172.8 m,
+        # so 900 MHz dry loss goes about 4.5/9/25.9 dB.
+        slant = {r["assumed_elevation_deg"]: r
+                 for r in result["assumed_canopy_slant"]}
+        self.assertAlmostEqual(slant[90.0]["slant_path_m"], 30.0)
+        self.assertAlmostEqual(slant[30.0]["slant_path_m"], 60.0)
+        self.assertAlmostEqual(slant[10.0]["slant_path_m"], 172.7631, places=4)
+        self.assertAlmostEqual(
+            slant[90.0]["dry_loss_db_by_frequency_mhz"]["900.0"], 4.5)
+        self.assertAlmostEqual(
+            slant[10.0]["dry_loss_db_by_frequency_mhz"]["900.0"],
+            25.9145, places=4)
+        with self.assertRaises(ValueError):
+            vegetation_attenuation_sensitivity(assumed_wet_multiplier=0.5)
+        with self.assertRaises(ValueError):
+            vegetation_attenuation_sensitivity(
+                assumed_elevation_angles_deg=(0.0,))
+
+
+    def test_delayed_orders_scale_with_capacity_loss(self):
+        low = delayed_orders_scenario(productivity_loss_fraction=0.10)
+        high = delayed_orders_scenario(productivity_loss_fraction=0.50)
+        self.assertAlmostEqual(high, low * 5)
+
+
+if __name__ == "__main__":
+    unittest.main()

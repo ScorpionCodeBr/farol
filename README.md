@@ -1,0 +1,46 @@
+# TerraPNT Brazil
+
+**Knowing where we are, even when the sky fails.**
+
+[Português brasileiro](README.pt-BR.md) · [Manifesto](docs/MANIFESTO.en.md) · [Full plan](docs/PLAN.en.md) · [Sources](docs/SOURCES.md) · [Simulation results](docs/SIMULATION_RESULTS.md)
+
+Brazil depends on foreign satellite navigation for deliveries, road freight, ambulances, aviation, ports, agriculture, telecommunications, energy, finance, and public safety. A severe solar storm, electronic warfare, spoofing, or an extreme electromagnetic event could degrade that reference precisely when the country most needs coordination.
+
+TerraPNT Brazil is an open proposal for a layered civil terrestrial backup:
+
+- **Cities:** positioning from mobile-network antennas, calculated preferably on the phone, with pre-downloaded offline maps, Wi-Fi, Bluetooth, and onboard sensors.
+- **Wide territory and coast:** a Brazilian eLoran network for long-range position and time, using dedicated receivers and phone accessories first, with future device integration assessed honestly.
+- **Aviation and critical corridors:** completion of terrestrial air-navigation redundancy and integration with ports and logistics corridors.
+- **National time:** independent time distribution by fiber, eLoran, and stable local clocks, ending circular dependence on satellite timing.
+- **Emergency layer:** civil radio, signals of opportunity, mesh nodes, and local beacons as complements — not magical substitutes.
+
+## Honest limits
+
+- Current phones cannot receive eLoran through software alone; they lack the roughly 100 kHz antenna and receiver.
+- Mobile antennas work best in cities and degrade in rural areas.
+- FM/TV signals can help as coarse complements or research inputs, but current phones do not expose the raw measurements needed for precise pseudoranges.
+- No single layer replaces GNSS everywhere. Resilience comes from layers that fail in different ways.
+- Privacy is a design requirement: on-device calculation by default, no continuous location upload, signed assistance data, and visible uncertainty.
+
+## Why now
+
+Brazil has begun a national positioning, navigation, and timing process, and its aviation authority is deploying terrestrial redundancy for equipped aircraft. Emergency-call location exists. The country has dense urban mobile infrastructure, fiber, atomic time standards, and geodetic networks.
+
+What it does not yet have publicly is a civil terrestrial layer that lets an ordinary citizen keep navigating by phone when satellite signals fail, or a Brazilian civil eLoran network. Other countries operate or are rebuilding low-frequency terrestrial systems. Brazil is not behind for lack of assets; it is behind for lack of integration, public decision, funding, and schedule.
+
+## Test the claims
+
+The repository includes reproducible simulations and unit tests:
+
+```bash
+python3 simulations/terrapnt_sim.py
+python3 -m unittest discover -s tests -v
+```
+
+Version 0.1 models indicate useful urban positioning under dense geometry and good range measurements, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions. These are planning models, not field measurements. Real pilots must measure Brazilian streets, buildings, vegetation, terrain, interiors, and coordinate errors.
+
+## Call
+
+Include a civil terrestrial layer in Brazil's national PNT Action Plan. Pilot mobile-antenna positioning in real cities and publish the results. Design the eLoran network. Harden national time. Build through public debate, interdepartmental governance, and public-private partnership with payment by measured performance.
+
+**This is not about abandoning GNSS. It is about not being held hostage by it.**

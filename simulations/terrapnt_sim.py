@@ -1,0 +1,5557 @@
+"""Reproducible feasibility simulations for the TerraPNT Brazil proposal.
+
+These are deliberately transparent order-of-magnitude models, not field
+measurements. They test three claims used in the plan:
+
+1. Range-based multilateration from terrestrial transmitters can produce
+   useful urban positions when several transmitters are visible, and it
+   degrades when geometry is sparse.
+2. Timing errors translate directly into range errors at the speed of
+   light, so independent synchronization is a core requirement.
+3. A low-frequency terrestrial layer needs tens of stations for Brazil,
+   not thousands, under explicit coverage assumptions.
+4. One-way pseudoranges carry an unknown receiver clock bias: it must be
+   estimated (or cancelled by differencing / round-trip methods), which
+   raises the minimum transmitter count from three to four.
+5. Non-line-of-sight (NLOS) measurements are biased long, never short:
+   a robust estimator that downweights only implausibly long ranges
+   helps while a minority of measurements is contaminated, and fails
+   when half are -- so redundancy and honest degradation are required,
+   not just a better solver.
+6. International unit costs, applied to the station-count bounds above,
+   put an eLoran layer in the tens-to-hundreds of millions, not the
+   billions -- but they are foreign, dated, differently-scoped figures,
+   so they bound the conversation; they are not a Brazilian budget.
+7. Transmitter count is not coverage: when receivable transmitters
+   occupy a narrow angular sector (a street canyon, a highway
+   corridor, a coastline), an unknown receiver clock bias is almost
+   indistinguishable from moving along the sector, so one-way
+   pseudoranges degrade far faster than round-trip true ranges.
+   Angular spread, not just count, must be a coverage metric.
+8. Coverage at exactly the minimum transmitter count is fragile:
+   with four receivable transmitters each available 99% of the time,
+   a fix needing all four exists only about 96% of the time. One or
+   two spare transmitters in range fix that arithmetic, but a
+   common-cause outage (shared power, backhaul or a regional event)
+   caps availability no matter how many transmitters are counted,
+   so diversity matters as much as redundancy.
+9. Residual monitoring alone cannot be trusted to catch a single
+   biased or spoofed measurement: at a 0.1% false-alarm rate, a
+   60 m bias (four times the urban noise sigma) is detected only
+   about 10-20% of the time however many transmitters are in
+   range, while still pulling the median position by tens of
+   metres at the minimum count. Integrity needs authentication
+   and cross-layer checks, plus enough redundancy to exclude a
+   suspect measurement and retest -- not just an alarm threshold.
+10. Between fixes, dead reckoning drifts in proportion to distance
+    travelled: a constant heading error and a speed/step scale
+    error grow the position error by a fixed share of every metre
+    travelled, so the 30 m urban budget is consumed after a
+    bounded distance (and, at highway speed, in well under a
+    minute). Sensor continuity therefore needs a specified
+    correction interval and an uncertainty that grows with the
+    age and distance since the last fix, not a frozen point.
+11. The transmitter coordinates in the assistance data are part of
+    the measurement: independent per-transmitter coordinate errors
+    behave like extra range noise and redundancy dilutes them, but
+    a common shift of every coordinate (a datum/frame mismatch, a
+    stale database after antennas moved) shifts the computed
+    position by the same amount, leaves residuals unchanged, and
+    no transmitter count dilutes it. Geodetic audit, an explicit
+    reference frame and versioned assistance data are therefore
+    positioning requirements, not paperwork.
+12. An eLoran groundwave does not travel at the free-space speed
+    over land: the extra delay (the additional secondary factor,
+    ASF) depends on ground conductivity along each path and varies
+    with season and weather, so it must be mapped and corrected,
+    not assumed away. A residual ASF error that differs per
+    station is a range error at the speed of light (100 ns is
+    about 30 m) and quickly spends the tens-of-metres target,
+    while an ASF error common to every station is absorbed into
+    the receiver clock estimate -- invisible in position, but it
+    corrupts the timing output by the full amount. ASF mapping,
+    differential reference stations and seasonal re-measurement
+    are therefore part of the station network, not an afterthought.
+13. Terrestrial transmitters are nearly coplanar, so the layer
+    is a 2-D-plus-time service, not a 3-D one: with equal-height
+    urban towers the vertical direction is exactly confounded
+    with the receiver clock bias in one-way pseudoranges, and
+    even round-trip ranges leave a vertical sigma of about
+    108 m where the horizontal RMS is about 12 m. Height must
+    come from a barometer, terrain/floor data or another layer,
+    with its own stated uncertainty; freely estimating height
+    from the ranges also degrades the horizontal fix.
+
+Only the Python standard library is used so anyone can rerun the checks.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+import statistics
+from dataclasses import dataclass
+
+SPEED_OF_LIGHT_M_S = 299_792_458.0
+BRAZIL_AREA_KM2 = 8_514_877.0
+
+
+@dataclass(frozen=True)
+class Scenario:
+    name: str
+    transmitter_spacing_m: float
+    visible_transmitters: int
+    range_noise_sigma_m: float
+    multipath_probability: float
+    multipath_bias_m: float
+
+
+SCENARIOS = (
+    Scenario("urban_5g_rtt", 500.0, 6, 15.0, 0.10, 40.0),
+    Scenario("urban_4g_timing", 500.0, 6, 50.0, 0.15, 80.0),
+    Scenario("suburban_mixed", 2_000.0, 5, 50.0, 0.10, 100.0),
+    Scenario("rural_sparse", 15_000.0, 4, 100.0, 0.05, 200.0),
+    Scenario("eloran_regional", 700_000.0, 4, 10.0, 0.02, 30.0),
+)
+
+
+def solve_multilateration(
+    transmitters: list[tuple[float, float]],
+    measured_ranges_m: list[float],
+    initial_guess: tuple[float, float] = (0.0, 0.0),
+    iterations: int = 30,
+) -> tuple[float, float]:
+    """Estimate a 2-D position from ranges using Gauss-Newton iterations."""
+    if len(transmitters) != len(measured_ranges_m):
+        raise ValueError("transmitters and ranges must have the same length")
+    if len(transmitters) < 3:
+        raise ValueError("at least three transmitters are required")
+
+    x, y = initial_guess
+    for _ in range(iterations):
+        # Normal equations for J^T J delta = -J^T residual.
+        a00 = a01 = a11 = b0 = b1 = 0.0
+        for (tx, ty), measured in zip(transmitters, measured_ranges_m):
+            dx = x - tx
+            dy = y - ty
+            predicted = max(math.hypot(dx, dy), 1e-9)
+            residual = predicted - measured
+            jx = dx / predicted
+            jy = dy / predicted
+            a00 += jx * jx
+            a01 += jx * jy
+            a11 += jy * jy
+            b0 += jx * residual
+            b1 += jy * residual
+
+        determinant = a00 * a11 - a01 * a01
+        if abs(determinant) < 1e-12:
+            raise ValueError("degenerate transmitter geometry")
+
+        step_x = -(a11 * b0 - a01 * b1) / determinant
+        step_y = -(-a01 * b0 + a00 * b1) / determinant
+        x += step_x
+        y += step_y
+        if math.hypot(step_x, step_y) < 1e-7:
+            break
+    return x, y
+
+
+def _transmitter_grid(spacing_m: float, extent: int = 3) -> list[tuple[float, float]]:
+    return [
+        (i * spacing_m, j * spacing_m)
+        for i in range(-extent, extent + 1)
+        for j in range(-extent, extent + 1)
+    ]
+
+
+def simulate_scenario(
+    scenario: Scenario, trials: int = 2_000, seed: int = 20261212
+) -> dict[str, float | str | int]:
+    """Monte Carlo position errors for one transmitter geometry scenario."""
+    rng = random.Random(seed)
+    grid = _transmitter_grid(scenario.transmitter_spacing_m)
+    errors: list[float] = []
+
+    for _ in range(trials):
+        # Keep the user inside the central cell so edge effects do not
+        # dominate the comparison between scenarios.
+        true_x = rng.uniform(-0.5, 0.5) * scenario.transmitter_spacing_m
+        true_y = rng.uniform(-0.5, 0.5) * scenario.transmitter_spacing_m
+        nearest = sorted(
+            grid, key=lambda point: math.hypot(true_x - point[0], true_y - point[1])
+        )[: scenario.visible_transmitters]
+
+        measured_ranges = []
+        for tx, ty in nearest:
+            true_range = math.hypot(true_x - tx, true_y - ty)
+            noise = rng.gauss(0.0, scenario.range_noise_sigma_m)
+            if rng.random() < scenario.multipath_probability:
+                # Reflected paths are longer than the direct path.
+                noise += abs(rng.gauss(scenario.multipath_bias_m, scenario.multipath_bias_m / 3))
+            measured_ranges.append(max(true_range + noise, 0.0))
+
+        estimated_x, estimated_y = solve_multilateration(nearest, measured_ranges)
+        errors.append(math.hypot(estimated_x - true_x, estimated_y - true_y))
+
+    errors.sort()
+    return {
+        "scenario": scenario.name,
+        "trials": trials,
+        "median_error_m": round(statistics.median(errors), 2),
+        "p80_error_m": round(errors[int(0.80 * trials) - 1], 2),
+        "p95_error_m": round(errors[int(0.95 * trials) - 1], 2),
+    }
+
+
+
+def _solve_linear_system(matrix: list[list[float]], vector: list[float]) -> list[float]:
+    """Gaussian elimination with partial pivoting for small systems."""
+    n = len(vector)
+    rows = [row[:] + [vector[i]] for i, row in enumerate(matrix)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(rows[r][col]))
+        if abs(rows[pivot][col]) < 1e-12:
+            raise ValueError("degenerate transmitter geometry")
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        for r in range(col + 1, n):
+            factor = rows[r][col] / rows[col][col]
+            for c in range(col, n + 1):
+                rows[r][c] -= factor * rows[col][c]
+    solution = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        solution[i] = (rows[i][n] - sum(rows[i][j] * solution[j] for j in range(i + 1, n))) / rows[i][i]
+    return solution
+
+
+def solve_pseudoranges_with_clock_bias(
+    transmitters: list[tuple[float, float]],
+    pseudoranges_m: list[float],
+    initial_guess: tuple[float, float] = (0.0, 0.0),
+    iterations: int = 30,
+) -> tuple[float, float, float]:
+    """Estimate 2-D position plus a common receiver clock bias, in metres.
+
+    One-way timing measurements are pseudoranges: every measurement is
+    shifted by the same unknown amount (receiver clock offset times the
+    speed of light). Estimating that bias as a third unknown absorbs it,
+    at the price of needing at least four transmitters instead of three
+    and of somewhat worse geometry. Time-difference (TDOA/OTDOA) and
+    round-trip (RTT) methods cancel the same bias by construction; what
+    they cannot cancel is a *different* timing error at each transmitter,
+    which is why transmitter synchronization stays a core requirement.
+    """
+    if len(transmitters) != len(pseudoranges_m):
+        raise ValueError("transmitters and pseudoranges must have the same length")
+    if len(transmitters) < 4:
+        raise ValueError("at least four transmitters are required with an unknown clock bias")
+
+    x, y = initial_guess
+    bias_m = 0.0
+    for _ in range(iterations):
+        normal = [[0.0] * 3 for _ in range(3)]
+        gradient = [0.0] * 3
+        for (tx, ty), measured in zip(transmitters, pseudoranges_m):
+            dx = x - tx
+            dy = y - ty
+            predicted_range = max(math.hypot(dx, dy), 1e-9)
+            residual = predicted_range + bias_m - measured
+            jacobian = (dx / predicted_range, dy / predicted_range, 1.0)
+            for i in range(3):
+                gradient[i] += jacobian[i] * residual
+                for j in range(3):
+                    normal[i][j] += jacobian[i] * jacobian[j]
+        step = _solve_linear_system(normal, [-value for value in gradient])
+        x += step[0]
+        y += step[1]
+        bias_m += step[2]
+        if math.hypot(step[0], step[1]) < 1e-7 and abs(step[2]) < 1e-7:
+            break
+    return x, y, bias_m
+
+
+def simulate_receiver_clock_bias(
+    biases_m: tuple[float, ...] = (0.0, 30.0, 100.0, 300.0),
+    trials: int = 2_000,
+    seed: int = 20261212,
+) -> list[dict[str, float | int]]:
+    """Naive ranges vs. bias-estimating pseudoranges, same noisy trials.
+
+    Urban geometry (500 m grid, six nearest transmitters, 15 m range
+    noise, no multipath, so the bias effect is isolated). A common bias
+    of 30 m is a 100 ns receiver clock offset; 300 m is about 1 us. The
+    naive solver, which treats pseudoranges as true ranges, is pulled
+    off position as the bias grows; the bias-estimating solver is almost
+    indifferent to it, paying only a small geometry penalty at zero bias.
+    """
+    rng = random.Random(seed)
+    spacing_m = 500.0
+    noise_sigma_m = 15.0
+    grid = _transmitter_grid(spacing_m)
+    naive_errors: dict[float, list[float]] = {bias: [] for bias in biases_m}
+    aware_errors: dict[float, list[float]] = {bias: [] for bias in biases_m}
+
+    for _ in range(trials):
+        true_x = rng.uniform(-0.5, 0.5) * spacing_m
+        true_y = rng.uniform(-0.5, 0.5) * spacing_m
+        nearest = sorted(
+            grid, key=lambda point: math.hypot(true_x - point[0], true_y - point[1])
+        )[:6]
+        base_ranges = [
+            math.hypot(true_x - tx, true_y - ty) + rng.gauss(0.0, noise_sigma_m)
+            for tx, ty in nearest
+        ]
+        for bias in biases_m:
+            pseudoranges = [value + bias for value in base_ranges]
+            naive_x, naive_y = solve_multilateration(nearest, pseudoranges)
+            naive_errors[bias].append(math.hypot(naive_x - true_x, naive_y - true_y))
+            aware_x, aware_y, _ = solve_pseudoranges_with_clock_bias(nearest, pseudoranges)
+            aware_errors[bias].append(math.hypot(aware_x - true_x, aware_y - true_y))
+
+    rows = []
+    for bias in biases_m:
+        naive = sorted(naive_errors[bias])
+        aware = sorted(aware_errors[bias])
+        rows.append(
+            {
+                "receiver_clock_bias_m": bias,
+                "receiver_clock_bias_ns": round(bias / SPEED_OF_LIGHT_M_S * 1e9, 1),
+                "trials": trials,
+                "naive_median_error_m": round(statistics.median(naive), 2),
+                "naive_p80_error_m": round(naive[int(0.80 * trials) - 1], 2),
+                "bias_estimating_median_error_m": round(statistics.median(aware), 2),
+                "bias_estimating_p80_error_m": round(aware[int(0.80 * trials) - 1], 2),
+            }
+        )
+    return rows
+
+
+def solve_multilateration_robust(
+    transmitters: list[tuple[float, float]],
+    measured_ranges_m: list[float],
+    threshold_m: float = 30.0,
+    iterations: int = 30,
+) -> tuple[float, float]:
+    """Least squares refined by asymmetric Huber reweighting.
+
+    A reflected (NLOS) path is longer than the direct path, so a
+    contaminated range is biased *long*: its residual
+    (predicted - measured) goes strongly negative, while honest noise
+    is symmetric. The refinement therefore downweights only large
+    negative residuals (weight threshold/|residual| beyond the
+    threshold, here 30 m = 2 sigma of the urban scenario) and leaves
+    positive residuals at full weight. This uses the physics of the
+    error instead of treating outliers as symmetric; it is a
+    mitigation, not a cure, as the sensitivity table shows.
+    """
+    if threshold_m <= 0:
+        raise ValueError("threshold must be positive")
+    x, y = solve_multilateration(transmitters, measured_ranges_m)
+    for _ in range(iterations):
+        a00 = a01 = a11 = b0 = b1 = 0.0
+        for (tx, ty), measured in zip(transmitters, measured_ranges_m):
+            dx = x - tx
+            dy = y - ty
+            predicted = max(math.hypot(dx, dy), 1e-9)
+            residual = predicted - measured
+            weight = 1.0 if residual >= -threshold_m else threshold_m / abs(residual)
+            jx = dx / predicted
+            jy = dy / predicted
+            a00 += weight * jx * jx
+            a01 += weight * jx * jy
+            a11 += weight * jy * jy
+            b0 += weight * jx * residual
+            b1 += weight * jy * residual
+        determinant = a00 * a11 - a01 * a01
+        if abs(determinant) < 1e-12:
+            raise ValueError("degenerate transmitter geometry")
+        step_x = -(a11 * b0 - a01 * b1) / determinant
+        step_y = -(-a01 * b0 + a00 * b1) / determinant
+        x += step_x
+        y += step_y
+        if math.hypot(step_x, step_y) < 1e-7:
+            break
+    return x, y
+
+
+def simulate_nlos_sensitivity(
+    probabilities: tuple[float, ...] = (0.0, 0.10, 0.25, 0.50),
+    transmitter_counts: tuple[int, ...] = (6, 10),
+    trials: int = 2_000,
+    seed: int = 20261212,
+) -> list[dict[str, float | int]]:
+    """Position error vs. share of NLOS-contaminated ranges.
+
+    Urban geometry (500 m grid, 15 m range noise). Each measurement is
+    independently NLOS with the given probability and then carries an
+    extra positive bias of |N(80 m, 27 m)| -- an assumed extra path
+    length, not a Brazilian measurement; the pilot must measure the
+    real bias distribution and NLOS share per stratum (open street,
+    urban canyon, indoors). The same underlying trials are reused at
+    every probability and transmitter count, so rows are paired.
+    Independent contamination is optimistic: in a canyon, several
+    paths can be reflected by the same buildings at once.
+    """
+    rng = random.Random(seed)
+    spacing_m = 500.0
+    noise_sigma_m = 15.0
+    max_transmitters = max(transmitter_counts)
+    grid = _transmitter_grid(spacing_m)
+    errors: dict[tuple[float, int, str], list[float]] = {
+        (p, count, solver): []
+        for p in probabilities
+        for count in transmitter_counts
+        for solver in ("least_squares", "robust")
+    }
+
+    for _ in range(trials):
+        true_x = rng.uniform(-0.5, 0.5) * spacing_m
+        true_y = rng.uniform(-0.5, 0.5) * spacing_m
+        nearest = sorted(
+            grid, key=lambda point: math.hypot(true_x - point[0], true_y - point[1])
+        )[:max_transmitters]
+        base_ranges = []
+        nlos_draws = []
+        for tx, ty in nearest:
+            base_ranges.append(
+                math.hypot(true_x - tx, true_y - ty)
+                + rng.gauss(0.0, noise_sigma_m)
+            )
+            nlos_draws.append(
+                (rng.random(), abs(rng.gauss(80.0, 80.0 / 3.0)))
+            )
+        for probability in probabilities:
+            ranges = [
+                max(base + (bias if draw < probability else 0.0), 0.0)
+                for base, (draw, bias) in zip(base_ranges, nlos_draws)
+            ]
+            for count in transmitter_counts:
+                subset_tx = nearest[:count]
+                subset_ranges = ranges[:count]
+                est_x, est_y = solve_multilateration(subset_tx, subset_ranges)
+                errors[(probability, count, "least_squares")].append(
+                    math.hypot(est_x - true_x, est_y - true_y)
+                )
+                est_x, est_y = solve_multilateration_robust(
+                    subset_tx, subset_ranges
+                )
+                errors[(probability, count, "robust")].append(
+                    math.hypot(est_x - true_x, est_y - true_y)
+                )
+
+    rows = []
+    for probability in probabilities:
+        for count in transmitter_counts:
+            row: dict[str, float | int] = {
+                "nlos_probability": probability,
+                "transmitters": count,
+                "trials": trials,
+            }
+            for solver in ("least_squares", "robust"):
+                values = sorted(errors[(probability, count, solver)])
+                row[f"{solver}_median_error_m"] = round(
+                    statistics.median(values), 2
+                )
+                row[f"{solver}_p80_error_m"] = round(
+                    values[int(0.80 * trials) - 1], 2
+                )
+                row[f"{solver}_p95_error_m"] = round(
+                    values[int(0.95 * trials) - 1], 2
+                )
+            rows.append(row)
+    return rows
+
+
+def timing_error_to_range_m(timing_error_seconds: float) -> float:
+    """Convert a one-way timing error into an equivalent range error."""
+    return abs(timing_error_seconds) * SPEED_OF_LIGHT_M_S
+
+
+def clock_drift_after_seconds(drift_ppb: float, elapsed_seconds: float) -> float:
+    """Accumulated clock offset for a constant fractional frequency drift."""
+    return abs(drift_ppb) * 1e-9 * elapsed_seconds
+
+
+def holdover_seconds_to_budget(drift_ppb: float, budget_ns: float) -> float:
+    """Seconds until a constant frequency drift exhausts a timing budget.
+
+    A drift of 1 ppb accumulates 1 ns of offset per second, so the time
+    to spend a budget is simply budget_ns / drift_ppb. This is a lower
+    bound on real degradation only if the drift stays constant; ageing,
+    temperature and initial offset make real holdover shorter, which is
+    why the plan requires tested, declared holdover rather than a
+    datasheet number.
+    """
+    if drift_ppb <= 0 or budget_ns <= 0:
+        raise ValueError("drift and budget must be positive")
+    return budget_ns / drift_ppb
+
+
+def holdover_table(
+    drifts_ppb: tuple[float, ...] = (1.0, 0.1, 0.01, 0.001),
+    budgets_ns: tuple[float, ...] = (100.0, 1_000.0, 10_000.0),
+) -> list[dict[str, float]]:
+    """Holdover duration across drift rates and timing budgets.
+
+    The 100 ns budget is the plan's positioning-grade target (~30 m of
+    range error); 1 us (~300 m) and 10 us are coarser synchronization
+    budgets. Even at 0.01 ppb, 100 ns lasts under three hours: holdover
+    alone cannot keep time-difference positioning alive for days, so
+    fibre/eLoran redistribution or round-trip methods are mandatory.
+    """
+    return [
+        {
+            "drift_ppb": drift,
+            "budget_ns": budget,
+            "holdover_hours": round(
+                holdover_seconds_to_budget(drift, budget) / 3_600.0, 3
+            ),
+        }
+        for drift in drifts_ppb
+        for budget in budgets_ns
+    ]
+
+
+def estimate_eloran_stations(
+    area_km2: float = BRAZIL_AREA_KM2,
+    effective_radius_km: float = 1_000.0,
+    required_overlap: int = 3,
+    packing_efficiency: float = 0.70,
+) -> float:
+    """Lower-bound station count for overlapping circular coverage.
+
+    This is a planning bound, not a site design. Coastline, borders,
+    terrain, propagation over land, redundancy and maintenance access
+    push a real network above this number.
+    """
+    if effective_radius_km <= 0 or not (0 < packing_efficiency <= 1):
+        raise ValueError("invalid coverage assumptions")
+    return (
+        area_km2
+        * required_overlap
+        / (math.pi * effective_radius_km**2 * packing_efficiency)
+    )
+
+
+def eloran_station_sensitivity(
+    radii_km: tuple[float, ...] = (600.0, 800.0, 1_000.0, 1_200.0),
+    overlaps: tuple[int, ...] = (3, 4),
+) -> list[dict[str, float | int]]:
+    """Station lower bound across effective-radius / overlap assumptions.
+
+    The headline ~12 stations assumes a 1,000 km effective radius and
+    triple coverage. This table shows how sensitive that bound is: a
+    shorter real propagation radius or quadruple coverage (so one station
+    can fail without losing a fix) pushes the bound into the dozens.
+    """
+    return [
+        {
+            "effective_radius_km": radius,
+            "required_overlap": overlap,
+            "station_lower_bound": round(
+                estimate_eloran_stations(
+                    effective_radius_km=radius, required_overlap=overlap
+                ),
+                2,
+            ),
+        }
+        for radius in radii_km
+        for overlap in overlaps
+    ]
+
+
+def pilot_sample_size(
+    margin: float,
+    proportion: float = 0.80,
+    z: float = 1.96,
+) -> int:
+    """Independent fixes needed to estimate a share within a margin.
+
+    The plan's headline target is a percentile (error <= 30 m at the
+    80th percentile), which is the same statement as "at least 80% of
+    fixes fall within 30 m". Estimating that share to within +/-5
+    percentage points at 95% confidence (normal approximation) needs
+    z^2 * p * (1 - p) / margin^2 independent fixes. Consecutive fixes
+    along one route are correlated, so the effective sample is smaller
+    than the raw count: pilots must spread measurements across routes,
+    times, devices and environments, and report per stratum.
+    """
+    if not (0 < margin < 1):
+        raise ValueError("margin must be between 0 and 1")
+    if not (0 < proportion < 1):
+        raise ValueError("proportion must be between 0 and 1")
+    if z <= 0:
+        raise ValueError("z must be positive")
+    return math.ceil(z**2 * proportion * (1 - proportion) / margin**2)
+
+
+def pilot_sample_table(
+    margins: tuple[float, ...] = (0.10, 0.05, 0.03, 0.02),
+    proportion: float = 0.80,
+) -> list[dict[str, float | int]]:
+    """Sample size per stratum across estimation margins (95% confidence)."""
+    return [
+        {
+            "margin_percentage_points": round(margin * 100, 1),
+            "independent_fixes_per_stratum": pilot_sample_size(margin, proportion),
+        }
+        for margin in margins
+    ]
+
+
+def eloran_cost_sensitivity(
+    station_counts: tuple[int, ...] = (12, 25, 44),
+    years: int = 20,
+) -> list[dict[str, float | int]]:
+    """Foreign unit costs applied to the station-count bounds.
+
+    Station counts are the ceilings of earlier geometric bounds:
+    12 = 1,000 km radius, triple coverage; 25 = 800 km, quadruple;
+    44 = 600 km, quadruple (one station can fail). Two published
+    unit-cost references, kept in their own currencies with no
+    conversion, because scope and date differ:
+
+    - A 2020 European maritime cost-benefit study (for a space
+      agency programme) assumed GBP 4 million capital and
+      GBP 0.25 million/year per eLoran transmitter, plus GBP 1
+      million and GBP 0.1 million/year per control centre; two
+      control centres are assumed here for redundancy.
+    - A 2009 United States assessment put a new transmitter at
+      about USD 15 million, in a network reusing existing sites.
+
+    Neither is a Brazilian budget: land, towers, power autonomy,
+    security, propagation (ASF) calibration, differential stations,
+    receivers and mobile-network integration may be partly or
+    wholly outside those scopes, and Brazilian prices, taxes and
+    Amazon logistics are unmeasured. The 20-year total is
+    undiscounted (capital + years x operations) so the arithmetic
+    stays auditable; a real appraisal must discount and price
+    Brazilian inputs. What this rejects is only the claim that the
+    transmitter layer alone must cost many billions.
+    """
+    if years <= 0 or any(count <= 0 for count in station_counts):
+        raise ValueError("station counts and years must be positive")
+    rows = []
+    for count in station_counts:
+        capex_gbp_m = count * 4.0 + 2 * 1.0
+        opex_gbp_m_per_year = count * 0.25 + 2 * 0.1
+        rows.append(
+            {
+                "stations": count,
+                "european_2020_capex_gbp_millions": round(capex_gbp_m, 2),
+                "european_2020_opex_gbp_millions_per_year": round(
+                    opex_gbp_m_per_year, 2
+                ),
+                "european_2020_undiscounted_total_gbp_millions": round(
+                    capex_gbp_m + years * opex_gbp_m_per_year, 2
+                ),
+                "years": years,
+                "us_2009_transmitter_capex_usd_millions": round(count * 15.0, 2),
+            }
+        )
+    return rows
+
+
+def _geometry_dilution(
+    directions_rad: list[float], estimate_clock_bias: bool
+) -> float:
+    """GDOP for unit-vector range geometry, optionally with clock bias.
+
+    Position covariance for equal range noise sigma is
+    sigma^2 * (J^T J)^-1, where each row of J is the unit vector
+    toward a transmitter, plus a column of ones when a common
+    receiver clock bias (in metres) is also estimated. GDOP here is
+    sqrt(trace of the position block), so RMS position error is
+    GDOP * sigma under linearised, unbiased, equal-noise assumptions.
+    """
+    rows = [
+        [math.cos(angle), math.sin(angle)]
+        + ([1.0] if estimate_clock_bias else [])
+        for angle in directions_rad
+    ]
+    size = len(rows[0])
+    normal = [
+        [sum(row[i] * row[j] for row in rows) for j in range(size)]
+        for i in range(size)
+    ]
+    inverse_columns = [
+        _solve_linear_system(
+            normal, [1.0 if i == column else 0.0 for i in range(size)]
+        )
+        for column in range(size)
+    ]
+    return math.sqrt(inverse_columns[0][0] + inverse_columns[1][1])
+
+
+def geometry_dilution_sensitivity(
+    spreads_deg: tuple[float, ...] = (360.0, 180.0, 120.0, 90.0, 60.0, 30.0),
+    transmitter_counts: tuple[int, ...] = (6, 10),
+    range_noise_sigma_m: float = 15.0,
+) -> list[dict[str, float | int]]:
+    """RMS error vs. angular spread of receivable transmitters.
+
+    Transmitters are spread evenly over a sector of the given width
+    centred on one direction (360 degrees = evenly all around).
+    Distances do not enter linearised GDOP; only directions do, which
+    is the point: six transmitters down one street are not the same
+    coverage as six around the user.
+
+    Two measurement types are compared at the urban scenario's 15 m
+    range noise. Round-trip (RTT) ranges are true ranges. One-way
+    pseudoranges must also estimate the receiver clock bias; in a
+    narrow sector that bias is nearly confounded with position along
+    the sector, so the pseudorange RMS explodes (about 54 m at a
+    90-degree sector with six transmitters, against 14 m for RTT)
+    even though the same six transmitters all around give about
+    12 m either way. Adding transmitters inside the same narrow
+    sector barely helps: ten at 60 degrees still give about 100 m.
+
+    Linearised, equal-noise, no-multipath arithmetic: it isolates
+    geometry, so real canyon errors (NLOS on top) are worse. The
+    design consequence is that coverage and pilot strata must be
+    specified by angular spread / GDOP, one-way timing must not be
+    the only method where transmitters are one-sided (canyons,
+    corridors, coast), and the uncertainty shown to the user must be
+    an elongated ellipse, not a circle.
+    """
+    if range_noise_sigma_m <= 0:
+        raise ValueError("range noise sigma must be positive")
+    if any(count < 4 for count in transmitter_counts):
+        raise ValueError("at least four transmitters are required")
+    if any(not (0 < spread <= 360) for spread in spreads_deg):
+        raise ValueError("angular spread must be in (0, 360] degrees")
+    rows = []
+    for count in transmitter_counts:
+        for spread in spreads_deg:
+            if spread >= 360:
+                directions = [2 * math.pi * i / count for i in range(count)]
+            else:
+                width = math.radians(spread)
+                directions = [
+                    -width / 2 + width * i / (count - 1)
+                    for i in range(count)
+                ]
+            gdop_rtt = _geometry_dilution(directions, False)
+            gdop_pseudo = _geometry_dilution(directions, True)
+            rows.append(
+                {
+                    "transmitters": count,
+                    "angular_spread_deg": spread,
+                    "range_noise_sigma_m": range_noise_sigma_m,
+                    "gdop_round_trip": round(gdop_rtt, 3),
+                    "rms_round_trip_m": round(
+                        gdop_rtt * range_noise_sigma_m, 2
+                    ),
+                    "gdop_pseudorange": round(gdop_pseudo, 3),
+                    "rms_pseudorange_m": round(
+                        gdop_pseudo * range_noise_sigma_m, 2
+                    ),
+                }
+            )
+    return rows
+
+
+def service_availability(
+    transmitters_in_range: int,
+    required: int = 4,
+    per_transmitter_availability: float = 0.99,
+    common_cause_outage_probability: float = 0.0,
+) -> float:
+    """Probability that enough transmitters are up to compute a fix.
+
+    Exact binomial arithmetic: with n transmitters in range, each
+    independently available with probability p, the service exists
+    when at least `required` are up (four for one-way pseudoranges
+    with an unknown receiver clock bias, three for round-trip or
+    time-difference methods). A common-cause term multiplies the
+    result by (1 - q): shared power, backhaul, a regional blackout
+    or a maintenance error can take every counted transmitter down
+    together, and no amount of same-cause redundancy lifts the
+    service above that ceiling.
+
+    The per-transmitter figures are assumptions for sensitivity, not
+    measured Brazilian availability; the pilot and the operator
+    contracts must measure and publish the real ones, counting
+    planned maintenance as unavailability.
+    """
+    if required < 1 or transmitters_in_range < required:
+        raise ValueError("transmitters in range must be at least the required count")
+    if not (0 < per_transmitter_availability <= 1):
+        raise ValueError("per-transmitter availability must be in (0, 1]")
+    if not (0 <= common_cause_outage_probability < 1):
+        raise ValueError("common-cause probability must be in [0, 1)")
+    p = per_transmitter_availability
+    independent = sum(
+        math.comb(transmitters_in_range, up)
+        * p**up
+        * (1 - p) ** (transmitters_in_range - up)
+        for up in range(required, transmitters_in_range + 1)
+    )
+    return (1 - common_cause_outage_probability) * independent
+
+
+def service_availability_sensitivity(
+    availabilities: tuple[float, ...] = (0.95, 0.99),
+    transmitter_counts: tuple[int, ...] = (4, 5, 6, 8),
+    required: int = 4,
+    common_cause_probabilities: tuple[float, ...] = (0.0, 0.01),
+) -> list[dict[str, float | int]]:
+    """Service availability vs. spare transmitters and common cause.
+
+    Headline rows: at 99% per transmitter, exactly the minimum four
+    in range gives about 96.06% service (~345 hours a year with no
+    fix); five gives 99.90% (~8.6 hours) and six 99.998% (~0.17
+    hours). At 95% per transmitter the minimum gives only 81.45%
+    (~1,625 hours) and even six gives 99.78% (~19.5 hours). A 1%
+    common-cause outage caps every row at 99% (~88 hours a year),
+    however many transmitters are counted. Coverage must therefore
+    be specified as an availability target with spare transmitters
+    above the minimum, staggered maintenance, and diverse power,
+    backhaul and operators -- not as a bare transmitter count.
+    """
+    rows = []
+    for availability in availabilities:
+        for count in transmitter_counts:
+            for common_cause in common_cause_probabilities:
+                service = service_availability(
+                    count,
+                    required=required,
+                    per_transmitter_availability=availability,
+                    common_cause_outage_probability=common_cause,
+                )
+                rows.append(
+                    {
+                        "per_transmitter_availability": availability,
+                        "transmitters_in_range": count,
+                        "required": required,
+                        "common_cause_outage_probability": common_cause,
+                        "service_availability_percent": round(service * 100, 4),
+                        "downtime_hours_per_year": round(
+                            (1 - service) * 8_760.0, 2
+                        ),
+                    }
+                )
+    return rows
+
+
+# Chi-square 99.9th percentiles by degrees of freedom: the residual
+# test below is calibrated to a 0.1% false-alarm rate.
+_CHI_SQUARE_999 = {1: 10.828, 2: 13.816, 3: 16.266, 4: 18.467, 5: 20.515}
+
+
+def integrity_detection_sensitivity(
+    transmitter_counts: tuple[int, ...] = (4, 5, 6, 8),
+    biases_m: tuple[float, ...] = (0.0, 60.0, 100.0, 150.0),
+    range_noise_sigma_m: float = 15.0,
+    trials: int = 4_000,
+    seed: int = 20261212,
+) -> list[dict[str, float | int]]:
+    """Can residuals catch one biased/spoofed measurement?
+
+    Linearised pseudoranges from transmitters evenly all around
+    (favourable geometry), estimating x, y and the receiver clock
+    bias -- three unknowns, so n transmitters leave n-3 residual
+    degrees of freedom. One measurement carries an extra bias
+    (a spoofed, miscalibrated or badly reflected signal); the
+    others carry only Gaussian noise at the urban scenario's
+    15 m sigma. Detection is the standard residual chi-square
+    test at a 0.1% false-alarm rate.
+
+    Headline rows: a 60 m bias (4 sigma) is detected only about
+    10% of the time at the four-transmitter minimum and about
+    20% with eight, yet it pulls the median position to about
+    32 m at the minimum. A 100 m bias is caught about 52% of
+    the time at the minimum, 88% with eight. Four transmitters
+    can raise an alarm but cannot identify the culprit --
+    excluding one leaves an untestable remainder; five allow
+    exclusion and retest. A coordinated spoof that shifts every
+    measurement consistently is invisible to residuals at any
+    count, which is why authentication and cross-layer checks
+    are requirements, not extras. Assumed bias sizes, not
+    measured attack data.
+    """
+    if range_noise_sigma_m <= 0:
+        raise ValueError("range noise sigma must be positive")
+    if any(count - 3 not in _CHI_SQUARE_999 for count in transmitter_counts):
+        raise ValueError("transmitter counts must be between 4 and 8")
+    rows = []
+    for count in transmitter_counts:
+        directions = [
+            (math.cos(2 * math.pi * i / count), math.sin(2 * math.pi * i / count))
+            for i in range(count)
+        ]
+        design = [[ux, uy, 1.0] for ux, uy in directions]
+        normal = [
+            [sum(row[i] * row[j] for row in design) for j in range(3)]
+            for i in range(3)
+        ]
+        threshold = _CHI_SQUARE_999[count - 3]
+        for bias in biases_m:
+            rng = random.Random(seed + count)
+            detected = 0
+            errors = []
+            for _ in range(trials):
+                measured = [
+                    rng.gauss(0.0, range_noise_sigma_m)
+                    + (bias if i == 0 else 0.0)
+                    for i in range(count)
+                ]
+                gradient = [
+                    sum(design[r][i] * measured[r] for r in range(count))
+                    for i in range(3)
+                ]
+                estimate = _solve_linear_system(normal, gradient)
+                residual_ss = sum(
+                    (
+                        measured[r]
+                        - sum(design[r][j] * estimate[j] for j in range(3))
+                    )
+                    ** 2
+                    for r in range(count)
+                )
+                if residual_ss / range_noise_sigma_m**2 > threshold:
+                    detected += 1
+                errors.append(math.hypot(estimate[0], estimate[1]))
+            rows.append(
+                {
+                    "transmitters": count,
+                    "residual_degrees_of_freedom": count - 3,
+                    "single_measurement_bias_m": bias,
+                    "range_noise_sigma_m": range_noise_sigma_m,
+                    "false_alarm_rate_percent": 0.1,
+                    "detection_percent": round(detected / trials * 100, 2),
+                    "median_position_error_m": round(
+                        statistics.median(errors), 2
+                    ),
+                    "trials": trials,
+                }
+            )
+    return rows
+
+
+def dead_reckoning_sensitivity(
+    heading_errors_deg: tuple[float, ...] = (1.0, 3.0, 10.0),
+    scale_errors_percent: tuple[float, ...] = (0.0, 2.0, 5.0),
+    speeds_m_s: tuple[float, ...] = (1.4, 10.0, 30.0),
+    error_budget_m: float = 30.0,
+) -> list[dict[str, float]]:
+    """How far can sensors carry a position between fixes?
+
+    Exact straight-line arithmetic: travelling a true distance d
+    while the estimated heading is off by a constant angle and
+    the estimated speed/step length is off by a constant scale
+    factor puts the estimated position a distance
+    d * sqrt(1 + (1+s)^2 - 2(1+s)cos(theta)) from the truth --
+    error grows in proportion to distance travelled, however
+    good the last fix was. The table reports that growth per
+    kilometre, the distance at which it consumes the 30 m urban
+    budget on its own, and the time that takes at walking
+    (1.4 m/s), urban driving (10 m/s) and highway (30 m/s)
+    speeds. Heading and scale errors are assumptions for
+    sensitivity (a disturbed compass in a steel-and-concrete
+    city is the 10-degree row), not measured phone data; turns,
+    map matching and zero-velocity updates can do better, and
+    gyro bias that itself drifts can do worse. The plan
+    consequence: correction interval is a service parameter,
+    and displayed uncertainty must grow with distance and time
+    since the last trustworthy fix.
+    """
+    if error_budget_m <= 0:
+        raise ValueError("error budget must be positive")
+    if any(speed <= 0 for speed in speeds_m_s):
+        raise ValueError("speeds must be positive")
+    if any(heading < 0 for heading in heading_errors_deg):
+        raise ValueError("heading errors must not be negative")
+    rows = []
+    for heading_deg in heading_errors_deg:
+        theta = math.radians(heading_deg)
+        for scale_percent in scale_errors_percent:
+            scale = scale_percent / 100.0
+            growth_per_m = math.sqrt(
+                1.0
+                + (1.0 + scale) ** 2
+                - 2.0 * (1.0 + scale) * math.cos(theta)
+            )
+            if growth_per_m == 0:
+                raise ValueError("zero heading and scale error never drifts")
+            distance_to_budget_m = error_budget_m / growth_per_m
+            row: dict[str, float] = {
+                "heading_error_deg": heading_deg,
+                "scale_error_percent": scale_percent,
+                "error_growth_m_per_km": round(growth_per_m * 1_000.0, 2),
+                "distance_to_budget_m": round(distance_to_budget_m, 1),
+                "error_budget_m": error_budget_m,
+            }
+            for speed in speeds_m_s:
+                row[f"seconds_to_budget_at_{speed:g}_m_s"] = round(
+                    distance_to_budget_m / speed, 1
+                )
+            rows.append(row)
+    return rows
+
+
+def transmitter_coordinate_sensitivity(
+    independent_sigmas_m: tuple[float, ...] = (0.0, 3.0, 10.0, 30.0),
+    common_shifts_m: tuple[float, ...] = (0.0, 10.0, 30.0),
+    transmitter_counts: tuple[int, ...] = (6, 10),
+    trials: int = 2_000,
+    seed: int = 20261212,
+) -> list[dict[str, float | int | str]]:
+    """Position error vs. error in the assumed transmitter coordinates.
+
+    Urban geometry (500 m grid, 15 m range noise, no multipath, so
+    the coordinate effect is isolated); the same trials are reused
+    for every row. Two failure shapes are compared:
+
+    - Independent errors: each assumed coordinate is off by a
+      Gaussian error of the stated sigma per axis (a sloppy survey,
+      a rooftop antenna recorded at the building centroid). This
+      acts like extra range noise, so more transmitters dilute it:
+      at 30 m sigma the P80 error is about 35.5 m with six
+      transmitters and about 27.6 m with ten.
+    - Common shift: every assumed coordinate is displaced by the
+      same vector (a datum/frame mismatch between the assistance
+      database and the map, or a whole database in the wrong
+      frame). The solver then returns a position displaced by
+      exactly that vector, residuals unchanged -- residual
+      integrity monitoring cannot see it at any count. A 30 m
+      common shift puts the median error at about 31 m with six
+      transmitters and about 30.9 m with ten: the whole urban
+      budget, spent before any radio effect.
+
+    Sigmas and shifts are assumptions for sensitivity, not a survey
+    of any real antenna database; the pilot must audit the actual
+    coordinates it uses. The design consequence is a stated
+    coordinate-accuracy tolerance (a few metres keeps the
+    independent term negligible), an explicit reference frame and
+    epoch in signed, versioned assistance data, re-survey after
+    any antenna move, and independent ground-control checks --
+    known reference receivers whose computed position must match
+    their surveyed position -- because only an outside reference
+    can catch a common shift.
+    """
+    if trials <= 0:
+        raise ValueError("trials must be positive")
+    if any(count < 3 for count in transmitter_counts):
+        raise ValueError("at least three transmitters are required")
+    if any(sigma < 0 for sigma in independent_sigmas_m):
+        raise ValueError("coordinate sigmas must not be negative")
+    if any(shift < 0 for shift in common_shifts_m):
+        raise ValueError("common shifts must not be negative")
+    rng = random.Random(seed)
+    spacing_m = 500.0
+    noise_sigma_m = 15.0
+    max_transmitters = max(transmitter_counts)
+    grid = _transmitter_grid(spacing_m)
+    errors: dict[tuple[str, float, int], list[float]] = {
+        (mode, magnitude, count): []
+        for mode, magnitudes in (
+            ("independent", independent_sigmas_m),
+            ("common_shift", common_shifts_m),
+        )
+        for magnitude in magnitudes
+        for count in transmitter_counts
+    }
+    for _ in range(trials):
+        true_x = rng.uniform(-0.5, 0.5) * spacing_m
+        true_y = rng.uniform(-0.5, 0.5) * spacing_m
+        nearest = sorted(
+            grid, key=lambda point: math.hypot(true_x - point[0], true_y - point[1])
+        )[:max_transmitters]
+        ranges = [
+            math.hypot(true_x - tx, true_y - ty)
+            + rng.gauss(0.0, noise_sigma_m)
+            for tx, ty in nearest
+        ]
+        unit_errors = [
+            (rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)) for _ in nearest
+        ]
+        for count in transmitter_counts:
+            for sigma in independent_sigmas_m:
+                assumed = [
+                    (tx + sigma * ux, ty + sigma * uy)
+                    for (tx, ty), (ux, uy) in zip(
+                        nearest[:count], unit_errors[:count]
+                    )
+                ]
+                est_x, est_y = solve_multilateration(
+                    assumed, ranges[:count]
+                )
+                errors[("independent", sigma, count)].append(
+                    math.hypot(est_x - true_x, est_y - true_y)
+                )
+            for shift in common_shifts_m:
+                assumed = [
+                    (tx + shift, ty) for tx, ty in nearest[:count]
+                ]
+                est_x, est_y = solve_multilateration(
+                    assumed, ranges[:count]
+                )
+                errors[("common_shift", shift, count)].append(
+                    math.hypot(est_x - true_x, est_y - true_y)
+                )
+    rows = []
+    for (mode, magnitude, count), values in errors.items():
+        ordered = sorted(values)
+        rows.append(
+            {
+                "error_mode": mode,
+                "coordinate_error_m": magnitude,
+                "transmitters": count,
+                "trials": trials,
+                "median_error_m": round(statistics.median(ordered), 2),
+                "p80_error_m": round(ordered[int(0.80 * trials) - 1], 2),
+                "p95_error_m": round(ordered[int(0.95 * trials) - 1], 2),
+            }
+        )
+    return rows
+
+
+def eloran_asf_sensitivity(
+    residual_sigmas_ns: tuple[float, ...] = (0.0, 30.0, 65.0, 100.0, 300.0),
+    common_offsets_ns: tuple[float, ...] = (100.0, 1_000.0),
+    station_counts: tuple[int, ...] = (4, 5),
+    trials: int = 2_000,
+    seed: int = 20261212,
+) -> list[dict[str, float | int | str]]:
+    """Position and timing error vs. residual eLoran ASF error.
+
+    Regional geometry: stations evenly around the user at 500 km,
+    user within 100 km of the centre, 10 m receiver range noise,
+    pseudoranges solved with the receiver clock bias estimated.
+    The same trials are reused for every row. Two failure shapes:
+
+    - Independent residual: after ASF maps and differential
+      corrections, each station's remaining ASF error is a
+      Gaussian of the stated sigma. Published Loran/eLoran work
+      puts the uncorrected ASF itself at roughly 1-8 microseconds
+      over a continental landmass, varying by 1-2 microseconds
+      even locally, with diurnal temporal variation under 100 ns
+      and larger seasonal variation; 10 ns is about 3 m of range,
+      so a 20 m class target needs total variation under roughly
+      65 ns. Here a 65 ns residual sigma already gives a P80
+      position error of about 28 m with four stations, and 100 ns
+      about 40 m -- past the tens-of-metres target before any
+      other error source.
+    - Common offset: every station's ASF is wrong by the same
+      fixed amount (a stale seasonal map, a regional weather
+      shift). The clock-bias estimate absorbs it, so position is
+      unchanged, but the recovered receiver clock -- the timing
+      output -- is wrong by the full offset: a common 1 us ASF
+      error is a 1 us timing error with a perfectly good-looking
+      position.
+
+    Sigmas and offsets are assumptions for sensitivity, anchored
+    to the published magnitudes above, not measurements over
+    Brazilian soil. The design consequence is that ASF must be
+    surveyed per path, published as signed, versioned,
+    season-aware correction grids, refreshed by differential
+    reference stations, and re-measured across seasons and
+    biomes in the pilot -- coverage circles alone say nothing
+    about whether the delay over that ground is known to the
+    tens of nanoseconds the accuracy target requires.
+    """
+    if trials <= 0:
+        raise ValueError("trials must be positive")
+    if any(count < 4 for count in station_counts):
+        raise ValueError("at least four stations are required with an unknown clock bias")
+    if any(sigma < 0 for sigma in residual_sigmas_ns):
+        raise ValueError("ASF residual sigmas must not be negative")
+    if any(offset < 0 for offset in common_offsets_ns):
+        raise ValueError("ASF common offsets must not be negative")
+    rng = random.Random(seed)
+    station_radius_m = 500_000.0
+    noise_sigma_m = 10.0
+    clock_bias_m = 300.0
+    max_stations = max(station_counts)
+    # Station subsets must stay evenly spread, so build per count.
+    stations_by_count = {
+        count: [
+            (
+                station_radius_m * math.cos(2.0 * math.pi * i / count),
+                station_radius_m * math.sin(2.0 * math.pi * i / count),
+            )
+            for i in range(count)
+        ]
+        for count in station_counts
+    }
+    position_errors: dict[tuple[str, float, int], list[float]] = {
+        (mode, magnitude, count): []
+        for mode, magnitudes in (
+            ("independent_residual", residual_sigmas_ns),
+            ("common_offset", common_offsets_ns),
+        )
+        for magnitude in magnitudes
+        for count in station_counts
+    }
+    timing_errors: dict[tuple[str, float, int], list[float]] = {
+        key: [] for key in position_errors
+    }
+    for _ in range(trials):
+        true_x = rng.uniform(-100_000.0, 100_000.0)
+        true_y = rng.uniform(-100_000.0, 100_000.0)
+        unit_asf = [rng.gauss(0.0, 1.0) for _ in range(max_stations)]
+        unit_noise = [rng.gauss(0.0, 1.0) for _ in range(max_stations)]
+        for count in station_counts:
+            subset = stations_by_count[count]
+            base_ranges = [
+                math.hypot(true_x - sx, true_y - sy)
+                + clock_bias_m
+                + noise_sigma_m * unit_noise[i]
+                for i, (sx, sy) in enumerate(subset)
+            ]
+            for sigma_ns in residual_sigmas_ns:
+                sigma_m = timing_error_to_range_m(sigma_ns * 1e-9)
+                pseudoranges = [
+                    value + sigma_m * unit_asf[i]
+                    for i, value in enumerate(base_ranges)
+                ]
+                est_x, est_y, est_bias = solve_pseudoranges_with_clock_bias(
+                    subset, pseudoranges
+                )
+                key = ("independent_residual", sigma_ns, count)
+                position_errors[key].append(
+                    math.hypot(est_x - true_x, est_y - true_y)
+                )
+                timing_errors[key].append(
+                    abs(est_bias - clock_bias_m) / SPEED_OF_LIGHT_M_S * 1e9
+                )
+            for offset_ns in common_offsets_ns:
+                offset_m = timing_error_to_range_m(offset_ns * 1e-9)
+                pseudoranges = [value + offset_m for value in base_ranges]
+                est_x, est_y, est_bias = solve_pseudoranges_with_clock_bias(
+                    subset, pseudoranges
+                )
+                key = ("common_offset", offset_ns, count)
+                position_errors[key].append(
+                    math.hypot(est_x - true_x, est_y - true_y)
+                )
+                timing_errors[key].append(
+                    abs(est_bias - clock_bias_m) / SPEED_OF_LIGHT_M_S * 1e9
+                )
+    rows = []
+    for (mode, magnitude, count), values in position_errors.items():
+        ordered = sorted(values)
+        rows.append(
+            {
+                "error_mode": mode,
+                "asf_error_ns": magnitude,
+                "stations": count,
+                "trials": trials,
+                "median_position_error_m": round(statistics.median(ordered), 2),
+                "p80_position_error_m": round(ordered[int(0.80 * trials) - 1], 2),
+                "median_timing_error_ns": round(
+                    statistics.median(timing_errors[(mode, magnitude, count)]), 1
+                ),
+            }
+        )
+    return rows
+
+
+def vertical_observability_sensitivity(
+    height_prior_sigma_m: float = 5.0,
+) -> list[dict[str, float | int | str | bool | None]]:
+    """Horizontal RMS and vertical sigma vs. transmitter height geometry.
+
+    Linearised covariance at the true position, transmitters evenly
+    around the user at a fixed radius, equal range noise. Unknowns
+    are x, y, z and, for one-way pseudoranges, the receiver clock
+    bias in metres. A height prior (barometer, terrain model or
+    floor database, stated sigma) adds one pseudo-measurement of z.
+
+    Terrestrial transmitters sit near one plane, so the vertical
+    component of every line-of-sight unit vector is tiny and nearly
+    equal. With equal-height urban towers (30 m, 500 m away, user
+    at 1.5 m, 15 m range noise) that component is identical in
+    every row, hence exactly collinear with the clock-bias column:
+    height and clock are not separately identifiable from
+    pseudoranges at all. Round-trip ranges remove the clock column
+    but still leave a vertical sigma of about 108 m against a
+    horizontal RMS of about 12 m. Varied tower heights (10-60 m)
+    break the exact collinearity yet leave a vertical sigma near
+    505 m for pseudoranges -- and estimating that free height
+    degrades the horizontal RMS from about 12 m to about 25 m.
+    A 5 m height prior restores the horizontal RMS and makes the
+    vertical sigma essentially the prior itself: the ranges
+    contribute almost nothing to height. The eLoran geometry
+    (200 m masts 500 km away, 10 m noise) is the extreme: height
+    is unidentifiable with a clock bias and has a 12.5 km sigma
+    even with true ranges. Only short-range anchors with real
+    height diversity (20 m away, 1-4 m heights, 0.3 m noise) get
+    a vertical sigma near 1.8 m, still several times the
+    horizontal RMS.
+
+    Radii, heights and sigmas are assumptions for sensitivity, not
+    a survey of any real network. The design consequence is that
+    the terrestrial service must be specified and displayed as
+    2-D position plus time, with height supplied by a named
+    source (barometer calibrated at known points, terrain/floor
+    data) carrying its own uncertainty and pilot metric (for
+    example floor identification indoors). Promising a 3-D fix
+    from the ranges alone would repeat, vertically, the false
+    precision the plan rejects horizontally.
+    """
+    if height_prior_sigma_m <= 0:
+        raise ValueError("height prior sigma must be positive")
+    varied_towers_m = (10.0, 20.0, 30.0, 45.0, 60.0, 25.0)
+    # name, radius m, transmitter heights m, user height m,
+    # range noise sigma m, estimate clock bias, use height prior
+    scenarios = (
+        ("urban_equal_height_pseudorange", 500.0, (30.0,) * 6, 1.5, 15.0, True, False),
+        ("urban_equal_height_round_trip", 500.0, (30.0,) * 6, 1.5, 15.0, False, False),
+        ("urban_varied_height_pseudorange", 500.0, varied_towers_m, 1.5, 15.0, True, False),
+        ("urban_varied_height_round_trip", 500.0, varied_towers_m, 1.5, 15.0, False, False),
+        ("urban_equal_height_pseudorange_height_prior", 500.0, (30.0,) * 6, 1.5, 15.0, True, True),
+        ("eloran_equal_mast_pseudorange", 500_000.0, (200.0,) * 4, 0.0, 10.0, True, False),
+        ("eloran_equal_mast_round_trip", 500_000.0, (200.0,) * 4, 0.0, 10.0, False, False),
+        ("eloran_pseudorange_height_prior", 500_000.0, (200.0,) * 4, 0.0, 10.0, True, True),
+        ("indoor_varied_anchor_round_trip", 20.0, (1.0, 2.0, 3.0, 4.0, 2.5, 3.5), 1.5, 0.3, False, False),
+    )
+    rows = []
+    for name, radius_m, heights_m, user_z_m, sigma_m, clock, prior in scenarios:
+        jacobian = []
+        for index, height_m in enumerate(heights_m):
+            angle = 2.0 * math.pi * index / len(heights_m)
+            dx = -radius_m * math.cos(angle)
+            dy = -radius_m * math.sin(angle)
+            dz = user_z_m - height_m
+            slant = math.sqrt(dx * dx + dy * dy + dz * dz)
+            jacobian.append(
+                [dx / slant, dy / slant, dz / slant] + ([1.0] if clock else [])
+            )
+        size = len(jacobian[0])
+        normal = [
+            [sum(row[i] * row[j] for row in jacobian) for j in range(size)]
+            for i in range(size)
+        ]
+        if prior:
+            # Pseudo-measurement of z with the stated sigma, scaled
+            # into the same dimensionless normal equations.
+            normal[2][2] += (sigma_m / height_prior_sigma_m) ** 2
+        try:
+            inverse_columns = [
+                _solve_linear_system(
+                    normal, [1.0 if i == column else 0.0 for i in range(size)]
+                )
+                for column in range(size)
+            ]
+        except ValueError:
+            rows.append(
+                {
+                    "scenario": name,
+                    "measurement": "pseudorange" if clock else "round_trip",
+                    "transmitters": len(heights_m),
+                    "range_noise_sigma_m": sigma_m,
+                    "height_prior_sigma_m": height_prior_sigma_m if prior else None,
+                    "height_identifiable": False,
+                    "horizontal_rms_m": None,
+                    "vertical_sigma_m": None,
+                }
+            )
+            continue
+        rows.append(
+            {
+                "scenario": name,
+                "measurement": "pseudorange" if clock else "round_trip",
+                "transmitters": len(heights_m),
+                "range_noise_sigma_m": sigma_m,
+                "height_prior_sigma_m": height_prior_sigma_m if prior else None,
+                "height_identifiable": True,
+                "horizontal_rms_m": round(
+                    sigma_m
+                    * math.sqrt(inverse_columns[0][0] + inverse_columns[1][1]),
+                    2,
+                ),
+                "vertical_sigma_m": round(
+                    sigma_m * math.sqrt(inverse_columns[2][2]), 2
+                ),
+            }
+        )
+    return rows
+
+
+def velocity_estimation_sensitivity(
+    position_sigma_m: float = 10.0,
+    difference_intervals_s: tuple[float, ...] = (1.0, 5.0, 10.0, 30.0),
+    slope_windows_fixes: tuple[int, ...] = (11, 31, 61),
+    fix_interval_s: float = 1.0,
+    correlated_rho: float = 0.9,
+) -> list[dict[str, object]]:
+    """Velocity/heading noise from differentiating noisy position fixes.
+
+    Position accuracy does not imply velocity accuracy: differencing
+    two fixes divides their noise by the interval, so a 10 m per-axis
+    fix differenced at 1 Hz carries ~14 m/s of velocity noise.
+    Averaging (least-squares slope over a window) buys velocity
+    precision with estimate age -- the slope describes the window
+    centre, not now -- and with blindness to acceleration inside the
+    window. Correlated fix errors (a slowly varying common bias)
+    partly cancel in a difference, but that cancellation is a
+    property of the error process, not something to promise.
+    Heading from velocity inherits sigma_v / speed, so it is poor
+    exactly at walking speed. Sigmas are assumptions for
+    sensitivity, not measurements of any real network.
+    """
+    if position_sigma_m <= 0 or fix_interval_s <= 0:
+        raise ValueError("sigmas and intervals must be positive")
+    if any(dt <= 0 for dt in difference_intervals_s):
+        raise ValueError("difference intervals must be positive")
+    if any(n < 2 for n in slope_windows_fixes):
+        raise ValueError("slope windows need at least two fixes")
+    if not 0.0 <= correlated_rho < 1.0:
+        raise ValueError("correlation must be in [0, 1)")
+
+    def row(scenario: str, method: str, window_s: float, age_s: float,
+            sigma_v: float) -> dict[str, object]:
+        return {
+            "scenario": scenario,
+            "method": method,
+            "window_s": round(window_s, 2),
+            "estimate_age_s": round(age_s, 2),
+            "velocity_sigma_mps": round(sigma_v, 3),
+            "velocity_sigma_kmh": round(sigma_v * 3.6, 2),
+            "heading_sigma_deg_walking_1_4_mps": round(
+                math.degrees(math.atan(sigma_v / 1.4)), 2
+            ),
+            "heading_sigma_deg_vehicle_15_mps": round(
+                math.degrees(math.atan(sigma_v / 15.0)), 2
+            ),
+        }
+
+    rows: list[dict[str, object]] = []
+    for dt in difference_intervals_s:
+        sigma_v = math.sqrt(2.0) * position_sigma_m / dt
+        rows.append(row(f"difference_{dt:g}s", "difference", dt, dt / 2.0, sigma_v))
+    for n in slope_windows_fixes:
+        window_s = (n - 1) * fix_interval_s
+        sigma_v = (
+            position_sigma_m
+            * math.sqrt(12.0 / (n * (n * n - 1)))
+            / fix_interval_s
+        )
+        rows.append(
+            row(f"slope_{n}_fixes", "least_squares_slope", window_s,
+                window_s / 2.0, sigma_v)
+        )
+    dt = 10.0
+    sigma_v = position_sigma_m * math.sqrt(2.0 * (1.0 - correlated_rho)) / dt
+    rows.append(
+        row("difference_10s_correlated", "difference_correlated", dt,
+            dt / 2.0, sigma_v)
+    )
+    return rows
+
+
+def _noncentral_chi2_df2_survival(threshold: float, noncentrality: float) -> float:
+    """P(X > threshold) for noncentral chi-square with 2 degrees of freedom.
+
+    Exact series: a Poisson mixture of central chi-squares with even
+    degrees of freedom, summed in log space so large noncentrality
+    (a gross spoof offset) does not underflow.
+    """
+    mu = noncentrality / 2.0
+    x = threshold / 2.0
+    if mu == 0.0:
+        return math.exp(-x)
+    terms: list[float] = []
+    k_max = int(mu + 12.0 * math.sqrt(mu + 1.0) + 50)
+    for k in range(k_max + 1):
+        log_poisson = -mu + k * math.log(mu) - math.lgamma(k + 1)
+        log_inner_terms = [
+            -x + j * math.log(x) - math.lgamma(j + 1) for j in range(k + 1)
+        ]
+        peak = max(log_inner_terms)
+        log_inner = peak + math.log(
+            sum(math.exp(value - peak) for value in log_inner_terms)
+        )
+        terms.append(log_poisson + log_inner)
+    peak = max(terms)
+    return min(1.0, math.exp(peak) * sum(math.exp(value - peak) for value in terms))
+
+
+def cross_layer_disagreement_sensitivity(
+    cases: tuple[tuple[float, float, float, int], ...] = (
+        (10.0, 10.0, 30.0, 1),
+        (10.0, 10.0, 50.0, 1),
+        (10.0, 10.0, 100.0, 1),
+        (15.0, 15.0, 50.0, 1),
+        (15.0, 15.0, 100.0, 1),
+        (10.0, 30.0, 100.0, 1),
+        (10.0, 30.0, 200.0, 1),
+        (10.0, 10.0, 30.0, 10),
+    ),
+    false_alarm_rate: float = 0.001,
+) -> list[dict[str, object]]:
+    """How large a spoof offset cross-layer comparison can actually see.
+
+    Two independent 2-D fixes with per-axis sigmas a and b differ by a
+    vector with per-axis sigma sqrt(a^2 + b^2); alarming when the
+    difference exceeds a radius set for the stated false-alarm rate is
+    a chi-square test with 2 degrees of freedom. A coordinated spoof
+    that shifts one layer by a fixed offset is detected with the
+    noncentral chi-square probability below. Averaging N comparisons
+    divides the difference sigma by sqrt(N) only if the errors are
+    independent across comparisons -- a slowly varying bias in either
+    layer does not average away, and the fixes must be aligned in
+    time, since misalignment at speed looks exactly like an offset.
+    Sigmas are assumptions for sensitivity, not measurements.
+    """
+    if not 0.0 < false_alarm_rate < 1.0:
+        raise ValueError("false-alarm rate must be in (0, 1)")
+    threshold_statistic = -2.0 * math.log(false_alarm_rate)
+
+    def detection(offset_m: float, difference_sigma_m: float) -> float:
+        ratio = offset_m / difference_sigma_m
+        if ratio >= 12.0:
+            return 1.0  # miss probability is far below double precision here
+        return _noncentral_chi2_df2_survival(
+            threshold_statistic, ratio**2
+        )
+
+    def min_detectable_offset(difference_sigma_m: float) -> float:
+        low, high = 0.0, 10.0 * difference_sigma_m
+        for _ in range(60):
+            mid = (low + high) / 2.0
+            if detection(mid, difference_sigma_m) < 0.90:
+                low = mid
+            else:
+                high = mid
+        return high
+
+    rows: list[dict[str, object]] = []
+    for sigma_a, sigma_b, offset_m, averaged in cases:
+        if sigma_a <= 0 or sigma_b <= 0 or offset_m < 0 or averaged < 1:
+            raise ValueError("sigmas positive, offset non-negative, averaged >= 1")
+        difference_sigma = math.hypot(sigma_a, sigma_b) / math.sqrt(averaged)
+        rows.append(
+            {
+                "scenario": (
+                    f"sigma_{sigma_a:g}_{sigma_b:g}_offset_{offset_m:g}"
+                    f"_averaged_{averaged}"
+                ),
+                "layer_a_sigma_m": sigma_a,
+                "layer_b_sigma_m": sigma_b,
+                "spoof_offset_m": offset_m,
+                "comparisons_averaged": averaged,
+                "difference_sigma_m": round(difference_sigma, 2),
+                "alarm_threshold_m": round(
+                    math.sqrt(threshold_statistic) * difference_sigma, 2
+                ),
+                "detection_probability_percent": round(
+                    100.0 * detection(offset_m, difference_sigma), 2
+                ),
+                "min_detectable_offset_90pct_m": round(
+                    min_detectable_offset(difference_sigma), 2
+                ),
+            }
+        )
+    return rows
+
+
+def _binomial_cdf_le(k: int, n: int, q: float) -> float:
+    """P(X <= k) for X ~ Binomial(n, q), summed in log space."""
+    terms = []
+    for i in range(k + 1):
+        terms.append(
+            math.lgamma(n + 1)
+            - math.lgamma(i + 1)
+            - math.lgamma(n - i + 1)
+            + i * math.log(q)
+            + (n - i) * math.log1p(-q)
+        )
+    peak = max(terms)
+    return min(1.0, math.exp(peak) * sum(math.exp(t - peak) for t in terms))
+
+
+def rare_event_demonstration_sensitivity(
+    failure_rates: tuple[float, ...] = (0.01, 0.001, 0.0001, 0.00001),
+    allowed_failures: tuple[int, ...] = (0, 1),
+    pilot_hours: tuple[int, ...] = (168, 720, 2160, 8760),
+    confidence: float = 0.95,
+) -> dict[str, list[dict[str, object]]]:
+    """How long a pilot must run to demonstrate a rare-failure target.
+
+    Availability and integrity targets are claims about rare events:
+    "at most 0.1% of epochs fail". With zero failures in n independent
+    epochs, the exact one-sided binomial bound only excludes failure
+    rates q with (1 - q)^n <= 1 - confidence, so demonstrating
+    q <= 0.1% at 95% confidence needs about 2,995 failure-free
+    independent epochs, and q <= 0.01% needs about 29,956. Allowing
+    one failure makes the required run longer, not shorter. Epochs
+    must be independent: consecutive seconds of one outage, or fixes
+    along one route, are one event wearing many timestamps, so the
+    calendar translation below counts one independent epoch per hour
+    as an illustration, not as a sampling promise. A short pilot can
+    therefore measure accuracy percentiles (hundreds of fixes) long
+    before it can demonstrate availability or integrity rates; those
+    claims need continuous monitoring over months, staged targets, or
+    both, and must be published with the epoch definition and the
+    bound actually demonstrated, not the target hoped for.
+    """
+    if not 0.0 < confidence < 1.0:
+        raise ValueError("confidence must be in (0, 1)")
+    alpha = 1.0 - confidence
+
+    def epochs_needed(q: float, k: int) -> int:
+        low, high = 1, 1
+        while _binomial_cdf_le(k, high, q) > alpha:
+            high *= 2
+        while low < high:
+            mid = (low + high) // 2
+            if _binomial_cdf_le(k, mid, q) <= alpha:
+                high = mid
+            else:
+                low = mid + 1
+        return low
+
+    requirements: list[dict[str, object]] = []
+    for q in failure_rates:
+        if not 0.0 < q < 1.0:
+            raise ValueError("failure rates must be in (0, 1)")
+        for k in allowed_failures:
+            if k < 0:
+                raise ValueError("allowed failures must be non-negative")
+            n = epochs_needed(q, k)
+            requirements.append(
+                {
+                    "scenario": f"q_{q:g}_allowed_{k}",
+                    "max_failure_rate_percent": round(100.0 * q, 4),
+                    "allowed_failures": k,
+                    "independent_epochs_needed": n,
+                    "days_at_one_epoch_per_hour": round(n / 24.0, 1),
+                }
+            )
+
+    bounds: list[dict[str, object]] = []
+    for hours in pilot_hours:
+        if hours <= 0:
+            raise ValueError("pilot hours must be positive")
+        # Zero failures in `hours` hourly epochs: largest q not
+        # excluded at the stated confidence.
+        q_max = 1.0 - alpha ** (1.0 / hours)
+        bounds.append(
+            {
+                "scenario": f"zero_failures_{hours}_hourly_epochs",
+                "hourly_epochs": hours,
+                "days": round(hours / 24.0, 1),
+                "demonstrated_max_failure_rate_percent": round(
+                    100.0 * q_max, 4
+                ),
+                "demonstrated_min_availability_percent": round(
+                    100.0 * (1.0 - q_max), 4
+                ),
+            }
+        )
+    return {
+        "demonstration_requirements": requirements,
+        "pilot_duration_bounds": bounds,
+    }
+
+
+def ground_truth_error_sensitivity(
+    target_p80_m: float = 30.0,
+    truth_ratios: tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0),
+    inflation_budgets: tuple[float, ...] = (0.02, 0.05, 0.10),
+    speeds_kmh: tuple[float, ...] = (5.0, 30.0, 60.0, 100.0),
+    time_offsets_s: tuple[float, ...] = (0.1, 0.5, 1.0),
+) -> dict[str, list[dict[str, object]]]:
+    """How accurate pilot ground truth must be to judge a P80 target.
+
+    A pilot does not observe system error; it observes system error
+    minus ground-truth error. If both are independent, isotropic and
+    roughly Gaussian per axis, variances add, so every radial
+    percentile scales by sqrt(1 + ratio^2) where ratio is truth
+    sigma over system sigma: truth at 30% of the system inflates the
+    observed P80 by about 4.4%, truth at 50% by 11.8%, and truth as
+    noisy as the system by 41.4% -- a system exactly at a 30 m target
+    then reads as 42.43 m and fails its own pilot. Keeping inflation
+    under 5% requires truth P80 at most about 32% of the target
+    (9.6 m against 30 m); under 2%, at most about 20% (6.0 m).
+    Two failure modes sit outside this arithmetic and must be ruled
+    out by protocol, not assumed away: truth taken from the same
+    satellite signals the pilot is meant to replace is correlated
+    with the environment (worst exactly in the urban canyon stratum)
+    and can flatter or punish the system for the truth's own error;
+    and a fixed truth bias (wrong datum, surveyed point offset,
+    antenna lever arm) does not average down with sample size.
+    Moving truth adds a third term: a time offset between truth and
+    system timestamps looks like position error of speed x offset,
+    so 1 s at 60 km/h is 16.67 m of phantom error before either
+    system has erred. Ground truth is therefore a budgeted
+    instrument -- surveyed points or an independent reference with
+    declared P80, datum, lever arm and timestamp alignment per
+    stratum -- not whatever position the test phone reports.
+    """
+    if target_p80_m <= 0:
+        raise ValueError("target_p80_m must be positive")
+    inflation: list[dict[str, object]] = []
+    for ratio in truth_ratios:
+        if ratio < 0:
+            raise ValueError("truth ratios must be non-negative")
+        factor = math.sqrt(1.0 + ratio * ratio)
+        inflation.append(
+            {
+                "scenario": f"truth_ratio_{ratio:g}",
+                "truth_to_system_sigma_ratio": ratio,
+                "truth_p80_m": round(target_p80_m * ratio, 2),
+                "observed_p80_m_if_system_at_target": round(
+                    target_p80_m * factor, 2
+                ),
+                "inflation_percent": round(100.0 * (factor - 1.0), 2),
+            }
+        )
+    budgets: list[dict[str, object]] = []
+    for budget in inflation_budgets:
+        if budget <= 0:
+            raise ValueError("inflation budgets must be positive")
+        max_ratio = math.sqrt((1.0 + budget) ** 2 - 1.0)
+        budgets.append(
+            {
+                "scenario": f"inflation_budget_{budget:g}",
+                "max_inflation_percent": round(100.0 * budget, 2),
+                "max_truth_to_system_ratio": round(max_ratio, 4),
+                "max_truth_p80_m": round(target_p80_m * max_ratio, 2),
+            }
+        )
+    alignment: list[dict[str, object]] = []
+    for speed in speeds_kmh:
+        if speed < 0:
+            raise ValueError("speeds must be non-negative")
+        for offset in time_offsets_s:
+            if offset < 0:
+                raise ValueError("time offsets must be non-negative")
+            alignment.append(
+                {
+                    "scenario": f"speed_{speed:g}_kmh_offset_{offset:g}_s",
+                    "speed_kmh": speed,
+                    "time_offset_s": offset,
+                    "phantom_error_m": round(speed / 3.6 * offset, 2),
+                }
+            )
+    return {
+        "truth_error_inflation": inflation,
+        "truth_accuracy_budgets": budgets,
+        "timestamp_alignment": alignment,
+    }
+
+
+def _ar1_variance_inflation(n: int, rho: float) -> float:
+    """Exact variance inflation of a mean under AR(1) correlation rho."""
+    if rho == 0.0:
+        return 1.0
+    return (1.0 + rho) / (1.0 - rho) - 2.0 * rho * (1.0 - rho**n) / (
+        n * (1.0 - rho) ** 2
+    )
+
+
+def pilot_effective_sample_sensitivity(
+    required_independent: int = 246,
+    raw_fixes: int = 3_600,
+    correlations: tuple[float, ...] = (0.0, 0.5, 0.8, 0.9, 0.95, 0.99),
+    correlation_lengths_m: tuple[float, ...] = (25.0, 50.0, 100.0, 200.0),
+    max_residual_correlation: float = 0.1,
+    speed_kmh: float = 30.0,
+) -> dict[str, list[dict[str, object]]]:
+    """Effective pilot sample size when consecutive fixes are correlated.
+
+    The pilot sample-size check requires 246 *independent* positions
+    per stratum for a P80 estimate within +/-5 points at 95%
+    confidence. Fixes logged at 1 Hz along one route are not
+    independent: multipath, geometry and atmosphere change slowly, so
+    consecutive errors correlate. Under an assumed AR(1) correlation
+    rho between neighbouring fixes (an assumption to be measured per
+    stratum, not a field result), the exact variance inflation of a
+    mean is (1+rho)/(1-rho) minus a finite-sample term, and the
+    effective sample size is n divided by that factor: one hour at
+    1 Hz (3,600 fixes) is worth about 190 independent positions at
+    rho=0.9 and only about 19 at rho=0.99, so the confidence interval
+    is 4.35x to 13.91x wider than the raw count suggests. Reaching
+    246 effective positions then needs about 4,665 raw fixes at
+    rho=0.9 (38.9 km at 30 km/h) and about 48,855 at rho=0.99
+    (407.1 km). Read spatially with an assumed exponential correlation
+    length L (rho = exp(-spacing/L)), spacing fixes so residual
+    correlation falls to 0.1 needs about 2.30*L between kept fixes:
+    at L=100 m that is 230 m spacing and a 56.4 km route per stratum
+    for 246 kept positions. Correlation length and rho are properties
+    of each stratum, device and speed, so the pilot must estimate the
+    autocorrelation from its own residuals and report effective
+    sample size (or use thinning/block resampling) next to every
+    percentile; counting raw 1 Hz fixes as independent manufactures
+    confidence the data do not contain.
+    """
+    if required_independent <= 0 or raw_fixes <= 0:
+        raise ValueError("sample sizes must be positive")
+    if not 0.0 < max_residual_correlation < 1.0:
+        raise ValueError("max_residual_correlation must be in (0, 1)")
+    if speed_kmh <= 0:
+        raise ValueError("speed_kmh must be positive")
+    effective: list[dict[str, object]] = []
+    for rho in correlations:
+        if not 0.0 <= rho < 1.0:
+            raise ValueError("correlations must be in [0, 1)")
+        inflation = _ar1_variance_inflation(raw_fixes, rho)
+        # Smallest raw count whose effective size reaches the target.
+        low, high = required_independent, required_independent
+        while high / _ar1_variance_inflation(high, rho) < required_independent:
+            high *= 2
+        while low < high:
+            mid = (low + high) // 2
+            if mid / _ar1_variance_inflation(mid, rho) >= required_independent:
+                high = mid
+            else:
+                low = mid + 1
+        effective.append(
+            {
+                "scenario": f"rho_{rho:g}",
+                "neighbour_correlation": rho,
+                "raw_fixes": raw_fixes,
+                "variance_inflation": round(inflation, 3),
+                "effective_independent": round(raw_fixes / inflation, 1),
+                "interval_width_multiplier": round(math.sqrt(inflation), 2),
+                "raw_fixes_for_target": low,
+                "hours_at_1hz_for_target": round(low / 3_600.0, 2),
+                "route_km_at_speed_for_target": round(
+                    low * speed_kmh / 3.6 / 1_000.0, 1
+                ),
+            }
+        )
+    spatial: list[dict[str, object]] = []
+    for length in correlation_lengths_m:
+        if length <= 0:
+            raise ValueError("correlation lengths must be positive")
+        spacing = -length * math.log(max_residual_correlation)
+        spatial.append(
+            {
+                "scenario": f"correlation_length_{length:g}_m",
+                "correlation_length_m": length,
+                "spacing_m_for_residual_correlation": round(spacing),
+                "route_km_for_target": round(
+                    (required_independent - 1) * spacing / 1_000.0, 1
+                ),
+            }
+        )
+    return {"effective_sample": effective, "spatial_thinning": spatial}
+
+
+def _asf_interpolation_error_ns(
+    sigma_ns: float, length_km: float, spacing_km: float, shape: str
+) -> float:
+    """Bilinear-interpolation error sigma at a survey-grid cell centre.
+
+    The ASF residual field is modelled as stationary with variance
+    sigma^2 and correlation rho(h) at separation h: Gaussian
+    exp(-(h/L)^2) for a smooth field, exponential exp(-h/L) for a
+    rough one. At the centre of a square cell of side d, bilinear
+    interpolation is the mean of the four corners; its error variance
+    is sigma^2 * (1 + Var(mean)/sigma^2 - 2*rho(d/sqrt(2))), with
+    Var(mean)/sigma^2 = (4 + 8*rho(d) + 4*rho(d*sqrt(2))) / 16.
+    """
+    if shape == "gaussian":
+        def rho(h: float) -> float:
+            return math.exp(-((h / length_km) ** 2))
+    elif shape == "exponential":
+        def rho(h: float) -> float:
+            return math.exp(-h / length_km)
+    else:
+        raise ValueError("shape must be 'gaussian' or 'exponential'")
+    var_mean = (
+        4.0 + 8.0 * rho(spacing_km) + 4.0 * rho(spacing_km * math.sqrt(2.0))
+    ) / 16.0
+    cov = rho(spacing_km / math.sqrt(2.0))
+    return sigma_ns * math.sqrt(max(0.0, 1.0 + var_mean - 2.0 * cov))
+
+
+def eloran_asf_grid_sensitivity(
+    sigma_ns: float = 200.0,
+    correlation_lengths_km: tuple[float, ...] = (10.0, 25.0, 50.0, 100.0),
+    budgets_ns: tuple[float, ...] = (20.0, 30.0),
+    pilot_area_km2: float = 100_000.0,
+    spacings_km: tuple[float, ...] = (5.0, 10.0, 20.0, 40.0),
+    reference_length_km: float = 50.0,
+) -> dict[str, list[dict[str, object]]]:
+    """Survey-grid spacing needed to interpolate ASF corrections.
+
+    The ASF check showed the 10-20 m eLoran target needs a residual
+    of a few tens of nanoseconds after correction grids. This check
+    asks what grid spacing delivers that residual by interpolation
+    alone, under assumed field statistics: residual-field sigma
+    (default 200 ns around the regional mean -- an assumption, since
+    published uncorrected ASF varies by microseconds), correlation
+    length L, and correlation shape. The shape dominates: at
+    sigma=200 ns and L=50 km, a smooth (Gaussian) field allows about
+    19.3 km spacing for a 20 ns interpolation sigma -- roughly 268
+    survey points per 100,000 km2 pilot area, each point measuring
+    every receivable station at once -- while a rough (exponential)
+    field with the same sigma and L allows only about 0.9 km, over
+    400 times as many points. At L=25 km the Gaussian spacing falls
+    to about 9.7 km. So grid density cannot be budgeted from sigma
+    alone: the pilot must measure the ASF variogram (sigma, length
+    and shape, per biome and season) before promising a correction
+    grid, and if the field is rough, conductivity-model prediction
+    plus differential reference stations must carry what brute-force
+    survey density cannot.
+    """
+    if sigma_ns <= 0 or pilot_area_km2 <= 0 or reference_length_km <= 0:
+        raise ValueError("sigma, pilot area and reference length must be positive")
+    max_spacing: list[dict[str, object]] = []
+    for length in correlation_lengths_km:
+        if length <= 0:
+            raise ValueError("correlation lengths must be positive")
+        for budget in budgets_ns:
+            if budget <= 0:
+                raise ValueError("budgets must be positive")
+            row: dict[str, object] = {
+                "scenario": f"length_{length:g}_km_budget_{budget:g}_ns",
+                "correlation_length_km": length,
+                "budget_ns": budget,
+            }
+            for shape in ("gaussian", "exponential"):
+                low, high = 0.0, 1.0
+                while _asf_interpolation_error_ns(
+                    sigma_ns, length, high, shape
+                ) <= budget:
+                    high *= 2.0
+                for _ in range(80):
+                    mid = (low + high) / 2.0
+                    if _asf_interpolation_error_ns(
+                        sigma_ns, length, mid, shape
+                    ) <= budget:
+                        low = mid
+                    else:
+                        high = mid
+                row[f"max_spacing_km_{shape}"] = round(low, 2)
+                if shape == "gaussian":
+                    row["survey_points_gaussian_per_pilot_area"] = round(
+                        pilot_area_km2 / low**2
+                    )
+            max_spacing.append(row)
+    error_at_spacing: list[dict[str, object]] = []
+    for spacing in spacings_km:
+        if spacing <= 0:
+            raise ValueError("spacings must be positive")
+        error_at_spacing.append(
+            {
+                "scenario": f"spacing_{spacing:g}_km",
+                "spacing_km": spacing,
+                "correlation_length_km": reference_length_km,
+                "error_sigma_ns_gaussian": round(
+                    _asf_interpolation_error_ns(
+                        sigma_ns, reference_length_km, spacing, "gaussian"
+                    ),
+                    2,
+                ),
+                "error_sigma_ns_exponential": round(
+                    _asf_interpolation_error_ns(
+                        sigma_ns, reference_length_km, spacing, "exponential"
+                    ),
+                    2,
+                ),
+            }
+        )
+    return {"max_spacing": max_spacing, "error_at_spacing": error_at_spacing}
+
+
+def mobile_positioning_load_sensitivity(
+    active_users: tuple[int, ...] = (1_000, 10_000, 100_000),
+    fix_intervals_s: tuple[float, ...] = (1.0, 10.0, 60.0),
+    assumed_signalling_kb_per_fix: float = 4.0,
+    sector_active_users: tuple[int, ...] = (100, 500, 2_000),
+    assumed_sector_capacity_fixes_per_s: float = 20.0,
+    broadcast_assistance_kb: float = 10.0,
+    broadcast_interval_s: float = 60.0,
+) -> dict[str, object]:
+    """Crisis-surge load: per-user fixes scale with users, broadcast does not.
+
+    A GNSS outage makes everyone fall back at once, exactly when the
+    mobile network may also be congested or degraded. Per-user methods
+    (round-trip ranging, network-computed fixes) cost one transaction
+    per user per fix, so demand is users / fix interval; passive
+    downlink measurement with broadcast assistance costs a shared
+    signal plus periodic assistance data, independent of user count.
+    All capacities and message sizes here are stated assumptions for
+    sensitivity, not measurements of any operator or standard: the
+    pilot must measure real per-sector capacity. The queue multiplier
+    is the exact M/M/1 mean-response factor 1 / (1 - utilisation),
+    which diverges as demand approaches capacity -- the cliff, not
+    the average, is the design constraint. At the assumed 20 fixes/s
+    per sector, 500 active users can sustain only one fix per 25 s
+    each and 2,000 users one per 100 s, while 100,000 users fixing
+    every 10 s generate 10,000 fixes/s and, at an assumed 4 kB of
+    signalling per fix, 320 Mbit/s of aggregate signalling; a 10 kB
+    assistance broadcast every 60 s is about 1.33 kbit/s regardless
+    of how many phones listen.
+    """
+    if assumed_signalling_kb_per_fix <= 0:
+        raise ValueError("signalling per fix must be positive")
+    if assumed_sector_capacity_fixes_per_s <= 0:
+        raise ValueError("sector capacity must be positive")
+    if broadcast_assistance_kb <= 0 or broadcast_interval_s <= 0:
+        raise ValueError("broadcast size and interval must be positive")
+    demand: list[dict[str, object]] = []
+    for users in active_users:
+        if users <= 0:
+            raise ValueError("active users must be positive")
+        for interval in fix_intervals_s:
+            if interval <= 0:
+                raise ValueError("fix intervals must be positive")
+            fixes_per_s = users / interval
+            demand.append(
+                {
+                    "scenario": f"users_{users}_interval_{interval:g}_s",
+                    "active_users": users,
+                    "fix_interval_s": interval,
+                    "fixes_per_s": round(fixes_per_s, 2),
+                    "signalling_mbit_per_s": round(
+                        fixes_per_s * assumed_signalling_kb_per_fix * 8.0 / 1_000.0,
+                        2,
+                    ),
+                }
+            )
+    sector: list[dict[str, object]] = []
+    for users in sector_active_users:
+        if users <= 0:
+            raise ValueError("sector active users must be positive")
+        for interval in fix_intervals_s:
+            if interval <= 0:
+                raise ValueError("fix intervals must be positive")
+            fixes_per_s = users / interval
+            utilisation = fixes_per_s / assumed_sector_capacity_fixes_per_s
+            sector.append(
+                {
+                    "scenario": f"sector_users_{users}_interval_{interval:g}_s",
+                    "sector_active_users": users,
+                    "fix_interval_s": interval,
+                    "fixes_per_s": round(fixes_per_s, 2),
+                    "utilisation": round(utilisation, 3),
+                    "sustainable_interval_s": round(
+                        users / assumed_sector_capacity_fixes_per_s, 2
+                    ),
+                    "mm1_response_multiplier": (
+                        round(1.0 / (1.0 - utilisation), 2)
+                        if utilisation < 1.0
+                        else None
+                    ),
+                }
+            )
+    return {
+        "demand": demand,
+        "sector": sector,
+        "broadcast_assistance_kbit_per_s": round(
+            broadcast_assistance_kb * 8.0 / broadcast_interval_s, 2
+        ),
+    }
+
+
+def position_age_sensitivity(
+    speeds_kmh: tuple[float, ...] = (5.0, 30.0, 60.0, 100.0),
+    ages_s: tuple[float, ...] = (0.1, 0.5, 1.0, 2.0, 5.0),
+    age_allocations_m: tuple[float, ...] = (5.0, 30.0),
+    accelerations_m_per_s2: tuple[float, ...] = (1.0, 2.0, 5.0),
+) -> dict[str, object]:
+    """Age of the delivered fix: a correct fix delivered late is wrong.
+
+    Accuracy figures describe the position at the measurement epoch.
+    If the consumer treats that fix as "now" after an age t (queueing,
+    network round-trip, computation, display), a user moving at speed
+    v has moved v*t, so staleness alone spends the error budget: at
+    100 km/h one second of age is 27.78 m, nearly the whole 30 m urban
+    budget, and keeping staleness under a 5 m allocation allows only
+    0.30 s of age at 60 km/h and 0.18 s at 100 km/h. Timestamping the
+    fix at its measurement epoch and extrapolating with the estimated
+    velocity removes the v*t term; the residual is then the manoeuvre
+    term 0.5*a*t^2 for unmodelled acceleration a -- 4 m after 2 s at
+    an assumed 2 m/s^2, but 62.5 m after 5 s at an assumed 5 m/s^2
+    (hard braking), so extrapolation buys seconds, not minutes.
+    Speeds, allocations and accelerations are stated assumptions for
+    sensitivity, not measurements; the pilot must publish the
+    end-to-end age distribution it actually delivers.
+    """
+    stale: list[dict[str, object]] = []
+    max_age: list[dict[str, object]] = []
+    for speed_kmh in speeds_kmh:
+        if speed_kmh <= 0:
+            raise ValueError("speeds must be positive")
+        speed_m_per_s = speed_kmh / 3.6
+        for age_s in ages_s:
+            if age_s < 0:
+                raise ValueError("ages must not be negative")
+            stale.append(
+                {
+                    "scenario": f"speed_{speed_kmh:g}_kmh_age_{age_s:g}_s",
+                    "speed_kmh": speed_kmh,
+                    "age_s": age_s,
+                    "stale_error_m": round(speed_m_per_s * age_s, 2),
+                }
+            )
+        for allocation_m in age_allocations_m:
+            if allocation_m <= 0:
+                raise ValueError("age allocations must be positive")
+            max_age.append(
+                {
+                    "scenario": (
+                        f"speed_{speed_kmh:g}_kmh_allocation_{allocation_m:g}_m"
+                    ),
+                    "speed_kmh": speed_kmh,
+                    "allocation_m": allocation_m,
+                    "max_age_s": round(allocation_m / speed_m_per_s, 2),
+                }
+            )
+    extrapolated: list[dict[str, object]] = []
+    for acceleration in accelerations_m_per_s2:
+        if acceleration < 0:
+            raise ValueError("accelerations must not be negative")
+        for age_s in ages_s:
+            if age_s < 0:
+                raise ValueError("ages must not be negative")
+            extrapolated.append(
+                {
+                    "scenario": f"accel_{acceleration:g}_age_{age_s:g}_s",
+                    "acceleration_m_per_s2": acceleration,
+                    "age_s": age_s,
+                    "residual_m": round(0.5 * acceleration * age_s**2, 2),
+                }
+            )
+    return {"stale": stale, "max_age": max_age, "extrapolated": extrapolated}
+
+
+def lifecycle_cost_sensitivity(
+    station_counts: tuple[int, ...] = (12, 25, 44),
+    discount_rates: tuple[float, ...] = (0.0, 0.03, 0.06, 0.10),
+    years: int = 20,
+    phased_stations: int = 25,
+    phased_tranches: int = 5,
+) -> dict[str, object]:
+    """Lifecycle cost: discounting, operations share, phased rollout.
+
+    Same published foreign unit costs as eloran_cost_sensitivity
+    (European 2020 reference: GBP 4 million capital and GBP 0.25
+    million/year per transmitter, GBP 1 million and GBP 0.1
+    million/year per control centre, two centres) -- still not a
+    Brazilian budget. Exact annuity arithmetic: capital at year 0,
+    operations at the end of years 1..years, NPV = capex + opex *
+    (1 - (1+r)^-years)/r, equivalent annual cost = NPV divided by
+    the same annuity factor. Discount rates are stated assumptions
+    for sensitivity; a Brazilian appraisal must choose its own rate
+    and price Brazilian inputs.
+
+    What it shows: the undiscounted 20-year total overstates the
+    present cost by about a quarter at a 6% discount rate (GBP 231
+    million undiscounted vs GBP 176 million NPV for 25 stations);
+    even so, operations are about 42% of NPV, so a capital-only approval
+    that starves operations buys a decaying network -- the budget
+    must separate capital, operations and transition, with
+    operations funded for the whole horizon. Phasing the 25-station
+    case in five annual tranches of five stations (control centres
+    upfront, operations proportional to installed stations) cuts
+    NPV at 6% by about an eighth (12.4%), but full coverage arrives four
+    years later: phasing trades money for years of partial service,
+    it is not a free saving, and the comparison must state the
+    coverage delivered in each year.
+    """
+    if years <= 0 or any(count <= 0 for count in station_counts):
+        raise ValueError("station counts and years must be positive")
+    if any(rate < 0 for rate in discount_rates):
+        raise ValueError("discount rates must not be negative")
+    if phased_stations <= 0 or phased_tranches <= 0:
+        raise ValueError("phased rollout inputs must be positive")
+    if phased_stations % phased_tranches != 0:
+        raise ValueError("phased stations must divide into tranches")
+
+    def annuity_factor(rate: float) -> float:
+        if rate == 0.0:
+            return float(years)
+        return (1.0 - (1.0 + rate) ** -years) / rate
+
+    rows: list[dict[str, object]] = []
+    for count in station_counts:
+        capex = count * 4.0 + 2 * 1.0
+        opex = count * 0.25 + 2 * 0.1
+        for rate in discount_rates:
+            factor = annuity_factor(rate)
+            npv = capex + opex * factor
+            rows.append(
+                {
+                    "scenario": f"stations_{count}_rate_{rate:g}",
+                    "stations": count,
+                    "discount_rate": rate,
+                    "capex_gbp_millions": round(capex, 2),
+                    "opex_gbp_millions_per_year": round(opex, 2),
+                    "npv_gbp_millions": round(npv, 2),
+                    "opex_share_of_npv_percent": round(
+                        100.0 * opex * factor / npv, 2
+                    ),
+                    "equivalent_annual_cost_gbp_millions": round(
+                        npv / factor, 2
+                    ),
+                }
+            )
+    # Phased rollout of the middle case at a 6% discount rate.
+    rate = 0.06
+    per_tranche = phased_stations // phased_tranches
+    phased_npv = 2 * 1.0  # control centres upfront
+    installed = 0
+    for year in range(years):
+        if year < phased_tranches:
+            phased_npv += per_tranche * 4.0 / (1.0 + rate) ** year
+            installed += per_tranche
+        opex_year = installed * 0.25 + 2 * 0.1
+        phased_npv += opex_year / (1.0 + rate) ** (year + 1)
+    upfront_capex = phased_stations * 4.0 + 2 * 1.0
+    upfront_opex = phased_stations * 0.25 + 2 * 0.1
+    upfront_npv = upfront_capex + upfront_opex * annuity_factor(rate)
+    phased = {
+        "stations": phased_stations,
+        "tranches": phased_tranches,
+        "stations_per_tranche": per_tranche,
+        "discount_rate": rate,
+        "upfront_npv_gbp_millions": round(upfront_npv, 2),
+        "phased_npv_gbp_millions": round(phased_npv, 2),
+        "npv_saving_percent": round(
+            100.0 * (upfront_npv - phased_npv) / upfront_npv, 2
+        ),
+        "full_coverage_delay_years": phased_tranches - 1,
+    }
+    return {"npv_by_rate": rows, "phased_rollout": phased}
+
+
+def repair_time_sensitivity(
+    availability_targets: tuple[float, ...] = (0.95, 0.99, 0.999, 0.9999),
+    mtbf_days: tuple[float, ...] = (30.0, 90.0, 180.0, 365.0),
+    repair_hours: tuple[float, ...] = (4.0, 24.0, 72.0, 168.0),
+    reference_mtbf_days: float = 90.0,
+    planned_maintenance_hours_per_year: tuple[float, ...] = (24.0, 32.0, 48.0, 96.0),
+) -> dict[str, object]:
+    """Repair-time budget behind a per-transmitter availability figure.
+
+    The availability sensitivity assumes each transmitter is up 95% or
+    99% of the time, but never says what that demands of repair. Exact
+    steady-state arithmetic: availability A = MTBF / (MTBF + MTTR),
+    so the mean repair time (detection, travel, fix and return to
+    service included) must satisfy MTTR <= MTBF * (1 - A) / A, and the
+    annual downtime budget is (1 - A) * 8,760 hours, which planned
+    maintenance also spends. MTBF values, repair times and maintenance
+    schedules are stated assumptions for sensitivity, not measured
+    Brazilian figures.
+
+    What it shows: at an assumed 90-day MTBF, 99% availability allows
+    a mean repair of only 21.82 hours -- a three-day repair (72 hours,
+    plausible for a remote site) delivers 96.77% per transmitter, and
+    a week delivers 92.78%, worse than the 95% sensitivity case.
+    Planned maintenance alone can break the budget before any failure:
+    4 hours a month is 48 hours a year, 54.8% of the whole 99% budget
+    (87.6 hours), and 8 hours a month exceeds it outright. A 99.9%
+    per-transmitter target allows 2.16 hours mean repair at the same
+    MTBF, which no crewed dispatch to a remote site meets: high
+    availability must come from redundancy above the minimum, on-site
+    spares, autonomous restart and staggered maintenance, with MTBF,
+    MTTR and planned-downtime hours published per site class -- not
+    from an availability percentage asserted without a repair plan.
+    """
+    if any(not 0 < target < 1 for target in availability_targets):
+        raise ValueError("availability targets must be between 0 and 1")
+    if any(days <= 0 for days in mtbf_days) or reference_mtbf_days <= 0:
+        raise ValueError("MTBF values must be positive")
+    if any(hours < 0 for hours in repair_hours):
+        raise ValueError("repair hours must not be negative")
+    if any(hours < 0 for hours in planned_maintenance_hours_per_year):
+        raise ValueError("planned maintenance hours must not be negative")
+
+    max_repair: list[dict[str, object]] = []
+    for target in availability_targets:
+        for days in mtbf_days:
+            max_repair.append(
+                {
+                    "scenario": f"target_{target:g}_mtbf_{days:g}_days",
+                    "availability_target": target,
+                    "mtbf_days": days,
+                    "downtime_budget_hours_per_year": round(
+                        (1.0 - target) * 8760.0, 2
+                    ),
+                    "max_mean_repair_hours": round(
+                        days * 24.0 * (1.0 - target) / target, 2
+                    ),
+                }
+            )
+    reference_mtbf_hours = reference_mtbf_days * 24.0
+    delivered: list[dict[str, object]] = []
+    for hours in repair_hours:
+        availability = reference_mtbf_hours / (reference_mtbf_hours + hours)
+        delivered.append(
+            {
+                "scenario": f"mtbf_{reference_mtbf_days:g}_days_repair_{hours:g}_hours",
+                "mtbf_days": reference_mtbf_days,
+                "mean_repair_hours": hours,
+                "availability_percent": round(100.0 * availability, 3),
+                "downtime_hours_per_year": round(
+                    (1.0 - availability) * 8760.0, 2
+                ),
+            }
+        )
+    planned: list[dict[str, object]] = []
+    for hours in planned_maintenance_hours_per_year:
+        planned.append(
+            {
+                "scenario": f"planned_{hours:g}_hours_per_year",
+                "planned_hours_per_year": hours,
+                "share_of_99_percent_budget_percent": round(
+                    100.0 * hours / (0.01 * 8760.0), 1
+                ),
+                "share_of_99_9_percent_budget_percent": round(
+                    100.0 * hours / (0.001 * 8760.0), 1
+                ),
+            }
+        )
+    return {
+        "max_mean_repair": max_repair,
+        "delivered_availability": delivered,
+        "planned_maintenance": planned,
+    }
+
+
+def power_autonomy_sensitivity(
+    site_loads_kw: tuple[float, ...] = (2.0, 10.0, 50.0),
+    autonomy_hours: tuple[float, ...] = (24.0, 72.0, 168.0),
+    fuel_litres_per_kwh: float = 0.27,
+    battery_usable_wh_per_kg: float = 150.0,
+    tank_litres: float = 1000.0,
+) -> dict[str, object]:
+    """Backup-power autonomy behind a transmitter availability figure.
+
+    The availability and repair sensitivities assume a transmitter is
+    up, but a grid outage is exactly the common cause that can take
+    many sites down together in the crisis the network insures
+    against. Exact energy arithmetic: energy = load x hours; fuel
+    volume uses an assumed litres-per-kWh figure for a small
+    generator; battery mass uses an assumed usable watt-hours per
+    kilogram at pack level. Site loads, conversion figures and tank
+    size are stated assumptions for sensitivity, not measured
+    Brazilian figures and not a claim about any real transmitter's
+    consumption.
+
+    What it shows: at an assumed 10 kW site load, 72 hours needs
+    720 kWh -- about 194 litres of fuel but 4.8 tonnes of battery;
+    at an assumed 50 kW, a week needs 8,400 kWh, about 2,268 litres
+    and 56 tonnes of battery. Batteries bridge hours; fuel (with
+    resupply access) bridges days. A 1,000-litre tank at the assumed
+    conversion lasts about 370 hours at 10 kW but only about
+    74 hours at 50 kW, so autonomy is a per-site-class specification
+    (load, hours, storage, resupply route), not the words "backup
+    power" in a plan.
+    """
+    if any(load <= 0 for load in site_loads_kw):
+        raise ValueError("site loads must be positive")
+    if any(hours <= 0 for hours in autonomy_hours):
+        raise ValueError("autonomy hours must be positive")
+    if fuel_litres_per_kwh <= 0 or battery_usable_wh_per_kg <= 0:
+        raise ValueError("conversion figures must be positive")
+    if tank_litres <= 0:
+        raise ValueError("tank size must be positive")
+
+    rows: list[dict[str, object]] = []
+    for load in site_loads_kw:
+        for hours in autonomy_hours:
+            energy_kwh = load * hours
+            rows.append(
+                {
+                    "scenario": f"load_{load:g}_kw_{hours:g}_hours",
+                    "site_load_kw": load,
+                    "autonomy_hours": hours,
+                    "energy_kwh": round(energy_kwh, 1),
+                    "fuel_litres": round(energy_kwh * fuel_litres_per_kwh, 1),
+                    "battery_mass_tonnes": round(
+                        energy_kwh * 1000.0 / battery_usable_wh_per_kg / 1000.0, 2
+                    ),
+                }
+            )
+    tank: list[dict[str, object]] = []
+    for load in site_loads_kw:
+        tank.append(
+            {
+                "scenario": f"tank_{tank_litres:g}_litres_load_{load:g}_kw",
+                "site_load_kw": load,
+                "tank_litres": tank_litres,
+                "autonomy_hours": round(
+                    tank_litres / (load * fuel_litres_per_kwh), 1
+                ),
+                "annual_energy_mwh": round(load * 8760.0 / 1000.0, 2),
+            }
+        )
+    return {"autonomy": rows, "tank_autonomy": tank}
+
+
+def radio_horizon_sensitivity(
+    tower_heights_m: tuple[float, ...] = (10.0, 30.0, 50.0, 100.0),
+    receiver_height_m: float = 1.5,
+    usable_radius_fractions: tuple[float, ...] = (0.5, 0.7, 1.0),
+    mean_transmitters_in_range: tuple[int, ...] = (4, 6),
+) -> dict[str, object]:
+    """Radio-horizon ceiling on the mobile layer's rural spacing.
+
+    Exact geometry with the standard 4/3-Earth refraction model:
+    horizon distance from height h is sqrt(2 * R_eff * h + h^2),
+    and tower and receiver horizons add. A positioning fix needs
+    several transmitters in range at once (four minimum for
+    pseudoranges, six for redundancy), so on a square grid of
+    spacing s the mean count inside radius R is pi * R^2 / s^2,
+    which caps s for any target mean count. Tower and receiver
+    heights and the usable-radius fractions are stated assumptions
+    for sensitivity, not a survey of any real network.
+
+    What it shows: an assumed 30 m tower and a receiver at 1.5 m
+    have a combined horizon of about 27.6 km, so even if the whole
+    horizon were usable -- it is not: terrain, Fresnel clearance,
+    link budget and non-line-of-sight paths all shrink the usable
+    radius -- a mean of six transmitters in range caps spacing at
+    about 20.0 km, roughly 250 sites per 100,000 km2; at an assumed
+    50% usable fraction that becomes about 10.0 km and about 1,001
+    sites. Quadrupling tower height to 100 m only stretches the
+    horizon to about 46.3 km (square-root law). The horizon is a
+    ceiling on spacing, never a coverage promise: rural coverage
+    claims must state assumed heights, usable-radius evidence and
+    the mean (and worst-case) transmitter count, not a radius.
+    """
+    if any(height <= 0 for height in tower_heights_m):
+        raise ValueError("tower heights must be positive")
+    if receiver_height_m <= 0:
+        raise ValueError("receiver height must be positive")
+    if any(not 0 < fraction <= 1 for fraction in usable_radius_fractions):
+        raise ValueError("usable radius fractions must be in (0, 1]")
+    if any(count <= 0 for count in mean_transmitters_in_range):
+        raise ValueError("transmitter counts must be positive")
+
+    effective_earth_radius_km = 6371.0 * 4.0 / 3.0
+
+    def horizon_km(height_m: float) -> float:
+        height_km = height_m / 1000.0
+        return math.sqrt(
+            2.0 * effective_earth_radius_km * height_km + height_km**2
+        )
+
+    receiver_horizon_km = horizon_km(receiver_height_m)
+    rows: list[dict[str, object]] = []
+    for tower_m in tower_heights_m:
+        combined_km = horizon_km(tower_m) + receiver_horizon_km
+        for fraction in usable_radius_fractions:
+            usable_km = combined_km * fraction
+            for count in mean_transmitters_in_range:
+                spacing_km = usable_km * math.sqrt(math.pi / count)
+                rows.append(
+                    {
+                        "scenario": (
+                            f"tower_{tower_m:g}_m_usable_{fraction:g}"
+                            f"_mean_{count}"
+                        ),
+                        "tower_height_m": tower_m,
+                        "combined_horizon_km": round(combined_km, 2),
+                        "usable_radius_fraction": fraction,
+                        "usable_radius_km": round(usable_km, 2),
+                        "mean_transmitters_in_range": count,
+                        "max_grid_spacing_km": round(spacing_km, 2),
+                        "sites_per_100k_km2": round(
+                            100_000.0 / spacing_km**2, 1
+                        ),
+                    }
+                )
+    return {"spacing": rows}
+
+
+def offline_map_storage_sensitivity(
+    zoom_levels: tuple[int, ...] = (12, 14, 16),
+    areas_km2: tuple[float, ...] = (1_000.0, 100_000.0, 8_500_000.0),
+    assumed_tile_kb: tuple[float, ...] = (10.0, 30.0, 100.0),
+    latitude_degrees: float = 15.0,
+) -> dict[str, object]:
+    """Storage cost of offline map packs, by zoom, area and tile size.
+
+    Exact tile geometry: at zoom z a standard web-map tile spans
+    Earth circumference / 2**z at the equator, shrunk by cos(latitude)
+    on the ground, so tile ground area falls by 4x per zoom level and
+    the tile count for a fixed area rises by 4x. Areas, latitude and
+    average compressed tile sizes are stated assumptions for
+    sensitivity, not a measurement of any real map pack: real packs
+    vary hugely because dense urban tiles are far larger than empty
+    rural ones, bounding boxes include water and neighbouring
+    territory, and vector packs need not store every tile. The
+    pyramid column multiplies the top zoom by 4/3, the exact sum of
+    all lower zooms (1 + 1/4 + 1/16 + ...).
+
+    What it shows: at an assumed 30 kB per tile, a Brazil-scale
+    assumed area of 8,500,000 km2 is about 2.86 GB at zoom 12
+    (3.81 GB with the pyramid) but about 45.68 GB at zoom 14
+    (60.91 GB with the pyramid) -- a national street-level pack is
+    not a phone download, and certainly not a crisis-time download.
+    The same assumed tile size makes an assumed 100,000 km2 region
+    about 0.54 GB at zoom 14 and an assumed 1,000 km2 city about
+    86 MB at zoom 16. Offline maps therefore have to be tiered
+    (national overview, regional mid-zoom, municipal/corridor
+    high-zoom), pre-positioned before a crisis, and quoted with
+    zoom, area, measured bytes and data date -- never as an
+    unqualified "offline map of Brazil".
+    """
+    if any(zoom < 0 for zoom in zoom_levels):
+        raise ValueError("zoom levels must be non-negative")
+    if any(area <= 0 for area in areas_km2):
+        raise ValueError("areas must be positive")
+    if any(size <= 0 for size in assumed_tile_kb):
+        raise ValueError("tile sizes must be positive")
+    if not 0 <= latitude_degrees < 90:
+        raise ValueError("latitude must be in [0, 90)")
+
+    earth_circumference_km = 40_075.016686
+    rows: list[dict[str, object]] = []
+    for zoom in zoom_levels:
+        tile_side_km = (
+            earth_circumference_km
+            / 2**zoom
+            * math.cos(math.radians(latitude_degrees))
+        )
+        tile_area_km2 = tile_side_km**2
+        for area_km2 in areas_km2:
+            tiles = area_km2 / tile_area_km2
+            for tile_kb in assumed_tile_kb:
+                storage_gb = tiles * tile_kb / 1_000_000.0
+                rows.append(
+                    {
+                        "scenario": (
+                            f"zoom_{zoom}_area_{area_km2:.0f}_km2"
+                            f"_tile_{tile_kb:g}_kb"
+                        ),
+                        "zoom": zoom,
+                        "area_km2": area_km2,
+                        "tile_side_km": round(tile_side_km, 3),
+                        "tiles": round(tiles),
+                        "assumed_tile_kb": tile_kb,
+                        "storage_gb_top_zoom": round(storage_gb, 3),
+                        "storage_gb_with_pyramid": round(
+                            storage_gb * 4.0 / 3.0, 3
+                        ),
+                    }
+                )
+    return {"packs": rows}
+
+
+def handset_battery_sensitivity(
+    usable_battery_wh: float = 12.0,
+    screen_on_power_w: float = 2.5,
+    continuous_power_w: float = 0.4,
+    fix_power_w: float = 0.4,
+    fix_seconds: float = 5.0,
+    idle_power_w: float = 0.02,
+    fix_intervals_seconds: tuple[float, ...] = (10.0, 30.0, 60.0, 300.0),
+) -> dict[str, object]:
+    """Handset battery endurance by positioning mode in a crisis.
+
+    Exact energy arithmetic: endurance hours = usable watt-hours /
+    average watts. A duty-cycled mode averages an assumed fix burst
+    (fix_power_w for fix_seconds) with assumed idle draw over the
+    rest of the interval. Battery size and every power figure are
+    stated assumptions for sensitivity, not measurements of any real
+    handset: real draw varies with screen brightness, radio
+    conditions, temperature, battery age and everything else the
+    phone is doing, and the idle assumption dominates the
+    duty-cycled rows.
+
+    What it shows: at an assumed 12 Wh usable, screen-on navigation
+    at an assumed 2.5 W lasts about 4.8 hours -- the screen, not
+    the positioning, is the load -- screen-off continuous
+    positioning at an assumed 0.4 W about 30 hours, and an assumed
+    5-second fix every 60 seconds about 232 hours (about 9.7 days),
+    falling to about 57 hours at a 10-second interval. An emergency
+    mode that keeps the screen lit therefore dies the same day,
+    while a screen-off, duty-cycled mode is measured in days; the
+    interval is then a trade against dead-reckoning drift and
+    position age, not a free saving. Battery claims must publish
+    measured energy per fix and hours at a stated starting charge,
+    per mode -- never an unqualified "low consumption".
+    """
+    if usable_battery_wh <= 0:
+        raise ValueError("usable battery must be positive")
+    if min(screen_on_power_w, continuous_power_w, fix_power_w) <= 0:
+        raise ValueError("mode powers must be positive")
+    if fix_seconds <= 0 or idle_power_w < 0:
+        raise ValueError("fix seconds must be positive, idle non-negative")
+    if any(interval <= fix_seconds for interval in fix_intervals_seconds):
+        raise ValueError("fix intervals must exceed the fix duration")
+
+    def row(scenario: str, average_power_w: float) -> dict[str, object]:
+        hours = usable_battery_wh / average_power_w
+        return {
+            "scenario": scenario,
+            "average_power_w": round(average_power_w, 4),
+            "endurance_hours": round(hours, 1),
+            "endurance_days": round(hours / 24.0, 2),
+            "percent_per_hour": round(100.0 / hours, 2),
+        }
+
+    rows = [
+        row("screen_on_navigation", screen_on_power_w),
+        row("screen_off_continuous", continuous_power_w),
+    ]
+    for interval in fix_intervals_seconds:
+        average = (
+            fix_power_w * fix_seconds
+            + idle_power_w * (interval - fix_seconds)
+        ) / interval
+        rows.append(row(f"duty_cycled_fix_every_{interval:g}_s", average))
+    fix_energy_wh = fix_power_w * fix_seconds / 3600.0
+    return {
+        "modes": rows,
+        "fix_energy_mwh": round(fix_energy_wh * 1000.0, 3),
+        "fixes_per_charge": round(usable_battery_wh / fix_energy_wh),
+    }
+
+
+def assistance_data_staleness_sensitivity(
+    drift_ppb_values: tuple[float, ...] = (0.1, 1.0, 10.0, 100.0),
+    range_budgets_m: tuple[float, ...] = (10.0, 30.0),
+    correction_ages_seconds: tuple[float, ...] = (1.0, 10.0, 60.0, 300.0),
+    reference_drift_ppb: float = 10.0,
+) -> dict[str, object]:
+    """How old transmitter clock corrections may get before they
+    spend the whole range-error budget.
+
+    Assistance data carries each transmitter's clock correction;
+    between refreshes the true clock drifts away from the broadcast
+    value at the transmitter's residual drift rate, so the range
+    error grows linearly with correction age: error = c * drift *
+    age (1 ppb of drift is exactly 1 ns of clock error per second).
+    Drift rates, budgets and ages are stated assumptions for
+    sensitivity, not measurements of any real transmitter: real
+    residuals depend on the oscillator class, steering loop and
+    temperature, and a well-steered transmitter may sit far below
+    the worst row.
+
+    What it shows: a 10 m range budget is only about 33.4 ns, so at
+    an assumed 10 ppb residual drift the correction may age only
+    about 3.3 seconds before it alone spends the budget, and a
+    one-minute-old correction is about 180 m of range error; even
+    the 30 m budget (about 100 ns) allows only about 10 seconds at
+    10 ppb. Only sub-ppb residuals tolerate minute-scale refresh.
+    One honest softening: drift common to every transmitter is
+    absorbed by the receiver clock-bias estimate and hurts the time
+    output, not the position -- it is the differential drift
+    between transmitters that spends the position budget, so the
+    specification that matters is differential residual drift and
+    correction age per transmitter, published together.
+    """
+    if any(drift <= 0 for drift in drift_ppb_values) or reference_drift_ppb <= 0:
+        raise ValueError("drift rates must be positive")
+    if any(budget <= 0 for budget in range_budgets_m):
+        raise ValueError("range budgets must be positive")
+    if any(age < 0 for age in correction_ages_seconds):
+        raise ValueError("correction ages must be non-negative")
+
+    max_age_rows = []
+    for budget_m in range_budgets_m:
+        budget_ns = budget_m / SPEED_OF_LIGHT_M_S * 1e9
+        for drift_ppb in drift_ppb_values:
+            max_age_rows.append({
+                "range_budget_m": budget_m,
+                "budget_ns": round(budget_ns, 2),
+                "assumed_drift_ppb": drift_ppb,
+                "max_correction_age_seconds": round(budget_ns / drift_ppb, 2),
+            })
+    age_rows = []
+    for age in correction_ages_seconds:
+        error_ns = reference_drift_ppb * age
+        age_rows.append({
+            "correction_age_seconds": age,
+            "assumed_drift_ppb": reference_drift_ppb,
+            "clock_error_ns": round(error_ns, 1),
+            "range_error_m": round(error_ns * 1e-9 * SPEED_OF_LIGHT_M_S, 1),
+        })
+    return {"max_correction_age": max_age_rows, "error_by_age": age_rows}
+
+
+
+def eloran_skywave_separation_sensitivity(
+    distances_km: tuple[float, ...] = (100.0, 300.0, 500.0, 800.0, 1000.0, 1500.0),
+    reflection_heights_km: tuple[float, ...] = (70.0, 90.0, 110.0),
+    clean_windows_us: tuple[float, ...] = (30.0, 50.0, 100.0),
+    reference_height_km: float = 90.0,
+) -> dict[str, object]:
+    """Groundwave/skywave arrival separation vs. distance (geometry).
+
+    The useful eLoran signal is the groundwave; when an ionospheric
+    reflection is present (the night-time concern), a skywave copy
+    arrives later by the extra path length of the reflected route.
+    Flat-earth single-hop geometry gives that extra path exactly:
+    2*sqrt((d/2)^2 + h^2) - d, for ground distance d and assumed
+    reflection height h. Heights, distances and clean-window widths
+    are stated assumptions for sensitivity, not measurements: the
+    real reflection height and skywave strength vary with time,
+    season and solar conditions, Earth curvature is ignored, and
+    this says nothing about how strong the skywave is -- only how
+    much time separation geometry leaves the receiver to gate it
+    out.
+
+    What it shows: separation shrinks with distance, so the far
+    edge of coverage is exactly where groundwave and skywave are
+    hardest to tell apart. At an assumed 90 km reflection height
+    the skywave trails by about 353 us at 100 km but only about
+    54 us at 1,000 km and about 36 us at 1,500 km. Inverted: if a
+    receiver design needs an assumed 50 us of clean groundwave
+    before the skywave arrives, geometry alone caps the usable
+    radius near 1,073 km at that height (about 646 km if the
+    reflection sits at an assumed 70 km); an assumed 100 us window
+    caps it near 525 km. A coverage circle drawn from daytime or
+    groundwave-only range therefore overstates the night service
+    area unless the receiver's gating window and the measured
+    day/night difference per distance stratum are published.
+    """
+    if any(d <= 0 for d in distances_km):
+        raise ValueError("distances must be positive")
+    if any(h <= 0 for h in reflection_heights_km) or reference_height_km <= 0:
+        raise ValueError("reflection heights must be positive")
+    if any(w <= 0 for w in clean_windows_us):
+        raise ValueError("clean windows must be positive")
+
+    separation_rows = []
+    for distance_km in distances_km:
+        row: dict[str, object] = {"distance_km": distance_km}
+        for height_km in reflection_heights_km:
+            extra_km = 2.0 * ((distance_km / 2.0) ** 2 + height_km ** 2) ** 0.5 - distance_km
+            row[f"delay_us_h{int(height_km)}"] = round(extra_km * 1000.0 / SPEED_OF_LIGHT_M_S * 1e6, 1)
+        extra_ref_km = (
+            2.0 * ((distance_km / 2.0) ** 2 + reference_height_km ** 2) ** 0.5 - distance_km
+        )
+        row["extra_path_km_reference"] = round(extra_ref_km, 2)
+        separation_rows.append(row)
+
+    # Invert the geometry: extra path e for a clean window w gives
+    # max distance d = (4h^2 - e^2) / (2e).
+    radius_rows = []
+    for window_us in clean_windows_us:
+        extra_km = window_us * 1e-6 * SPEED_OF_LIGHT_M_S / 1000.0
+        row = {"assumed_clean_window_us": window_us}
+        for height_km in reflection_heights_km:
+            max_distance_km = (4.0 * height_km ** 2 - extra_km ** 2) / (2.0 * extra_km)
+            row[f"max_radius_km_h{int(height_km)}"] = round(max_distance_km, 1)
+        radius_rows.append(row)
+
+    return {"separation_by_distance": separation_rows, "max_radius_by_window": radius_rows}
+
+
+def eloran_groundwave_attenuation_sensitivity(
+    attenuation_db_per_100km_values: tuple[float, ...] = (0.0, 1.0, 2.0, 3.0, 4.0),
+    reference_distance_km: float = 100.0,
+    assumed_margin_db: float = 40.0,
+    target_radius_km: float = 1_000.0,
+) -> dict[str, object]:
+    """Usable eLoran radius vs. groundwave attenuation over land.
+
+    The groundwave loses strength with distance twice over: geometric
+    spreading (20*log10(d/d0) dB beyond a reference distance d0) and
+    extra attenuation over the ground it travels, which depends on
+    ground conductivity along the path -- sea water and wet lowland
+    carry the signal far, dry or rocky ground eats it. This model
+    adds an assumed linear attenuation term, alpha dB per 100 km
+    beyond d0, and solves for the radius where total loss spends an
+    assumed field-strength margin above the receiver threshold at
+    d0. Margin, reference distance and alpha values are stated
+    assumptions for sensitivity, not measurements of Brazilian soil:
+    real attenuation is not linear in distance, varies with season
+    and moisture, and must be measured path by path before any
+    radius is promised.
+
+    What it shows: attenuation, not spreading, sets the radius. With
+    an assumed 40 dB margin at 100 km, spreading alone (alpha = 0)
+    would reach about 10,000 km -- a bound, not a coverage claim --
+    while an assumed 1 dB/100 km caps the radius near 1,660 km,
+    2 dB/100 km near 1,070 km, 3 dB/100 km near 823 km and
+    4 dB/100 km near 683 km. Fed into the triple-coverage station
+    lower bound, that is roughly 4, 10, 17 or 25 stations: the
+    station count roughly doubles between the 2 and 4 dB/100 km
+    assumptions, so a national station count quoted before Brazilian
+    path attenuation is measured is a guess wearing a uniform.
+    Buying the radius back with transmitter power is not a way out:
+    holding an assumed 1,000 km target against 2 dB/100 km of extra
+    attenuation needs about 63x the power of the spreading-only
+    case, and about 501x at 3 dB/100 km. The plan therefore
+    publishes usable radius per path class (coast, wet lowland, dry
+    interior, rocky shield), measures field strength along
+    representative Brazilian paths per season in the pilot, and only
+    then fixes station count and spacing.
+    """
+    if any(alpha < 0 for alpha in attenuation_db_per_100km_values):
+        raise ValueError("attenuation values must be non-negative")
+    if reference_distance_km <= 0 or target_radius_km <= reference_distance_km:
+        raise ValueError("distances must be positive and target beyond reference")
+    if assumed_margin_db <= 0:
+        raise ValueError("margin must be positive")
+
+    def loss_db(distance_km: float, alpha: float) -> float:
+        return (
+            20.0 * math.log10(distance_km / reference_distance_km)
+            + alpha * (distance_km - reference_distance_km) / 100.0
+        )
+
+    rows = []
+    for alpha in attenuation_db_per_100km_values:
+        low, high = reference_distance_km, 1_000_000.0
+        for _ in range(200):
+            mid = (low + high) / 2.0
+            if loss_db(mid, alpha) < assumed_margin_db:
+                low = mid
+            else:
+                high = mid
+        max_radius_km = low
+        extra_loss_db = loss_db(target_radius_km, alpha) - loss_db(target_radius_km, 0.0)
+        rows.append({
+            "assumed_attenuation_db_per_100km": alpha,
+            "max_radius_km": round(max_radius_km, 1),
+            "station_lower_bound_triple_coverage": round(
+                estimate_eloran_stations(effective_radius_km=max_radius_km), 2
+            ),
+            "extra_loss_db_at_target_radius": round(extra_loss_db, 1),
+            "power_multiplier_to_hold_target_radius": round(
+                10.0 ** (extra_loss_db / 10.0), 1
+            ),
+        })
+    return {
+        "reference_distance_km": reference_distance_km,
+        "assumed_margin_db": assumed_margin_db,
+        "target_radius_km": target_radius_km,
+        "radius_by_attenuation": rows,
+    }
+
+
+def positioning_bandwidth_sensitivity(
+    bandwidths_mhz: tuple[float, ...] = (1.4, 5.0, 10.0, 20.0, 50.0, 100.0),
+    snr_db_values: tuple[float, ...] = (-10.0, 0.0, 10.0, 20.0),
+    range_targets_m: tuple[float, ...] = (30.0, 10.0, 3.0),
+) -> dict[str, object]:
+    """Thermal-noise timing floor vs. positioning-signal bandwidth.
+
+    For a flat occupied spectrum of width B, the RMS bandwidth is
+    B/sqrt(12) and the Cramer-Rao bound on one-way range from delay
+    estimation is c / (2*pi*B_rms*sqrt(2*SNR)), with SNR the
+    post-correlation signal-to-noise ratio. Bandwidths and SNR
+    values are stated assumptions for sensitivity, not measurements
+    of any operator, band or handset: real spectra are not flat,
+    real estimators do not reach the bound, and multipath/NLOS bias
+    -- covered separately in this plan -- sits on top of this floor
+    and usually dominates it. The bound is a floor, never a promised
+    accuracy. A second, cruder scale matters too: echoes closer
+    together than about c/B in path length cannot be separated at
+    all, however high the SNR, so they merge into bias.
+
+    What it shows: thermal noise is not the binding constraint for
+    wideband signals -- at an assumed 20 MHz and 0 dB the floor is
+    about 5.8 m, and at 100 MHz about 1.2 m -- but narrowband
+    signals at low SNR cannot time their way to metres: an assumed
+    1.4 MHz at -10 dB floors near 264 m, and even at 0 dB near
+    83 m. Inverted, a 10 m thermal floor needs about 11.7 MHz of
+    occupied bandwidth at an assumed 0 dB (about 3.7 MHz at 10 dB),
+    and a 3 m floor about 39 MHz at 0 dB. Echo separation tells the
+    same story from the multipath side: c/B is about 214 m at
+    1.4 MHz and about 15 m at 20 MHz, so reflections arriving
+    within that path difference are inseparable bias, not noise
+    averaging can remove. The plan therefore specifies, per stratum,
+    the occupied positioning bandwidth and the post-correlation SNR
+    actually delivered -- "5G" or "4G" alone names neither -- and
+    treats any metre-level claim from a narrowband, low-SNR signal
+    as disproved by arithmetic before the pilot starts.
+    """
+    if any(b <= 0 for b in bandwidths_mhz):
+        raise ValueError("bandwidths must be positive")
+    if any(t <= 0 for t in range_targets_m):
+        raise ValueError("range targets must be positive")
+
+    rows = []
+    for bandwidth_mhz in bandwidths_mhz:
+        rms_bandwidth_hz = bandwidth_mhz * 1e6 / math.sqrt(12.0)
+        row: dict[str, object] = {
+            "assumed_bandwidth_mhz": bandwidth_mhz,
+            "echo_separation_scale_m": round(
+                SPEED_OF_LIGHT_M_S / (bandwidth_mhz * 1e6), 2
+            ),
+        }
+        for snr_db in snr_db_values:
+            snr = 10.0 ** (snr_db / 10.0)
+            sigma_m = SPEED_OF_LIGHT_M_S / (
+                2.0 * math.pi * rms_bandwidth_hz * math.sqrt(2.0 * snr)
+            )
+            row[f"crlb_range_sigma_m_snr{int(snr_db)}db"] = round(sigma_m, 2)
+        rows.append(row)
+
+    required = []
+    for target_m in range_targets_m:
+        row = {"range_floor_target_m": target_m}
+        for snr_db in (0.0, 10.0):
+            snr = 10.0 ** (snr_db / 10.0)
+            rms_needed_hz = SPEED_OF_LIGHT_M_S / (
+                2.0 * math.pi * target_m * math.sqrt(2.0 * snr)
+            )
+            row[f"required_bandwidth_mhz_snr{int(snr_db)}db"] = round(
+                rms_needed_hz * math.sqrt(12.0) / 1e6, 2
+            )
+        required.append(row)
+
+    return {"floor_by_bandwidth": rows, "required_bandwidth": required}
+
+
+
+def jamming_denial_radius_sensitivity(
+    assumed_reference_denial_radius_m: float = 10_000.0,
+    signal_margin_db_values: tuple[float, ...] = (0.0, 20.0, 40.0, 60.0),
+    path_loss_exponents: tuple[float, ...] = (2.0, 3.0, 4.0),
+    assumed_reference_jammer_power_w: float = 1.0,
+    target_radii_m: tuple[float, ...] = (100.0, 1_000.0, 10_000.0),
+) -> dict[str, object]:
+    """Local-jamming denial radius vs. desired-signal margin.
+
+    Exact scaling arithmetic, not a propagation measurement. Start
+    from an assumed scenario: a jammer of assumed reference power
+    denies service out to an assumed reference radius against a
+    weak reference signal. If the desired terrestrial signal arrives
+    at the receiver stronger by an assumed margin of M dB, the same
+    jammer must come closer by a factor 10**(-M/(10*n)) to deliver
+    the same jammer-to-signal ratio, where n is the assumed
+    path-loss exponent (2 = free space; larger values stand for
+    obstructed urban paths, where the jammer also fades faster).
+    Restoring the original radius instead takes 10**(M/10) times
+    the jammer power, independent of n. Margins, exponents, the
+    reference radius and the reference power are stated assumptions
+    for sensitivity, not measurements of any band, transmitter or
+    receiver: real denial also depends on waveform, processing
+    gain, antennas and terrain, and a jammer close enough beats
+    any layer.
+
+    What it shows: a stronger terrestrial signal shrinks the
+    deniable area, it does not abolish denial. Against the assumed
+    10 km reference radius, an assumed +40 dB margin cuts the
+    denial radius to about 100 m at exponent 2 (about 464 m at
+    exponent 3, about 1 km at exponent 4), and the denied area at
+    exponent 2 falls from about 314 km2 to about 0.03 km2;
+    restoring the 10 km radius takes 10,000x the jammer power.
+    An assumed +60 dB margin cuts the exponent-2 radius to about
+    10 m. Inverted, denying an assumed 1 km radius takes an assumed
+    0.01 W against the weak reference but about 100 W against a
+    +40 dB signal and about 10 kW against +60 dB, under the same
+    assumed reference. The plan therefore publishes, per layer and
+    stratum, the measured desired-signal margin and denial-radius
+    scenarios with the exponent stated, plus interference
+    detection/localisation and a degraded mode -- "terrestrial"
+    must never be read as "immune", and a local jammer remains a
+    local, findable event rather than a regional outage.
+    """
+    if assumed_reference_denial_radius_m <= 0:
+        raise ValueError("reference denial radius must be positive")
+    if any(m < 0 for m in signal_margin_db_values):
+        raise ValueError("signal margins must be non-negative")
+    if any(n <= 0 for n in path_loss_exponents):
+        raise ValueError("path-loss exponents must be positive")
+    if assumed_reference_jammer_power_w <= 0:
+        raise ValueError("reference jammer power must be positive")
+    if any(r <= 0 for r in target_radii_m):
+        raise ValueError("target radii must be positive")
+
+    rows = []
+    for margin_db in signal_margin_db_values:
+        row: dict[str, object] = {
+            "assumed_signal_margin_db": margin_db,
+            "jammer_power_multiplier_to_restore_radius": round(
+                10.0 ** (margin_db / 10.0), 2
+            ),
+        }
+        for exponent in path_loss_exponents:
+            radius_m = assumed_reference_denial_radius_m * 10.0 ** (
+                -margin_db / (10.0 * exponent)
+            )
+            row[f"denial_radius_m_exponent{int(exponent)}"] = round(radius_m, 2)
+            if exponent == 2.0:
+                row["denied_area_km2_exponent2"] = round(
+                    math.pi * (radius_m / 1000.0) ** 2, 4
+                )
+        rows.append(row)
+
+    required = []
+    for target_m in target_radii_m:
+        row = {"target_denial_radius_m": target_m}
+        for margin_db in (0.0, 40.0, 60.0):
+            power_w = (
+                assumed_reference_jammer_power_w
+                * (target_m / assumed_reference_denial_radius_m) ** 2
+                * 10.0 ** (margin_db / 10.0)
+            )
+            row[f"required_jammer_power_w_margin{int(margin_db)}db"] = round(
+                power_w, 4
+            )
+        required.append(row)
+
+    return {"denial_radius_by_margin": rows, "required_jammer_power": required}
+
+
+def two_way_time_transfer_asymmetry_sensitivity(
+    assumed_refractive_index: float = 1.47,
+    fiber_asymmetry_m_values: tuple[float, ...] = (0.0, 1.0, 10.0, 100.0, 1000.0),
+    equipment_asymmetry_ns_values: tuple[float, ...] = (0.0, 20.0, 100.0, 200.0, 1000.0),
+    range_budgets_m: tuple[float, ...] = (3.0, 10.0, 30.0),
+    assumed_thermal_delay_ps_per_km_k: float = 40.0,
+    thermal_routes_km_k: tuple[tuple[float, float], ...] = (
+        (10.0, 1.0), (100.0, 1.0), (100.0, 10.0), (1000.0, 1.0), (1000.0, 10.0)
+    ),
+) -> dict[str, object]:
+    """Clock error from asymmetry in two-way time transfer (exact).
+
+    Two-way transfer cancels the common path delay only if forward and
+    reverse delays are equal: half their difference lands directly in
+    the estimated clock offset. Refractive index, asymmetry lengths,
+    equipment delays and the thermal coefficient are stated assumptions
+    for sensitivity, not measurements of any fiber route or equipment.
+    Same-fiber bidirectional links share most thermal delay; separate
+    fibers/routes need not.
+    """
+    if assumed_refractive_index < 1.0:
+        raise ValueError("refractive index must be at least 1")
+    if any(v < 0 for v in fiber_asymmetry_m_values):
+        raise ValueError("fiber asymmetries must be non-negative")
+    if any(v < 0 for v in equipment_asymmetry_ns_values):
+        raise ValueError("equipment asymmetries must be non-negative")
+    if any(v <= 0 for v in range_budgets_m):
+        raise ValueError("range budgets must be positive")
+    if assumed_thermal_delay_ps_per_km_k < 0:
+        raise ValueError("thermal coefficient must be non-negative")
+    if any(km <= 0 or dk < 0 for km, dk in thermal_routes_km_k):
+        raise ValueError("thermal routes need positive length, non-negative delta-T")
+
+    def row(asymmetry_ns: float) -> dict[str, float]:
+        error_ns = asymmetry_ns / 2.0
+        return {
+            "clock_error_ns": round(error_ns, 2),
+            "range_equivalent_m": round(error_ns * 1e-9 * SPEED_OF_LIGHT_M_S, 2),
+        }
+
+    fiber_rows = []
+    for length_m in fiber_asymmetry_m_values:
+        asym_ns = assumed_refractive_index * length_m / SPEED_OF_LIGHT_M_S * 1e9
+        fiber_rows.append({
+            "assumed_fiber_asymmetry_m": length_m,
+            "delay_asymmetry_ns": round(asym_ns, 2),
+            **row(asym_ns),
+        })
+    equipment_rows = []
+    for asym_ns in equipment_asymmetry_ns_values:
+        equipment_rows.append({
+            "assumed_equipment_asymmetry_ns": asym_ns,
+            **row(asym_ns),
+        })
+    budget_rows = []
+    for budget_m in range_budgets_m:
+        budget_rows.append({
+            "range_budget_m": budget_m,
+            "time_budget_ns": round(budget_m / SPEED_OF_LIGHT_M_S * 1e9, 2),
+            "max_fiber_asymmetry_m": round(2.0 * budget_m / assumed_refractive_index, 2),
+            "max_equipment_asymmetry_ns": round(
+                2.0 * budget_m / SPEED_OF_LIGHT_M_S * 1e9, 2),
+        })
+    thermal_rows = []
+    for route_km, delta_k in thermal_routes_km_k:
+        asym_ns = assumed_thermal_delay_ps_per_km_k * 1e-3 * route_km * delta_k
+        thermal_rows.append({
+            "assumed_route_km": route_km,
+            "assumed_differential_temperature_k": delta_k,
+            "delay_asymmetry_ns": round(asym_ns, 2),
+            **row(asym_ns),
+        })
+    return {
+        "fiber_asymmetry": fiber_rows,
+        "equipment_asymmetry": equipment_rows,
+        "asymmetry_budgets": budget_rows,
+        "separate_fiber_thermal": thermal_rows,
+    }
+
+
+def receiver_dynamic_range_sensitivity(
+    distance_ratios: tuple[float, ...] = (10.0, 30.0, 100.0, 300.0, 1000.0),
+    path_loss_exponents: tuple[float, ...] = (2.0, 3.0, 3.5, 4.0),
+    dynamic_range_budgets_db: tuple[float, ...] = (40.0, 60.0, 80.0),
+    assumed_near_far_db: float = 70.0,
+    assumed_suppression_db_values: tuple[float, ...] = (20.0, 30.0, 40.0, 50.0, 60.0),
+) -> dict[str, object]:
+    """Near-far dynamic range a receiver must span (exact scaling).
+
+    A fix needs several transmitters at once, but the nearest can be
+    orders of magnitude closer than the farthest still needed for
+    geometry/redundancy. With equal transmit power and an assumed
+    path-loss exponent n, the received-power spread is
+    10*n*log10(far/near) dB. That spread must fit the receiver chain
+    (gain control, converter effective bits at ~6.02 dB/bit) and any
+    code/time separation between transmitters: residual interference
+    from the near transmitter is the spread minus the assumed
+    suppression. Ratios, exponents, budgets and suppression are stated
+    assumptions for sensitivity, not measurements of any handset,
+    transmitter or band; real spreads also depend on transmit power
+    differences, antennas, shadowing and muting/power-control design.
+    """
+    if any(r < 1 for r in distance_ratios):
+        raise ValueError("distance ratios must be at least 1")
+    if any(n <= 0 for n in path_loss_exponents):
+        raise ValueError("path-loss exponents must be positive")
+    if any(b <= 0 for b in dynamic_range_budgets_db):
+        raise ValueError("dynamic-range budgets must be positive")
+    if assumed_near_far_db < 0:
+        raise ValueError("assumed near-far spread must be non-negative")
+    if any(v < 0 for v in assumed_suppression_db_values):
+        raise ValueError("suppression values must be non-negative")
+
+    import math as _math
+    spread_rows = []
+    for ratio in distance_ratios:
+        row = {"assumed_far_near_distance_ratio": ratio}
+        for n in path_loss_exponents:
+            spread_db = 10.0 * n * _math.log10(ratio)
+            row[f"spread_db_exponent_{n}"] = round(spread_db, 2)
+            row[f"converter_bits_exponent_{n}"] = _math.ceil(
+                (spread_db - 1.76) / 6.02) if spread_db > 1.76 else 1
+        spread_rows.append(row)
+    budget_rows = []
+    for budget_db in dynamic_range_budgets_db:
+        row = {"dynamic_range_budget_db": budget_db,
+               "converter_bits_for_budget": _math.ceil((budget_db - 1.76) / 6.02)}
+        for n in path_loss_exponents:
+            row[f"max_distance_ratio_exponent_{n}"] = round(
+                10.0 ** (budget_db / (10.0 * n)), 2)
+        budget_rows.append(row)
+    suppression_rows = []
+    for suppression_db in assumed_suppression_db_values:
+        suppression_rows.append({
+            "assumed_near_far_db": assumed_near_far_db,
+            "assumed_suppression_db": suppression_db,
+            "residual_interference_above_far_signal_db": round(
+                assumed_near_far_db - suppression_db, 2),
+        })
+    return {
+        "power_spread_by_distance_ratio": spread_rows,
+        "max_ratio_by_dynamic_range_budget": budget_rows,
+        "residual_interference_by_suppression": suppression_rows,
+    }
+
+
+
+def indoor_penetration_sensitivity(
+    penetration_loss_db_values: tuple[float, ...] = (0.0, 10.0, 20.0, 30.0, 40.0),
+    path_loss_exponents: tuple[float, ...] = (2.0, 3.0, 3.5, 4.0),
+    assumed_outdoor_usable_radius_m: float = 1_000.0,
+    assumed_outdoor_mean_usable_transmitters: float = 10.0,
+    assumed_outdoor_fix_time_s: float = 0.1,
+) -> dict[str, object]:
+    """What building penetration loss does to an outdoor layer (exact).
+
+    An extra penetration loss L (dB) on every path shrinks the usable
+    radius by 10^(-L/(10*n)) at assumed path-loss exponent n, and the
+    covered area -- hence the mean number of usable transmitters at
+    uniform density -- by the square of that factor. The chance of
+    still having the four-transmitter 2D minimum uses a Poisson count
+    at that reduced mean (uniform, independent placement; real sites
+    cluster, so this is a sensitivity bound, not a survey). Buying the
+    loss back costs 10^(L/10) in transmit power, or the same factor in
+    averaging/integration time at fixed power. Losses, exponents,
+    radius, mean count and fix time are stated assumptions, not
+    measurements of any building, band or handset; real penetration
+    varies with material, floor, frequency and openings, and the
+    surviving paths are usually the reflected (NLOS) ones.
+    """
+    if any(v < 0 for v in penetration_loss_db_values):
+        raise ValueError("penetration losses must be non-negative")
+    if any(n <= 0 for n in path_loss_exponents):
+        raise ValueError("path-loss exponents must be positive")
+    if assumed_outdoor_usable_radius_m <= 0:
+        raise ValueError("outdoor usable radius must be positive")
+    if assumed_outdoor_mean_usable_transmitters <= 0:
+        raise ValueError("outdoor mean usable transmitters must be positive")
+    if assumed_outdoor_fix_time_s <= 0:
+        raise ValueError("outdoor fix time must be positive")
+
+    import math as _math
+
+    rows = []
+    for loss_db in penetration_loss_db_values:
+        row: dict[str, object] = {"assumed_penetration_loss_db": loss_db}
+        for n in path_loss_exponents:
+            radius_factor = 10.0 ** (-loss_db / (10.0 * n))
+            area_factor = radius_factor ** 2
+            mean_usable = assumed_outdoor_mean_usable_transmitters * area_factor
+            prob_at_least_four = 1.0 - sum(
+                _math.exp(-mean_usable) * mean_usable ** k / _math.factorial(k)
+                for k in range(4)
+            )
+            row[f"radius_factor_exponent_{n}"] = round(radius_factor, 4)
+            row[f"usable_radius_m_exponent_{n}"] = round(
+                assumed_outdoor_usable_radius_m * radius_factor, 1)
+            row[f"area_factor_exponent_{n}"] = round(area_factor, 4)
+            row[f"mean_usable_transmitters_exponent_{n}"] = round(mean_usable, 3)
+            row[f"prob_at_least_four_usable_exponent_{n}"] = round(
+                prob_at_least_four, 4)
+        compensation_factor = 10.0 ** (loss_db / 10.0)
+        row["compensation_power_factor"] = round(compensation_factor, 1)
+        row["integration_time_s_at_fixed_power"] = round(
+            assumed_outdoor_fix_time_s * compensation_factor, 2)
+        rows.append(row)
+    return {"by_penetration_loss": rows}
+
+
+def timestamp_quantization_sensitivity(
+    quantization_steps_ns: tuple[float, ...] = (1.0, 10.0, 33.0, 100.0, 1000.0),
+    sigma_allocations_m: tuple[float, ...] = (1.0, 3.0, 10.0),
+    assumed_averaging_counts: tuple[int, ...] = (1, 10, 100),
+) -> dict[str, object]:
+    """Range error floor from finite timestamp granularity.
+
+    Exact uniform-quantization arithmetic, not a measurement of any
+    handset, transmitter or clock. A timestamp recorded in steps of q
+    carries a uniform error on [-q/2, q/2] with sigma q/sqrt(12); in a
+    one-way pseudorange that is c*q/sqrt(12) metres of range sigma
+    before any radio noise, multipath or synchronisation error, with a
+    peak of c*q/2. A two-way (round-trip) range differences two such
+    timestamps and halves, giving c*q/sqrt(24). Averaging N readings
+    divides sigma by sqrt(N) only if the quantization phases are
+    independent; a clock phase-locked to the measurement epoch repeats
+    the same rounding every time and averaging buys nothing, so the
+    averaged rows are an independence assumption, not a promise.
+    Steps and allocations are stated assumptions: real interfaces must
+    declare their actual timestamp step, where in the chain the stamp
+    is taken, and whether sub-step interpolation is applied.
+    """
+    if any(q <= 0 for q in quantization_steps_ns):
+        raise ValueError("quantization steps must be positive")
+    if any(a <= 0 for a in sigma_allocations_m):
+        raise ValueError("sigma allocations must be positive")
+    if any(n < 1 for n in assumed_averaging_counts):
+        raise ValueError("averaging counts must be at least 1")
+
+    import math as _math
+
+    c = 299_792_458.0
+    rows = []
+    for step_ns in quantization_steps_ns:
+        step_s = step_ns * 1e-9
+        one_way_sigma_m = c * step_s / _math.sqrt(12.0)
+        row: dict[str, object] = {
+            "assumed_quantization_step_ns": step_ns,
+            "one_way_range_sigma_m": round(one_way_sigma_m, 3),
+            "one_way_range_peak_m": round(c * step_s / 2.0, 2),
+            "two_way_range_sigma_m": round(c * step_s / _math.sqrt(24.0), 3),
+        }
+        for n in assumed_averaging_counts:
+            row[f"one_way_sigma_m_averaged_{n}_independent"] = round(
+                one_way_sigma_m / _math.sqrt(n), 3)
+        rows.append(row)
+    budget_rows = []
+    for allocation_m in sigma_allocations_m:
+        budget_rows.append({
+            "sigma_allocation_m": allocation_m,
+            "max_one_way_step_ns": round(
+                allocation_m * _math.sqrt(12.0) / c * 1e9, 2),
+            "max_two_way_step_ns": round(
+                allocation_m * _math.sqrt(24.0) / c * 1e9, 2),
+        })
+    return {"by_quantization_step": rows, "step_budget_by_allocation": budget_rows}
+
+
+def air_refractivity_sensitivity(
+    assumed_refractivity_ppm: float = 300.0,
+    assumed_ranges_km: tuple[float, ...] = (1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0),
+    assumed_residual_ppm: tuple[float, ...] = (5.0, 10.0, 30.0, 50.0),
+    range_budgets_m: tuple[float, ...] = (1.0, 3.0, 10.0),
+    assumed_pressure_hpa: float = 1013.0,
+    assumed_temperature_k: float = 288.0,
+) -> dict[str, object]:
+    """Range bias from air refractivity: the signal travels slower than c.
+
+    Exact scaling arithmetic, not a measurement of any path or climate.
+    Air has refractive index n = 1 + N*1e-6 with N of a few hundred
+    (stated assumption, default 300); a range computed with vacuum c is
+    too long by N*1e-6 * range, i.e. about 0.3 m per kilometre at the
+    assumed N. Correcting with a standard/assumed N leaves the residual
+    delta-N times range. The dry-air term N_dry = 77.6*P/T (P in hPa,
+    T in K) gives the weather sensitivity of the assumed state; the
+    humidity term is additional and is not modelled here. These are
+    per-range biases before the estimator: a part common to all ranges
+    can be absorbed by a receiver clock-bias term, so what reaches the
+    position is chiefly the differential part across transmitters at
+    different ranges and through different air. Two-way ranging does
+    not cancel it: both directions slow by the same fraction.
+    """
+    if assumed_refractivity_ppm < 0:
+        raise ValueError("refractivity must be non-negative")
+    if any(r <= 0 for r in assumed_ranges_km):
+        raise ValueError("ranges must be positive")
+    if any(d < 0 for d in assumed_residual_ppm):
+        raise ValueError("residual refractivity must be non-negative")
+    if any(b <= 0 for b in range_budgets_m):
+        raise ValueError("range budgets must be positive")
+    if assumed_pressure_hpa <= 0 or assumed_temperature_k <= 0:
+        raise ValueError("pressure and temperature must be positive")
+
+    rows = []
+    for range_km in assumed_ranges_km:
+        row: dict[str, object] = {
+            "assumed_range_km": range_km,
+            "uncorrected_bias_m": round(
+                assumed_refractivity_ppm * 1e-6 * range_km * 1000.0, 3),
+        }
+        for delta in assumed_residual_ppm:
+            row[f"residual_bias_m_delta_{delta:g}_ppm"] = round(
+                delta * 1e-6 * range_km * 1000.0, 3)
+        rows.append(row)
+    budget_rows = []
+    for budget_m in range_budgets_m:
+        row = {
+            "range_budget_m": budget_m,
+            "max_range_km_uncorrected": round(
+                budget_m / (assumed_refractivity_ppm * 1e-6) / 1000.0, 2)
+            if assumed_refractivity_ppm else None,
+        }
+        for delta in assumed_residual_ppm:
+            row[f"max_range_km_delta_{delta:g}_ppm"] = round(
+                budget_m / (delta * 1e-6) / 1000.0, 2) if delta else None
+        budget_rows.append(row)
+    n_dry = 77.6 * assumed_pressure_hpa / assumed_temperature_k
+    weather = {
+        "assumed_pressure_hpa": assumed_pressure_hpa,
+        "assumed_temperature_k": assumed_temperature_k,
+        "dry_refractivity_ppm": round(n_dry, 2),
+        "dN_dP_ppm_per_hpa": round(77.6 / assumed_temperature_k, 4),
+        "dN_dT_ppm_per_k": round(
+            -77.6 * assumed_pressure_hpa / assumed_temperature_k ** 2, 4),
+        "delta_ppm_for_plus_10_hpa": round(10 * 77.6 / assumed_temperature_k, 2),
+        "delta_ppm_for_plus_10_k": round(
+            -10 * 77.6 * assumed_pressure_hpa / assumed_temperature_k ** 2, 2),
+    }
+    return {"by_range": rows, "max_range_by_budget": budget_rows,
+            "weather_sensitivity": weather}
+
+
+def earth_rotation_sagnac_sensitivity(
+    assumed_latitude_deg: float = -15.0,
+    assumed_ranges_km: tuple[float, ...] = (1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 2000.0),
+    assumed_latitudes_deg: tuple[float, ...] = (0.0, -5.0, -15.0, -25.0, -33.0),
+    range_budgets_m: tuple[float, ...] = (0.1, 0.3, 1.0, 3.0),
+) -> dict[str, object]:
+    """Earth-rotation (Sagnac) term in one-way pseudoranges.
+
+    Exact first-order arithmetic, not a measurement. Transmitter and
+    receiver both rotate with the Earth, but the signal needs range/c
+    seconds in flight and the endpoints move during that time: a solver
+    that uses transmitter and receiver coordinates at the same epoch
+    (instead of emission vs reception epoch in a rotating frame) misses
+    a term of order v_rot * range / c, where v_rot is the surface
+    rotation speed at the latitude (omega * R_eq * cos(latitude), about
+    465 m/s at the equator). Only the east-west component of the path
+    projects at first order, so the table is the maximum (pure
+    east-west path); a north-south path has about zero first-order term,
+    and paths from opposite directions carry opposite signs, so the
+    differential across transmitters can reach twice the single-path
+    value while any common part hides in the receiver clock bias.
+    Brazil's low latitudes sit near the maximum of the cosine. The term
+    is millimetres on dense-mobile ranges and only reaches metres on
+    the long ranges of the low-frequency layer and in nanosecond-level
+    timing, which is exactly where it must be declared rather than
+    discovered.
+    """
+    if not -90.0 <= assumed_latitude_deg <= 90.0:
+        raise ValueError("latitude must be within [-90, 90]")
+    if any(not -90.0 <= lat <= 90.0 for lat in assumed_latitudes_deg):
+        raise ValueError("latitudes must be within [-90, 90]")
+    if any(r <= 0 for r in assumed_ranges_km):
+        raise ValueError("ranges must be positive")
+    if any(b <= 0 for b in range_budgets_m):
+        raise ValueError("range budgets must be positive")
+
+    omega_rad_s = 7.2921159e-5
+    equatorial_radius_m = 6_378_137.0
+
+    def surface_speed_m_s(latitude_deg: float) -> float:
+        return omega_rad_s * equatorial_radius_m * math.cos(
+            math.radians(latitude_deg))
+
+    v = surface_speed_m_s(assumed_latitude_deg)
+    rows = []
+    for range_km in assumed_ranges_km:
+        displacement_m = v * range_km * 1000.0 / SPEED_OF_LIGHT_M_S
+        rows.append({
+            "assumed_range_km": range_km,
+            "max_sagnac_range_term_m": round(displacement_m, 4),
+            "time_equivalent_ns": round(
+                displacement_m / SPEED_OF_LIGHT_M_S * 1e9, 3),
+            "propagation_time_ms": round(
+                range_km * 1000.0 / SPEED_OF_LIGHT_M_S * 1000.0, 4),
+        })
+    latitude_rows = []
+    for latitude_deg in assumed_latitudes_deg:
+        speed = surface_speed_m_s(latitude_deg)
+        latitude_rows.append({
+            "assumed_latitude_deg": latitude_deg,
+            "surface_rotation_speed_m_s": round(speed, 2),
+            "max_term_at_1000_km_m": round(
+                speed * 1_000_000.0 / SPEED_OF_LIGHT_M_S, 3),
+        })
+    budget_rows = [{
+        "range_budget_m": budget_m,
+        "max_range_km_uncorrected_east_west": round(
+            budget_m * SPEED_OF_LIGHT_M_S / v / 1000.0, 2) if v else None,
+    } for budget_m in range_budgets_m]
+    return {
+        "assumed_latitude_deg": assumed_latitude_deg,
+        "surface_rotation_speed_m_s": round(v, 2),
+        "by_range": rows,
+        "by_latitude": latitude_rows,
+        "max_range_by_budget": budget_rows,
+        "opposite_direction_differential_at_1000_km_m": round(
+            2.0 * v * 1_000_000.0 / SPEED_OF_LIGHT_M_S, 3),
+    }
+
+
+
+def earth_curvature_sensitivity(
+    assumed_earth_radius_km: float = 6371.0,
+    assumed_surface_distances_km: tuple[float, ...] = (
+        1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 2000.0),
+    range_budgets_m: tuple[float, ...] = (0.1, 1.0, 10.0),
+) -> dict[str, object]:
+    """Earth curvature: surface arc vs straight chord vs tangent plane.
+
+    Exact spherical geometry, not a measurement. A line-of-sight radio
+    range is the straight chord between endpoints, while a groundwave
+    delay follows (approximately) the surface arc, and a flat local
+    tangent-plane solver places a distant transmitter at the receiver's
+    height instead of below the tangent plane. The three lengths agree
+    to millimetres on dense-mobile ranges and diverge by metres to
+    kilometres on long ranges: arc minus chord grows with distance
+    cubed (about 1.03 m at an assumed 100 km, about 1,026 m at an
+    assumed 1,000 km), and the tangent-plane drop grows with distance
+    squared (about 7.85 m already at an assumed 10 km, about 785 m at
+    100 km), which also sets the depression angle of a distant
+    transmitter below the local horizontal. Mixing conventions -- arc
+    distances in a chord solver, chord ranges for a groundwave, or a
+    flat plane beyond a few kilometres -- is therefore a range-model
+    error with a known sign and size, not noise. Ellipticity, terrain
+    and antenna heights are ignored; the assumed spherical radius is a
+    stated sensitivity input.
+    """
+    if assumed_earth_radius_km <= 0:
+        raise ValueError("earth radius must be positive")
+    if any(d <= 0 for d in assumed_surface_distances_km):
+        raise ValueError("surface distances must be positive")
+    if any(b <= 0 for b in range_budgets_m):
+        raise ValueError("range budgets must be positive")
+
+    radius_m = assumed_earth_radius_km * 1000.0
+
+    def arc_minus_chord_m(distance_m: float) -> float:
+        return distance_m - 2.0 * radius_m * math.sin(
+            distance_m / (2.0 * radius_m))
+
+    rows = []
+    for distance_km in assumed_surface_distances_km:
+        distance_m = distance_km * 1000.0
+        rows.append({
+            "assumed_surface_distance_km": distance_km,
+            "arc_minus_chord_m": round(arc_minus_chord_m(distance_m), 4),
+            "tangent_plane_drop_m": round(
+                radius_m * (1.0 - math.cos(distance_m / radius_m)), 2),
+            "depression_angle_deg": round(
+                math.degrees(distance_m / (2.0 * radius_m)), 4),
+        })
+    budget_rows = []
+    for budget_m in range_budgets_m:
+        # Exact inversion by bisection: arc-minus-chord is monotonic.
+        low_m, high_m = 0.0, 3_000_000.0
+        for _ in range(80):
+            mid_m = (low_m + high_m) / 2.0
+            if arc_minus_chord_m(mid_m) < budget_m:
+                low_m = mid_m
+            else:
+                high_m = mid_m
+        budget_rows.append({
+            "range_budget_m": budget_m,
+            "max_surface_distance_km_arc_chord": round(low_m / 1000.0, 2),
+            "max_surface_distance_km_tangent_drop": round(
+                radius_m * math.acos(1.0 - budget_m / radius_m) / 1000.0, 2),
+        })
+    return {
+        "assumed_earth_radius_km": assumed_earth_radius_km,
+        "by_surface_distance": rows,
+        "max_distance_by_budget": budget_rows,
+    }
+
+
+def fresnel_clearance_sensitivity(
+    assumed_frequencies_mhz: tuple[float, ...] = (700.0, 900.0, 1800.0, 3500.0),
+    assumed_distances_km: tuple[float, ...] = (1.0, 3.0, 10.0, 20.0),
+    assumed_clearance_fraction: float = 0.6,
+    assumed_receiver_height_m: float = 1.5,
+    assumed_obstacle_height_m: float = 0.0,
+    assumed_refraction_k: float = 4.0 / 3.0,
+    assumed_earth_radius_km: float = 6371.0,
+) -> dict[str, object]:
+    """First-Fresnel-zone clearance: geometric line of sight is not enough.
+
+    Exact midpoint geometry, not a measurement. The first Fresnel radius
+    at the midpoint of a path of length D and wavelength lambda is
+    0.5*sqrt(lambda*D), so it grows with the square root of distance
+    and shrinks only with the square root of frequency: at an assumed
+    900 MHz and 10 km it is about 28.9 m, wider than the midpoint
+    height of the straight line from an assumed 30 m tower to a
+    receiver at 1.5 m. Keeping an assumed clearance fraction (0.6 here,
+    a design criterion the pilot must validate, not a physical law) of
+    that radius free of ground, vegetation and buildings, plus the
+    Earth bulge at the midpoint under the assumed refraction factor,
+    sets a required tower height for each frequency/distance pair --
+    about 36 m at 900 MHz/10 km and about 59 m at 900 MHz/20 km over
+    flat, obstacle-free ground, before any tree or building is added.
+    Lower frequencies reach farther but need more clearance height;
+    higher frequencies need less clearance but are not assumed here to
+    propagate as far. Frequencies, distances, heights, clearance
+    fraction and refraction are stated sensitivity assumptions; real
+    usable range needs measured path profiles per terrain class.
+    """
+    if any(f <= 0 for f in assumed_frequencies_mhz):
+        raise ValueError("frequencies must be positive")
+    if any(d <= 0 for d in assumed_distances_km):
+        raise ValueError("distances must be positive")
+    if not 0 < assumed_clearance_fraction <= 1:
+        raise ValueError("clearance fraction must be in (0, 1]")
+    if assumed_receiver_height_m < 0 or assumed_obstacle_height_m < 0:
+        raise ValueError("heights must be non-negative")
+    if assumed_refraction_k <= 0 or assumed_earth_radius_km <= 0:
+        raise ValueError("refraction factor and Earth radius must be positive")
+
+    rows = []
+    for frequency_mhz in assumed_frequencies_mhz:
+        wavelength_m = SPEED_OF_LIGHT_M_S / (frequency_mhz * 1e6)
+        for distance_km in assumed_distances_km:
+            distance_m = distance_km * 1000.0
+            fresnel_radius_m = 0.5 * math.sqrt(wavelength_m * distance_m)
+            earth_bulge_m = distance_m ** 2 / (
+                8.0 * assumed_refraction_k * assumed_earth_radius_km * 1000.0)
+            required_midpoint_height_m = (
+                assumed_obstacle_height_m + earth_bulge_m
+                + assumed_clearance_fraction * fresnel_radius_m)
+            # Midpoint line-of-sight height is the mean of the two
+            # endpoint heights, hence the factor of two.
+            required_tower_height_m = (
+                2.0 * required_midpoint_height_m - assumed_receiver_height_m)
+            rows.append({
+                "assumed_frequency_mhz": frequency_mhz,
+                "assumed_distance_km": distance_km,
+                "wavelength_m": round(wavelength_m, 4),
+                "first_fresnel_radius_midpoint_m": round(fresnel_radius_m, 2),
+                "earth_bulge_midpoint_m": round(earth_bulge_m, 2),
+                "required_tower_height_m": round(required_tower_height_m, 2),
+            })
+    return {
+        "assumed_clearance_fraction": assumed_clearance_fraction,
+        "assumed_receiver_height_m": assumed_receiver_height_m,
+        "assumed_obstacle_height_m": assumed_obstacle_height_m,
+        "by_frequency_and_distance": rows,
+    }
+
+
+def motion_integration_sensitivity(
+    assumed_speeds_kmh: tuple[float, ...] = (5.0, 30.0, 60.0, 100.0),
+    assumed_integration_times_s: tuple[float, ...] = (0.01, 0.1, 1.0, 10.0),
+    assumed_frequencies_mhz: tuple[float, ...] = (0.1, 700.0, 900.0, 3500.0),
+    assumed_smear_budgets_m: tuple[float, ...] = (1.0, 3.0, 10.0),
+) -> dict[str, object]:
+    """Motion during measurement integration: a fix is an average over a path.
+
+    Exact arithmetic, not a measurement. Integrating a signal for T
+    seconds while moving at speed v averages the measurement over
+    v*T metres of travel: at an assumed 100 km/h, an assumed 1 s
+    integration spans about 27.8 m and an assumed 10 s integration
+    (the indoor compensation case) spans about 278 m, so the result
+    describes the window, not an instant. Timestamping that average
+    at the window end instead of its midpoint adds a systematic
+    v*T/2 offset along the direction of travel -- about 13.9 m in
+    the 100 km/h / 1 s case -- which no amount of signal processing
+    removes after the fact. Keeping the span inside an assumed smear
+    budget B caps integration at B/v: a 3 m budget allows about
+    2.16 s at an assumed 5 km/h but only about 0.11 s at 100 km/h.
+    Motion also Doppler-shifts the carrier by at most f*v/c (radial
+    motion): at an assumed 900 MHz and 100 km/h that is about 83 Hz,
+    so an assumed 0.1 s coherent integration accumulates about 8.3
+    uncompensated carrier cycles, while at an assumed 0.1 MHz
+    (long-wave layer) the same motion shifts only about 0.009 Hz.
+    Doppler compensation or non-coherent combining is therefore a
+    declared design choice per layer and speed class, not an
+    implementation detail. Speeds, times, frequencies and budgets
+    are stated sensitivity assumptions.
+    """
+    if any(v < 0 for v in assumed_speeds_kmh):
+        raise ValueError("speeds must be non-negative")
+    if any(t <= 0 for t in assumed_integration_times_s):
+        raise ValueError("integration times must be positive")
+    if any(f <= 0 for f in assumed_frequencies_mhz):
+        raise ValueError("frequencies must be positive")
+    if any(b <= 0 for b in assumed_smear_budgets_m):
+        raise ValueError("smear budgets must be positive")
+
+    by_speed_and_time = []
+    for speed_kmh in assumed_speeds_kmh:
+        speed_m_s = speed_kmh * 1000.0 / 3600.0
+        for integration_s in assumed_integration_times_s:
+            span_m = speed_m_s * integration_s
+            by_speed_and_time.append({
+                "assumed_speed_kmh": speed_kmh,
+                "assumed_integration_time_s": integration_s,
+                "travel_span_during_integration_m": round(span_m, 2),
+                "midpoint_offset_if_timestamped_at_end_m": round(span_m / 2.0, 2),
+            })
+    max_integration = []
+    for speed_kmh in assumed_speeds_kmh:
+        speed_m_s = speed_kmh * 1000.0 / 3600.0
+        for budget_m in assumed_smear_budgets_m:
+            max_integration.append({
+                "assumed_speed_kmh": speed_kmh,
+                "assumed_smear_budget_m": budget_m,
+                "max_integration_time_s": (
+                    round(budget_m / speed_m_s, 4) if speed_m_s > 0 else None),
+            })
+    doppler = []
+    for frequency_mhz in assumed_frequencies_mhz:
+        for speed_kmh in assumed_speeds_kmh:
+            speed_m_s = speed_kmh * 1000.0 / 3600.0
+            shift_hz = frequency_mhz * 1e6 * speed_m_s / SPEED_OF_LIGHT_M_S
+            doppler.append({
+                "assumed_frequency_mhz": frequency_mhz,
+                "assumed_speed_kmh": speed_kmh,
+                "max_doppler_shift_hz": round(shift_hz, 4),
+                "uncompensated_cycles_in_0_1s": round(shift_hz * 0.1, 4),
+            })
+    return {
+        "by_speed_and_integration_time": by_speed_and_time,
+        "max_integration_time_by_budget": max_integration,
+        "doppler_by_frequency_and_speed": doppler,
+    }
+
+
+def assistance_coordinate_precision_sensitivity(
+    assumed_decimal_places: tuple[int, ...] = (3, 4, 5, 6, 7, 8),
+    assumed_latitudes_deg: tuple[float, ...] = (0.0, -15.0, -33.0),
+    assumed_earth_radius_km: float = 6371.0,
+    assumed_step_budgets_m: tuple[float, ...] = (10.0, 3.0, 1.0, 0.1),
+    assumed_coordinate_magnitudes_m: tuple[float, ...] = (
+        6_371_000.0, 100_000.0, 10_000.0, 1_000.0),
+) -> dict[str, object]:
+    """Coordinate format precision: the assistance file can spend the budget.
+
+    Exact arithmetic, not a measurement. Transmitter coordinates travel
+    in assistance data, and their numeric format quantizes them before
+    any signal is measured. On an assumed spherical Earth of radius
+    6,371 km one degree of latitude is about 111,195 m, so rounding
+    latitude to an assumed 4 decimal places quantizes it in steps of
+    about 11.12 m (worst rounding about 5.56 m) and 5 places in steps
+    of about 1.11 m; a step budget of 1 m needs 6 places and 0.1 m
+    needs 7. Longitude steps shrink with cos(latitude), so latitude
+    is the binding axis at Brazilian latitudes. Binary format matters
+    as much as decimal places: a 32-bit float holding an Earth-centred
+    coordinate of about 6,371,000 m has a spacing of exactly 0.5 m, so
+    every transmitter coordinate stored that way is already rounded to
+    a half-metre grid, while the same float holding a local offset of
+    an assumed 10,000 m from a declared origin spaces about 0.001 m.
+    A signed 32-bit integer of millimetres spans about +/-2,147 km,
+    enough for regional offsets but not for Earth-centred coordinates.
+    The format -- decimal places or integer unit, absolute or local
+    offset, declared origin -- is therefore part of the error budget,
+    and truncation instead of rounding would double the worst error
+    and bias it one way. Radii, latitudes and budgets are stated
+    sensitivity assumptions.
+    """
+    if any(d < 0 for d in assumed_decimal_places):
+        raise ValueError("decimal places must be non-negative")
+    if any(not -90.0 <= lat <= 90.0 for lat in assumed_latitudes_deg):
+        raise ValueError("latitudes must lie between -90 and 90 degrees")
+    if assumed_earth_radius_km <= 0:
+        raise ValueError("earth radius must be positive")
+    if any(b <= 0 for b in assumed_step_budgets_m):
+        raise ValueError("step budgets must be positive")
+    if any(m <= 0 for m in assumed_coordinate_magnitudes_m):
+        raise ValueError("coordinate magnitudes must be positive")
+
+    metres_per_degree_lat = math.pi * assumed_earth_radius_km * 1000.0 / 180.0
+    by_decimal_places = []
+    for places in assumed_decimal_places:
+        step_deg = 10.0 ** (-places)
+        lat_step_m = step_deg * metres_per_degree_lat
+        row = {
+            "assumed_decimal_places": places,
+            "latitude_step_m": round(lat_step_m, 4),
+            "latitude_worst_rounding_m": round(lat_step_m / 2.0, 4),
+            "latitude_rounding_sigma_m": round(
+                lat_step_m / math.sqrt(12.0), 4),
+        }
+        for latitude in assumed_latitudes_deg:
+            key = f"longitude_step_at_{latitude:g}_deg_m"
+            row[key] = round(
+                lat_step_m * math.cos(math.radians(latitude)), 4)
+        by_decimal_places.append(row)
+    min_places = []
+    for budget_m in assumed_step_budgets_m:
+        places = 0
+        while (10.0 ** (-places)) * metres_per_degree_lat > budget_m:
+            places += 1
+        min_places.append({
+            "assumed_step_budget_m": budget_m,
+            "min_decimal_places_latitude": places,
+        })
+    float32_spacing = []
+    for magnitude_m in assumed_coordinate_magnitudes_m:
+        # Binary32 has 24 significand bits: spacing at magnitude m is
+        # 2^(floor(log2(m)) - 23).
+        spacing_m = 2.0 ** (math.floor(math.log2(magnitude_m)) - 23)
+        float32_spacing.append({
+            "assumed_coordinate_magnitude_m": magnitude_m,
+            "float32_spacing_m": spacing_m,
+            "float32_worst_rounding_m": spacing_m / 2.0,
+        })
+    return {
+        "metres_per_degree_latitude": round(metres_per_degree_lat, 2),
+        "by_decimal_places": by_decimal_places,
+        "min_decimal_places_by_budget": min_places,
+        "float32_spacing_by_magnitude": float32_spacing,
+        "int32_millimetre_half_range_km": round(2**31 / 1e6, 2),
+    }
+
+
+def signal_repetition_ambiguity_sensitivity(
+    assumed_repetition_periods_ms: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0, 100.0),
+    assumed_max_ranges_km: tuple[float, ...] = (
+        1.0, 10.0, 100.0, 1_000.0, 2_000.0),
+    assumed_baselines_km: tuple[float, ...] = (10.0, 100.0, 1_000.0),
+) -> dict[str, object]:
+    """Signal repetition ambiguity: a periodic signal repeats its ranges.
+
+    Exact arithmetic, not a measurement. A positioning signal that
+    repeats every T seconds measures arrival time modulo T, so ranges
+    are known only modulo c*T: an assumed 0.1 ms period repeats every
+    about 29.98 km and a 1 ms period every about 299.79 km. Picking
+    the correct cycle needs coarse time (or a prior position) good to
+    better than half a period -- under 50 microseconds at 0.1 ms --
+    and a wrong cycle is not a small error but a jump of the whole
+    unambiguous range. For time-difference measurements the binding
+    quantity is the transmitter baseline: the largest possible
+    arrival-time difference is baseline/c, so an assumed 1,000 km
+    baseline needs a period above about 3.34 ms to avoid wrap, while
+    a 100 km baseline needs only about 0.33 ms. Short periods buy
+    update rate and integration opportunities; they are paid for in
+    cold-start coarse time/position and in wrong-cycle failure modes
+    that residual checks may not see if every measurement wraps
+    consistently. Periods, ranges and baselines are stated
+    sensitivity assumptions, not a claim about any deployed signal.
+    """
+    if any(p <= 0 for p in assumed_repetition_periods_ms):
+        raise ValueError("repetition periods must be positive")
+    if any(r <= 0 for r in assumed_max_ranges_km):
+        raise ValueError("max ranges must be positive")
+    if any(b <= 0 for b in assumed_baselines_km):
+        raise ValueError("baselines must be positive")
+    c_m_s = 299_792_458.0
+    by_period = []
+    for period_ms in assumed_repetition_periods_ms:
+        unambiguous_km = c_m_s * (period_ms / 1_000.0) / 1_000.0
+        by_period.append({
+            "assumed_repetition_period_ms": period_ms,
+            "unambiguous_range_km": round(unambiguous_km, 4),
+            "wrong_cycle_jump_km": round(unambiguous_km, 4),
+            "coarse_time_needed_ms": round(period_ms / 2.0, 6),
+            "coarse_position_needed_km": round(unambiguous_km / 2.0, 4),
+        })
+    min_period_by_range = [{
+        "assumed_max_range_km": r,
+        "min_period_ms_no_wrap": round(r * 1_000.0 / c_m_s * 1_000.0, 6),
+    } for r in assumed_max_ranges_km]
+    min_period_by_baseline = [{
+        "assumed_baseline_km": b,
+        "max_time_difference_ms": round(b * 1_000.0 / c_m_s * 1_000.0, 6),
+        "min_period_ms_no_wrap": round(b * 1_000.0 / c_m_s * 1_000.0, 6),
+    } for b in assumed_baselines_km]
+    return {
+        "by_repetition_period": by_period,
+        "min_period_by_max_range": min_period_by_range,
+        "min_period_by_baseline": min_period_by_baseline,
+    }
+
+
+def channel_sharing_sensitivity(
+    assumed_signal_duration_ms: float = 1.0,
+    assumed_max_ranges_km: tuple[float, ...] = (1.0, 10.0, 100.0, 1_000.0),
+    assumed_transmitter_counts: tuple[int, ...] = (4, 6, 10, 20, 40),
+    assumed_signal_durations_ms: tuple[float, ...] = (0.1, 1.0, 10.0, 100.0),
+    assumed_update_rate_targets_hz: tuple[float, ...] = (1.0, 10.0, 100.0),
+    assumed_speeds_kmh: tuple[float, ...] = (5.0, 100.0),
+) -> dict[str, object]:
+    """Channel sharing: time-divided transmitters pay guard time.
+
+    Exact arithmetic, not a measurement. If the transmitters a
+    receiver hears share one channel in time -- the simplest way to
+    keep them from interfering with each other -- each slot must
+    hold the signal plus a guard at least as long as the spread of
+    propagation delays across the service area, about max_range/c:
+    a receiver next to one transmitter hears it almost at once,
+    while the previous slot's signal from an assumed 1,000 km away
+    is still arriving about 3.34 ms after it was sent. With an
+    assumed 1 ms signal the guard is negligible at an assumed 1 km
+    range (about 0.33% of the slot) but about 77% of the slot at
+    1,000 km, so ten time-shared transmitters cycle in about
+    10.03 ms (about 99.7 fixes/s) at 1 km yet need about 43.36 ms
+    (about 23.1/s) at 1,000 km, and a 100 Hz update target at that
+    range admits at most two transmitters -- below the four a
+    pseudorange fix needs, so that combination is impossible in
+    time division however good the clocks are. Adding transmitters
+    for redundancy divides the update rate, and the measurements
+    inside one fix span the whole cycle, so an assumed 100 km/h
+    user moves about 1.20 m between the first and last measurement
+    of a ten-transmitter, 1,000 km cycle unless every measurement
+    is referred to a common epoch. Code- or frequency-divided
+    sharing escapes the guard bill and pays elsewhere (codes,
+    spectrum, near-far dynamic range); either way the sharing
+    scheme is part of the accuracy and update-rate claim. Signal
+    durations, ranges, counts, targets and speeds are stated
+    sensitivity assumptions, not a claim about any deployed signal.
+    """
+    if assumed_signal_duration_ms <= 0:
+        raise ValueError("signal duration must be positive")
+    if any(r <= 0 for r in assumed_max_ranges_km):
+        raise ValueError("max ranges must be positive")
+    if any(n <= 0 for n in assumed_transmitter_counts):
+        raise ValueError("transmitter counts must be positive")
+    if any(s <= 0 for s in assumed_signal_durations_ms):
+        raise ValueError("signal durations must be positive")
+    if any(r <= 0 for r in assumed_update_rate_targets_hz):
+        raise ValueError("update rate targets must be positive")
+    if any(v < 0 for v in assumed_speeds_kmh):
+        raise ValueError("speeds must not be negative")
+    c_m_s = 299_792_458.0
+
+    def slot_ms(signal_ms: float, max_range_km: float) -> float:
+        guard_ms = max_range_km * 1_000.0 / c_m_s * 1_000.0
+        return signal_ms + guard_ms
+
+    def cycle_row(count: int, signal_ms: float, max_range_km: float) -> dict:
+        slot = slot_ms(signal_ms, max_range_km)
+        cycle = count * slot
+        row = {
+            "slot_ms": round(slot, 6),
+            "cycle_ms": round(cycle, 4),
+            "max_update_rate_hz": round(1_000.0 / cycle, 4),
+        }
+        for speed in assumed_speeds_kmh:
+            row[f"measurement_skew_m_at_{speed:g}_kmh"] = round(
+                speed / 3.6 * cycle / 1_000.0, 4)
+        return row
+
+    by_range = []
+    for max_range_km in assumed_max_ranges_km:
+        guard_ms = max_range_km * 1_000.0 / c_m_s * 1_000.0
+        slot = slot_ms(assumed_signal_duration_ms, max_range_km)
+        by_range.append({
+            "assumed_max_range_km": max_range_km,
+            "assumed_transmitter_count": 10,
+            "guard_ms": round(guard_ms, 6),
+            "guard_share_of_slot_percent": round(100.0 * guard_ms / slot, 4),
+            **cycle_row(10, assumed_signal_duration_ms, max_range_km),
+        })
+    widest_km = max(assumed_max_ranges_km)
+    by_count = [{
+        "assumed_transmitter_count": n,
+        "assumed_max_range_km": widest_km,
+        **cycle_row(n, assumed_signal_duration_ms, widest_km),
+    } for n in assumed_transmitter_counts]
+    by_signal = [{
+        "assumed_signal_duration_ms": s,
+        "assumed_max_range_km": 100.0,
+        "assumed_transmitter_count": 10,
+        **cycle_row(10, s, 100.0),
+    } for s in assumed_signal_durations_ms]
+    widest_slot = slot_ms(assumed_signal_duration_ms, widest_km)
+    max_count_by_target = [{
+        "assumed_update_rate_target_hz": rate,
+        "assumed_max_range_km": widest_km,
+        "max_time_shared_transmitters": int(1_000.0 / (rate * widest_slot)),
+    } for rate in assumed_update_rate_targets_hz]
+    return {
+        "by_max_range": by_range,
+        "by_transmitter_count": by_count,
+        "by_signal_duration": by_signal,
+        "max_transmitters_by_update_target": max_count_by_target,
+    }
+
+
+def time_scale_leap_second_sensitivity(
+    assumed_missed_leap_seconds: tuple[int, ...] = (1, 2, 5, 18),
+    assumed_smear_durations_hours: tuple[float, ...] = (1.0, 12.0, 24.0, 168.0),
+    assumed_speeds_kmh: tuple[float, ...] = (5.0, 30.0, 100.0),
+    assumed_range_budgets_m: tuple[float, ...] = (0.1, 1.0, 3.0, 10.0),
+) -> dict[str, object]:
+    """Time scale and leap seconds: a one-second bookkeeping error.
+
+    Exact arithmetic, not a measurement. A terrestrial layer must
+    say which time scale its timestamps live in: a continuous scale
+    with no leap seconds, or civil time (UTC) where an inserted
+    leap second repeats/skips a labelled second. The failure mode
+    is not noise but bookkeeping disagreement: a receiver whose
+    leap table is stale by an assumed one leap second disagrees
+    with the transmitters by a full second, worth about
+    299,792 km of one-way pseudorange -- and about 5.40 million km
+    if an assumed 18 leap seconds were missed. If every
+    transmitter and the receiver share the same wrong offset, the
+    position can survive (the common part hides in the estimated
+    clock bias) while the delivered time is still wrong by the
+    whole offset; the damage lands when only part of the system
+    disagrees, which is exactly what a stale table, a mixed fleet
+    or a different leap policy produces. Smearing the leap --
+    stretching/shrinking the clock rate instead of stepping --
+    trades the step for a frequency error: an assumed 1 s smear
+    over 24 h is about 11.57 ppm (11,574 ppb, orders of magnitude
+    above oscillator drift budgets), and two ends smearing
+    differently, or one smearing while the other steps, disagree
+    by up to about 0.5 s (about 149,896 km) mid-event. Even with
+    everyone correct, a repeated labelled second makes timestamps
+    inside it ambiguous by up to 1 s, about 27.78 m of travel at
+    an assumed 100 km/h. Against that, a 3 m range budget allows
+    only about 10.01 ns of differential time-scale disagreement --
+    about 1e-8 of one leap second -- so the scale, the leap-table
+    epoch and validity, the smear policy (or its absence) and the
+    behaviour across the event are part of the accuracy claim,
+    not calendar trivia. Counts, durations, speeds and budgets
+    are stated sensitivity assumptions, not a claim about any
+    deployed clock or announced leap second.
+    """
+    if any(n <= 0 for n in assumed_missed_leap_seconds):
+        raise ValueError("missed leap seconds must be positive")
+    if any(h <= 0 for h in assumed_smear_durations_hours):
+        raise ValueError("smear durations must be positive")
+    if any(v < 0 for v in assumed_speeds_kmh):
+        raise ValueError("speeds must not be negative")
+    if any(b <= 0 for b in assumed_range_budgets_m):
+        raise ValueError("range budgets must be positive")
+    c_m_s = 299_792_458.0
+    by_missed = [{
+        "assumed_missed_leap_seconds": n,
+        "offset_error_s": float(n),
+        "one_way_pseudorange_error_km": round(c_m_s * n / 1_000.0, 4),
+    } for n in assumed_missed_leap_seconds]
+    by_smear = [{
+        "assumed_smear_duration_hours": h,
+        "rate_error_ppm": round(1e6 / (h * 3_600.0), 4),
+        "rate_error_ppb": round(1e9 / (h * 3_600.0), 1),
+        "max_disagreement_vs_step_s": 0.5,
+        "max_disagreement_pseudorange_km": round(c_m_s * 0.5 / 1_000.0, 4),
+    } for h in assumed_smear_durations_hours]
+    by_speed = [{
+        "assumed_speed_kmh": v,
+        "travel_in_repeated_second_m": round(v / 3.6, 4),
+    } for v in assumed_speeds_kmh]
+    by_budget = [{
+        "assumed_range_budget_m": b,
+        "max_differential_offset_ns": round(b / c_m_s * 1e9, 4),
+        "fraction_of_one_leap_second": b / c_m_s,
+    } for b in assumed_range_budgets_m]
+    return {
+        "by_missed_leap_seconds": by_missed,
+        "by_smear_duration": by_smear,
+        "by_speed": by_speed,
+        "by_range_budget": by_budget,
+    }
+
+
+def datum_epoch_crustal_motion_sensitivity(
+    assumed_velocities_mm_per_year: tuple[float, ...] = (10.0, 20.0, 30.0, 50.0),
+    assumed_epoch_gaps_years: tuple[float, ...] = (1.0, 5.0, 10.0, 25.0, 50.0),
+    assumed_position_budgets_m: tuple[float, ...] = (0.1, 0.3, 1.0, 3.0),
+    assumed_differential_velocities_mm_per_year: tuple[float, ...] = (1.0, 5.0, 10.0),
+    assumed_velocity_uncertainties_mm_per_year: tuple[float, ...] = (1.0, 3.0, 10.0),
+) -> dict[str, object]:
+    """Datum epoch and crustal motion: coordinates have a date.
+
+    Exact arithmetic, not a measurement. Transmitter and map
+    coordinates live in a reference frame at a stated epoch, and
+    the ground itself moves: a coordinate surveyed at one epoch
+    and used at another, without propagation, is displaced by
+    velocity times epoch gap. At an assumed 30 mm/year that is
+    0.75 m over an assumed 25-year gap and 1.5 m over 50 years --
+    negligible against a 30 m urban budget, decisive against a
+    0.1-1 m precise layer, which at that velocity exhausts a
+    0.1 m budget in about 3.33 years of epoch gap and a 1 m
+    budget in about 33.3 years. Motion common to every
+    transmitter and the map cancels; the damage is mixing epochs
+    (assistance at one epoch, map or another layer at another),
+    which shifts the whole fix against the map with no residual
+    signature, exactly like a common datum shift. Differential
+    motion between sites is smaller but distorts the geometry
+    itself: an assumed 5 mm/year of differential velocity is
+    0.125 m of relative displacement over 25 years. Propagating
+    every coordinate to a common epoch with a velocity model
+    reduces the error to velocity uncertainty times horizon --
+    an assumed 3 mm/year of uncertainty leaves 0.075 m after
+    25 years, an assumed 10 mm/year leaves 0.25 m -- so the
+    frame, its epoch, the velocity model and its uncertainty,
+    and a re-survey cadence derived from the budget are part of
+    the accuracy claim. Velocities, gaps and budgets are stated
+    sensitivity assumptions, not a claim about the motion of any
+    Brazilian site; the pilot must use the frame and velocity
+    model its survey actually adopted.
+    """
+    if any(v <= 0 for v in assumed_velocities_mm_per_year):
+        raise ValueError("velocities must be positive")
+    if any(g <= 0 for g in assumed_epoch_gaps_years):
+        raise ValueError("epoch gaps must be positive")
+    if any(b <= 0 for b in assumed_position_budgets_m):
+        raise ValueError("position budgets must be positive")
+    if any(v < 0 for v in assumed_differential_velocities_mm_per_year):
+        raise ValueError("differential velocities must not be negative")
+    if any(u < 0 for u in assumed_velocity_uncertainties_mm_per_year):
+        raise ValueError("velocity uncertainties must not be negative")
+    by_gap = [{
+        "assumed_epoch_gap_years": g,
+        "displacement_m_by_velocity": {
+            str(v): round(v * g / 1_000.0, 4)
+            for v in assumed_velocities_mm_per_year
+        },
+        "differential_displacement_m_by_velocity": {
+            str(v): round(v * g / 1_000.0, 4)
+            for v in assumed_differential_velocities_mm_per_year
+        },
+        "propagation_residual_m_by_uncertainty": {
+            str(u): round(u * g / 1_000.0, 4)
+            for u in assumed_velocity_uncertainties_mm_per_year
+        },
+    } for g in assumed_epoch_gaps_years]
+    by_budget = [{
+        "assumed_position_budget_m": b,
+        "max_epoch_gap_years_by_velocity": {
+            str(v): round(b * 1_000.0 / v, 4)
+            for v in assumed_velocities_mm_per_year
+        },
+    } for b in assumed_position_budgets_m]
+    return {"by_epoch_gap": by_gap, "by_position_budget": by_budget}
+
+
+
+def polarization_mismatch_sensitivity(
+    assumed_misalignment_degrees: tuple[float, ...] = (
+        0.0, 15.0, 30.0, 45.0, 60.0, 75.0, 80.0, 85.0),
+    assumed_loss_thresholds_db: tuple[float, ...] = (
+        3.0, 6.0, 10.0, 15.0, 20.0, 30.0),
+    assumed_path_loss_exponents: tuple[float, ...] = (2.0, 3.5),
+) -> dict[str, object]:
+    """Polarization mismatch: the handset points wherever it points.
+
+    Exact arithmetic, not a measurement. A linearly polarized
+    signal received by a linearly polarized antenna misaligned
+    by an angle theta delivers a power factor of cos^2(theta):
+    an assumed 45 degrees costs 3.01 dB, an assumed 60 degrees
+    6.02 dB (half the free-space range, since range scales with
+    the square root of power there), an assumed 75 degrees
+    11.74 dB and an assumed 85 degrees 21.19 dB. The mean over
+    uniformly random orientations is a benign-looking factor
+    0.5 (-3.01 dB), but the tail is the design problem: about
+    20.48% of uniform orientations lose more than an assumed
+    10 dB and about 6.38% more than an assumed 20 dB, so a link
+    budget written at the mean silently fails one user in five
+    at the 10 dB line. Two cures price differently: circular
+    polarization at one end costs a fixed 3.01 dB at every
+    rotation angle and removes the tail; two orthogonal linear
+    antennas, best-of selected, cap the loss at 3.01 dB (the
+    45-degree point) and ideally combined recover the full
+    power, since cos^2 + sin^2 = 1. Angles, thresholds and
+    exponents are stated sensitivity assumptions, not a claim
+    about any handset, antenna or deployed signal; the pilot
+    must measure loss over handset orientations, grips and
+    body shadowing, and state which percentile of orientation
+    its coverage claim is written at.
+    """
+    if any(not 0.0 <= d < 90.0 for d in assumed_misalignment_degrees):
+        raise ValueError("misalignment degrees must be in [0, 90)")
+    if any(t <= 0 for t in assumed_loss_thresholds_db):
+        raise ValueError("loss thresholds must be positive")
+    if any(n <= 0 for n in assumed_path_loss_exponents):
+        raise ValueError("path-loss exponents must be positive")
+    by_misalignment = []
+    for d in assumed_misalignment_degrees:
+        power_factor = math.cos(math.radians(d)) ** 2
+        by_misalignment.append({
+            "assumed_misalignment_degrees": d,
+            "power_factor": round(power_factor, 4),
+            "loss_db": round(-10.0 * math.log10(power_factor), 4),
+            "range_factor_by_path_loss_exponent": {
+                str(n): round(power_factor ** (1.0 / n), 4)
+                for n in assumed_path_loss_exponents
+            },
+            "best_of_two_orthogonal_loss_db": round(
+                -10.0 * math.log10(max(power_factor, 1.0 - power_factor)),
+                4),
+        })
+    by_threshold = [{
+        "assumed_loss_threshold_db": t,
+        "fraction_of_uniform_orientations_exceeding": round(
+            2.0 / math.pi * math.asin(10.0 ** (-t / 20.0)), 4),
+    } for t in assumed_loss_thresholds_db]
+    return {
+        "by_misalignment": by_misalignment,
+        "by_loss_threshold": by_threshold,
+        "circular_to_linear_loss_db": round(10.0 * math.log10(2.0), 4),
+        "mean_power_factor_uniform_orientation": 0.5,
+        "combined_orthogonal_power_factor": 1.0,
+    }
+
+
+def fading_margin_sensitivity(
+    assumed_margins_db: tuple[float, ...] = (
+        0.0, 3.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0),
+    assumed_outage_targets: tuple[float, ...] = (
+        0.1, 0.05, 0.01, 0.001, 0.0001),
+    assumed_path_loss_exponents: tuple[float, ...] = (2.0, 3.5),
+    assumed_transmitters_in_range: int = 6,
+    assumed_transmitters_needed: int = 4,
+) -> dict[str, object]:
+    """Fading margin: coverage written at the mean power is not coverage.
+
+    Exact arithmetic under an assumed Rayleigh model, not a
+    measurement. Where no dominant direct path exists, received
+    power is exponentially distributed about its mean, so a link
+    whose mean sits M dB above the usability threshold is below
+    that threshold a fraction 1 - exp(-10**(-M/10)) of the time:
+    an assumed 0 dB margin (mean exactly at threshold) is unusable
+    about 63.21% of the time, an assumed 10 dB margin about 9.52%,
+    20 dB about 0.995% and 30 dB about 0.1%. Inverting, 99%
+    single-link availability needs about 19.98 dB of margin and
+    99.9% about 30.00 dB -- roughly 10 dB per extra nine. Margin
+    is bought with range: 20 dB of it shrinks the usable radius
+    to 10% at path-loss exponent 2 and about 26.8% at 3.5, so a
+    coverage map drawn at mean power overstates area by the
+    square of that. Diversity is cheaper than margin: two
+    independent branches, best-of selected, square the outage
+    (99% needs only about 9.77 dB), and needing any 4 of an
+    assumed 6 transmitters in range needs about 10.53 dB for 99%
+    fix availability -- provided the fades are independent,
+    which a shared obstruction, grip or body shadow breaks.
+    Margins, targets and exponents are stated sensitivity
+    assumptions, not a claim about any band or site; the pilot
+    must measure the fading distribution per stratum (a dominant
+    direct path fades far less than Rayleigh) and state the
+    availability percentile its coverage claim is written at.
+    """
+    if any(m < 0 for m in assumed_margins_db):
+        raise ValueError("margins must be non-negative")
+    if any(not 0.0 < t < 1.0 for t in assumed_outage_targets):
+        raise ValueError("outage targets must be in (0, 1)")
+    if any(n <= 0 for n in assumed_path_loss_exponents):
+        raise ValueError("path-loss exponents must be positive")
+    if not 1 <= assumed_transmitters_needed <= assumed_transmitters_in_range:
+        raise ValueError("needed transmitters must be within range count")
+
+    def outage(margin_db: float) -> float:
+        return 1.0 - math.exp(-(10.0 ** (-margin_db / 10.0)))
+
+    def margin_for_outage(p: float) -> float:
+        return -10.0 * math.log10(-math.log(1.0 - p))
+
+    def fix_failure(p: float) -> float:
+        n, k = assumed_transmitters_in_range, assumed_transmitters_needed
+        return sum(math.comb(n, j) * p ** j * (1.0 - p) ** (n - j)
+                   for j in range(n - k + 1, n + 1))
+
+    by_margin = []
+    for m in assumed_margins_db:
+        p = outage(m)
+        by_margin.append({
+            "assumed_margin_db": m,
+            "single_link_outage_fraction": round(p, 6),
+            "two_branch_selection_outage_fraction": round(p * p, 6),
+            "fix_failure_fraction": round(fix_failure(p), 6),
+            "range_factor_by_path_loss_exponent": {
+                str(n): round(10.0 ** (-m / (10.0 * n)), 4)
+                for n in assumed_path_loss_exponents
+            },
+        })
+    by_target = []
+    for t in assumed_outage_targets:
+        lo, hi = 0.0, 1.0
+        for _ in range(80):
+            mid = (lo + hi) / 2.0
+            if fix_failure(mid) < t:
+                lo = mid
+            else:
+                hi = mid
+        by_target.append({
+            "assumed_outage_target": t,
+            "margin_db_single_link": round(margin_for_outage(t), 4),
+            "margin_db_two_branch_selection": round(
+                margin_for_outage(math.sqrt(t)), 4),
+            "margin_db_fix": round(margin_for_outage((lo + hi) / 2.0), 4),
+        })
+    return {"by_margin": by_margin, "by_outage_target": by_target}
+
+
+
+def shadowing_margin_sensitivity(
+    assumed_sigmas_db: tuple[float, ...] = (4.0, 6.0, 8.0, 10.0),
+    assumed_margins_db: tuple[float, ...] = (0.0, 5.0, 10.0, 15.0, 20.0),
+    assumed_location_availabilities: tuple[float, ...] = (
+        0.90, 0.95, 0.99, 0.999),
+    assumed_path_loss_exponents: tuple[float, ...] = (2.0, 3.5),
+) -> dict[str, object]:
+    """Lognormal shadowing: the median map leaves half the places out.
+
+    Exact arithmetic under an assumed lognormal model, not a
+    measurement. Slow shadowing by buildings, terrain and the body
+    makes received power, in dB, scatter about its local median
+    with an assumed standard deviation sigma. A coverage edge
+    drawn at the median (0 dB margin) therefore serves only 50%
+    of locations at that radius, however long the receiver
+    averages: shadowing is a property of place, not of time, so
+    the fast-fading margin of the previous sensitivity does not
+    buy it back. Location availability A needs margin
+    z(A) * sigma, where z is the standard-normal quantile
+    (about 1.2816 at 90%, 1.6449 at 95%, 2.3263 at 99% and
+    3.0902 at 99.9%): at an assumed sigma of 8 dB that is about
+    10.25, 13.16, 18.61 and 24.72 dB, while an assumed sigma of
+    4 dB needs only about 9.31 dB for 99%. At a fixed assumed
+    10 dB margin the unserved location fraction is about 0.62%
+    at sigma 4 dB but about 10.56% at sigma 8 dB and about
+    15.87% at sigma 10 dB, so the same map is a different promise
+    in each stratum. Margin is again bought with range: the
+    18.61 dB for 99% at sigma 8 dB shrinks usable radius to
+    about 11.7% at path-loss exponent 2 and about 29.3% at 3.5.
+    Sigmas, margins and exponents are stated sensitivity
+    assumptions, not a claim about any band, city or site; the
+    pilot must measure sigma and its spatial correlation per
+    stratum (transmitters seen through the same building or body
+    shadow together, so redundancy across directions helps only
+    as far as the shadows differ) and state the location
+    percentile its coverage claim is written at.
+    """
+    if any(sg <= 0 for sg in assumed_sigmas_db):
+        raise ValueError("shadowing sigmas must be positive")
+    if any(m < 0 for m in assumed_margins_db):
+        raise ValueError("margins must be non-negative")
+    if any(not 0.0 < a < 1.0 for a in assumed_location_availabilities):
+        raise ValueError("location availabilities must be in (0, 1)")
+    if any(n <= 0 for n in assumed_path_loss_exponents):
+        raise ValueError("path-loss exponents must be positive")
+
+    def normal_cdf(x: float) -> float:
+        return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+    def normal_quantile(probability: float) -> float:
+        lo, hi = -10.0, 10.0
+        for _ in range(100):
+            mid = (lo + hi) / 2.0
+            if normal_cdf(mid) < probability:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2.0
+
+    by_sigma = []
+    for sigma in assumed_sigmas_db:
+        by_sigma.append({
+            "assumed_sigma_db": sigma,
+            "unserved_location_fraction_by_margin_db": {
+                str(m): round(normal_cdf(-m / sigma), 6)
+                for m in assumed_margins_db
+            },
+            "margin_db_by_location_availability": {
+                str(a): round(normal_quantile(a) * sigma, 4)
+                for a in assumed_location_availabilities
+            },
+        })
+    reference = []
+    for a in assumed_location_availabilities:
+        margin = normal_quantile(a) * max(assumed_sigmas_db)
+        reference.append({
+            "assumed_location_availability": a,
+            "assumed_sigma_db": max(assumed_sigmas_db),
+            "margin_db": round(margin, 4),
+            "range_factor_by_path_loss_exponent": {
+                str(n): round(10.0 ** (-margin / (10.0 * n)), 4)
+                for n in assumed_path_loss_exponents
+            },
+        })
+    return {"by_sigma": by_sigma,
+            "worst_sigma_range_reference": reference}
+
+
+
+def carrier_phase_ambiguity_sensitivity(
+    assumed_frequencies_mhz: tuple[float, ...] = (
+        0.1, 700.0, 900.0, 1800.0, 3500.0),
+    assumed_phase_noise_degrees: tuple[float, ...] = (1.0, 10.0, 30.0),
+    assumed_code_sigmas_m: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 3.0),
+    assumed_frequency_differences_mhz: tuple[float, ...] = (
+        10.0, 50.0, 100.0, 900.0),
+    assumed_velocity_uncertainties_m_s: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_cycle_slip_rates_per_hour: tuple[float, ...] = (0.01, 0.1, 1.0),
+) -> dict[str, object]:
+    """Carrier phase: millimetre noise, unknown integer, fragile lock.
+
+    Exact arithmetic under stated assumptions, not a measurement.
+    Phase measures range modulo one wavelength lambda = c/f, so
+    assumed phase noise of 10 degrees is only about 9.25 mm of
+    range noise at an assumed 900 MHz (about 2.38 mm at 3,500 MHz,
+    but about 83.28 m at 0.1 MHz) -- and the integer number of
+    whole cycles is unknown. Rounding that integer from a code
+    (envelope) estimate with assumed Gaussian sigma succeeds with
+    probability erf(lambda / (2*sqrt(2)*sigma)): at 900 MHz about
+    99.91% for an assumed code sigma of 0.05 m, about 90.42% at
+    0.1 m, but only about 13.23% at 1 m and about 4.43% at 3 m,
+    the metre scale the bandwidth sensitivity already floors code
+    timing at. Reliable single-epoch rounding (3 sigma inside
+    half a cycle) needs code sigma below lambda/6, about 0.0555 m
+    at 900 MHz. Two frequencies beat to a longer synthetic
+    wavelength c/|f1-f2| -- about 29.98 m for an assumed 10 MHz
+    separation, about 6.00 m at 50 MHz -- which is why ambiguity
+    resolution is a multi-frequency, multi-epoch procedure, not a
+    reading. Continuity is equally fragile: one undetected cycle
+    slip steps the range by exactly lambda (about 0.3331 m at
+    900 MHz, about 2,997.92 m at 0.1 MHz), and a tracking gap
+    loses the integer once assumed velocity uncertainty times the
+    gap exceeds half a cycle -- about 0.1666 s at 900 MHz for an
+    assumed 1 m/s, about 0.0167 s at 10 m/s. At an assumed slip
+    rate of 0.1 per hour, at least one slip in 24 h has
+    probability about 90.93%. Frequencies, noises, sigmas and
+    rates are stated sensitivity assumptions, not a claim about
+    any band, receiver or site; the pilot must declare whether
+    phase is used at all, and if so the ambiguity-resolution
+    method, time to fix, slip detection/repair and behaviour
+    after loss of lock, per stratum. Centimetre claims from
+    phase noise alone, without the integer, are arithmetic
+    without the hard part.
+    """
+    if any(f <= 0 for f in assumed_frequencies_mhz):
+        raise ValueError("frequencies must be positive")
+    if any(d <= 0 for d in assumed_phase_noise_degrees):
+        raise ValueError("phase noise must be positive")
+    if any(sg <= 0 for sg in assumed_code_sigmas_m):
+        raise ValueError("code sigmas must be positive")
+    if any(d <= 0 for d in assumed_frequency_differences_mhz):
+        raise ValueError("frequency differences must be positive")
+    if any(v <= 0 for v in assumed_velocity_uncertainties_m_s):
+        raise ValueError("velocity uncertainties must be positive")
+    if any(r < 0 for r in assumed_cycle_slip_rates_per_hour):
+        raise ValueError("cycle slip rates must be non-negative")
+
+    by_frequency = []
+    for frequency in assumed_frequencies_mhz:
+        wavelength_m = SPEED_OF_LIGHT_M_S / (frequency * 1e6)
+        by_frequency.append({
+            "assumed_frequency_mhz": frequency,
+            "wavelength_m": round(wavelength_m, 4),
+            "phase_range_noise_m_by_assumed_degrees": {
+                str(d): round(wavelength_m * d / 360.0, 6)
+                for d in assumed_phase_noise_degrees
+            },
+            "max_code_sigma_m_for_3sigma_rounding":
+                round(wavelength_m / 6.0, 4),
+            "rounding_success_probability_by_assumed_code_sigma_m": {
+                str(sg): round(math.erf(
+                    wavelength_m / (2.0 * math.sqrt(2.0) * sg)), 6)
+                for sg in assumed_code_sigmas_m
+            },
+            "one_cycle_slip_step_m": round(wavelength_m, 4),
+            "max_tracking_gap_s_by_assumed_velocity_uncertainty_m_s": {
+                str(v): round((wavelength_m / 2.0) / v, 4)
+                for v in assumed_velocity_uncertainties_m_s
+            },
+        })
+    beat = [{
+        "assumed_frequency_difference_mhz": d,
+        "synthetic_wavelength_m": round(
+            SPEED_OF_LIGHT_M_S / (d * 1e6), 4),
+        "max_code_sigma_m_for_3sigma_rounding": round(
+            SPEED_OF_LIGHT_M_S / (d * 1e6) / 6.0, 4),
+    } for d in assumed_frequency_differences_mhz]
+    slips = [{
+        "assumed_cycle_slip_rate_per_hour": r,
+        "probability_at_least_one_in_24h": round(
+            1.0 - math.exp(-r * 24.0), 6),
+    } for r in assumed_cycle_slip_rates_per_hour]
+    return {"by_frequency": by_frequency,
+            "two_frequency_beat": beat,
+            "cycle_slips": slips}
+
+
+
+def hardware_internal_delay_sensitivity(
+    assumed_cable_lengths_m: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 30.0, 100.0),
+    assumed_velocity_factor: float = 0.66,
+    assumed_range_allocations_m: tuple[float, ...] = (
+        0.1, 1.0, 3.0, 10.0, 30.0),
+    assumed_delay_changes_ns: tuple[float, ...] = (
+        1.0, 5.0, 10.0, 50.0, 100.0),
+    assumed_base_delays_ns: tuple[float, ...] = (50.0, 150.0, 1000.0),
+    assumed_temperature_coefficients_ppm_per_k: tuple[float, ...] = (
+        10.0, 50.0, 200.0),
+    assumed_temperature_swing_k: float = 40.0,
+) -> dict[str, object]:
+    """Hardware internal delay: the signal is late before it leaves.
+
+    Exact arithmetic under stated assumptions, not a measurement.
+    Every transmitter and receiver adds internal delay -- cable,
+    filters, electronics -- between the timestamp's reference plane
+    and the antenna, and one nanosecond is about 0.2998 m of
+    one-way range. At an assumed cable velocity factor of 0.66,
+    each metre of cable is about 5.05 ns and about 1.52 m of
+    equivalent range (1/0.66), so an assumed uncalibrated 30 m
+    tower cable is about 151.6 ns, about 45.45 m of pseudorange;
+    what bends position is the difference between transmitters,
+    so a 1 m cable-length difference is about 1.52 m and 10 cm is
+    about 0.15 m. Inverting, a 1 m range allocation tolerates
+    only about 0.66 m of cable-length knowledge error (about
+    3.34 ns), a 0.1 m allocation about 6.6 cm, and even the 30 m
+    urban target only about 19.8 m. A delay common to every
+    transmitter is absorbed by the receiver clock estimate and
+    corrupts the timing output instead; a maintenance swap that
+    changes one unit's delay by an assumed 10 ns steps its
+    pseudorange by about 3.00 m (50 ns: about 14.99 m) with no
+    change in the radiated signal. Temperature moves the delay
+    too: an assumed 150 ns base delay at an assumed 50 ppm/K over
+    an assumed 40 K swing drifts about 0.30 ns (about 0.09 m),
+    and an assumed 1,000 ns electronics delay at 200 ppm/K drifts
+    about 8.00 ns (about 2.40 m). Lengths, velocity factor,
+    allocations, delay changes, base delays, coefficients and
+    swing are stated sensitivity assumptions, not a claim about
+    any cable, unit or site; each layer must calibrate end-to-end
+    internal delay per transmitter and receiver class against a
+    declared reference plane, over its temperature range, record
+    it per serial number, and recalibrate after any hardware or
+    cable swap. Accuracy quoted from the radiated signal alone,
+    without the delay inside the box, is arithmetic missing its
+    first metres.
+    """
+    if any(length < 0 for length in assumed_cable_lengths_m):
+        raise ValueError("cable lengths must be non-negative")
+    if not 0.0 < assumed_velocity_factor <= 1.0:
+        raise ValueError("velocity factor must be in (0, 1]")
+    if any(a <= 0 for a in assumed_range_allocations_m):
+        raise ValueError("range allocations must be positive")
+    if any(d < 0 for d in assumed_delay_changes_ns):
+        raise ValueError("delay changes must be non-negative")
+    if any(d <= 0 for d in assumed_base_delays_ns):
+        raise ValueError("base delays must be positive")
+    if any(c < 0 for c in
+           assumed_temperature_coefficients_ppm_per_k):
+        raise ValueError("temperature coefficients must be "
+                         "non-negative")
+    if assumed_temperature_swing_k < 0:
+        raise ValueError("temperature swing must be non-negative")
+
+    metres_per_ns = SPEED_OF_LIGHT_M_S * 1e-9
+    by_cable_length = []
+    for length in assumed_cable_lengths_m:
+        delay_ns = length / (assumed_velocity_factor
+                             * metres_per_ns)
+        by_cable_length.append({
+            "assumed_cable_length_m": length,
+            "delay_ns": round(delay_ns, 4),
+            "equivalent_range_m": round(
+                length / assumed_velocity_factor, 4),
+        })
+    by_allocation = [{
+        "assumed_range_allocation_m": allocation,
+        "max_delay_error_ns": round(allocation / metres_per_ns, 4),
+        "max_cable_length_knowledge_error_m": round(
+            allocation * assumed_velocity_factor, 4),
+    } for allocation in assumed_range_allocations_m]
+    delay_changes = [{
+        "assumed_delay_change_ns": change,
+        "pseudorange_step_m": round(change * metres_per_ns, 4),
+    } for change in assumed_delay_changes_ns]
+    temperature = []
+    for base in assumed_base_delays_ns:
+        for coefficient in (
+                assumed_temperature_coefficients_ppm_per_k):
+            drift_ns = (base * coefficient * 1e-6
+                        * assumed_temperature_swing_k)
+            temperature.append({
+                "assumed_base_delay_ns": base,
+                "assumed_temperature_coefficient_ppm_per_k":
+                    coefficient,
+                "delay_drift_ns": round(drift_ns, 4),
+                "equivalent_range_m": round(
+                    drift_ns * metres_per_ns, 4),
+            })
+    return {"assumed_velocity_factor": assumed_velocity_factor,
+            "assumed_temperature_swing_k":
+                assumed_temperature_swing_k,
+            "by_cable_length": by_cable_length,
+            "by_range_allocation": by_allocation,
+            "delay_changes": delay_changes,
+            "temperature_drift": temperature}
+
+
+def sampling_clock_jitter_sensitivity(
+    assumed_input_frequencies_mhz: tuple[float, ...] = (
+        0.1, 10.0, 100.0, 900.0, 1800.0, 3500.0),
+    assumed_jitter_ps: tuple[float, ...] = (0.1, 1.0, 10.0, 100.0),
+    assumed_snr_targets_db: tuple[float, ...] = (
+        30.0, 40.0, 50.0, 60.0),
+    assumed_thermal_snr_db: float = 40.0,
+) -> dict[str, object]:
+    """Sampling-clock aperture jitter: an SNR ceiling set by frequency.
+
+    Exact arithmetic under stated assumptions, not a measurement.
+    Random error t_j (rms) in the instant a converter samples a
+    sinusoid of frequency f caps the achievable SNR at
+    -20*log10(2*pi*f*t_j), whatever the converter's nominal
+    resolution: the voltage error is the signal's slope times the
+    timing error, so the ceiling falls 20 dB per decade of input
+    frequency and per decade of jitter. An assumed 1 ps rms is
+    about 84.04 dB at an assumed 10 MHz intermediate frequency but
+    only about 44.95 dB sampling an assumed 900 MHz carrier
+    directly and about 33.16 dB at an assumed 3,500 MHz; an
+    assumed 10 ps is about 24.95 dB at 900 MHz (about 3.85
+    effective bits) and about 13.16 dB at 3,500 MHz. Inverting, a
+    50 dB jitter ceiling allows at most about 0.559 ps at
+    900 MHz and about 0.144 ps at 3,500 MHz, but about 50.33 ps
+    at 10 MHz -- the choice between intermediate-frequency and
+    direct-RF sampling moves the clock requirement by about the
+    frequency ratio (about 90x between 10 and 900 MHz). The
+    ceiling adds in power with thermal noise: against an assumed
+    40 dB thermal SNR, a 35 dB jitter ceiling leaves about
+    33.81 dB total (about 6.19 dB lost) and a 45 dB ceiling
+    about 38.81 dB (about 1.19 dB lost), so jitter only stops
+    mattering once its ceiling sits well above the thermal SNR.
+    The direct range effect is tiny by comparison -- c*t_j is
+    about 0.03 m even at an assumed 100 ps -- so the harm runs
+    through SNR and phase, not through the timestamp. Frequencies,
+    jitters, targets and thermal SNR are stated sensitivity
+    assumptions, not a claim about any receiver or clock; each
+    layer must declare the frequency actually presented to the
+    converter, the sampling clock's rms jitter over a stated
+    integration bandwidth, and the measured SNR/effective bits at
+    the operating input frequency, budgeted against thermal noise.
+    Converter resolution quoted at a low test frequency does not
+    transfer to a carrier sampled directly.
+    """
+    if any(f <= 0 for f in assumed_input_frequencies_mhz):
+        raise ValueError("input frequencies must be positive")
+    if any(t <= 0 for t in assumed_jitter_ps):
+        raise ValueError("jitter values must be positive")
+    if any(t < 0 for t in assumed_snr_targets_db):
+        raise ValueError("SNR targets must be non-negative")
+    if assumed_thermal_snr_db < 0:
+        raise ValueError("thermal SNR must be non-negative")
+
+    by_frequency = []
+    for freq_mhz in assumed_input_frequencies_mhz:
+        for jitter_ps in assumed_jitter_ps:
+            snr_db = -20.0 * math.log10(
+                2.0 * math.pi * freq_mhz * 1e6 * jitter_ps * 1e-12)
+            by_frequency.append({
+                "assumed_input_frequency_mhz": freq_mhz,
+                "assumed_jitter_ps": jitter_ps,
+                "jitter_snr_ceiling_db": round(snr_db, 4),
+                "effective_bits": round((snr_db - 1.76) / 6.02, 4),
+            })
+    max_jitter = []
+    for freq_mhz in assumed_input_frequencies_mhz:
+        for target_db in assumed_snr_targets_db:
+            max_ps = (10.0 ** (-target_db / 20.0)
+                      / (2.0 * math.pi * freq_mhz * 1e6) * 1e12)
+            max_jitter.append({
+                "assumed_input_frequency_mhz": freq_mhz,
+                "assumed_snr_target_db": target_db,
+                "max_jitter_ps": round(max_ps, 4),
+            })
+    combined = []
+    for row in by_frequency:
+        jitter_db = row["jitter_snr_ceiling_db"]
+        total_db = -10.0 * math.log10(
+            10.0 ** (-assumed_thermal_snr_db / 10.0)
+            + 10.0 ** (-jitter_db / 10.0))
+        combined.append({
+            "assumed_input_frequency_mhz":
+                row["assumed_input_frequency_mhz"],
+            "assumed_jitter_ps": row["assumed_jitter_ps"],
+            "combined_snr_db": round(total_db, 4),
+            "loss_vs_thermal_db": round(
+                assumed_thermal_snr_db - total_db, 4),
+        })
+    range_sigma = [{
+        "assumed_jitter_ps": jitter_ps,
+        "direct_range_sigma_m": round(
+            SPEED_OF_LIGHT_M_S * jitter_ps * 1e-12, 6),
+    } for jitter_ps in assumed_jitter_ps]
+    return {"assumed_thermal_snr_db": assumed_thermal_snr_db,
+            "by_frequency_and_jitter": by_frequency,
+            "max_jitter_for_target": max_jitter,
+            "combined_with_thermal": combined,
+            "direct_range_sigma": range_sigma}
+
+
+def acquisition_search_sensitivity(
+    assumed_code_chips: float = 1023.0,
+    assumed_code_step_chips: float = 0.5,
+    assumed_doppler_uncertainties_hz: tuple[float, ...] = (
+        10_000.0, 5_000.0, 1_000.0, 100.0),
+    assumed_dwell_ms: tuple[float, ...] = (1.0, 5.0, 10.0, 20.0),
+    assumed_parallel_correlators: tuple[int, ...] = (1, 100, 1_000),
+    assumed_oscillator_ppm: tuple[float, ...] = (0.1, 1.0, 10.0, 20.0),
+    assumed_carrier_mhz: float = 900.0,
+    assumed_false_alarm_per_cell: tuple[float, ...] = (
+        1e-3, 1e-4, 1e-5, 1e-6),
+) -> dict[str, object]:
+    """Cold-start acquisition search space: code phase x frequency.
+
+    Exact arithmetic under stated assumptions, not a measurement.
+    Before tracking, a receiver must find the signal in code phase
+    and in frequency (Doppler plus oscillator error). With an
+    assumed 1,023-chip code searched every assumed 0.5 chip there
+    are 2,046 code bins; an assumed +-10 kHz frequency uncertainty
+    searched in assumed 500 Hz bins (the assumed rule bin width
+    1/(2*dwell) at an assumed 1 ms dwell) adds 41 frequency bins,
+    for 83,886 cells. At 1 ms per cell a serial search needs about
+    83.89 s worst case (about 41.94 s mean if the true cell is
+    uniform), an assumed 100 parallel correlators about 0.84 s and
+    1,000 about 0.08 s; a 1 s search budget therefore needs at
+    least 84 correlators under these assumptions. Assistance that
+    cuts frequency uncertainty to an assumed +-1 kHz leaves 10,230
+    cells (about 10.23 s serial) and to +-100 Hz 4,092 cells
+    (about 4.09 s) -- code phase then binds, not frequency. The
+    oscillator sets the frequency uncertainty before any Doppler:
+    at an assumed 900 MHz carrier, an assumed 1 ppm is 900 Hz,
+    10 ppm is 9,000 Hz and 20 ppm 18,000 Hz, so a cheap clock
+    alone can recreate the whole +-10 kHz search. Longer dwell is
+    not free either: under the assumed bin rule, dwell T narrows
+    bins as 1/(2T), so cells grow with T and serial time with
+    T squared -- an assumed 10 ms dwell at +-10 kHz is 820,446
+    cells and about 8,204 s serial, about 98x the 1 ms case,
+    which is why weak-signal acquisition needs parallelism or
+    assistance, not patience. Finally the cell count taxes false
+    alarms: at an assumed 1e-4 false-alarm probability per cell,
+    83,886 cells expect about 8.39 false alarms per search, and
+    even 1e-6 expects about 0.084, so per-cell thresholds must be
+    set against the whole search space, with verification dwells
+    budgeted. Code length, step, uncertainties, dwells,
+    correlator counts, oscillator errors and false-alarm rates
+    are stated sensitivity assumptions, not a claim about any
+    receiver or signal; each layer must declare its cold-start
+    search space, the assistance assumed to shrink it, parallel
+    search capacity, time-to-first-fix worst case and mean without
+    assistance, and the false-alarm/verification budget. A
+    tracking accuracy quoted without its acquisition bill assumes
+    the receiver was already locked when the crisis started.
+    """
+    if assumed_code_chips <= 0 or assumed_code_step_chips <= 0:
+        raise ValueError("code length and step must be positive")
+    if any(u < 0 for u in assumed_doppler_uncertainties_hz):
+        raise ValueError("frequency uncertainties must be non-negative")
+    if any(d <= 0 for d in assumed_dwell_ms):
+        raise ValueError("dwells must be positive")
+    if any(c <= 0 for c in assumed_parallel_correlators):
+        raise ValueError("correlator counts must be positive")
+    if any(p < 0 for p in assumed_oscillator_ppm):
+        raise ValueError("oscillator errors must be non-negative")
+    if assumed_carrier_mhz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(not 0 < p < 1 for p in assumed_false_alarm_per_cell):
+        raise ValueError("false-alarm rates must lie in (0, 1)")
+
+    code_bins = math.ceil(assumed_code_chips / assumed_code_step_chips)
+    base_dwell_ms = assumed_dwell_ms[0]
+
+    def cells_for(uncertainty_hz: float, dwell_ms: float) -> tuple[int, int]:
+        bin_width_hz = 500.0 / dwell_ms  # assumed rule: 1/(2*dwell)
+        freq_bins = math.ceil(2.0 * uncertainty_hz / bin_width_hz) + 1
+        return freq_bins, code_bins * freq_bins
+
+    by_uncertainty = []
+    for uncertainty in assumed_doppler_uncertainties_hz:
+        freq_bins, cells = cells_for(uncertainty, base_dwell_ms)
+        serial_s = cells * base_dwell_ms / 1000.0
+        by_uncertainty.append({
+            "assumed_frequency_uncertainty_hz": uncertainty,
+            "frequency_bins": freq_bins,
+            "search_cells": cells,
+            "serial_worst_case_s": round(serial_s, 4),
+            "serial_mean_s": round(serial_s / 2.0, 4),
+            "parallel_s": {
+                str(c): round(serial_s / c, 4)
+                for c in assumed_parallel_correlators},
+            "correlators_for_1s": math.ceil(serial_s / 1.0),
+        })
+    widest = max(assumed_doppler_uncertainties_hz)
+    by_dwell = []
+    for dwell in assumed_dwell_ms:
+        freq_bins, cells = cells_for(widest, dwell)
+        by_dwell.append({
+            "assumed_dwell_ms": dwell,
+            "assumed_bin_width_hz": round(500.0 / dwell, 4),
+            "frequency_bins": freq_bins,
+            "search_cells": cells,
+            "serial_worst_case_s": round(cells * dwell / 1000.0, 4),
+        })
+    oscillator = [{
+        "assumed_oscillator_ppm": ppm,
+        "frequency_uncertainty_hz": round(
+            ppm * assumed_carrier_mhz, 4),
+    } for ppm in assumed_oscillator_ppm]
+    _, widest_cells = cells_for(widest, base_dwell_ms)
+    false_alarms = [{
+        "assumed_false_alarm_per_cell": p,
+        "expected_false_alarms_per_search": round(widest_cells * p, 4),
+    } for p in assumed_false_alarm_per_cell]
+    return {"code_bins": code_bins,
+            "assumed_carrier_mhz": assumed_carrier_mhz,
+            "by_frequency_uncertainty": by_uncertainty,
+            "by_dwell_at_widest_uncertainty": by_dwell,
+            "oscillator_frequency_uncertainty": oscillator,
+            "expected_false_alarms": false_alarms}
+
+
+def code_tracking_loop_sensitivity(
+    assumed_chip_rates_mcps: tuple[float, ...] = (1.023, 10.23),
+    assumed_cn0_dbhz: tuple[float, ...] = (25.0, 35.0, 45.0),
+    assumed_loop_bandwidths_hz: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_early_late_spacings_chips: tuple[float, ...] = (
+        1.0, 0.5, 0.1),
+    assumed_integration_ms: tuple[float, ...] = (1.0, 20.0),
+    assumed_range_allocations_m: tuple[float, ...] = (1.0, 3.0, 10.0),
+) -> dict[str, object]:
+    """Code-tracking (DLL) thermal jitter: loop, spacing and C/N0.
+
+    Exact arithmetic under a stated discriminator model, not a
+    measurement. For an early-late code-tracking loop the thermal
+    jitter in chips is modelled as sqrt(B_L*d/(2*C/N0)) for a
+    coherent discriminator, times sqrt(1 + 2/((2-d)*T*C/N0)) for a
+    noncoherent one, where B_L is loop noise bandwidth, d the
+    early-late spacing in chips, T the predetection integration
+    time and C/N0 in linear Hz; metres follow from the chip length
+    c/chip-rate. At an assumed 1.023 Mchip/s (chip about 293.05 m),
+    assumed B_L 1 Hz and spacing 1 chip, jitter is about 11.65 m
+    coherent at assumed C/N0 25 dB-Hz, 3.68 m at 35 and 1.17 m at
+    45; spacing 0.1 chip divides those by about sqrt(10) (about
+    1.17 m at 35 dB-Hz) but only if the front-end bandwidth
+    actually preserves the sharper correlation peak. Noncoherent
+    squaring loss bites exactly where the signal is weak: at
+    assumed T 1 ms it multiplies jitter by about 2.71 at 25 dB-Hz
+    (about 31.54 m at spacing 1) and about 1.28 at 35, while
+    assumed T 20 ms brings the 25 dB-Hz factor to about 1.15 --
+    longer integration is not free under motion or data
+    transitions. Loop bandwidth trades noise against dynamics:
+    at assumed 35 dB-Hz, spacing 1 and T 1 ms, assumed B_L of
+    0.1/1/10 Hz gives about 1.49/4.71/14.89 m, so a jitter figure
+    without B_L, aiding and the dynamics it must follow is
+    meaningless. Inverting at assumed B_L 1 Hz, T 1 ms and
+    1.023 Mchip/s: a 1 m allocation needs C/N0 about 46.52 dB-Hz
+    at spacing 1 and about 37.13 at spacing 0.1; a 10 m allocation
+    about 30.67 and about 23.71 -- the noncoherent term, not the
+    coherent formula (about 16.33 dB-Hz there), sets the weak-
+    signal floor. Chip rate scales metres directly: assumed
+    10.23 Mchip/s (chip about 29.31 m) divides every figure by
+    ten at the same C/N0. Chip rates, C/N0 values, bandwidths,
+    spacings, integrations and allocations are stated sensitivity
+    assumptions, not a claim about any signal or receiver; each
+    layer must declare discriminator type, spacing, front-end
+    bandwidth, loop bandwidth and aiding, integration time and
+    measured jitter against C/N0 per stratum.
+    """
+    if any(r <= 0 for r in assumed_chip_rates_mcps):
+        raise ValueError("chip rates must be positive")
+    if any(b <= 0 for b in assumed_loop_bandwidths_hz):
+        raise ValueError("loop bandwidths must be positive")
+    if any(not (0 < d <= 1) for d in assumed_early_late_spacings_chips):
+        raise ValueError("early-late spacings must be in (0, 1] chips")
+    if any(t <= 0 for t in assumed_integration_ms):
+        raise ValueError("integration times must be positive")
+    if any(a <= 0 for a in assumed_range_allocations_m):
+        raise ValueError("range allocations must be positive")
+
+    def jitter_m(chip_rate_mcps, cn0_dbhz, loop_bw_hz, spacing,
+                 integration_ms=None):
+        chip_m = SPEED_OF_LIGHT_M_S / (chip_rate_mcps * 1e6)
+        cn0 = 10.0 ** (cn0_dbhz / 10.0)
+        sigma_chips = math.sqrt(loop_bw_hz * spacing / (2.0 * cn0))
+        if integration_ms is not None:
+            sigma_chips *= math.sqrt(
+                1.0 + 2.0 / ((2.0 - spacing)
+                             * integration_ms / 1000.0 * cn0))
+        return sigma_chips * chip_m
+
+    base_rate = assumed_chip_rates_mcps[0]
+    base_bw = 1.0 if 1.0 in assumed_loop_bandwidths_hz \
+        else assumed_loop_bandwidths_hz[0]
+    by_cn0_and_spacing = []
+    for cn0 in assumed_cn0_dbhz:
+        for spacing in assumed_early_late_spacings_chips:
+            by_cn0_and_spacing.append({
+                "assumed_cn0_dbhz": cn0,
+                "assumed_early_late_spacing_chips": spacing,
+                "coherent_jitter_m": round(jitter_m(
+                    base_rate, cn0, base_bw, spacing), 4),
+                "noncoherent_jitter_m": {
+                    str(t): round(jitter_m(
+                        base_rate, cn0, base_bw, spacing, t), 4)
+                    for t in assumed_integration_ms},
+            })
+    mid_cn0 = assumed_cn0_dbhz[len(assumed_cn0_dbhz) // 2]
+    by_loop_bandwidth = [{
+        "assumed_loop_bandwidth_hz": bw,
+        "assumed_early_late_spacing_chips": spacing,
+        "noncoherent_jitter_m": round(jitter_m(
+            base_rate, mid_cn0, bw, spacing,
+            assumed_integration_ms[0]), 4),
+    } for bw in assumed_loop_bandwidths_hz
+        for spacing in assumed_early_late_spacings_chips]
+    by_chip_rate = [{
+        "assumed_chip_rate_mcps": rate,
+        "chip_length_m": round(
+            SPEED_OF_LIGHT_M_S / (rate * 1e6), 4),
+        "noncoherent_jitter_m": round(jitter_m(
+            rate, mid_cn0, base_bw,
+            assumed_early_late_spacings_chips[0],
+            assumed_integration_ms[0]), 4),
+    } for rate in assumed_chip_rates_mcps]
+    required_cn0 = []
+    for allocation in assumed_range_allocations_m:
+        for spacing in assumed_early_late_spacings_chips:
+            chip_m = SPEED_OF_LIGHT_M_S / (base_rate * 1e6)
+            sigma_chips = allocation / chip_m
+            a = base_bw * spacing / 2.0
+            coherent = a / sigma_chips ** 2
+            k = 2.0 / ((2.0 - spacing)
+                       * assumed_integration_ms[0] / 1000.0)
+            noncoherent = (a + math.sqrt(
+                a * a + 4.0 * sigma_chips ** 2 * a * k)
+            ) / (2.0 * sigma_chips ** 2)
+            required_cn0.append({
+                "assumed_range_allocation_m": allocation,
+                "assumed_early_late_spacing_chips": spacing,
+                "required_cn0_coherent_dbhz": round(
+                    10.0 * math.log10(coherent), 4),
+                "required_cn0_noncoherent_dbhz": round(
+                    10.0 * math.log10(noncoherent), 4),
+            })
+    return {"assumed_base_chip_rate_mcps": base_rate,
+            "assumed_base_loop_bandwidth_hz": base_bw,
+            "by_cn0_and_spacing": by_cn0_and_spacing,
+            "by_loop_bandwidth": by_loop_bandwidth,
+            "by_chip_rate": by_chip_rate,
+            "required_cn0": required_cn0}
+
+
+def code_multipath_envelope_sensitivity(
+    assumed_chip_rates_mcps: tuple[float, ...] = (1.023, 10.23),
+    assumed_reflection_amplitudes: tuple[float, ...] = (
+        0.1, 0.3, 0.5),
+    assumed_excess_paths_m: tuple[float, ...] = (
+        10.0, 30.0, 100.0, 300.0),
+    assumed_early_late_spacings_chips: tuple[float, ...] = (
+        1.0, 0.1),
+) -> dict[str, object]:
+    """Single-reflection code multipath error envelope.
+
+    Exact arithmetic under a stated ideal model, not a
+    measurement: one direct ray plus one reflected ray of relative
+    amplitude alpha and excess path delta, ideal triangular code
+    correlation R(tau) = max(0, 1 - |tau|) in chips, and an
+    early-late discriminator whose zero crossing nearest the
+    direct ray is the tracking error. The reflected carrier phase
+    is unknown, so the envelope is the in-phase (constructive)
+    and out-of-phase (destructive) bounds, not a typical value.
+    Two regimes fall out. A reflection much shorter than the
+    correlator spacing cannot be resolved by spacing or chip
+    rate at all: the error tends to alpha/(1+alpha)*delta
+    in phase and -alpha/(1-alpha)*delta out of phase, so an
+    assumed alpha 0.5 reflection with an assumed 10 m excess
+    path and spacing 1 chip already bounds the error between
+    about +3.33 m and -10 m at the slower assumed chip rate. Once the excess path
+    exceeds the spacing, a narrow correlator caps the error
+    near alpha*d/2 chips: at an assumed 1.023 Mchip/s, alpha 0.5
+    and 100 m excess, spacing 1 chip gives about +33.33/-67.92 m
+    while spacing 0.1 chip gives about +/-7.33 m. A faster code
+    resolves longer reflections outright: at an assumed
+    10.23 Mchip/s (chip about 29.31 m) an assumed 100 m excess
+    path lies beyond the ideal correlation support and the
+    modelled error is zero -- an artefact boundary of the
+    triangular idealisation (real front-end filtering rounds
+    the peak and leaves sidelobes), and that reflection then
+    belongs to the separate NLOS/long-bias treatment, not to
+    "no multipath". Amplitudes, excess paths, chip rates and
+    spacings are stated sensitivity assumptions, not a claim
+    about any environment or receiver; each layer must declare
+    its multipath envelope against excess path and reflection
+    strength per stratum, the discriminator and front-end
+    bandwidth behind it, and measured error in reflective
+    strata, because thermal jitter alone understates urban
+    code error exactly where reflections are short and strong.
+    """
+    if any(r <= 0 for r in assumed_chip_rates_mcps):
+        raise ValueError("chip rates must be positive")
+    if any(not (0 <= a < 1)
+           for a in assumed_reflection_amplitudes):
+        raise ValueError(
+            "reflection amplitudes must be in [0, 1)")
+    if any(e < 0 for e in assumed_excess_paths_m):
+        raise ValueError("excess paths must be non-negative")
+    if any(not (0 < d <= 1)
+           for d in assumed_early_late_spacings_chips):
+        raise ValueError(
+            "early-late spacings must be in (0, 1] chips")
+
+    def correlation(tau_chips):
+        return max(0.0, 1.0 - abs(tau_chips))
+
+    def tracking_error_m(chip_m, alpha, excess_m, spacing,
+                         phase_sign):
+        delta_chips = excess_m / chip_m
+
+        def discriminator(error_chips):
+            def composite(tau_chips):
+                return (correlation(tau_chips)
+                        + alpha * phase_sign
+                        * correlation(tau_chips - delta_chips))
+            return (composite(error_chips - spacing / 2.0)
+                    - composite(error_chips + spacing / 2.0))
+
+        # Piecewise-linear discriminator: scan for sign changes
+        # and bisect each, keeping the zero crossing nearest the
+        # direct ray (the lock a receiver already tracking the
+        # direct signal settles into).
+        lo, hi, steps = -1.0, 1.0 + delta_chips, 4000
+        roots = []
+        prev_x = lo
+        prev_v = discriminator(prev_x)
+        for i in range(1, steps + 1):
+            x = lo + (hi - lo) * i / steps
+            v = discriminator(x)
+            if prev_v == 0.0:
+                roots.append(prev_x)
+            elif prev_v * v < 0:
+                a, b = prev_x, x
+                for _ in range(80):
+                    mid = (a + b) / 2.0
+                    if discriminator(a) * discriminator(mid) <= 0:
+                        b = mid
+                    else:
+                        a = mid
+                roots.append((a + b) / 2.0)
+            prev_x, prev_v = x, v
+        if not roots:
+            raise ValueError("no discriminator zero crossing found")
+        return min(roots, key=abs) * chip_m
+
+    rows = []
+    for rate in assumed_chip_rates_mcps:
+        chip_m = SPEED_OF_LIGHT_M_S / (rate * 1e6)
+        for alpha in assumed_reflection_amplitudes:
+            for excess_m in assumed_excess_paths_m:
+                for spacing in assumed_early_late_spacings_chips:
+                    in_phase = tracking_error_m(
+                        chip_m, alpha, excess_m, spacing, 1.0)
+                    out_phase = tracking_error_m(
+                        chip_m, alpha, excess_m, spacing, -1.0)
+                    rows.append({
+                        "assumed_chip_rate_mcps": rate,
+                        "chip_length_m": round(chip_m, 4),
+                        "assumed_reflection_amplitude": alpha,
+                        "assumed_excess_path_m": excess_m,
+                        "assumed_early_late_spacing_chips":
+                            spacing,
+                        "in_phase_error_m": round(in_phase, 4) or 0.0,
+                        "out_of_phase_error_m":
+                            round(out_phase, 4) or 0.0,
+                        "envelope_max_abs_m": round(
+                            max(abs(in_phase), abs(out_phase)), 4),
+                        "narrow_correlator_cap_m": round(
+                            alpha * spacing / 2.0 * chip_m, 4),
+                    })
+    short_reflection_limits = [{
+        "assumed_reflection_amplitude": alpha,
+        "assumed_excess_path_m": excess_m,
+        "in_phase_limit_m": round(
+            alpha / (1.0 + alpha) * excess_m, 4),
+        "out_of_phase_limit_m": round(
+            -alpha / (1.0 - alpha) * excess_m, 4),
+    } for alpha in assumed_reflection_amplitudes
+        for excess_m in assumed_excess_paths_m]
+    return {"rows": rows,
+            "short_reflection_limits": short_reflection_limits}
+
+
+def adc_quantization_sensitivity(
+    assumed_bits: tuple[int, ...] = (1, 2, 3, 4),
+    assumed_agc_scale_factors: tuple[float, ...] = (
+        0.5, 0.7071, 1.0, 1.4142, 2.0),
+    assumed_cn0_dbhz: tuple[float, ...] = (25.0, 35.0),
+    assumed_chip_rate_mcps: float = 1.023,
+    assumed_early_late_spacing_chips: float = 1.0,
+    assumed_loop_bandwidth_hz: float = 1.0,
+) -> dict[str, object]:
+    """Converter quantization loss: bits and gain-control error.
+
+    Exact arithmetic under a stated model, not a measurement:
+    the analogue front end is digitised by a quantizer with
+    2**bits levels, the input is Gaussian (noise-dominated, as
+    in weak-signal correlation), and the quantizer is the
+    optimal Lloyd-Max design for unit input variance, found by
+    Lloyd iteration -- so every loss below is a lower bound; a
+    uniform-step converter loses slightly more. Detection
+    efficiency is the Bussgang correlation ratio
+    eta = E[x*Q(x)]**2 / (E[x**2]*E[Q(x)**2]), the effective
+    C/N0 loss is -10*log10(eta) dB, and coherent code jitter
+    (the tracking-loop model of the earlier sensitivity)
+    scales by 1/sqrt(eta). One bit is scale-invariant and
+    costs about 1.96 dB (eta = 2/pi) whatever the gain control
+    does; two bits cost about 0.54 dB at the design point,
+    about 0.69 dB with the input RMS an assumed factor 0.7071
+    low and about 1.19 dB at an assumed factor 0.5 low --
+    gain-control error spends the second bit. Three bits cost
+    about 0.15 dB and four about 0.04 dB at the design point,
+    so the tax is a cheap-front-end tax, not a law of nature.
+    At assumed C/N0 25 dB-Hz, spacing 1 chip, loop bandwidth
+    1 Hz and 1.023 Mchip/s, coherent jitter of about 11.65 m
+    becomes about 14.60 m with one bit and about 12.41 m with
+    two. Bits, scale factors, C/N0 values, chip rate, spacing
+    and loop bandwidth are stated sensitivity assumptions,
+    not a claim about any handset or receiver; each layer must
+    declare converter bits, gain-control accuracy and measured
+    loss against input level, because a C/N0 budget that
+    starts after the converter hides a permanent tax exactly
+    in the cheap devices the plan depends on.
+    """
+    if any(not isinstance(b, int) or b < 1 or b > 8
+           for b in assumed_bits):
+        raise ValueError("bits must be integers in [1, 8]")
+    if any(s <= 0 for s in assumed_agc_scale_factors):
+        raise ValueError("AGC scale factors must be positive")
+    if assumed_chip_rate_mcps <= 0:
+        raise ValueError("chip rate must be positive")
+    if not (0 < assumed_early_late_spacing_chips <= 1):
+        raise ValueError("spacing must be in (0, 1] chips")
+    if assumed_loop_bandwidth_hz <= 0:
+        raise ValueError("loop bandwidth must be positive")
+
+    def phi(x):
+        return math.exp(-x * x / 2.0) / math.sqrt(2.0 * math.pi)
+
+    def cdf(x):
+        return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+    def lloyd_max(levels):
+        normal = statistics.NormalDist()
+        thresholds = [normal.inv_cdf(i / levels)
+                      for i in range(1, levels)]
+        reconstructions = [0.0] * levels
+        for _ in range(500):
+            bounds = [-math.inf] + thresholds + [math.inf]
+            for i in range(levels):
+                a, b = bounds[i], bounds[i + 1]
+                prob = cdf(b) - cdf(a)
+                fa = phi(a) if math.isfinite(a) else 0.0
+                fb = phi(b) if math.isfinite(b) else 0.0
+                reconstructions[i] = (fa - fb) / prob
+            updated = [(reconstructions[i]
+                        + reconstructions[i + 1]) / 2.0
+                       for i in range(levels - 1)]
+            shift = max((abs(u - t) for u, t
+                         in zip(updated, thresholds)),
+                        default=0.0)
+            thresholds = updated
+            if shift < 1e-14:
+                break
+        return thresholds, reconstructions
+
+    def efficiency(thresholds, reconstructions, scale):
+        bounds = [-math.inf] + thresholds + [math.inf]
+        e_q2 = 0.0
+        e_xq = 0.0
+        for i, level in enumerate(reconstructions):
+            a, b = bounds[i] / scale, bounds[i + 1] / scale
+            prob = cdf(b) - cdf(a)
+            fa = phi(a) if math.isfinite(a) else 0.0
+            fb = phi(b) if math.isfinite(b) else 0.0
+            e_q2 += level * level * prob
+            e_xq += level * scale * (fa - fb)
+        return e_xq * e_xq / (scale * scale * e_q2)
+
+    chip_m = SPEED_OF_LIGHT_M_S / (assumed_chip_rate_mcps * 1e6)
+    rows = []
+    agc_rows = []
+    for bits in assumed_bits:
+        thresholds, reconstructions = lloyd_max(2 ** bits)
+        eta = efficiency(thresholds, reconstructions, 1.0)
+        jitter = {}
+        for cn0_dbhz in assumed_cn0_dbhz:
+            cn0 = 10.0 ** (cn0_dbhz / 10.0)
+            base = chip_m * math.sqrt(
+                assumed_loop_bandwidth_hz
+                * assumed_early_late_spacing_chips
+                / (2.0 * cn0))
+            jitter[str(cn0_dbhz)] = {
+                "unquantized_jitter_m": round(base, 4),
+                "quantized_jitter_m": round(
+                    base / math.sqrt(eta), 4),
+            }
+        rows.append({
+            "assumed_bits": bits,
+            "levels": 2 ** bits,
+            "efficiency": round(eta, 6),
+            "cn0_loss_db": round(-10.0 * math.log10(eta), 4),
+            "jitter_multiplier": round(1.0 / math.sqrt(eta), 4),
+            "coherent_jitter_by_assumed_cn0_dbhz": jitter,
+        })
+        for scale in assumed_agc_scale_factors:
+            eta_scaled = efficiency(
+                thresholds, reconstructions, scale)
+            agc_rows.append({
+                "assumed_bits": bits,
+                "assumed_agc_scale_factor": scale,
+                "efficiency": round(eta_scaled, 6),
+                "cn0_loss_db": round(
+                    -10.0 * math.log10(eta_scaled), 4),
+            })
+    return {"rows": rows, "agc_mismatch_rows": agc_rows,
+            "chip_length_m": round(chip_m, 4)}
+
+
+def receiver_noise_figure_sensitivity(
+    assumed_noise_figures_db: tuple[float, ...] = (
+        1.0, 2.0, 4.0, 7.0, 10.0),
+    assumed_antenna_temperatures_k: tuple[float, ...] = (
+        50.0, 290.0),
+    assumed_cn0_targets_dbhz: tuple[float, ...] = (
+        25.0, 35.0, 45.0),
+    assumed_path_loss_exponents: tuple[float, ...] = (2.0, 3.5),
+    assumed_reference_noise_figure_db: float = 2.0,
+    assumed_cable_loss_db: float = 3.0,
+) -> dict[str, object]:
+    """Receiver noise figure and system temperature.
+
+    Exact arithmetic under a stated model, not a measurement:
+    noise density N0 = k*(T_ant + T_e) with Boltzmann constant
+    k = 1.380649e-23 J/K (exact SI), receiver noise temperature
+    T_e = (F - 1)*T0, F = 10**(NF/10) and reference T0 = 290 K
+    assumed. With antenna temperature also 290 K assumed the
+    system temperature is 290*F and N0 is about -173.98 + NF
+    dBm/Hz, so each decibel of noise figure is a decibel of
+    required received power at any C/N0 target: an assumed
+    35 dB-Hz target needs about -136.98 dBm at assumed NF 2 dB
+    and about -128.98 dBm at assumed NF 10 dB. That assumed
+    8 dB gap is not abstract: at assumed path-loss exponent 2
+    it cuts range to about 0.398 of the reference, area to
+    about 0.158 and multiplies the site count for the same
+    covered area by about 6.31 (exponent 3.5: range about
+    0.591, sites about 2.86), and code jitter at fixed received
+    power grows by about 2.51x. Antenna temperature only
+    matters once the receiver is quiet: cooling the antenna
+    from an assumed 290 K to an assumed 50 K gains about
+    3.21 dB at assumed NF 2 dB but only about 0.38 dB at
+    assumed NF 10 dB, where receiver noise swamps the antenna.
+    A passive cable loss before the first amplifier at the
+    reference temperature adds decibel for decibel to noise
+    figure (Friis), so an assumed 3 dB of cable before the
+    first gain stage cuts free-space range to about 0.708
+    before any signal processing. Thermal noise is a floor,
+    not the whole noise: atmospheric and man-made noise sit on
+    top of it, decisively so at low frequencies, so every
+    figure here is an optimistic bound. Noise figures, antenna
+    temperatures, C/N0 targets, exponents and cable loss are
+    stated sensitivity assumptions, not a claim about any
+    handset or receiver; each layer must declare noise figure
+    (or system temperature), where the first gain stage sits
+    relative to cable and antenna losses, and measured C/N0
+    against received power, because sensitivity quoted without
+    noise figure can hide a multiple of the site count.
+    """
+    if any(nf < 0 for nf in assumed_noise_figures_db):
+        raise ValueError("noise figures must be non-negative")
+    if any(t <= 0 for t in assumed_antenna_temperatures_k):
+        raise ValueError("antenna temperatures must be positive")
+    if any(n <= 0 for n in assumed_path_loss_exponents):
+        raise ValueError("path-loss exponents must be positive")
+    if assumed_reference_noise_figure_db < 0:
+        raise ValueError("reference noise figure must be "
+                         "non-negative")
+    if assumed_cable_loss_db < 0:
+        raise ValueError("cable loss must be non-negative")
+
+    boltzmann = 1.380649e-23
+    t0_k = 290.0
+
+    def noise_density_dbm_hz(nf_db, antenna_k):
+        factor = 10.0 ** (nf_db / 10.0)
+        system_k = antenna_k + (factor - 1.0) * t0_k
+        return system_k, 10.0 * math.log10(
+            boltzmann * system_k * 1000.0)
+
+    rows = []
+    for nf_db in assumed_noise_figures_db:
+        system_k, n0 = noise_density_dbm_hz(nf_db, t0_k)
+        gap_db = nf_db - assumed_reference_noise_figure_db
+        ranges = {}
+        for exponent in assumed_path_loss_exponents:
+            ratio = 10.0 ** (-gap_db / (10.0 * exponent))
+            ranges[str(exponent)] = {
+                "range_ratio_vs_reference": round(ratio, 4),
+                "area_ratio_vs_reference": round(ratio * ratio, 4),
+                "site_count_multiplier_vs_reference": round(
+                    1.0 / (ratio * ratio), 4),
+            }
+        rows.append({
+            "assumed_noise_figure_db": nf_db,
+            "receiver_noise_temperature_k": round(
+                (10.0 ** (nf_db / 10.0) - 1.0) * t0_k, 1),
+            "system_temperature_k_at_290k_antenna": round(
+                system_k, 1),
+            "noise_density_dbm_hz": round(n0, 4),
+            "required_received_power_dbm_by_cn0_target": {
+                str(target): round(n0 + target, 2)
+                for target in assumed_cn0_targets_dbhz},
+            "jitter_multiplier_vs_reference": round(
+                10.0 ** (gap_db / 20.0), 4),
+            "range_by_assumed_path_loss_exponent": ranges,
+        })
+    antenna_rows = []
+    for nf_db in assumed_noise_figures_db:
+        densities = {}
+        for antenna_k in assumed_antenna_temperatures_k:
+            _, n0 = noise_density_dbm_hz(nf_db, antenna_k)
+            densities[str(antenna_k)] = round(n0, 4)
+        antenna_rows.append({
+            "assumed_noise_figure_db": nf_db,
+            "noise_density_dbm_hz_by_antenna_k": densities,
+        })
+    cable_ranges = {
+        str(exponent): round(
+            10.0 ** (-assumed_cable_loss_db
+                      / (10.0 * exponent)), 4)
+        for exponent in assumed_path_loss_exponents}
+    return {"rows": rows, "antenna_temperature_rows": antenna_rows,
+            "assumed_cable_loss_db": assumed_cable_loss_db,
+            "cable_loss_range_ratio_by_exponent": cable_ranges}
+
+
+def oscillator_temperature_sensitivity(
+    assumed_temperatures_c: tuple[float, ...] = (
+        0.0, 25.0, 40.0, 60.0, 85.0),
+    assumed_reference_c: float = 25.0,
+    assumed_parabolic_ppm_per_c2: float = 0.04,
+    assumed_compensated_slope_ppm_per_c: float = 0.02,
+    assumed_ovenized_slope_ppm_per_c: float = 0.0001,
+    assumed_carrier_hz: float = 900_000_000.0,
+    assumed_budgets_ns: tuple[float, ...] = (100.0, 1_000.0),
+    assumed_ramp_from_c: float = 25.0,
+    assumed_ramp_to_c: float = 40.0,
+    assumed_ramp_seconds: float = 3_600.0,
+) -> dict[str, object]:
+    """Oscillator frequency against temperature: heat is a clock error.
+
+    Exact arithmetic under a stated model, not a measurement.
+    Three assumed oscillator classes, all zeroed at the assumed
+    reference temperature: uncompensated crystal with assumed
+    parabolic offset -k*(T - T_ref)**2 ppm, compensated with
+    assumed residual slope in ppm per degree, and ovenized with
+    an assumed residual slope four orders smaller. Temperature
+    turns the class into an effective drift: 1 ppm is 1 us of
+    time error per second of free running, so at an assumed
+    60 C enclosure (sun-heated cabinet, vehicle interior, handset
+    against a hot surface) the uncompensated class sits at an
+    assumed -49 ppm and spends an assumed 100 ns holdover budget
+    in about 2 ms and an assumed 1 us budget in about 20 ms,
+    while the compensated class at an assumed 0.7 ppm spends
+    them in about 0.14 s and 1.4 s and only the ovenized class,
+    at an assumed 3.5 ppb, holds 100 ns for about 29 s. The same
+    offset is frequency uncertainty before any Doppler: at an
+    assumed 900 MHz carrier, assumed 49 ppm is about 44.1 kHz of
+    search width the acquisition stage must cover, against about
+    630 Hz compensated and about 3.2 Hz ovenized. A warming ramp
+    integrates, it does not average away: warming linearly from
+    an assumed 25 C to an assumed 40 C over an assumed hour
+    accumulates about 10.8 ms of time error in the uncompensated
+    class (exact integral of the parabola), about 540 us
+    compensated and about 2.7 us ovenized -- and because the
+    parabola is one-signed, a full hot day and cold night do not
+    cancel; both sides of the reference drift the same way.
+    Coefficients, temperatures, carrier, budgets and ramp are
+    stated sensitivity assumptions, not a claim about any
+    oscillator, handset or cabinet; each layer must declare
+    oscillator class and measured offset against temperature
+    over the enclosure range it will actually sit in, holdover
+    quoted at the hottest assumed enclosure temperature rather
+    than at room temperature, and the frequency-search width
+    that offset forces, because a clock specified at 25 C is
+    unspecified where Brazil will run it.
+    """
+    if assumed_parabolic_ppm_per_c2 <= 0:
+        raise ValueError("parabolic coefficient must be positive")
+    if assumed_compensated_slope_ppm_per_c < 0:
+        raise ValueError("compensated slope must be non-negative")
+    if assumed_ovenized_slope_ppm_per_c < 0:
+        raise ValueError("ovenized slope must be non-negative")
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(b <= 0 for b in assumed_budgets_ns):
+        raise ValueError("budgets must be positive")
+    if assumed_ramp_seconds <= 0:
+        raise ValueError("ramp duration must be positive")
+
+    def offsets_ppm(temp_c):
+        delta = temp_c - assumed_reference_c
+        return {
+            "uncompensated": -assumed_parabolic_ppm_per_c2
+                             * delta * delta,
+            "compensated": assumed_compensated_slope_ppm_per_c
+                           * delta,
+            "ovenized": assumed_ovenized_slope_ppm_per_c * delta,
+        }
+
+    rows = []
+    for temp_c in assumed_temperatures_c:
+        classes = {}
+        for name, offset in offsets_ppm(temp_c).items():
+            classes[name] = {
+                "offset_ppm": round(offset, 6) + 0.0,
+                "drift_us_per_hour": round(
+                    abs(offset) * 3_600.0, 3),
+                "holdover_seconds_by_budget_ns": {
+                    str(budget): (None if offset == 0 else round(
+                        budget / 1_000.0 / abs(offset), 6))
+                    for budget in assumed_budgets_ns},
+                "carrier_offset_hz": round(
+                    abs(offset) * 1e-6 * assumed_carrier_hz, 4),
+            }
+        rows.append({"assumed_temperature_c": temp_c,
+                     "classes": classes})
+
+    # Exact integral of the offset over a linear temperature ramp.
+    start = assumed_ramp_from_c - assumed_reference_c
+    end = assumed_ramp_to_c - assumed_reference_c
+    # Integral of (start + (end-start)*u)**2 du over u in [0, 1]
+    # is (start**2 + start*end + end**2) / 3.
+    parabolic_mean_ppm = -assumed_parabolic_ppm_per_c2 * (
+        start * start + start * end + end * end) / 3.0
+    ramp = {
+        "uncompensated_time_error_us": round(
+            abs(parabolic_mean_ppm) * assumed_ramp_seconds, 3),
+        "compensated_time_error_us": round(
+            abs(assumed_compensated_slope_ppm_per_c
+                * (start + end) / 2.0) * assumed_ramp_seconds, 3),
+        "ovenized_time_error_us": round(
+            abs(assumed_ovenized_slope_ppm_per_c
+                * (start + end) / 2.0) * assumed_ramp_seconds, 3),
+    }
+    return {"rows": rows, "assumed_ramp": {
+        "from_c": assumed_ramp_from_c, "to_c": assumed_ramp_to_c,
+        "seconds": assumed_ramp_seconds, **ramp}}
+
+
+def vegetation_attenuation_sensitivity(
+    assumed_bands: tuple[tuple[float, float], ...] = (
+        (0.1, 0.0005), (900.0, 0.15), (1800.0, 0.25), (3500.0, 0.40)),
+    assumed_depths_m: tuple[float, ...] = (10.0, 50.0, 100.0, 400.0),
+    assumed_saturation_cap_db: float = 30.0,
+    assumed_wet_multiplier: float = 1.5,
+    assumed_margins_db: tuple[float, ...] = (10.0, 20.0),
+    assumed_canopy_height_m: float = 30.0,
+    assumed_elevation_angles_deg: tuple[float, ...] = (90.0, 30.0, 10.0),
+) -> dict[str, object]:
+    """Vegetation attenuation: the canopy is a frequency filter.
+
+    Exact arithmetic under a stated model, not a measurement.
+    Each assumed band carries an assumed specific attenuation in
+    dB per metre of foliage depth, loss capped at an assumed
+    saturation ceiling (deep foliage stops getting linearly
+    worse because the surviving path goes around, not through),
+    and rain-soaked foliage multiplies the coefficient by an
+    assumed wet factor. Under those assumptions the layer split
+    is stark: at an assumed 0.1 MHz even an assumed 400 m of
+    foliage costs only about 0.2 dB, while at an assumed
+    900 MHz an assumed 100 m costs about 15 dB dry and about
+    22.5 dB wet -- free-space range cut to about 0.178 of the
+    open value, about 31.6 times the sites for the same area,
+    and code jitter multiplied by about 5.62 at fixed geometry.
+    An assumed 10 dB margin is spent by about 66.7 m of dry
+    foliage at 900 MHz (about 44.4 m wet) and by about 25 m at
+    an assumed 3500 MHz, against about 20 km at 0.1 MHz. Depth
+    is not only horizontal: through an assumed 30 m canopy the
+    slant path is 30 m overhead, 60 m at an assumed 30 degrees
+    elevation and about 172.8 m at an assumed 10 degrees, so a
+    low-elevation link at 900 MHz pays about 25.9 dB dry where
+    the overhead link pays about 4.5 dB. Coefficients, depths,
+    cap, wet factor, margins, canopy height and angles are
+    stated sensitivity assumptions, not a claim about any band,
+    forest or site; each layer must declare measured foliage
+    loss by stratum and season (dry against rain-soaked), the
+    depth and elevation distribution its coverage map assumes,
+    and whether forest strata are served by the low-frequency
+    layer, by elevated antennas, or not claimed at all, because
+    a coverage map drawn in open field is not coverage under
+    canopy.
+    """
+    if any(freq <= 0 or gamma < 0 for freq, gamma in assumed_bands):
+        raise ValueError("bands need positive frequency, non-negative loss")
+    if any(d < 0 for d in assumed_depths_m):
+        raise ValueError("depths must be non-negative")
+    if assumed_saturation_cap_db <= 0:
+        raise ValueError("saturation cap must be positive")
+    if assumed_wet_multiplier < 1:
+        raise ValueError("wet multiplier must be at least 1")
+    if any(m <= 0 for m in assumed_margins_db):
+        raise ValueError("margins must be positive")
+    if assumed_canopy_height_m <= 0:
+        raise ValueError("canopy height must be positive")
+    if any(not 0 < a <= 90 for a in assumed_elevation_angles_deg):
+        raise ValueError("elevation angles must be in (0, 90]")
+
+    def loss_db(gamma: float, depth_m: float, wet: bool) -> float:
+        factor = assumed_wet_multiplier if wet else 1.0
+        return min(gamma * factor * depth_m, assumed_saturation_cap_db)
+
+    rows = []
+    for freq_mhz, gamma in assumed_bands:
+        depths = {}
+        for depth in assumed_depths_m:
+            dry = loss_db(gamma, depth, wet=False)
+            depths[str(depth)] = {
+                "dry_loss_db": round(dry, 4),
+                "wet_loss_db": round(loss_db(gamma, depth, wet=True), 4),
+                "dry_range_ratio_free_space": round(10 ** (-dry / 20.0), 4),
+                "dry_site_multiplier": round(10 ** (dry / 10.0), 4),
+                "dry_jitter_multiplier": round(10 ** (dry / 20.0), 4),
+            }
+        rows.append({
+            "assumed_frequency_mhz": freq_mhz,
+            "assumed_specific_attenuation_db_per_m": gamma,
+            "by_depth_m": depths,
+            "depth_to_spend_margin_m": {
+                str(margin): {
+                    "dry": (None if gamma == 0 or margin >= assumed_saturation_cap_db
+                            else round(margin / gamma, 4)),
+                    "wet": (None if gamma == 0 or margin >= assumed_saturation_cap_db
+                            else round(margin / (gamma * assumed_wet_multiplier), 4)),
+                } for margin in assumed_margins_db},
+        })
+
+    slant = []
+    for angle in assumed_elevation_angles_deg:
+        path_m = assumed_canopy_height_m / math.sin(math.radians(angle))
+        slant.append({
+            "assumed_elevation_deg": angle,
+            "slant_path_m": round(path_m, 4),
+            "dry_loss_db_by_frequency_mhz": {
+                str(freq): round(loss_db(gamma, path_m, wet=False), 4)
+                for freq, gamma in assumed_bands},
+        })
+    return {"rows": rows, "assumed_canopy_slant": slant}
+
+
+def delayed_orders_scenario(
+    annual_orders: float = 438_900_000.0,
+    productivity_loss_fraction: float = 0.25,
+    outage_days: float = 1.0,
+) -> float:
+    """Orders delayed if a fraction of daily delivery capacity is lost.
+
+    The annual order figure is an input, not a prediction. The result is
+    a sensitivity calculation: it shows scale, not a forecast.
+    """
+    if not (0 <= productivity_loss_fraction <= 1):
+        raise ValueError("productivity loss must be between 0 and 1")
+    return annual_orders / 365.0 * productivity_loss_fraction * outage_days
+
+
+def run_all() -> dict[str, object]:
+    return {
+        "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
+        "timing_range_equivalents_m": {
+            "10_ns": round(timing_error_to_range_m(10e-9), 2),
+            "100_ns": round(timing_error_to_range_m(100e-9), 2),
+            "1_us": round(timing_error_to_range_m(1e-6), 2),
+        },
+        "clock_drift_24h": {
+            "1_ppb_offset_us": round(clock_drift_after_seconds(1, 86_400) * 1e6, 2),
+            "10_ppb_offset_us": round(clock_drift_after_seconds(10, 86_400) * 1e6, 2),
+            "100_ppb_offset_us": round(clock_drift_after_seconds(100, 86_400) * 1e6, 2),
+        },
+        "holdover_hours": holdover_table(),
+        "eloran_station_lower_bound": round(estimate_eloran_stations(), 2),
+        "eloran_station_sensitivity": eloran_station_sensitivity(),
+        "pilot_sample_sizes_per_stratum": pilot_sample_table(),
+        "receiver_clock_bias": simulate_receiver_clock_bias(),
+        "nlos_sensitivity": simulate_nlos_sensitivity(),
+        "eloran_cost_sensitivity": eloran_cost_sensitivity(),
+        "geometry_dilution_sensitivity": geometry_dilution_sensitivity(),
+        "service_availability_sensitivity": service_availability_sensitivity(),
+        "integrity_detection_sensitivity": integrity_detection_sensitivity(),
+        "dead_reckoning_sensitivity": dead_reckoning_sensitivity(),
+        "transmitter_coordinate_sensitivity": transmitter_coordinate_sensitivity(),
+        "eloran_asf_sensitivity": eloran_asf_sensitivity(),
+        "vertical_observability_sensitivity": vertical_observability_sensitivity(),
+        "velocity_estimation_sensitivity": velocity_estimation_sensitivity(),
+        "cross_layer_disagreement_sensitivity": cross_layer_disagreement_sensitivity(),
+        "rare_event_demonstration_sensitivity": rare_event_demonstration_sensitivity(),
+        "ground_truth_error_sensitivity": ground_truth_error_sensitivity(),
+        "pilot_effective_sample_sensitivity": pilot_effective_sample_sensitivity(),
+        "eloran_asf_grid_sensitivity": eloran_asf_grid_sensitivity(),
+        "mobile_positioning_load_sensitivity": mobile_positioning_load_sensitivity(),
+        "position_age_sensitivity": position_age_sensitivity(),
+        "lifecycle_cost_sensitivity": lifecycle_cost_sensitivity(),
+        "repair_time_sensitivity": repair_time_sensitivity(),
+        "power_autonomy_sensitivity": power_autonomy_sensitivity(),
+        "radio_horizon_sensitivity": radio_horizon_sensitivity(),
+        "offline_map_storage_sensitivity": offline_map_storage_sensitivity(),
+        "handset_battery_sensitivity": handset_battery_sensitivity(),
+        "assistance_data_staleness_sensitivity": assistance_data_staleness_sensitivity(),
+        "eloran_skywave_separation_sensitivity": eloran_skywave_separation_sensitivity(),
+        "eloran_groundwave_attenuation_sensitivity": eloran_groundwave_attenuation_sensitivity(),
+        "positioning_bandwidth_sensitivity": positioning_bandwidth_sensitivity(),
+        "jamming_denial_radius_sensitivity": jamming_denial_radius_sensitivity(),
+        "two_way_time_transfer_asymmetry_sensitivity": two_way_time_transfer_asymmetry_sensitivity(),
+        "receiver_dynamic_range_sensitivity": receiver_dynamic_range_sensitivity(),
+        "indoor_penetration_sensitivity": indoor_penetration_sensitivity(),
+        "timestamp_quantization_sensitivity": timestamp_quantization_sensitivity(),
+        "air_refractivity_sensitivity": air_refractivity_sensitivity(),
+        "earth_rotation_sagnac_sensitivity": earth_rotation_sagnac_sensitivity(),
+        "earth_curvature_sensitivity": earth_curvature_sensitivity(),
+        "fresnel_clearance_sensitivity": fresnel_clearance_sensitivity(),
+        "motion_integration_sensitivity": motion_integration_sensitivity(),
+        "assistance_coordinate_precision_sensitivity": assistance_coordinate_precision_sensitivity(),
+        "signal_repetition_ambiguity_sensitivity": signal_repetition_ambiguity_sensitivity(),
+        "channel_sharing_sensitivity": channel_sharing_sensitivity(),
+        "time_scale_leap_second_sensitivity":
+            time_scale_leap_second_sensitivity(),
+        "datum_epoch_crustal_motion_sensitivity":
+            datum_epoch_crustal_motion_sensitivity(),
+        "polarization_mismatch_sensitivity":
+            polarization_mismatch_sensitivity(),
+        "fading_margin_sensitivity": fading_margin_sensitivity(),
+        "shadowing_margin_sensitivity": shadowing_margin_sensitivity(),
+        "carrier_phase_ambiguity_sensitivity":
+            carrier_phase_ambiguity_sensitivity(),
+        "hardware_internal_delay_sensitivity":
+            hardware_internal_delay_sensitivity(),
+        "sampling_clock_jitter_sensitivity":
+            sampling_clock_jitter_sensitivity(),
+        "acquisition_search_sensitivity":
+            acquisition_search_sensitivity(),
+        "code_tracking_loop_sensitivity":
+            code_tracking_loop_sensitivity(),
+        "code_multipath_envelope_sensitivity":
+            code_multipath_envelope_sensitivity(),
+        "adc_quantization_sensitivity":
+            adc_quantization_sensitivity(),
+        "receiver_noise_figure_sensitivity":
+            receiver_noise_figure_sensitivity(),
+        "oscillator_temperature_sensitivity":
+            oscillator_temperature_sensitivity(),
+        "vegetation_attenuation_sensitivity":
+            vegetation_attenuation_sensitivity(),
+        "delayed_orders_one_day": {
+            "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
+            "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
+            "50_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.50)),
+        },
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(run_all(), indent=2, ensure_ascii=False))

@@ -1,0 +1,53 @@
+# Sources / Fontes
+
+This proposal separates verified facts, estimates, proposals, and extreme scenarios. Key sources consulted for version 0.1 are listed below. Inclusion does not mean the source endorses this proposal.
+
+Esta proposta separa fatos verificados, estimativas, propostas e cenários extremos. As principais fontes consultadas para a versão 0.1 estão abaixo. A inclusão não significa que a fonte endosse esta proposta.
+
+## Brazil: national PNT, aviation, emergency location, time, spectrum
+
+- Technical groups of the Brazilian Space Programme development committee, including GT-23 and GT-25: https://www.gov.br/gsi/pt-br/colegiados-do-gsi/cdpeb-comite-de-desenvolvimento-do-programa-espacial-brasileiro/grupos-tecnicos
+- Resolutions of the same committee: https://www.gov.br/gsi/pt-br/colegiados-do-gsi/cdpeb-comite-de-desenvolvimento-do-programa-espacial-brasileiro/resolucoes
+- First meeting of GT-23: https://www.gov.br/gsi/pt-br/centrais-de-conteudo/noticias/2025/grupo-tecnico-ndeg-23-do-comite-de-desenvolvimento-do-programa-espacial-brasileiro-cdpeb-realiza-primeira-reuniao
+- Terrestrial air-navigation resilience and DME/DME deployment: https://www.decea.mil.br/?i=midia-e-informacao&p=pg_noticia&materia=nova-capacidade-de-navegacao-aerea-fortalece-a-resiliencia-do-espaco-aereo-brasileiro
+- Emergency location service in operation: https://www.gov.br/anatel/pt-br/assuntos/noticias/novo-servico-de-localizacao-de-emergencia-esta-em-operacao-no-brasil
+- Brazilian frequency allocation plan, Resolution 789/2026: https://informacoes.anatel.gov.br/legislacao/resolucoes/2026/2157-resolucao-789
+- National time and frequency standards: https://www.gov.br/observatorio/pt-br/assuntos/areas-de-atuacao/tempo-e-frequencia/padroes-nacionais-de-tf
+- Continuous geodetic monitoring network: https://www.ibge.gov.br/geociencias/informacoes-sobre-posicionamento-geodesico/rede-geodesica/16258-rede-brasileira-de-monitoramento-continuo-dos-sist
+- Public-private partnership law: https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2004/lei/l11079.htm
+
+## Risks: space weather, interference, EMP, dependence
+
+- Ionospheric scintillation and position errors during the May 2024 solar storm: https://par.nsf.gov/servlets/purl/10612854
+- Solar-storm GPS disruption and production agriculture: https://www.agmanager.info/sites/default/files/pdf/GPS_onceLifetime2026September28.pdf
+- GNSS outages and alterations in aviation operations: https://www.easa.europa.eu/en/domains/air-operations/global-navigation-satellite-system-outages-and-alterations
+- Updated safety information on GNSS interference: https://www.easa.europa.eu/en/newsroom-and-events/news/easa-updates-safety-information-bulletin-gnss-interference
+- PNT vulnerability fact sheet: https://www.cisa.gov/resources-tools/resources/understanding-vulnerabilities-pnt-fact-sheet
+- Timing dependence of critical infrastructure: https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=933484
+- Effects of high-altitude nuclear explosions on satellites: https://archive.org/download/DnaEm1CapabilitiesOfNuclearWeapons/RAND_RRA3028-3%20Effects%20of%20high%20altitude%20nuclear%20explosions%20on%20satellites.pdf
+
+## Economic impact
+
+- Economic benefits and outage impact of GPS in the United States: https://www.nist.gov/news-events/news/2019/10/economic-benefits-global-positioning-system-us-private-sector-study
+- Economic impact on the United Kingdom of a disruption to GNSS, executive summary: https://www.gov.uk/government/publications/report-the-economic-impact-on-the-uk-of-a-disruption-to-gnss/the-economic-impact-on-the-uk-of-a-disruption-to-gnss-executive-summary
+- Brazilian e-commerce and last-mile context: https://painellogistico.com.br/e-commerce-avanca-nas-periferias-e-transforma-logistica-em-estrategia-de-crescimento/
+- European maritime eLoran cost-benefit study, 2020 (unit costs per transmitter and control centre): https://marrinav.com/wp-content/uploads/2020/04/D8-20-02-21-D8-Cost-Benefit-Analysis-Report-v2.0.pdf
+- United Kingdom PNT resilience package including eLoran programme funding, 2025: https://insidegnss.com/uk-commits-155-million-to-eloran-timing-and-gnss-monitoring-in-major-pnt-resilience-push/
+- Brazilian transport infrastructure and logistics costs: https://ontl.infrasa.gov.br/wp-content/uploads/2025/05/Infraestrutura-de-Transportes-e-o-Impacto-em-Custos-Logisticos.pdf
+
+## Terrestrial systems and phone feasibility
+
+- United Kingdom eLoran programme engagement and milestones: https://insidegnss.com/uk-moving-ahead-wants-input-on-eloran-program/
+- China national eLoran network completion report: https://rntfnd.org/2024/10/03/china-completes-national-eloran-network-the-paper/
+- Saudi Arabia eLoran upgrade report: https://rntfnd.org/2023/06/09/saudi-arabia-upgrading-to-eloran/
+- Miniature eLoran antenna research: https://insidegnss.com/roke-develops-miniature-eloran-antenna/
+- Navigation with terrestrial digital broadcasting signals: https://www.researchgate.net/publication/347794853_Navigation_with_Terrestrial_Digital_Broadcasting_Signals
+- eLoran additional secondary factor (ASF) magnitude, spatial variation and the roughly 65 ns total-variation budget for 20 m class accuracy: https://www.researchgate.net/publication/254234968_Performance_Trials_of_an_Integrated_LoranGPSIMU_Navigation_System_Part_II
+- Long-wave propagation delay (ASF) dependence on ground conductivity, season, temperature and humidity, and spatial/temporal correlation supporting differential correction, Scientific Reports 2025: https://www.nature.com/articles/s41598-025-05525-9
+
+## Evidence discipline
+
+- Foreign outage-cost studies are scenario models, not measurements of a Brazilian outage.
+- International eLoran status changes over time; operational, contracted, planned, and merely proposed systems must not be conflated.
+- Phone-positioning accuracy ranges are conditional on geometry, calibration, propagation, device capability, and network cooperation.
+- Simulations in this repository are transparent planning models. Field pilots are the decisive test.
