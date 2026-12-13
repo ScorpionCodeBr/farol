@@ -5709,6 +5709,127 @@ def magnetic_declination_sensitivity(
 
 
 
+def barometer_altitude_sensitivity(
+    assumed_air_density_kg_m3: float = 1.2,
+    assumed_reference_errors_hpa: tuple[float, ...] = (0.1, 1.0, 3.0, 10.0, 30.0),
+    assumed_drift_rates_hpa_per_hour: tuple[float, ...] = (0.1, 0.5, 1.0, 2.0),
+    assumed_budgets_m: tuple[float, ...] = (3.0, 10.0),
+    assumed_column_temperature_error_k: float = 10.0,
+    assumed_reference_temperature_k: float = 288.15,
+    assumed_height_differences_m: tuple[float, ...] = (30.0, 100.0, 1000.0),
+    assumed_indoor_offsets_pa: tuple[float, ...] = (10.0, 25.0, 50.0),
+    assumed_horizontal_gradients_hpa_per_100km: tuple[float, ...] = (1.0, 3.0),
+    assumed_reference_distances_km: tuple[float, ...] = (10.0, 50.0, 100.0),
+    assumed_sensor_noise_pa: float = 5.0,
+    assumed_averaged_samples: int = 100,
+) -> dict[str, object]:
+    """Barometer altitude: calibration age, not sensor noise, is the budget.
+
+    Exact hydrostatic arithmetic, not a measurement: with assumed air
+    density 1.2 kg/m3 and g = 9.80665 m/s2, pressure falls about
+    11.77 Pa per metre, so an assumed 1 hPa reference-pressure error is
+    about 8.50 m of altitude error and an assumed 3 m floor is only
+    about 35.3 Pa. A stale reference dominates: assumed errors of
+    1/3/10/30 hPa displace altitude by about 8.50/25.49/84.98/254.93 m.
+    Calibration therefore expires: at an assumed drift of 0.5 hPa/h an
+    assumed 3 m (one-floor) budget lasts about 0.71 h (about 42 min),
+    at an assumed 1 hPa/h about 0.35 h (about 21 min), and even at an
+    assumed 0.1 hPa/h only about 3.53 h; an assumed 10 m budget lasts
+    about 3.3 times longer. An assumed 10 K error in mean column
+    temperature scales a height difference by about 3.47% (about
+    1.04 m in 30 m, 3.47 m in 100 m, 34.70 m in 1,000 m), so it is
+    below one floor inside a building but dominates in relief. Assumed
+    indoor pressurization offsets of 10/25/50 Pa displace altitude by
+    about 0.85/2.12/4.25 m -- at an assumed 50 Pa, more than one floor,
+    so a street calibration does not hold indoors uncorrected. A
+    distant reference leaves its own residual: an assumed horizontal
+    gradient of 1 hPa per 100 km leaves about 0.85 m using a reference
+    10 km away and about 8.50 m at 100 km (about 25.49 m at an assumed
+    3 hPa per 100 km). By contrast assumed sensor noise of 5 Pa RMS is
+    about 0.42 m per sample and about 0.04 m averaged over an assumed
+    100 independent samples: noise is not the bottleneck, reference,
+    drift and pressurization are. No value here states any real sensor,
+    building or weather regime. Barometric height is therefore only
+    published with calibration point and time, a declared maximum age
+    per error budget (floor vs relief), reference-pressure source,
+    distance and age, assumed column temperature, indoor-pressurization
+    treatment, and uncertainty growing with time since calibration;
+    floor identification requires recalibration on entry or an indoor
+    reference, and absolute height without recent recalibration is a
+    wide band, never a point number.
+    """
+    if assumed_air_density_kg_m3 <= 0:
+        raise ValueError("air density must be positive")
+    if any(e < 0 for e in assumed_reference_errors_hpa):
+        raise ValueError("reference errors must be non-negative")
+    if any(r <= 0 for r in assumed_drift_rates_hpa_per_hour):
+        raise ValueError("drift rates must be positive")
+    if any(b <= 0 for b in assumed_budgets_m):
+        raise ValueError("budgets must be positive")
+    if assumed_reference_temperature_k <= 0:
+        raise ValueError("reference temperature must be positive")
+    if any(h < 0 for h in assumed_height_differences_m):
+        raise ValueError("height differences must be non-negative")
+    if any(o < 0 for o in assumed_indoor_offsets_pa):
+        raise ValueError("indoor offsets must be non-negative")
+    if any(gr < 0 for gr in assumed_horizontal_gradients_hpa_per_100km):
+        raise ValueError("gradients must be non-negative")
+    if any(d < 0 for d in assumed_reference_distances_km):
+        raise ValueError("reference distances must be non-negative")
+    if assumed_sensor_noise_pa < 0 or assumed_averaged_samples < 1:
+        raise ValueError("noise must be non-negative and samples at least 1")
+
+    g = 9.80665
+    pa_per_m = assumed_air_density_kg_m3 * g
+    m_per_hpa = 100.0 / pa_per_m
+    reference_rows = [{
+        "assumed_reference_error_hpa": e,
+        "altitude_error_m": round(e * m_per_hpa, 4),
+    } for e in assumed_reference_errors_hpa]
+    calibration_rows = []
+    for rate in assumed_drift_rates_hpa_per_hour:
+        calibration_rows.append({
+            "assumed_drift_hpa_per_hour": rate,
+            "hours_to_budget": {
+                str(b): round(b / (rate * m_per_hpa), 4)
+                for b in assumed_budgets_m},
+        })
+    temperature_rows = [{
+        "assumed_height_difference_m": h,
+        "altitude_error_m": round(
+            h * assumed_column_temperature_error_k
+            / assumed_reference_temperature_k, 4),
+    } for h in assumed_height_differences_m]
+    indoor_rows = [{
+        "assumed_indoor_offset_pa": o,
+        "altitude_error_m": round(o / pa_per_m, 4),
+    } for o in assumed_indoor_offsets_pa]
+    distance_rows = []
+    for gradient in assumed_horizontal_gradients_hpa_per_100km:
+        for distance in assumed_reference_distances_km:
+            distance_rows.append({
+                "assumed_gradient_hpa_per_100km": gradient,
+                "assumed_reference_distance_km": distance,
+                "altitude_error_m": round(
+                    gradient * distance / 100.0 * m_per_hpa, 4),
+            })
+    return {
+        "pa_per_metre": round(pa_per_m, 4),
+        "metres_per_hpa": round(m_per_hpa, 4),
+        "reference_rows": reference_rows,
+        "calibration_rows": calibration_rows,
+        "temperature_rows": temperature_rows,
+        "indoor_rows": indoor_rows,
+        "distance_rows": distance_rows,
+        "sensor_noise_m_per_sample": round(
+            assumed_sensor_noise_pa / pa_per_m, 4),
+        "sensor_noise_m_averaged": round(
+            assumed_sensor_noise_pa / pa_per_m
+            / math.sqrt(assumed_averaged_samples), 4),
+    }
+
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -5813,6 +5934,7 @@ def run_all() -> dict[str, object]:
         "smoothing_lag_sensitivity": smoothing_lag_sensitivity(),
         "robust_contamination_sensitivity": robust_contamination_sensitivity(),
         "magnetic_declination_sensitivity": magnetic_declination_sensitivity(),
+        "barometer_altitude_sensitivity": barometer_altitude_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

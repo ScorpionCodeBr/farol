@@ -51,6 +51,7 @@ from terrapnt_sim import (
     vegetation_attenuation_sensitivity,
     robust_contamination_sensitivity,
     magnetic_declination_sensitivity,
+    barometer_altitude_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
     handset_battery_sensitivity,
@@ -2665,6 +2666,41 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             magnetic_declination_sensitivity(assumed_budgets_m=(0.0,))
 
+
+
+    def test_barometer_altitude_calibration_age_dominates_noise(self):
+        result = barometer_altitude_sensitivity()
+        self.assertAlmostEqual(result["pa_per_metre"], 11.768, places=3)
+        self.assertAlmostEqual(result["metres_per_hpa"], 8.4976, places=4)
+        refs = {r["assumed_reference_error_hpa"]: r
+                for r in result["reference_rows"]}
+        self.assertAlmostEqual(refs[1.0]["altitude_error_m"], 8.4976, places=4)
+        self.assertAlmostEqual(refs[10.0]["altitude_error_m"], 84.9764, places=4)
+        self.assertAlmostEqual(refs[30.0]["altitude_error_m"], 254.9291, places=4)
+        calib = {r["assumed_drift_hpa_per_hour"]: r
+                 for r in result["calibration_rows"]}
+        self.assertAlmostEqual(calib[0.5]["hours_to_budget"]["3.0"], 0.7061, places=4)
+        self.assertAlmostEqual(calib[1.0]["hours_to_budget"]["3.0"], 0.353, places=4)
+        self.assertAlmostEqual(calib[0.1]["hours_to_budget"]["3.0"], 3.5304, places=4)
+        self.assertAlmostEqual(calib[0.5]["hours_to_budget"]["10.0"], 2.3536, places=4)
+        temps = {r["assumed_height_difference_m"]: r
+                 for r in result["temperature_rows"]}
+        self.assertAlmostEqual(temps[30.0]["altitude_error_m"], 1.0411, places=4)
+        self.assertAlmostEqual(temps[1000.0]["altitude_error_m"], 34.7041, places=4)
+        indoor = {r["assumed_indoor_offset_pa"]: r
+                  for r in result["indoor_rows"]}
+        self.assertAlmostEqual(indoor[50.0]["altitude_error_m"], 4.2488, places=4)
+        dist = {(r["assumed_gradient_hpa_per_100km"],
+                 r["assumed_reference_distance_km"]): r
+                for r in result["distance_rows"]}
+        self.assertAlmostEqual(dist[(1.0, 10.0)]["altitude_error_m"], 0.8498, places=4)
+        self.assertAlmostEqual(dist[(3.0, 100.0)]["altitude_error_m"], 25.4929, places=4)
+        self.assertAlmostEqual(result["sensor_noise_m_per_sample"], 0.4249, places=4)
+        self.assertAlmostEqual(result["sensor_noise_m_averaged"], 0.0425, places=4)
+        with self.assertRaises(ValueError):
+            barometer_altitude_sensitivity(assumed_budgets_m=(0.0,))
+        with self.assertRaises(ValueError):
+            barometer_altitude_sensitivity(assumed_drift_rates_hpa_per_hour=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
