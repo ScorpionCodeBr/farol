@@ -55,6 +55,7 @@ from terrapnt_sim import (
     aoa_bearing_sensitivity,
     map_matching_sensitivity,
     step_counting_sensitivity,
+    inertial_bias_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -2870,6 +2871,45 @@ class TimingAndPlanningTests(unittest.TestCase):
             step_counting_sensitivity(assumed_stride_m=0.0)
         with self.assertRaises(ValueError):
             step_counting_sensitivity(assumed_scale_errors_pct=(0.0,))
+
+    def test_inertial_bias_grows_with_time_squared(self):
+        result = inertial_bias_sensitivity()
+        accel = {r["assumed_accel_bias_mg"]: r
+                 for r in result["accelerometer_bias_rows"]}
+        self.assertAlmostEqual(accel[0.1]["error_at_bridge_m"], 1.7652,
+                               places=4)
+        self.assertAlmostEqual(accel[1.0]["error_at_bridge_m"], 17.652,
+                               places=4)
+        self.assertAlmostEqual(accel[10.0]["error_at_bridge_m"], 176.5197,
+                               places=4)
+        self.assertAlmostEqual(accel[1.0]["time_to_30m_budget_s"], 78.2195,
+                               places=4)
+        self.assertAlmostEqual(accel[1.0]["time_to_5m_budget_s"], 31.933,
+                               places=4)
+        tilt = {r["assumed_tilt_error_deg"]: r
+                for r in result["tilt_leakage_rows"]}
+        self.assertAlmostEqual(tilt[0.1]["equivalent_bias_mg"], 1.7453,
+                               places=4)
+        self.assertAlmostEqual(tilt[0.1]["time_to_30m_budget_s"], 59.2075,
+                               places=4)
+        self.assertAlmostEqual(tilt[1.0]["time_to_30m_budget_s"], 18.7235,
+                               places=4)
+        # Gravity leakage dominates: 0.1 degree beats a 1 mg bias.
+        self.assertLess(tilt[0.1]["time_to_30m_budget_s"],
+                        accel[1.0]["time_to_30m_budget_s"])
+        gyro = {r["assumed_gyro_bias_deg_per_h"]: r
+                for r in result["gyro_bias_rows"]}
+        self.assertAlmostEqual(gyro[10.0]["heading_error_10min_deg"], 1.6667,
+                               places=4)
+        self.assertAlmostEqual(gyro[10.0]["time_to_30m_at_1.4_m_s_s"],
+                               940.2085, places=4)
+        self.assertAlmostEqual(gyro[100.0]["time_to_30m_at_30_m_s_s"],
+                               64.2285, places=4)
+        self.assertEqual(result["doubling_time_error_factor"], 4.0)
+        with self.assertRaises(ValueError):
+            inertial_bias_sensitivity(assumed_accel_biases_mg=(0.0,))
+        with self.assertRaises(ValueError):
+            inertial_bias_sensitivity(assumed_speeds_m_s=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

@@ -6276,6 +6276,72 @@ def step_counting_sensitivity(
     }
 
 
+def inertial_bias_sensitivity(
+    assumed_accel_biases_mg: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_tilt_errors_deg: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0),
+    assumed_gyro_biases_deg_per_h: tuple[float, ...] = (1.0, 10.0, 100.0),
+    assumed_speeds_m_s: tuple[float, ...] = (1.4, 30.0),
+    assumed_budgets_m: tuple[float, ...] = (30.0, 5.0),
+    assumed_bridge_s: float = 60.0,
+    assumed_gravity_m_s2: float = 9.80665,
+) -> dict[str, object]:
+    """Inertial bias between fixes grows with t squared, not distance.
+
+    Exact arithmetic under assumed premises, not a measurement: a constant
+    accelerometer bias or gravity leakage from residual tilt integrates
+    twice, so position error is 0.5*a*t^2 even while stationary in a queue.
+    A constant gyro bias makes heading error linear in time and cross-track
+    error 0.5*v*bias*t^2, so higher speed shortens the bridge for the same
+    sensor. Step counting, map matching and zero-velocity updates are the
+    mitigations, not part of this pure-inertial model. No value states any
+    real sensor or handset.
+    """
+    if any(b <= 0 for b in assumed_accel_biases_mg):
+        raise ValueError("accelerometer biases must be positive")
+    if any(d <= 0 for d in assumed_tilt_errors_deg):
+        raise ValueError("tilt errors must be positive")
+    if any(b <= 0 for b in assumed_gyro_biases_deg_per_h):
+        raise ValueError("gyro biases must be positive")
+    if any(v <= 0 for v in assumed_speeds_m_s):
+        raise ValueError("speeds must be positive")
+    if any(b <= 0 for b in assumed_budgets_m):
+        raise ValueError("budgets must be positive")
+    if assumed_bridge_s <= 0 or assumed_gravity_m_s2 <= 0:
+        raise ValueError("bridge time and gravity must be positive")
+    g = assumed_gravity_m_s2
+    accel_rows = []
+    for mg in assumed_accel_biases_mg:
+        a = mg * 1e-3 * g
+        row = {"assumed_accel_bias_mg": mg,
+               "error_at_bridge_m": round(0.5 * a * assumed_bridge_s ** 2, 4)}
+        for budget in assumed_budgets_m:
+            row[f"time_to_{budget:g}m_budget_s"] = round(
+                math.sqrt(2 * budget / a), 4)
+        accel_rows.append(row)
+    tilt_rows = []
+    for deg in assumed_tilt_errors_deg:
+        a = g * math.sin(math.radians(deg))
+        tilt_rows.append({
+            "assumed_tilt_error_deg": deg,
+            "equivalent_bias_mg": round(a / g * 1000.0, 4),
+            "error_at_bridge_m": round(0.5 * a * assumed_bridge_s ** 2, 4),
+            "time_to_30m_budget_s": round(math.sqrt(60.0 / a), 4)})
+    gyro_rows = []
+    for bias in assumed_gyro_biases_deg_per_h:
+        row = {"assumed_gyro_bias_deg_per_h": bias,
+               "heading_error_10min_deg": round(bias / 6.0, 4)}
+        for v in assumed_speeds_m_s:
+            row[f"time_to_30m_at_{v:g}_m_s_s"] = round(
+                math.sqrt(60.0 / (v * math.radians(bias / 3600.0))), 4)
+        gyro_rows.append(row)
+    return {
+        "accelerometer_bias_rows": accel_rows,
+        "tilt_leakage_rows": tilt_rows,
+        "gyro_bias_rows": gyro_rows,
+        "doubling_time_error_factor": 4.0,
+    }
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -6385,6 +6451,7 @@ def run_all() -> dict[str, object]:
         "rssi_ranging_sensitivity": rssi_ranging_sensitivity(),
         "map_matching_sensitivity": map_matching_sensitivity(),
         "step_counting_sensitivity": step_counting_sensitivity(),
+        "inertial_bias_sensitivity": inertial_bias_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
