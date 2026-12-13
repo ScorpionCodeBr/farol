@@ -5521,6 +5521,83 @@ def smoothing_lag_sensitivity(
         })
     return {"rows": rows, "assumed_turn_accel_m_s2": round(accel, 4)}
 
+def robust_contamination_sensitivity(
+    assumed_sigma0_m: float = 10.0,
+    assumed_sigma1_m: float = 100.0,
+    assumed_epsilons: tuple[float, ...] = (0.0, 0.01, 0.05, 0.10, 0.20),
+    assumed_n: int = 25,
+    assumed_target_sigma_m: float = 2.0,
+    assumed_target_epsilon: float = 0.10,
+    assumed_outlier_m: float = 300.0,
+) -> dict[str, object]:
+    """Mean vs median under contaminated fixes; under 1% bad fixes flip it.
+
+    Exact mixture arithmetic, not a measurement: 1-D fix error is the
+    assumed symmetric mixture (1-eps)*N(0, sigma0^2) + eps*N(0, sigma1^2)
+    with assumed sigma0 10 m and sigma1 100 m. The sample mean has exact
+    variance mixture_var/n; the sample median has asymptotic variance
+    1/(4*n*f(0)^2). Clean, the median loses by sqrt(pi/2) (about 1.253);
+    the crossover is at eps about 0.0059, so under 1% contaminated fixes
+    already make the plain mean the worse aggregator. At assumed n 25
+    and eps 0.10 the mean sigma is about 6.60 m against about 2.76 m for
+    the median, and an assumed 2 m target then needs about 273 fixes by
+    mean against about 48 by median. One assumed 300 m outlier biases
+    the mean by 60 m at n 5 and 12 m at n 25 (breakdown 1/n); the median
+    does not follow the outlier magnitude (breakdown about 50%).
+    Honest limit: the mixture is symmetric; a majority one-sided bias
+    (for example excess path length) is not removed by a median and
+    needs its own treatment. Aggregation of fixes and campaign estimates
+    therefore uses a robust estimator (median, trimmed mean or Huber)
+    with epsilon estimated per stratum, and sample-size targets declare
+    estimator and assumed epsilon -- never a plain mean by default.
+    """
+    if assumed_sigma0_m <= 0 or assumed_sigma1_m <= 0:
+        raise ValueError("sigmas must be positive")
+    if any(not 0 <= e < 1 for e in assumed_epsilons):
+        raise ValueError("epsilons must be in [0, 1)")
+    if assumed_n < 1 or assumed_target_sigma_m <= 0:
+        raise ValueError("n and target sigma must be positive")
+    if not 0 <= assumed_target_epsilon < 1:
+        raise ValueError("target epsilon must be in [0, 1)")
+
+    def mean_sd(eps: float, n: float) -> float:
+        var = (1 - eps) * assumed_sigma0_m ** 2 + eps * assumed_sigma1_m ** 2
+        return math.sqrt(var / n)
+
+    def median_sd(eps: float, n: float) -> float:
+        f0 = ((1 - eps) / (math.sqrt(2 * math.pi) * assumed_sigma0_m)
+              + eps / (math.sqrt(2 * math.pi) * assumed_sigma1_m))
+        return math.sqrt(1.0 / (4 * n * f0 ** 2))
+
+    rows = []
+    for eps in assumed_epsilons:
+        m, md = mean_sd(eps, assumed_n), median_sd(eps, assumed_n)
+        rows.append({
+            "assumed_epsilon": eps,
+            "mean_sigma_m": round(m, 4),
+            "median_sigma_m": round(md, 4),
+            "mean_over_median_ratio": round(m / md, 4),
+        })
+    lo, hi = 0.0, 0.5
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        if mean_sd(mid, assumed_n) < median_sd(mid, assumed_n):
+            lo = mid
+        else:
+            hi = mid
+    return {
+        "rows": rows,
+        "crossover_epsilon": round(lo, 4),
+        "clean_median_penalty_ratio": round(
+            median_sd(0.0, assumed_n) / mean_sd(0.0, assumed_n), 4),
+        "n_for_target_by_mean": math.ceil(
+            (mean_sd(assumed_target_epsilon, 1) / assumed_target_sigma_m) ** 2),
+        "n_for_target_by_median": math.ceil(
+            (median_sd(assumed_target_epsilon, 1) / assumed_target_sigma_m) ** 2),
+        "single_outlier_mean_bias_n5_m": round(assumed_outlier_m / 5, 4),
+        "single_outlier_mean_bias_n25_m": round(assumed_outlier_m / 25, 4),
+    }
+
 
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
@@ -5624,6 +5701,7 @@ def run_all() -> dict[str, object]:
         "vegetation_attenuation_sensitivity":
             vegetation_attenuation_sensitivity(),
         "smoothing_lag_sensitivity": smoothing_lag_sensitivity(),
+        "robust_contamination_sensitivity": robust_contamination_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

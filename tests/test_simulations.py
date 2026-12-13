@@ -49,6 +49,7 @@ from terrapnt_sim import (
     receiver_noise_figure_sensitivity,
     oscillator_temperature_sensitivity,
     vegetation_attenuation_sensitivity,
+    robust_contamination_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
     handset_battery_sensitivity,
@@ -2606,6 +2607,27 @@ class TimingAndPlanningTests(unittest.TestCase):
             smoothing_lag_sensitivity(assumed_gains=(0.0,))
         with self.assertRaises(ValueError):
             smoothing_lag_sensitivity(assumed_gains=(1.5,))
+
+
+    def test_robust_contamination_mean_vs_median(self):
+        result = robust_contamination_sensitivity()
+        rows = {r["assumed_epsilon"]: r for r in result["rows"]}
+        self.assertAlmostEqual(rows[0.0]["mean_sigma_m"], 2.0, places=4)
+        self.assertAlmostEqual(rows[0.0]["median_sigma_m"], 2.5066, places=4)
+        self.assertAlmostEqual(rows[0.10]["mean_sigma_m"], 6.6030, places=4)
+        self.assertAlmostEqual(rows[0.10]["median_sigma_m"], 2.7545, places=4)
+        self.assertAlmostEqual(rows[0.20]["mean_over_median_ratio"], 2.984, places=3)
+        self.assertAlmostEqual(result["crossover_epsilon"], 0.0059, places=4)
+        self.assertLess(result["crossover_epsilon"], 0.01)
+        self.assertAlmostEqual(result["clean_median_penalty_ratio"], 1.2533, places=4)
+        self.assertEqual(result["n_for_target_by_mean"], 273)
+        self.assertEqual(result["n_for_target_by_median"], 48)
+        self.assertAlmostEqual(result["single_outlier_mean_bias_n5_m"], 60.0)
+        self.assertAlmostEqual(result["single_outlier_mean_bias_n25_m"], 12.0)
+        with self.assertRaises(ValueError):
+            robust_contamination_sensitivity(assumed_epsilons=(1.0,))
+        with self.assertRaises(ValueError):
+            robust_contamination_sensitivity(assumed_sigma0_m=0.0)
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):
