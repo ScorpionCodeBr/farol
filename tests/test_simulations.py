@@ -50,6 +50,7 @@ from terrapnt_sim import (
     oscillator_temperature_sensitivity,
     vegetation_attenuation_sensitivity,
     robust_contamination_sensitivity,
+    magnetic_declination_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
     handset_battery_sensitivity,
@@ -2628,6 +2629,41 @@ class TimingAndPlanningTests(unittest.TestCase):
             robust_contamination_sensitivity(assumed_epsilons=(1.0,))
         with self.assertRaises(ValueError):
             robust_contamination_sensitivity(assumed_sigma0_m=0.0)
+
+
+    def test_magnetic_declination_uncorrected_heading_is_a_bias(self):
+        result = magnetic_declination_sensitivity()
+        rows = {r["assumed_declination_deg"]: r for r in result["rows"]}
+        self.assertAlmostEqual(rows[20.0]["cross_track_100m_m"], 34.202, places=3)
+        self.assertAlmostEqual(rows[20.0]["cross_track_1000m_m"], 342.0201, places=4)
+        self.assertAlmostEqual(
+            rows[20.0]["along_track_shortfall_1000m_m"], 60.3074, places=4)
+        self.assertAlmostEqual(rows[1.0]["cross_track_1000m_m"], 17.4524, places=4)
+        self.assertAlmostEqual(
+            rows[20.0]["distance_to_budget_m"]["30.0"], 87.7141, places=4)
+        self.assertAlmostEqual(
+            rows[10.0]["distance_to_budget_m"]["30.0"], 172.7631, places=4)
+        residuals = {r["assumed_residual_deg"]: r
+                     for r in result["residual_rows"]}
+        self.assertAlmostEqual(residuals[0.5]["cross_track_1000m_m"], 8.7265, places=4)
+        self.assertAlmostEqual(
+            residuals[0.5]["distance_to_30m_budget_m"], 3437.7904, places=4)
+        secular = {r["assumed_rate_deg_per_year"]: r
+                   for r in result["secular_rows"]}
+        self.assertAlmostEqual(secular[0.2]["years_to_1_deg_residual"], 5.0)
+        self.assertAlmostEqual(secular[0.1]["residual_after_10_years_deg"], 1.0)
+        gradient = {r["assumed_offset_km"]: r for r in result["gradient_rows"]}
+        self.assertAlmostEqual(gradient[50.0]["residual_deg"], 0.25)
+        self.assertAlmostEqual(gradient[50.0]["cross_track_1000m_m"], 4.3633, places=4)
+        tilts = {r["assumed_tilt_deg"]: r for r in result["tilt_rows"]}
+        self.assertAlmostEqual(tilts[5.0]["heading_error_deg"], 3.4923, places=4)
+        self.assertAlmostEqual(tilts[5.0]["cross_track_1000m_m"], 60.9138, places=4)
+        self.assertAlmostEqual(
+            tilts[10.0]["distance_to_30m_budget_m"], 248.5485, places=4)
+        with self.assertRaises(ValueError):
+            magnetic_declination_sensitivity(assumed_declinations_deg=(90.0,))
+        with self.assertRaises(ValueError):
+            magnetic_declination_sensitivity(assumed_budgets_m=(0.0,))
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

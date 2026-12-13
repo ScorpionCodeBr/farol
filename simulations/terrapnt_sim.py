@@ -5599,6 +5599,116 @@ def robust_contamination_sensitivity(
     }
 
 
+def magnetic_declination_sensitivity(
+    assumed_declinations_deg: tuple[float, ...] = (1.0, 5.0, 10.0, 20.0),
+    assumed_residuals_deg: tuple[float, ...] = (0.5, 1.0, 2.0),
+    assumed_budgets_m: tuple[float, ...] = (10.0, 30.0),
+    assumed_secular_rates_deg_per_year: tuple[float, ...] = (0.1, 0.2),
+    assumed_gradient_deg_per_200km: float = 1.0,
+    assumed_gradient_offsets_km: tuple[float, ...] = (10.0, 50.0, 100.0),
+    assumed_inclination_deg: float = 35.0,
+    assumed_tilts_deg: tuple[float, ...] = (2.0, 5.0, 10.0),
+) -> dict[str, object]:
+    """Magnetic declination: uncorrected compass heading is a bias.
+
+    Exact geometry, not a measurement: a constant heading error theta
+    displaces a dead-reckoned track cross-track by d*sin(theta) and
+    shortens it along-track by d*(1-cos(theta)). With assumed
+    declinations, an assumed 20 degrees already displaces about
+    34.20 m cross-track in 100 m travelled and about 342.02 m in
+    1,000 m, consuming an assumed 30 m cross-track budget after only
+    about 87.7 m; even an assumed 1 degree is about 17.45 m in
+    1,000 m. Correction does not end the matter: an assumed 0.5-degree
+    residual is still about 8.73 m in 1,000 m (30 m budget after about
+    3,438 m), and assumed secular variation of 0.1-0.2 degrees/year
+    rebuilds a 0.5-2 degree residual in 5-10 years without an update,
+    so a declination model carries epoch and expiry like any other
+    assistance data and must be on the device before the crisis. An
+    assumed spatial gradient of 1 degree per 200 km leaves an assumed
+    0.25-degree residual 50 km from the grid point (about 4.36 m in
+    1,000 m). After correction, tilt dominates: in the simplified
+    model atan(tan(inclination)*sin(tilt)) with assumed inclination
+    35 degrees, an assumed 5-degree handset tilt is about a
+    3.49-degree heading error (about 60.91 m in 1,000 m). No value
+    here states the real declination anywhere; the pilot obtains the
+    current geomagnetic model and declares epoch and validity. Each
+    compass layer therefore declares the correction applied (model,
+    epoch, validity, offline grid), residual heading error after
+    correction, tilt compensation, local magnetic-interference
+    calibration, and the correction interval that residual imposes.
+    """
+    if any(not 0 <= t < 90 for t in assumed_declinations_deg):
+        raise ValueError("declinations must be in [0, 90)")
+    if any(not 0 < t < 90 for t in assumed_residuals_deg):
+        raise ValueError("residuals must be in (0, 90)")
+    if any(b <= 0 for b in assumed_budgets_m):
+        raise ValueError("budgets must be positive")
+    if any(r <= 0 for r in assumed_secular_rates_deg_per_year):
+        raise ValueError("secular rates must be positive")
+    if assumed_gradient_deg_per_200km < 0 or any(
+            o < 0 for o in assumed_gradient_offsets_km):
+        raise ValueError("gradient and offsets must be non-negative")
+    if not 0 <= assumed_inclination_deg < 90:
+        raise ValueError("inclination must be in [0, 90)")
+    if any(not 0 <= t < 90 for t in assumed_tilts_deg):
+        raise ValueError("tilts must be in [0, 90)")
+
+    def cross(d_m: float, theta_deg: float) -> float:
+        return d_m * math.sin(math.radians(theta_deg))
+
+    def dist_to_budget(budget_m: float, theta_deg: float) -> float:
+        return budget_m / math.sin(math.radians(theta_deg))
+
+    rows = []
+    for theta in assumed_declinations_deg:
+        rows.append({
+            "assumed_declination_deg": theta,
+            "cross_track_100m_m": round(cross(100.0, theta), 4),
+            "cross_track_1000m_m": round(cross(1000.0, theta), 4),
+            "along_track_shortfall_1000m_m": round(
+                1000.0 * (1.0 - math.cos(math.radians(theta))), 4),
+            "distance_to_budget_m": {
+                str(b): (None if theta == 0 else
+                         round(dist_to_budget(b, theta), 4))
+                for b in assumed_budgets_m},
+        })
+    residual_rows = [{
+        "assumed_residual_deg": theta,
+        "cross_track_1000m_m": round(cross(1000.0, theta), 4),
+        "distance_to_30m_budget_m": round(dist_to_budget(30.0, theta), 4),
+    } for theta in assumed_residuals_deg]
+    secular_rows = [{
+        "assumed_rate_deg_per_year": rate,
+        "years_to_0p5_deg_residual": round(0.5 / rate, 4),
+        "years_to_1_deg_residual": round(1.0 / rate, 4),
+        "residual_after_10_years_deg": round(rate * 10.0, 4),
+    } for rate in assumed_secular_rates_deg_per_year]
+    gradient_rows = []
+    for offset in assumed_gradient_offsets_km:
+        residual = assumed_gradient_deg_per_200km * offset / 200.0
+        gradient_rows.append({
+            "assumed_offset_km": offset,
+            "residual_deg": round(residual, 4),
+            "cross_track_1000m_m": round(cross(1000.0, residual), 4),
+        })
+    tilt_rows = []
+    for tilt in assumed_tilts_deg:
+        err = math.degrees(math.atan(
+            math.tan(math.radians(assumed_inclination_deg))
+            * math.sin(math.radians(tilt))))
+        tilt_rows.append({
+            "assumed_tilt_deg": tilt,
+            "heading_error_deg": round(err, 4),
+            "cross_track_1000m_m": round(cross(1000.0, err), 4),
+            "distance_to_30m_budget_m": (
+                None if err == 0 else round(dist_to_budget(30.0, err), 4)),
+        })
+    return {"rows": rows, "residual_rows": residual_rows,
+            "secular_rows": secular_rows, "gradient_rows": gradient_rows,
+            "tilt_rows": tilt_rows}
+
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -5702,6 +5812,7 @@ def run_all() -> dict[str, object]:
             vegetation_attenuation_sensitivity(),
         "smoothing_lag_sensitivity": smoothing_lag_sensitivity(),
         "robust_contamination_sensitivity": robust_contamination_sensitivity(),
+        "magnetic_declination_sensitivity": magnetic_declination_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
