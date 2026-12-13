@@ -6409,6 +6409,73 @@ def atmospheric_noise_sensitivity(
     }
 
 
+def eloran_antenna_efficiency_sensitivity(
+    assumed_freq_hz: float = 100_000.0,
+    assumed_heights_m: tuple[float, ...] = (100.0, 200.0, 300.0),
+    assumed_loss_ohms: tuple[float, ...] = (1.0, 2.0, 5.0),
+    assumed_radiated_w: float = 100_000.0,
+    assumed_mobile_freqs_hz: tuple[float, ...] = (900e6, 3_500e6),
+    assumed_resonant_rr_ohm: float = 36.5,
+) -> dict[str, object]:
+    """The electrically short long-wave antenna sizes the site, not the mast.
+
+    Exact arithmetic under assumed premises, not a measurement or an antenna
+    design: short monopole over perfect ground, radiation resistance
+    Rr = 40*pi^2*(h/lambda)^2 ohm with triangular current (no top loading)
+    and exactly 4x that, 160*pi^2*(h/lambda)^2, with ideal top loading
+    (uniform current); efficiency = Rr/(Rr + assumed loss resistance).
+    Perfect ground and ideal top loading are optimistic ceilings; real losses
+    (finite ground, tuning coil, insulators, corona) are compressed into the
+    assumed loss resistance. Ground-system radius equal to mast height is
+    assumed geometry for scale, not an engineering standard. No value states
+    any real site, transmitter or network.
+    """
+    if assumed_freq_hz <= 0 or assumed_radiated_w <= 0:
+        raise ValueError("frequency and radiated power must be positive")
+    if any(h <= 0 for h in assumed_heights_m):
+        raise ValueError("heights must be positive")
+    if any(loss < 0 for loss in assumed_loss_ohms):
+        raise ValueError("loss resistances must be non-negative")
+    if any(f <= 0 for f in assumed_mobile_freqs_hz):
+        raise ValueError("mobile frequencies must be positive")
+    if assumed_resonant_rr_ohm <= 0:
+        raise ValueError("resonant radiation resistance must be positive")
+    c = 299_792_458.0
+    wavelength = c / assumed_freq_hz
+    rows = []
+    for h in assumed_heights_m:
+        for top in (False, True):
+            coefficient = 160.0 if top else 40.0
+            rr = coefficient * math.pi ** 2 * (h / wavelength) ** 2
+            row = {
+                "assumed_height_m": h,
+                "height_fraction_of_wavelength": round(h / wavelength, 6),
+                "ideal_top_loading": top,
+                "radiation_resistance_ohm": round(rr, 4),
+                "base_current_rms_a": round(math.sqrt(assumed_radiated_w / rr), 4),
+                "ground_area_ha_radius_equals_height": round(
+                    math.pi * h ** 2 / 10_000.0, 4),
+            }
+            for loss in assumed_loss_ohms:
+                eff = rr / (rr + loss)
+                row[f"efficiency_loss_{loss:g}_ohm"] = round(eff, 6)
+                row[f"input_kw_loss_{loss:g}_ohm"] = round(
+                    assumed_radiated_w / eff / 1000.0, 4)
+            rows.append(row)
+    mobile_rows = [{
+        "assumed_freq_hz": f,
+        "quarter_wavelength_cm": round(c / f / 4.0 * 100.0, 4),
+        "efficiency_at_assumed_2_ohm_loss": round(
+            assumed_resonant_rr_ohm / (assumed_resonant_rr_ohm + 2.0), 6),
+    } for f in assumed_mobile_freqs_hz]
+    return {
+        "wavelength_m": round(wavelength, 4),
+        "quarter_wavelength_m": round(wavelength / 4.0, 4),
+        "rows": rows,
+        "mobile_contrast_rows": mobile_rows,
+    }
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -6520,6 +6587,8 @@ def run_all() -> dict[str, object]:
         "step_counting_sensitivity": step_counting_sensitivity(),
         "inertial_bias_sensitivity": inertial_bias_sensitivity(),
         "atmospheric_noise_sensitivity": atmospheric_noise_sensitivity(),
+        "eloran_antenna_efficiency_sensitivity":
+            eloran_antenna_efficiency_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

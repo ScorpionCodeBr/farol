@@ -57,6 +57,7 @@ from terrapnt_sim import (
     step_counting_sensitivity,
     inertial_bias_sensitivity,
     atmospheric_noise_sensitivity,
+    eloran_antenna_efficiency_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -2956,6 +2957,49 @@ class TimingAndPlanningTests(unittest.TestCase):
             atmospheric_noise_sensitivity(assumed_fa_db=(-1.0,))
         with self.assertRaises(ValueError):
             atmospheric_noise_sensitivity(assumed_blanking_fractions=(1.0,))
+
+    def test_eloran_short_antenna_efficiency_sizes_the_site(self):
+        result = eloran_antenna_efficiency_sensitivity()
+        self.assertAlmostEqual(result["wavelength_m"], 2997.9246, places=4)
+        self.assertAlmostEqual(result["quarter_wavelength_m"], 749.4811,
+                               places=4)
+        rows = {(r["assumed_height_m"], r["ideal_top_loading"]): r
+                for r in result["rows"]}
+        self.assertAlmostEqual(
+            rows[(100.0, False)]["radiation_resistance_ohm"], 0.4393,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(100.0, False)]["efficiency_loss_2_ohm"], 0.180078,
+            places=6)
+        self.assertAlmostEqual(
+            rows[(100.0, False)]["input_kw_loss_2_ohm"], 555.3147, places=4)
+        self.assertAlmostEqual(
+            rows[(100.0, False)]["base_current_rms_a"], 477.1345, places=4)
+        # Ideal top loading is exactly 4x the radiation resistance.
+        self.assertAlmostEqual(
+            rows[(200.0, True)]["radiation_resistance_ohm"]
+            / rows[(200.0, False)]["radiation_resistance_ohm"], 4.0, places=3)
+        self.assertAlmostEqual(
+            rows[(200.0, True)]["efficiency_loss_2_ohm"], 0.77847, places=6)
+        self.assertAlmostEqual(
+            rows[(300.0, True)]["efficiency_loss_5_ohm"], 0.759768, places=6)
+        self.assertAlmostEqual(
+            rows[(300.0, False)]["ground_area_ha_radius_equals_height"],
+            28.2743, places=4)
+        # Extreme assumed cases differ by more than 10x in input power.
+        self.assertGreater(
+            rows[(100.0, False)]["input_kw_loss_5_ohm"]
+            / rows[(300.0, True)]["input_kw_loss_1_ohm"], 10.0)
+        mobile = result["mobile_contrast_rows"]
+        self.assertAlmostEqual(mobile[0]["quarter_wavelength_cm"], 8.3276,
+                               places=4)
+        self.assertAlmostEqual(
+            mobile[0]["efficiency_at_assumed_2_ohm_loss"], 0.948052,
+            places=6)
+        with self.assertRaises(ValueError):
+            eloran_antenna_efficiency_sensitivity(assumed_heights_m=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_antenna_efficiency_sensitivity(assumed_loss_ohms=(-1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
