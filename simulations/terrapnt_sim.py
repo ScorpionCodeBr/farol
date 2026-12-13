@@ -6072,6 +6072,106 @@ def rssi_ranging_sensitivity(
     }
 
 
+def map_matching_sensitivity(
+    assumed_separations_m: tuple[float, ...] = (20.0, 30.0, 50.0),
+    assumed_cross_track_sigmas_m: tuple[float, ...] = (5.0, 10.0, 15.0, 30.0),
+    assumed_wrong_road_budgets: tuple[float, ...] = (0.01, 0.001),
+    assumed_crossing_angles_deg: tuple[float, ...] = (5.0, 10.0, 30.0),
+    assumed_lateral_separation_m: float = 30.0,
+) -> dict[str, object]:
+    """Map matching (snap-to-road): the snap hides error until it jumps.
+
+    Exact arithmetic under a declared model -- Gaussian cross-track
+    error of assumed sigma, parallel roads an assumed separation D
+    apart, snap to the nearest road -- not a measurement. Separations
+    and sigmas are stated sensitivity premises, not data about any
+    real street grid or handset. The wrong road is a Gaussian tail,
+    P(wrong) = Q(D/(2*sigma)): at an assumed 30 m separation, assumed
+    cross-track sigma of 5/10/15 m snaps to the wrong parallel road
+    in about 0.13%/6.68%/15.87% of independent fixes, and an assumed
+    sigma of 30 m -- the plan's urban target read as a sigma -- errs
+    in about 30.85%, little better than a coin in a dense grid.
+    Inverting, an assumed wrong-road rate of at most 1% at an assumed
+    30 m separation needs cross-track sigma of at most about 6.45 m
+    (about 4.85 m for 0.1%; about 10.75 m at an assumed 50 m
+    separation for 1%): snap reliability is set by grid spacing
+    against sigma, not by the headline accuracy band. The displayed
+    error lies both ways: a correct snap shows zero cross-track
+    error however large the raw error was, and a wrong snap displaces
+    the displayed position by the full separation -- an RMS jump
+    contribution D*sqrt(P) of about 7.75 m at assumed D = 30 m and
+    sigma = 10 m, larger than the precision the screen suggests.
+    Accuracy measured after the snap is accuracy conditioned on
+    choosing the right road, and the two must be reported separately.
+    The snap does nothing along the road: longitudinal error passes
+    through untouched, a displaced map centreline becomes displayed
+    bias in full, and an off-road user (pavement, square, inside a
+    block) is pulled onto the road, so the displayed error becomes
+    the real distance to the road, created by the snap itself.
+    Heading disambiguates crossings, not parallels: roads crossing at
+    an assumed 10 degrees separate laterally by an assumed 30 m only
+    after about 172.76 m travelled (about 344.21 m at 5 degrees,
+    60.0 m at 30 degrees), while parallel roads share a heading and
+    never separate by heading -- there only smaller cross-track
+    sigma, trajectory history or an independent layer resolves them,
+    and a trajectory filter inherits the opposite risk of locking
+    onto the wrong road and defending it. Every snapped position
+    therefore declares the raw position and uncertainty before the
+    snap, the chosen road with its probability or margin over the
+    second candidate, the minimum grid separation in the stratum,
+    the wrong-road rate measured in the pilot per grid stratum
+    (dense/parallel/isolated), off-road behaviour and the embedded
+    offline map's centreline error; the plan's public metric is never
+    collected only over snapped positions, and the pilot reports raw
+    and snapped side by side.
+    """
+    if any(d <= 0 for d in assumed_separations_m):
+        raise ValueError("separations must be positive")
+    if any(s <= 0 for s in assumed_cross_track_sigmas_m):
+        raise ValueError("cross-track sigmas must be positive")
+    if any(not 0 < p < 0.5 for p in assumed_wrong_road_budgets):
+        raise ValueError("wrong-road budgets must lie in (0, 0.5)")
+    if any(not 0 < a <= 90 for a in assumed_crossing_angles_deg):
+        raise ValueError("crossing angles must lie in (0, 90]")
+    if assumed_lateral_separation_m <= 0:
+        raise ValueError("lateral separation must be positive")
+
+    def q(x: float) -> float:
+        return 0.5 * math.erfc(x / math.sqrt(2))
+
+    def sigma_max(separation_m: float, budget: float) -> float:
+        lo, hi = 0.0, 10.0
+        for _ in range(100):
+            mid = (lo + hi) / 2
+            if q(mid) > budget:
+                lo = mid
+            else:
+                hi = mid
+        return separation_m / (2 * (lo + hi) / 2)
+
+    rows = []
+    for d in assumed_separations_m:
+        for sigma in assumed_cross_track_sigmas_m:
+            p = q(d / (2 * sigma))
+            rows.append({
+                "assumed_separation_m": d,
+                "assumed_cross_track_sigma_m": sigma,
+                "wrong_road_rate": round(p, 4),
+                "wrong_snap_jump_rms_m": round(d * math.sqrt(p), 4),
+            })
+    return {
+        "wrong_road_rows": rows,
+        "max_cross_track_sigma_m": {
+            str(d): {str(p): round(sigma_max(d, p), 4)
+                     for p in assumed_wrong_road_budgets}
+            for d in assumed_separations_m},
+        "crossing_disambiguation_distance_m": {
+            str(a): round(assumed_lateral_separation_m
+                          / math.sin(math.radians(a)), 4)
+            for a in assumed_crossing_angles_deg},
+    }
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -6179,6 +6279,7 @@ def run_all() -> dict[str, object]:
         "barometer_altitude_sensitivity": barometer_altitude_sensitivity(),
         "aoa_bearing_sensitivity": aoa_bearing_sensitivity(),
         "rssi_ranging_sensitivity": rssi_ranging_sensitivity(),
+        "map_matching_sensitivity": map_matching_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -53,6 +53,7 @@ from terrapnt_sim import (
     magnetic_declination_sensitivity,
     barometer_altitude_sensitivity,
     aoa_bearing_sensitivity,
+    map_matching_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -2806,6 +2807,38 @@ class TimingAndPlanningTests(unittest.TestCase):
             rssi_ranging_sensitivity(assumed_exponents=(0.0,))
         with self.assertRaises(ValueError):
             rssi_ranging_sensitivity(assumed_factor_budget=1.0)
+
+    def test_map_matching_snap_hides_then_jumps(self):
+        result = map_matching_sensitivity()
+        rows = {(r["assumed_separation_m"],
+                 r["assumed_cross_track_sigma_m"]): r
+                for r in result["wrong_road_rows"]}
+        self.assertAlmostEqual(rows[(30.0, 5.0)]["wrong_road_rate"],
+                               0.0013, places=4)
+        self.assertAlmostEqual(rows[(30.0, 10.0)]["wrong_road_rate"],
+                               0.0668, places=4)
+        self.assertAlmostEqual(rows[(30.0, 15.0)]["wrong_road_rate"],
+                               0.1587, places=4)
+        self.assertAlmostEqual(rows[(30.0, 30.0)]["wrong_road_rate"],
+                               0.3085, places=4)
+        self.assertAlmostEqual(rows[(20.0, 10.0)]["wrong_road_rate"],
+                               0.1587, places=4)
+        self.assertAlmostEqual(rows[(50.0, 10.0)]["wrong_road_rate"],
+                               0.0062, places=4)
+        self.assertAlmostEqual(
+            rows[(30.0, 10.0)]["wrong_snap_jump_rms_m"], 7.7541, places=4)
+        sigma_max = result["max_cross_track_sigma_m"]
+        self.assertAlmostEqual(sigma_max["30.0"]["0.01"], 6.4479, places=4)
+        self.assertAlmostEqual(sigma_max["30.0"]["0.001"], 4.854, places=4)
+        self.assertAlmostEqual(sigma_max["50.0"]["0.01"], 10.7465, places=4)
+        crossing = result["crossing_disambiguation_distance_m"]
+        self.assertAlmostEqual(crossing["5.0"], 344.2114, places=4)
+        self.assertAlmostEqual(crossing["10.0"], 172.7631, places=4)
+        self.assertAlmostEqual(crossing["30.0"], 60.0, places=4)
+        with self.assertRaises(ValueError):
+            map_matching_sensitivity(assumed_separations_m=(0.0,))
+        with self.assertRaises(ValueError):
+            map_matching_sensitivity(assumed_wrong_road_budgets=(0.5,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
