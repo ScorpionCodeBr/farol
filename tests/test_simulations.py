@@ -52,6 +52,7 @@ from terrapnt_sim import (
     robust_contamination_sensitivity,
     magnetic_declination_sensitivity,
     barometer_altitude_sensitivity,
+    aoa_bearing_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
     handset_battery_sensitivity,
@@ -2701,6 +2702,49 @@ class TimingAndPlanningTests(unittest.TestCase):
             barometer_altitude_sensitivity(assumed_budgets_m=(0.0,))
         with self.assertRaises(ValueError):
             barometer_altitude_sensitivity(assumed_drift_rates_hpa_per_hour=(0.0,))
+
+    def test_aoa_bearing_precision_needs_distance(self):
+        result = aoa_bearing_sensitivity()
+        cross = {r["assumed_bearing_error_deg"]: r
+                 for r in result["cross_track_rows"]}
+        self.assertAlmostEqual(
+            cross[5.0]["cross_track_error_m"]["100.0"], 8.7156, places=4)
+        self.assertAlmostEqual(
+            cross[5.0]["cross_track_error_m"]["1000.0"], 87.1557, places=4)
+        self.assertAlmostEqual(
+            cross[3.0]["cross_track_error_m"]["500.0"], 26.168, places=4)
+        self.assertAlmostEqual(
+            cross[5.0]["max_distance_for_budget_m"], 344.2114, places=4)
+        budget = {r["assumed_distance_m"]: r for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budget[100.0]["max_bearing_error_deg"], 17.4576, places=4)
+        self.assertAlmostEqual(
+            budget[300.0]["max_bearing_error_deg"], 5.7392, places=4)
+        self.assertAlmostEqual(
+            budget[1000.0]["max_bearing_error_deg"], 1.7191, places=4)
+        self.assertAlmostEqual(
+            budget[3000.0]["max_bearing_error_deg"], 0.573, places=4)
+        inter = {r["assumed_intersection_angle_deg"]: r
+                 for r in result["intersection_rows"]}
+        self.assertAlmostEqual(inter[90.0]["error_multiplier"], 1.0, places=4)
+        self.assertAlmostEqual(inter[30.0]["error_multiplier"], 2.0, places=4)
+        self.assertAlmostEqual(inter[15.0]["error_multiplier"], 3.8637, places=4)
+        self.assertAlmostEqual(inter[10.0]["error_multiplier"], 5.7588, places=4)
+        array = {(r["assumed_frequency_hz"], r["assumed_snr_db"]): r
+                 for r in result["array_rows"]}
+        self.assertAlmostEqual(
+            array[(900e6, 10.0)]["aperture_m"], 0.3951, places=4)
+        self.assertAlmostEqual(
+            array[(900e6, 20.0)]["aperture_m"], 0.1249, places=4)
+        self.assertAlmostEqual(
+            array[(2.4e9, 10.0)]["aperture_m"], 0.1482, places=4)
+        self.assertAlmostEqual(
+            result["calibration_bias_cross_track_m"]["1000.0"], 34.8995,
+            places=4)
+        with self.assertRaises(ValueError):
+            aoa_bearing_sensitivity(assumed_cross_track_budget_m=0.0)
+        with self.assertRaises(ValueError):
+            aoa_bearing_sensitivity(assumed_intersection_angles_deg=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

@@ -5829,6 +5829,115 @@ def barometer_altitude_sensitivity(
     }
 
 
+def aoa_bearing_sensitivity(
+    assumed_bearing_errors_deg: tuple[float, ...] = (1.0, 3.0, 5.0, 10.0),
+    assumed_distances_m: tuple[float, ...] = (100.0, 300.0, 500.0, 1000.0, 3000.0),
+    assumed_cross_track_budget_m: float = 30.0,
+    assumed_intersection_angles_deg: tuple[float, ...] = (90.0, 60.0, 30.0, 15.0, 10.0),
+    assumed_array_cases: tuple[tuple[float, float], ...] = (
+        (900e6, 10.0), (900e6, 20.0), (2.4e9, 10.0)),
+    assumed_calibration_bias_deg: float = 2.0,
+) -> dict[str, object]:
+    """Angle of arrival: angular precision is meaningless without distance.
+
+    Exact geometry under assumed premises, not a measurement: a bearing
+    error theta at distance d displaces the fix cross-track by
+    d*sin(theta), linear in distance, so an assumed 5-degree error is
+    about 8.72 m at an assumed 100 m but about 87.16 m at 1,000 m, and
+    an assumed 3 degrees at 500 m is already about 26.17 m. Inverting,
+    an assumed 30 m cross-track budget allows a maximum bearing error
+    of about 17.46 degrees at 100 m, 5.74 degrees at 300 m, 3.44
+    degrees at 500 m, 1.72 degrees at 1,000 m and 0.57 degrees at
+    3,000 m -- or, at an assumed 5-degree bearing, a maximum range of
+    only about 344 m for that budget. Angle of arrival is therefore a
+    short-range or large-array infrastructure layer, not a handset
+    layer at kilometres. Two bearings intersect with a 1/sin(phi)
+    degradation in the intersection angle phi: assumed phi of
+    30/15/10 degrees multiplies the error by about 2.00/3.86/5.76, so
+    intersection geometry belongs in the coverage stratum. The array
+    aperture behind the angle is itself a constraint under the assumed
+    order-of-magnitude model sigma_theta ~ 1/(2*pi*(D/lambda)*
+    sqrt(2*SNR)): reaching the assumed 1.72 degrees at an assumed
+    900 MHz and assumed 10 dB SNR needs an aperture of about
+    1.19 wavelengths, about 0.40 m -- larger than a handset -- while an
+    assumed 20 dB SNR needs about 0.12 m and an assumed 2.4 GHz at
+    10 dB about 0.15 m; frequency and SNR, not algorithms alone, decide
+    handset feasibility. A calibration/orientation bias does not
+    average away: an assumed 2-degree bias is about 34.90 m systematic
+    at 1,000 m however many samples are averaged. No value here states
+    any real array, handset or deployment. Angle of arrival is
+    therefore only published with maximum distance per error budget
+    (maximum theta), minimum intersection angle between bearings,
+    array aperture, SNR and frequency, and calibration bias measured
+    per device class; angular precision is never quoted without the
+    distance at which it holds.
+    """
+    if any(t < 0 for t in assumed_bearing_errors_deg):
+        raise ValueError("bearing errors must be non-negative")
+    if any(d <= 0 for d in assumed_distances_m):
+        raise ValueError("distances must be positive")
+    if assumed_cross_track_budget_m <= 0:
+        raise ValueError("cross-track budget must be positive")
+    if any(not 0 < p <= 90 for p in assumed_intersection_angles_deg):
+        raise ValueError("intersection angles must be in (0, 90]")
+    if any(f <= 0 for f, _ in assumed_array_cases):
+        raise ValueError("frequencies must be positive")
+    if assumed_calibration_bias_deg < 0:
+        raise ValueError("calibration bias must be non-negative")
+
+    cross_track_rows = []
+    for theta in assumed_bearing_errors_deg:
+        cross_track_rows.append({
+            "assumed_bearing_error_deg": theta,
+            "cross_track_error_m": {
+                str(d): round(d * math.sin(math.radians(theta)), 4)
+                for d in assumed_distances_m},
+            "max_distance_for_budget_m": round(
+                assumed_cross_track_budget_m
+                / math.sin(math.radians(theta)), 4) if theta > 0 else None,
+        })
+    budget_rows = [{
+        "assumed_distance_m": d,
+        "max_bearing_error_deg": round(math.degrees(
+            math.asin(min(1.0, assumed_cross_track_budget_m / d))), 4),
+    } for d in assumed_distances_m]
+    intersection_rows = [{
+        "assumed_intersection_angle_deg": phi,
+        "error_multiplier": round(1.0 / math.sin(math.radians(phi)), 4),
+    } for phi in assumed_intersection_angles_deg]
+    # Aperture for the tightest budget row (largest assumed distance
+    # within 1,000 m if present, else the largest distance).
+    reference_distance = max(
+        (d for d in assumed_distances_m if d <= 1000.0),
+        default=max(assumed_distances_m))
+    sigma_rad = math.asin(min(
+        1.0, assumed_cross_track_budget_m / reference_distance))
+    array_rows = []
+    for freq, snr_db in assumed_array_cases:
+        wavelength = SPEED_OF_LIGHT_M_S / freq
+        snr = 10 ** (snr_db / 10.0)
+        aperture_wavelengths = 1.0 / (
+            2 * math.pi * sigma_rad * math.sqrt(2 * snr))
+        array_rows.append({
+            "assumed_frequency_hz": freq,
+            "assumed_snr_db": snr_db,
+            "wavelength_m": round(wavelength, 4),
+            "aperture_wavelengths": round(aperture_wavelengths, 4),
+            "aperture_m": round(aperture_wavelengths * wavelength, 4),
+        })
+    return {
+        "cross_track_rows": cross_track_rows,
+        "budget_rows": budget_rows,
+        "intersection_rows": intersection_rows,
+        "array_reference_distance_m": reference_distance,
+        "array_rows": array_rows,
+        "calibration_bias_cross_track_m": {
+            str(d): round(
+                d * math.sin(math.radians(assumed_calibration_bias_deg)), 4)
+            for d in assumed_distances_m},
+    }
+
+
 
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
@@ -5935,6 +6044,7 @@ def run_all() -> dict[str, object]:
         "robust_contamination_sensitivity": robust_contamination_sensitivity(),
         "magnetic_declination_sensitivity": magnetic_declination_sensitivity(),
         "barometer_altitude_sensitivity": barometer_altitude_sensitivity(),
+        "aoa_bearing_sensitivity": aoa_bearing_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
