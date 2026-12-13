@@ -53,6 +53,7 @@ from terrapnt_sim import (
     magnetic_declination_sensitivity,
     barometer_altitude_sensitivity,
     aoa_bearing_sensitivity,
+    rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
     handset_battery_sensitivity,
@@ -2745,6 +2746,66 @@ class TimingAndPlanningTests(unittest.TestCase):
             aoa_bearing_sensitivity(assumed_cross_track_budget_m=0.0)
         with self.assertRaises(ValueError):
             aoa_bearing_sensitivity(assumed_intersection_angles_deg=(0.0,))
+
+    def test_rssi_ranging_error_is_multiplicative(self):
+        result = rssi_ranging_sensitivity()
+        rows = {(r["assumed_exponent"], r["assumed_sigma_db"]): r
+                for r in result["factor_rows"]}
+        self.assertAlmostEqual(
+            rows[(2.0, 3.0)]["one_sigma_factor"], 1.4125, places=4)
+        self.assertAlmostEqual(
+            rows[(2.0, 6.0)]["one_sigma_factor"], 1.9953, places=4)
+        self.assertAlmostEqual(
+            rows[(2.0, 10.0)]["one_sigma_factor"], 3.1623, places=4)
+        self.assertAlmostEqual(
+            rows[(3.0, 6.0)]["one_sigma_factor"], 1.5849, places=4)
+        self.assertAlmostEqual(
+            rows[(4.0, 6.0)]["one_sigma_factor"], 1.4125, places=4)
+        interval = rows[(2.0, 6.0)]["one_sigma_interval_m"]
+        self.assertAlmostEqual(interval["100.0"][0], 50.1187, places=4)
+        self.assertAlmostEqual(interval["100.0"][1], 199.5262, places=4)
+        self.assertAlmostEqual(interval["1000.0"][0], 501.1872, places=4)
+        self.assertAlmostEqual(interval["1000.0"][1], 1995.2623, places=4)
+        self.assertAlmostEqual(
+            rows[(2.0, 6.0)]["rate_error_above_2x"], 0.3157, places=4)
+        self.assertAlmostEqual(
+            rows[(2.0, 3.0)]["rate_error_above_2x"], 0.0448, places=4)
+        self.assertAlmostEqual(
+            rows[(3.0, 6.0)]["rate_error_above_2x"], 0.1323, places=4)
+        self.assertAlmostEqual(
+            rows[(2.0, 6.0)]["mean_bias_factor"], 1.2695, places=4)
+        self.assertAlmostEqual(
+            rows[(2.0, 10.0)]["mean_bias_factor"], 1.9401, places=4)
+        self.assertAlmostEqual(
+            result["calibration_offset_factor"]["2.0"], 1.4125, places=4)
+        self.assertAlmostEqual(
+            result["calibration_offset_factor"]["3.0"], 1.2589, places=4)
+        mismatch = {(r["assumed_true_exponent"],
+                     r["assumed_read_exponent"]): r
+                    for r in result["exponent_mismatch_rows"]}
+        self.assertAlmostEqual(
+            mismatch[(3.0, 2.0)]["estimated_over_true"]["10.0"], 3.1623,
+            places=4)
+        self.assertAlmostEqual(
+            mismatch[(3.0, 2.0)]["estimated_over_true"]["100.0"], 10.0,
+            places=4)
+        self.assertAlmostEqual(
+            mismatch[(2.0, 3.0)]["estimated_over_true"]["10.0"], 0.4642,
+            places=4)
+        self.assertAlmostEqual(
+            result["independent_samples_to_average"], 36.0, places=4)
+        self.assertAlmostEqual(
+            result["averaged_one_sigma_factor"]["2.0"], 1.122, places=4)
+        self.assertAlmostEqual(
+            result["max_effective_sigma_db_for_factor_budget"]["2.0"],
+            2.2789, places=4)
+        self.assertAlmostEqual(
+            result["max_effective_sigma_db_for_factor_budget"]["3.0"],
+            3.4183, places=4)
+        with self.assertRaises(ValueError):
+            rssi_ranging_sensitivity(assumed_exponents=(0.0,))
+        with self.assertRaises(ValueError):
+            rssi_ranging_sensitivity(assumed_factor_budget=1.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

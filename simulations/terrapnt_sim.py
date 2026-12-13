@@ -5939,6 +5939,139 @@ def aoa_bearing_sensitivity(
 
 
 
+def rssi_ranging_sensitivity(
+    assumed_exponents: tuple[float, ...] = (2.0, 3.0, 4.0),
+    assumed_sigmas_db: tuple[float, ...] = (3.0, 6.0, 10.0),
+    assumed_distances_m: tuple[float, ...] = (100.0, 1000.0),
+    assumed_calibration_offset_db: float = 3.0,
+    assumed_exponent_mismatch_cases: tuple[tuple[float, float], ...] = (
+        (3.0, 2.0), (2.0, 3.0)),
+    assumed_distance_ratios: tuple[float, ...] = (10.0, 100.0),
+    assumed_factor_budget: float = 1.3,
+    assumed_averaging_sigma_db: float = 6.0,
+    assumed_averaged_sigma_db: float = 1.0,
+) -> dict[str, object]:
+    """RSSI ranging: the error is multiplicative, not additive in metres.
+
+    Exact arithmetic under the assumed log-distance model
+    P = P0 - 10*n*log10(d/d0) + X, with X Gaussian of assumed sigma
+    in dB and assumed exponent n; sigmas and exponents are stated
+    sensitivity premises, not data about any handset, operator or
+    real environment. A sigma in dB becomes a factor in distance,
+    10**(sigma/(10*n)): at assumed n = 2, assumed sigma of 3/6/10 dB
+    gives a 1-sigma factor of about 1.4125/1.9953/3.1623, so an
+    assumed sigma of 6 dB puts the 1-sigma estimate at an assumed
+    100 m between about 50.12 m and 199.53 m, and at an assumed
+    1,000 m between about 501.19 m and 1,995.26 m. RSSI alone
+    delivers order of magnitude, not an absolute metre band; any
+    metre target must declare the distance at which it holds. A
+    larger exponent helps only arithmetically (assumed n = 3 and
+    sigma 6 dB: about 1.5849; n = 4: about 1.4125) and high n
+    usually arrives with high sigma in the same environment, so
+    the two are not chosen separately. The factor-2 tail is wide:
+    assumed n = 2 and sigma 6 dB err by more than 2x either way in
+    about 31.57% of estimates (sigma 3 dB: about 4.48%; n = 3 and
+    sigma 6 dB: about 13.23%), and the mean of estimates in metres
+    is biased upward even with symmetric X -- median right, mean
+    about 1.2695x at assumed n = 2 and sigma 6 dB, about 1.9401x at
+    sigma 10 dB -- so filtering RSSI in metres without correcting
+    the lognormal bias pushes the fix systematically away from the
+    antennas. Calibration matters as much as noise: an assumed
+    3 dB P0 difference between device classes is a systematic
+    factor of about 1.4125 at n = 2 (about 1.2589 at n = 3) in
+    every measurement from that device, which time averaging does
+    not remove; a wrong exponent is worse and grows with distance
+    (assumed true n = 3 read as 2 estimates about 3.1623x the true
+    distance at assumed d/d0 = 10 and 10x at 100; the inverse
+    estimates about 0.4642x at d/d0 = 10), so one national n/P0
+    table embeds that error per environment stratum and device
+    class. Time averaging has a floor: taking assumed sigma from
+    6 dB to 1 dB needs about 36 independent samples (1-sigma
+    factor about 1.1220 at n = 2), but shadowing and multipath
+    correlated in time and across neighbouring antennas make the
+    effective N far smaller than the collected N; standing still,
+    the user averages the same local bias forever. For an assumed
+    1-sigma factor of at most 1.3, effective sigma must be at most
+    about 2.2789 dB at n = 2 (about 3.4183 dB at n = 3) -- that
+    measured effective sigma, not the nominal one, is what the
+    pilot must demonstrate per stratum. RSSI is therefore used
+    only as a weak, relative constraint (near/far, antenna
+    ordering, change detection) inside fusion with time-of-flight
+    layers, never as a pseudorange with a fixed sigma in metres,
+    and every RSSI estimate declares n and P0 per environment
+    stratum and device class with its calibration method, measured
+    sigma in dB and effective sigma after averaging with declared
+    correlation, 1-sigma factor and rate of errors above 2x per
+    stratum, lognormal-bias correction or filtering in the log
+    domain, and the maximum distance at which the promised metre
+    band holds.
+    """
+    if any(n <= 0 for n in assumed_exponents):
+        raise ValueError("exponents must be positive")
+    if any(s < 0 for s in assumed_sigmas_db):
+        raise ValueError("sigmas must be non-negative")
+    if any(d <= 0 for d in assumed_distances_m):
+        raise ValueError("distances must be positive")
+    if assumed_calibration_offset_db < 0:
+        raise ValueError("calibration offset must be non-negative")
+    if any(t <= 0 or a <= 0 for t, a in assumed_exponent_mismatch_cases):
+        raise ValueError("mismatch exponents must be positive")
+    if any(r <= 0 for r in assumed_distance_ratios):
+        raise ValueError("distance ratios must be positive")
+    if assumed_factor_budget <= 1:
+        raise ValueError("factor budget must exceed 1")
+    if assumed_averaging_sigma_db < 0 or assumed_averaged_sigma_db <= 0:
+        raise ValueError("averaging sigmas must be non-negative/positive")
+
+    def factor(sigma_db: float, n: float) -> float:
+        return 10 ** (sigma_db / (10 * n))
+
+    def tail_above_2x(sigma_db: float, n: float) -> float:
+        if sigma_db == 0:
+            return 0.0
+        z = 10 * n * math.log10(2.0) / sigma_db
+        return math.erfc(z / math.sqrt(2))
+
+    factor_rows = []
+    for n in assumed_exponents:
+        for sigma in assumed_sigmas_db:
+            f = factor(sigma, n)
+            factor_rows.append({
+                "assumed_exponent": n,
+                "assumed_sigma_db": sigma,
+                "one_sigma_factor": round(f, 4),
+                "one_sigma_interval_m": {
+                    str(d): [round(d / f, 4), round(d * f, 4)]
+                    for d in assumed_distances_m},
+                "rate_error_above_2x": round(tail_above_2x(sigma, n), 4),
+                "mean_bias_factor": round(math.exp(
+                    (math.log(10) * sigma / (10 * n)) ** 2 / 2), 4),
+            })
+    mismatch_rows = [{
+        "assumed_true_exponent": true_n,
+        "assumed_read_exponent": read_n,
+        "estimated_over_true": {
+            str(r): round(r ** (true_n / read_n - 1), 4)
+            for r in assumed_distance_ratios},
+    } for true_n, read_n in assumed_exponent_mismatch_cases]
+    return {
+        "factor_rows": factor_rows,
+        "calibration_offset_factor": {
+            str(n): round(factor(assumed_calibration_offset_db, n), 4)
+            for n in assumed_exponents},
+        "exponent_mismatch_rows": mismatch_rows,
+        "independent_samples_to_average": round(
+            (assumed_averaging_sigma_db / assumed_averaged_sigma_db) ** 2, 4),
+        "averaged_one_sigma_factor": {
+            str(n): round(factor(assumed_averaged_sigma_db, n), 4)
+            for n in assumed_exponents},
+        "max_effective_sigma_db_for_factor_budget": {
+            str(n): round(
+                10 * n * math.log10(assumed_factor_budget), 4)
+            for n in assumed_exponents},
+    }
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -6045,6 +6178,7 @@ def run_all() -> dict[str, object]:
         "magnetic_declination_sensitivity": magnetic_declination_sensitivity(),
         "barometer_altitude_sensitivity": barometer_altitude_sensitivity(),
         "aoa_bearing_sensitivity": aoa_bearing_sensitivity(),
+        "rssi_ranging_sensitivity": rssi_ranging_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
