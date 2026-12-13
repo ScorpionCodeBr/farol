@@ -54,6 +54,7 @@ from terrapnt_sim import (
     barometer_altitude_sensitivity,
     aoa_bearing_sensitivity,
     map_matching_sensitivity,
+    step_counting_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -2839,6 +2840,36 @@ class TimingAndPlanningTests(unittest.TestCase):
             map_matching_sensitivity(assumed_separations_m=(0.0,))
         with self.assertRaises(ValueError):
             map_matching_sensitivity(assumed_wrong_road_budgets=(0.5,))
+
+    def test_step_counting_systematic_stride_dominates(self):
+        result = step_counting_sensitivity()
+        rows = {r["assumed_scale_error_pct"]: r
+                for r in result["systematic_scale_rows"]}
+        self.assertAlmostEqual(rows[1.0]["distance_to_30m_budget_m"], 3000.0)
+        self.assertAlmostEqual(rows[2.0]["distance_to_30m_budget_m"], 1500.0)
+        self.assertAlmostEqual(rows[5.0]["distance_to_30m_budget_m"], 600.0)
+        self.assertAlmostEqual(rows[10.0]["distance_to_30m_budget_m"], 300.0)
+        self.assertAlmostEqual(rows[5.0]["distance_to_5m_budget_m"], 100.0)
+        self.assertAlmostEqual(result["random_sigma_m"]["1000"], 1.1859,
+                               places=4)
+        self.assertAlmostEqual(result["random_sigma_m"]["10000"], 3.75,
+                               places=4)
+        # Systematic 5% over 750 m (37.5 m) dwarfs the random term.
+        self.assertGreater(37.5, 30 * result["random_sigma_m"]["1000"])
+        self.assertAlmostEqual(result["calibration_steps"]["0.5"], 100.0)
+        self.assertAlmostEqual(result["calibration_steps"]["0.2"], 625.0)
+        self.assertAlmostEqual(result["calibration_course_m"]["0.2"], 468.75)
+        self.assertAlmostEqual(
+            result["stationary_false_drift_m_per_h"]["1.0"], 45.0)
+        self.assertAlmostEqual(
+            result["stationary_false_drift_m_per_h"]["2.0"], 90.0)
+        combined = result["combined_scale_heading_distance_to_30m_m"]
+        self.assertAlmostEqual(combined["1.0"], 1130.1721, places=4)
+        self.assertAlmostEqual(combined["3.0"], 535.24, places=2)
+        with self.assertRaises(ValueError):
+            step_counting_sensitivity(assumed_stride_m=0.0)
+        with self.assertRaises(ValueError):
+            step_counting_sensitivity(assumed_scale_errors_pct=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

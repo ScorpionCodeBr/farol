@@ -6172,6 +6172,110 @@ def map_matching_sensitivity(
     }
 
 
+def step_counting_sensitivity(
+    assumed_stride_m: float = 0.75,
+    assumed_scale_errors_pct: tuple[float, ...] = (1.0, 2.0, 5.0, 10.0),
+    assumed_budgets_m: tuple[float, ...] = (30.0, 5.0),
+    assumed_step_cv_pct: float = 5.0,
+    assumed_step_counts: tuple[int, ...] = (1_000, 10_000),
+    assumed_calibration_se_pct: tuple[float, ...] = (0.5, 0.2),
+    assumed_false_steps_per_min: tuple[float, ...] = (1.0, 2.0),
+    assumed_heading_errors_deg: tuple[float, ...] = (1.0, 3.0),
+    assumed_combined_scale_pct: float = 2.0,
+) -> dict[str, object]:
+    """Step counting between fixes: systematic stride error dominates.
+
+    Exact arithmetic under stated premises, not a measurement: an
+    assumed stride, assumed scale errors, budgets, step-to-step
+    coefficient of variation, calibration targets, false-step rates
+    and heading errors -- no value states any real handset or person.
+    A stride wrong by an assumed 1/2/5/10% consumes an assumed 30 m
+    budget after about 3,000/1,500/600/300 m travelled (an assumed
+    5 m allocation after 500/250/100/50 m), even with perfect step
+    detection: uncalibrated step bridging is measured in hundreds of
+    metres, not kilometres. Step-to-step randomness is the minor
+    term: an assumed 5% coefficient of variation gives sigma of only
+    about 1.19 m over an assumed 1,000 steps (750 m) and 3.75 m over
+    10,000 steps (7,500 m), growing with the square root of the step
+    count, while an assumed 5% systematic error over the same 750 m
+    is already 37.5 m, over 30 times larger; smoothing steps does
+    not repair a wrong scale. Missed or extra steps at a constant
+    rate are the identical scale error -- missing an assumed 1% of
+    steps is a stride 1% short -- so detection rate and stride are
+    one scale parameter and calibrating one without measuring the
+    other does not close the budget. Calibration is cheap against
+    randomness and expensive against context: at assumed 5% CV,
+    estimating mean stride to an assumed 0.5% standard error needs
+    about 100 steps (75 m of known course) and 0.2% about 625 steps
+    (468.75 m), but a context change after calibration -- speed,
+    slope, load, footwear, surface, where the handset is carried --
+    shifts the whole mean stride, and an assumed 10% shift returns
+    the 30 m budget to about 300 m, annulling the calibration; the
+    valid parameter is per context, not per person. False steps
+    while stationary drift without displacement: an assumed
+    1 false step/min moves the position about 45 m/h along the
+    current heading, 2/min about 90 m/h, so queues and waiting
+    become phantom motion without stillness detection. Combined
+    with heading in root-sum-square, assumed 2% scale with 1 degree
+    consumes 30 m after about 1,130.17 m -- consistent with the
+    plan's dead-reckoning model -- and with 3 degrees after about
+    535.24 m: step counting does not relax the correction interval,
+    it explains it from inside. The step bridge therefore declares,
+    per device class, calibrated stride and its calibration context,
+    missed/extra-step rate measured in the pilot, stillness
+    detection with residual false-step rate, maximum bridge distance
+    per budget derived from the systematic term (never the random
+    term), and calibration invalidation on context change; displayed
+    uncertainty grows linearly with distance since the last fix at
+    the declared scale coefficient, never as a square-root-of-N
+    sigma alone, which understates the dominant error.
+    """
+    if assumed_stride_m <= 0:
+        raise ValueError("stride must be positive")
+    if any(e <= 0 for e in assumed_scale_errors_pct):
+        raise ValueError("scale errors must be positive")
+    if any(b <= 0 for b in assumed_budgets_m):
+        raise ValueError("budgets must be positive")
+    if assumed_step_cv_pct <= 0 or any(n <= 0 for n in assumed_step_counts):
+        raise ValueError("step CV and counts must be positive")
+    if any(se <= 0 for se in assumed_calibration_se_pct):
+        raise ValueError("calibration standard errors must be positive")
+    if any(r < 0 for r in assumed_false_steps_per_min):
+        raise ValueError("false-step rates must be non-negative")
+    if any(h < 0 for h in assumed_heading_errors_deg):
+        raise ValueError("heading errors must be non-negative")
+    if assumed_combined_scale_pct <= 0:
+        raise ValueError("combined scale error must be positive")
+    rows = []
+    for pct in assumed_scale_errors_pct:
+        row = {"assumed_scale_error_pct": pct}
+        for budget in assumed_budgets_m:
+            row[f"distance_to_{budget:g}m_budget_m"] = round(
+                budget / (pct / 100.0), 4)
+        rows.append(row)
+    return {
+        "systematic_scale_rows": rows,
+        "random_sigma_m": {
+            str(n): round(assumed_step_cv_pct / 100.0 * assumed_stride_m
+                          * math.sqrt(n), 4)
+            for n in assumed_step_counts},
+        "calibration_steps": {
+            str(se): round((assumed_step_cv_pct / se) ** 2, 4)
+            for se in assumed_calibration_se_pct},
+        "calibration_course_m": {
+            str(se): round((assumed_step_cv_pct / se) ** 2
+                           * assumed_stride_m, 4)
+            for se in assumed_calibration_se_pct},
+        "stationary_false_drift_m_per_h": {
+            str(r): round(r * 60.0 * assumed_stride_m, 4)
+            for r in assumed_false_steps_per_min},
+        "combined_scale_heading_distance_to_30m_m": {
+            str(h): round(30.0 / math.hypot(
+                assumed_combined_scale_pct / 100.0, math.radians(h)), 4)
+            for h in assumed_heading_errors_deg},
+    }
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -6280,6 +6384,7 @@ def run_all() -> dict[str, object]:
         "aoa_bearing_sensitivity": aoa_bearing_sensitivity(),
         "rssi_ranging_sensitivity": rssi_ranging_sensitivity(),
         "map_matching_sensitivity": map_matching_sensitivity(),
+        "step_counting_sensitivity": step_counting_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
