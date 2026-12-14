@@ -10696,6 +10696,91 @@ def incident_priority_sensitivity(
     return {"incident_priority": {"by_assumed_total_rate_per_day": rows}}
 
 
+def preemption_restart_cost_sensitivity(
+    assumed_high_rates_per_day: tuple[float, ...] = (
+        0.4, 2.0, 2.5, 6.0, 12.0),
+    assumed_low_work_hours: float = 4.0,
+    assumed_high_handling_hours: float = 4.0,
+    assumed_checkpoint_interval_hours: float = 1.0,
+) -> dict[str, object]:
+    """Preemption breaks the residual floor, restart bills it back.
+
+    Exact Poisson-interruption arithmetic under stated
+    premises, not a claim about any real incident rate or
+    handling time. An assumed low-priority job needs an
+    assumed amount of work; assumed high-priority incidents
+    arrive as a Poisson stream while it is being worked and
+    preempt it at once, each occupying the responder for an
+    assumed mean handling time. If the low job resumes where
+    it stopped, expected completion is
+    S + rate x S x H. If it restarts from zero after every
+    preemption, it needs one uninterrupted window of length
+    S and expected completion is
+    (exp(rate x S) - 1) x (1/rate + H): the exponential is
+    the wasted partial work. Checkpointing every assumed
+    interval bounds the loss to one segment (checkpoint
+    overhead assumed zero here, so it must be declared in
+    any real plan). At assumed high rates of 0.4/2.0/2.5 a
+    day -- the 10%/50% high shares of the assumed 4/day and
+    50% of the assumed 5/day in the priority section -- an
+    assumed 4-hour low job completes in about
+    4.27/5.33/5.67 hours with resume, about 4.41/6.33/7.03
+    hours with restart, and about 4.30/5.56/5.97 hours with
+    assumed hourly checkpoints; the chance of at least one
+    preemption inside the first attempt is about
+    6.4/28.3/34.1%. The bill explodes once rate x S passes
+    one: at assumed 6 high a day (rate x S = 1) restart
+    takes about 13.75 hours against 8.00 with resume, and
+    at assumed 12 a day about 38.3 hours against 12.0 --
+    the low job is not slow, it is repeatedly erased.
+    Preemption is therefore only bought with resumable
+    state: notes, checkpoints and partial results that
+    survive interruption, or the urgent class is paid for
+    by deleting the rest. No value states any real rate,
+    handling time or checkpoint cost.
+    """
+    if assumed_low_work_hours <= 0.0:
+        raise ValueError("low work hours must be positive")
+    if assumed_high_handling_hours <= 0.0:
+        raise ValueError("high handling hours must be positive")
+    if not 0.0 < assumed_checkpoint_interval_hours \
+            <= assumed_low_work_hours:
+        raise ValueError(
+            "checkpoint interval must lie in (0, low work]")
+    import math
+    work = assumed_low_work_hours
+    handling = assumed_high_handling_hours
+    rows = {}
+    for rate_day in assumed_high_rates_per_day:
+        if rate_day <= 0.0:
+            raise ValueError("high rate must be positive")
+        rate = rate_day / 24.0  # per hour, while low is worked
+        resume = work + rate * work * handling
+        restart = (math.exp(rate * work) - 1.0) * (
+            1.0 / rate + handling)
+        remaining = work
+        checkpointed = 0.0
+        while remaining > 1e-12:
+            segment = min(
+                assumed_checkpoint_interval_hours, remaining)
+            checkpointed += (math.exp(rate * segment) - 1.0) * (
+                1.0 / rate + handling)
+            remaining -= segment
+        rows[f"high_rate_{rate_day:g}_per_day"] = {
+            "rate_times_work": round(rate * work, 6),
+            "prob_preempted_in_first_attempt": round(
+                1.0 - math.exp(-rate * work), 6),
+            "resume_completion_hours": round(resume, 6),
+            "restart_completion_hours": round(restart, 6),
+            "checkpointed_completion_hours": round(
+                checkpointed, 6),
+            "restart_waste_over_resume_hours": round(
+                restart - resume, 6),
+        }
+    return {"preemption_restart_cost": {
+        "by_assumed_high_rate_per_day": rows}}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10889,6 +10974,8 @@ def run_all() -> dict[str, object]:
             simultaneous_incident_sensitivity(),
         "incident_priority_sensitivity":
             incident_priority_sensitivity(),
+        "preemption_restart_cost_sensitivity":
+            preemption_restart_cost_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

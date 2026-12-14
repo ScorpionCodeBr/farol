@@ -5251,3 +5251,86 @@ preempção com custo de reinício quando existir e idade
 máxima da classe baixa antes de ela ser promovida; fila
 sem teto de urgentes é declarada como ordem de chegada
 disfarçada, nunca como priorização.
+
+## Preemption restart cost: interrupting erases the interrupted / Custo de reinício da preempção: interromper apaga o interrompido
+
+Exact Poisson-interruption arithmetic under stated
+premises, not a claim about any real incident rate or
+handling time. An assumed low-priority job needs an
+assumed 4 hours of work; assumed high-priority incidents
+arrive as a Poisson stream while it is being worked and
+preempt it at once, each occupying the responder for an
+assumed mean handling of 4 hours. Resume completes in
+S + rate x S x H in expectation; restart from zero needs
+one uninterrupted window and completes in
+(exp(rate x S) - 1) x (1/rate + H); assumed hourly
+checkpoints bound the loss to one segment, with
+checkpoint cost assumed zero here. The table is expected
+low-job completion in hours.
+
+Aritmética exata de interrupções de Poisson sob premissas
+assumidas, sem afirmar nada sobre taxa de incidentes ou
+tempo de atendimento reais. Trabalho baixo assumido de
+4 horas; incidentes altos assumidos chegam como fluxo de
+Poisson enquanto ele é executado e preemptam de imediato,
+cada um ocupando a pessoa por atendimento médio assumido
+de 4 horas. Retomar conclui em S + taxa × S × H em
+expectativa; reiniciar do zero precisa de uma janela
+ininterrupta e conclui em (exp(taxa × S) − 1) ×
+(1/taxa + H); checkpoints assumidos de hora em hora
+limitam a perda a um segmento, com custo de checkpoint
+assumido zero aqui. A tabela é a conclusão esperada do
+trabalho baixo em horas.
+
+| Assumed high/day / Altos assumidos/dia | rate x S / taxa × S | P(preempted) / P(preemptado) | Resume / Retoma | Restart / Reinicia | Hourly checkpoint / Checkpoint horário |
+|---:|---:|---:|---:|---:|---:|
+| 0.4 | 0.067 | 6.4% | 4.27 | 4.41 | 4.30 |
+| 2.0 | 0.333 | 28.3% | 5.33 | 6.33 | 5.56 |
+| 2.5 | 0.417 | 34.1% | 5.67 | 7.03 | 5.97 |
+| 6.0 | 1.000 | 63.2% | 8.00 | 13.75 | 9.09 |
+| 12.0 | 2.000 | 86.5% | 12.00 | 38.33 | 15.57 |
+
+At assumed high rates of 0.4/2.0/2.5 a day -- the
+assumed 10%/50% high shares of the assumed 4 a day and
+50% of the assumed 5 a day in the priority section --
+restart wastes about 0.15/1.00/1.36 hours over resume
+and assumed hourly checkpoints recover most of it. The
+bill explodes once rate x S passes one: at an assumed
+6 high a day restart takes about 13.75 hours against
+8.00 with resume, and at an assumed 12 a day about 38.3
+against 12.0 -- the low job is not slow, it is
+repeatedly erased, and even hourly checkpoints leave
+about 15.57 hours there.
+
+Nas taxas altas assumidas de 0,4/2,0/2,5 por dia -- as
+frações altas assumidas de 10%/50% dos 4 assumidos por
+dia e 50% dos 5 assumidos por dia da seção de
+prioridade -- reiniciar desperdiça cerca de
+0,15/1,00/1,36 horas sobre retomar e checkpoints
+assumidos de hora em hora recuperam a maior parte. A
+conta explode quando taxa × S passa de um: a 6 altos
+assumidos por dia reiniciar leva cerca de 13,75 horas
+contra 8,00 retomando, e a 12 assumidos por dia cerca
+de 38,3 contra 12,0 -- o trabalho baixo não está lento,
+está sendo apagado repetidamente, e mesmo checkpoints
+horários deixam cerca de 15,57 horas ali.
+
+Reading: preemption is only bought with resumable
+state. Consequences for the plan: every operations plan
+states the preemption rule, whether interrupted work
+resumes or restarts, checkpoint interval and cost,
+expected low-job completion at the assumed high rates,
+and the high-rate ceiling above which the low class is
+declared starved; preemption without resumable state is
+declared as deleting the low class, never as
+prioritization.
+
+Leitura: preempção só se compra com estado retomável.
+Consequências para o plano: todo plano de operação
+declara regra de preempção, se o trabalho interrompido
+retoma ou reinicia, intervalo e custo de checkpoint,
+conclusão esperada do trabalho baixo nas taxas altas
+assumidas e teto de taxa alta acima do qual a classe
+baixa é declarada faminta; preempção sem estado
+retomável é declarada como exclusão da classe baixa,
+nunca como priorização.

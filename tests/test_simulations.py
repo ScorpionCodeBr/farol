@@ -110,6 +110,7 @@ from terrapnt_sim import (
     oncall_escalation_sensitivity,
     simultaneous_incident_sensitivity,
     incident_priority_sensitivity,
+    preemption_restart_cost_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5231,6 +5232,63 @@ class TimingAndPlanningTests(unittest.TestCase):
             incident_priority_sensitivity(
                 assumed_total_rates_per_day=(6.0,))
 
+
+
+    def test_preemption_restart_cost_erases_low_job(self):
+        block = preemption_restart_cost_sensitivity()[
+            "preemption_restart_cost"][
+            "by_assumed_high_rate_per_day"]
+        # Assumed 4 h low job, assumed 4 h high handling.
+        # Assumed 0.4 high/day: resume about 4.27 h, restart
+        # about 4.41 h, hourly checkpoints about 4.30 h.
+        low = block["high_rate_0.4_per_day"]
+        self.assertAlmostEqual(
+            low["prob_preempted_in_first_attempt"],
+            0.064493, places=5)
+        self.assertAlmostEqual(
+            low["resume_completion_hours"], 4.266667, places=5)
+        self.assertAlmostEqual(
+            low["restart_completion_hours"], 4.4121, places=3)
+        self.assertAlmostEqual(
+            low["checkpointed_completion_hours"], 4.3024,
+            places=3)
+        # Assumed 2.0/2.5 high/day: restart wastes about
+        # 1.00/1.36 h over resume; checkpoints recover most.
+        for key, restart, waste in (
+                ("high_rate_2_per_day", 6.3298, 0.9965),
+                ("high_rate_2.5_per_day", 7.0298, 1.3631)):
+            row = block[key]
+            self.assertAlmostEqual(
+                row["restart_completion_hours"], restart,
+                places=3)
+            self.assertAlmostEqual(
+                row["restart_waste_over_resume_hours"], waste,
+                places=3)
+            self.assertLess(
+                row["checkpointed_completion_hours"],
+                row["restart_completion_hours"])
+            self.assertGreater(
+                row["checkpointed_completion_hours"],
+                row["resume_completion_hours"])
+        # rate x work = 1 and 2: restart explodes to about
+        # 13.75/38.3 h against 8/12 h with resume.
+        self.assertAlmostEqual(
+            block["high_rate_6_per_day"]["rate_times_work"], 1.0)
+        self.assertAlmostEqual(
+            block["high_rate_6_per_day"]
+            ["restart_completion_hours"], 13.7463, places=3)
+        self.assertAlmostEqual(
+            block["high_rate_12_per_day"]
+            ["restart_completion_hours"], 38.3343, places=3)
+        self.assertAlmostEqual(
+            block["high_rate_12_per_day"]
+            ["resume_completion_hours"], 12.0)
+        with self.assertRaises(ValueError):
+            preemption_restart_cost_sensitivity(
+                assumed_checkpoint_interval_hours=5.0)
+        with self.assertRaises(ValueError):
+            preemption_restart_cost_sensitivity(
+                assumed_high_rates_per_day=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
