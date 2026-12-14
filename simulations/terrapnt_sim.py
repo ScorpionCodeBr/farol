@@ -15370,6 +15370,227 @@ def force_majeure_sensitivity(
     }}
 
 
+def insurance_coverage_sensitivity(
+    assumed_losses_percent: tuple[float, ...] = (
+        5.0, 10.0, 25.0, 50.0, 100.0),
+    assumed_deductibles_percent: tuple[float, ...] = (
+        0.0, 5.0, 10.0),
+    assumed_limits_percent: tuple[float, ...] = (
+        10.0, 25.0, 50.0, 100.0),
+    assumed_coinsurance_shares_percent: tuple[float, ...] = (
+        80.0, 90.0, 100.0),
+    assumed_exclusion_shares_percent: tuple[float, ...] = (
+        0.0, 10.0, 25.0, 50.0),
+    assumed_sublimits_percent: tuple[float, ...] = (
+        5.0, 10.0, 25.0, 50.0),
+    assumed_aggregate_limits_percent: tuple[float, ...] = (
+        25.0, 50.0, 100.0),
+    assumed_claim_sizes_percent: tuple[float, ...] = (
+        10.0, 20.0, 25.0),
+    assumed_claim_counts: tuple[float, ...] = (
+        1.0, 2.0, 3.0, 5.0, 10.0),
+    assumed_policy_periods_years: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0, 10.0),
+    assumed_claim_probabilities: tuple[float, ...] = (
+        0.01, 0.05, 0.10, 0.20),
+    assumed_premiums_percent: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0),
+    assumed_nonpayment_shares_percent: tuple[float, ...] = (
+        0.0, 1.0, 5.0, 10.0, 25.0),
+    assumed_waiting_periods_days: tuple[float, ...] = (
+        0.0, 7.0, 14.0, 30.0),
+    assumed_outage_durations_days: tuple[float, ...] = (
+        30.0, 90.0, 180.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Insurance coverage: nominal cover is not recovery.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real policy, premium or insurer. Recovery
+    is min(limit, max(0, loss - deductible)): at an
+    assumed deductible of 5 percent and an assumed
+    limit of 50 percent, an assumed loss of 5/10/25/
+    50/100 percent recovers 0/5/20/45/50 percent
+    (0/50/80/90/50 percent of the loss) -- the
+    deductible erases small losses and the limit
+    truncates large ones, so the same policy is
+    strongest in the middle. Coinsurance scales what
+    survives: an assumed insurer share of 80/90/100
+    percent turns an assumed 45 percent recovery into
+    36/40.5/45 percent. Exclusions shrink the covered
+    loss before the deductible: an assumed exclusion
+    share of 0/10/25/50 percent of an assumed 50
+    percent loss recovers 45/40/32.5/20 percent
+    (90/80/65/40 percent). A sublimit is a second,
+    smaller limit: an assumed sublimit of 5/10/25/50
+    percent caps that same recovery at 5/10/25/45
+    percent. Aggregate limits erode: assumed claims
+    of 20 percent against an assumed aggregate limit
+    of 50 percent pay 20/20/10/0/0 percent across
+    the first five assumed claims, so later claims
+    can be fully insured on paper and unpaid in fact.
+    Claims-made cover is a race against latency: an
+    assumed exponential claim latency of mean 2 years
+    lands within an assumed policy period of 0.5/1/2/
+    5/10 years only about 22.120/39.347/63.212/
+    91.792/99.326 percent of the time. Premium is
+    priced against expected recovery, not the limit:
+    an assumed exponential loss of mean 25 percent
+    under an assumed deductible of 5 and limit of 50
+    percent has expected recovery of about 17.698
+    percent given a claim, so at assumed claim
+    probabilities of 0.01/0.05/0.10/0.20 the expected
+    recovery is about 0.177/0.885/1.770/3.540 percent
+    a year and an assumed premium of 2 percent breaks
+    even only near an assumed claim probability of
+    about 11.301 percent. Non-payment multiplies down:
+    an assumed 45 percent recovery at assumed
+    non-payment of 0/1/5/10/25 percent collects
+    45/44.55/42.75/40.5/33.75 percent. Waiting periods
+    erase short outages: an assumed 30-day outage with
+    an assumed waiting period of 0/7/14/30 days leaves
+    30/23/16/0 covered days. Effective cover
+    multiplies down: nominal coverage of 90 percent
+    (assumed loss 50, deductible 5, limit 50) times
+    assumed claims-made capture of about 39.347
+    percent (1 year, mean latency 2 years) times
+    assumed collectability of 95 percent times assumed
+    scope of 80 percent reads about 26.913 percent
+    effective. No value states any real policy, loss,
+    premium, latency or insurer.
+    """
+    import math as _math
+    for loss in assumed_losses_percent:
+        if loss <= 0.0:
+            raise ValueError("loss must be > 0")
+    for d in assumed_deductibles_percent:
+        if d < 0.0:
+            raise ValueError("deductible must be >= 0")
+    for limit in assumed_limits_percent:
+        if limit <= 0.0:
+            raise ValueError("limit must be > 0")
+    for s in assumed_coinsurance_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("coinsurance in [0, 100]")
+    for e in assumed_exclusion_shares_percent:
+        if not 0.0 <= e <= 100.0:
+            raise ValueError("exclusion in [0, 100]")
+    for s in assumed_sublimits_percent:
+        if s <= 0.0:
+            raise ValueError("sublimit must be > 0")
+    for limit in assumed_aggregate_limits_percent:
+        if limit <= 0.0:
+            raise ValueError("aggregate limit must be > 0")
+    for c in assumed_claim_sizes_percent:
+        if c <= 0.0:
+            raise ValueError("claim size must be > 0")
+    for n in assumed_claim_counts:
+        if n <= 0.0:
+            raise ValueError("claim count must be > 0")
+    for t in assumed_policy_periods_years:
+        if t < 0.0:
+            raise ValueError("policy period must be >= 0")
+    for p in assumed_claim_probabilities:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("claim probability in [0, 1]")
+    for p in assumed_premiums_percent:
+        if p < 0.0:
+            raise ValueError("premium must be >= 0")
+    for q in assumed_nonpayment_shares_percent:
+        if not 0.0 <= q <= 100.0:
+            raise ValueError("non-payment in [0, 100]")
+    for w in assumed_waiting_periods_days:
+        if w < 0.0:
+            raise ValueError("waiting period must be >= 0")
+    for d in assumed_outage_durations_days:
+        if d <= 0.0:
+            raise ValueError("outage duration must be > 0")
+    for s in assumed_scope_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def recovery(loss, deductible, limit):
+        return min(limit, max(0.0, loss - deductible))
+
+    reference_recovery = recovery(50.0, 5.0, 50.0)
+    expected_recovery_given_claim = 25.0 * (
+        _math.exp(-5.0 / 25.0) - _math.exp(-55.0 / 25.0))
+    reference_capture = 1.0 - _math.exp(-1.0 / 2.0)
+    return {"insurance_coverage": {
+        "recovery_percent": {
+            f"deductible_{d:g}": {
+                f"limit_{limit:g}": {
+                    f"loss_{loss:g}": round(
+                        recovery(loss, d, limit), 6)
+                    for loss in assumed_losses_percent}
+                for limit in assumed_limits_percent}
+            for d in assumed_deductibles_percent},
+        "coverage_share_of_loss_percent": {
+            f"loss_{loss:g}": round(
+                100.0 * recovery(loss, 5.0, 50.0) / loss, 6)
+            for loss in assumed_losses_percent},
+        "coinsurance_recovery_percent": {
+            f"insurer_share_{s:g}": round(
+                reference_recovery * s / 100.0, 6)
+            for s in assumed_coinsurance_shares_percent},
+        "exclusion_recovery_percent": {
+            f"exclusion_{e:g}": round(
+                recovery(50.0 * (1.0 - e / 100.0),
+                         5.0, 50.0), 6)
+            for e in assumed_exclusion_shares_percent},
+        "sublimit_recovery_percent": {
+            f"sublimit_{s:g}": round(
+                min(s, reference_recovery), 6)
+            for s in assumed_sublimits_percent},
+        "aggregate_paid_total_percent": {
+            f"aggregate_limit_{limit:g}": {
+                f"claim_size_{c:g}": {
+                    f"claims_{n:g}": round(
+                        min(limit, n * c), 6)
+                    for n in assumed_claim_counts}
+                for c in assumed_claim_sizes_percent}
+            for limit in assumed_aggregate_limits_percent},
+        "aggregate_remaining_percent": {
+            f"aggregate_limit_{limit:g}": {
+                f"claim_size_{c:g}": {
+                    f"claims_{n:g}": round(
+                        max(0.0, limit - n * c), 6)
+                    for n in assumed_claim_counts}
+                for c in assumed_claim_sizes_percent}
+            for limit in assumed_aggregate_limits_percent},
+        "claims_made_capture_percent": {
+            f"policy_years_{t:g}": round(
+                100.0 * (1.0 - _math.exp(-t / 2.0)), 6)
+            for t in assumed_policy_periods_years},
+        "expected_recovery_given_claim_percent": round(
+            expected_recovery_given_claim, 6),
+        "expected_annual_recovery_percent": {
+            f"claim_probability_{p:g}": round(
+                p * expected_recovery_given_claim, 6)
+            for p in assumed_claim_probabilities},
+        "breakeven_claim_probability_percent": {
+            f"premium_{p:g}": round(
+                100.0 * p / expected_recovery_given_claim, 6)
+            for p in assumed_premiums_percent},
+        "collected_recovery_percent": {
+            f"nonpayment_{q:g}": round(
+                reference_recovery * (1.0 - q / 100.0), 6)
+            for q in assumed_nonpayment_shares_percent},
+        "covered_outage_days": {
+            f"outage_days_{d:g}": {
+                f"waiting_days_{w:g}": round(
+                    max(0.0, d - w), 6)
+                for w in assumed_waiting_periods_days}
+            for d in assumed_outage_durations_days},
+        "effective_coverage_percent": {
+            f"scope_{scope:g}": round(
+                90.0 * reference_capture * 0.95
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -15632,6 +15853,8 @@ def run_all() -> dict[str, object]:
             liability_cap_sensitivity(),
         "force_majeure_sensitivity":
             force_majeure_sensitivity(),
+        "insurance_coverage_sensitivity":
+            insurance_coverage_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

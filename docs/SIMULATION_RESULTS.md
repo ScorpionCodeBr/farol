@@ -8210,3 +8210,89 @@ do atraso, mitigação com perda residual, limiar como
 probabilidade de cauda, ausência paga, dias
 equivalentes de interrupção total, recorrência e
 escusa efetiva, tudo declarado.
+
+## Insurance coverage: nominal cover is not recovery / Seguro: cobertura nominal não é recuperação
+
+Exact arithmetic on assumed premises, not a claim
+about any real policy, premium or insurer.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre apólice, prêmio ou seguradora
+real.
+
+| Assumed loss / Perda assumida | Recovery, assumed deductible 5% and limit 50% / Recuperação, franquia assumida de 5% e limite de 50% | Share of loss / Fração da perda |
+|---:|---:|---:|
+| 5% | 0% | 0% |
+| 10% | 5% | 50% |
+| 25% | 20% | 80% |
+| 50% | 45% | 90% |
+| 100% | 50% | 50% |
+
+An assumed insurer coinsurance share of 80/90/100
+percent turns an assumed 45 percent recovery into
+36/40.5/45 percent. An assumed exclusion share of
+0/10/25/50 percent of an assumed 50 percent loss
+recovers 45/40/32.5/20 percent, and an assumed
+sublimit of 5/10/25/50 percent caps that recovery
+at 5/10/25/45 percent. Assumed claims of 20 percent
+against an assumed aggregate limit of 50 percent
+pay 20/20/10/0/0 percent across the first five
+assumed claims. An assumed exponential claim
+latency of mean 2 years lands within an assumed
+policy period of 0.5/1/2/5/10 years only about
+22.120/39.347/63.212/91.792/99.326 percent of the
+time. Expected recovery given a claim is about
+17.698 percent (assumed exponential loss of mean
+25 percent, deductible 5, limit 50), so an assumed
+premium of 2 percent breaks even only near an
+assumed claim probability of about 11.301 percent.
+An assumed 30-day outage with an assumed waiting
+period of 0/7/14/30 days leaves 30/23/16/0 covered
+days, and nominal 90 percent cover reads about
+26.913 percent effective after assumed claims-made
+capture, collectability and scope.
+
+Fração assumida de cosseguro da seguradora de
+80/90/100% transforma recuperação assumida de 45%
+em 36/40,5/45%. Fração assumida de exclusão de
+0/10/25/50% de perda assumida de 50% recupera
+45/40/32,5/20%, e sublimite assumido de 5/10/25/50%
+limita essa recuperação a 5/10/25/45%. Sinistros
+assumidos de 20% contra limite agregado assumido de
+50% pagam 20/20/10/0/0% nos cinco primeiros
+sinistros assumidos. Latência exponencial assumida
+de sinistro com média de 2 anos chega dentro de
+período assumido de apólice de 0,5/1/2/5/10 anos só
+cerca de 22,120/39,347/63,212/91,792/99,326% das
+vezes. A recuperação esperada dado um sinistro é
+cerca de 17,698% (perda exponencial assumida de
+média de 25%, franquia de 5, limite de 50), logo
+prêmio assumido de 2% só empata perto de
+probabilidade assumida de sinistro de cerca de
+11,301%. Interrupção assumida de 30 dias com espera
+assumida de 0/7/14/30 dias deixa 30/23/16/0 dias
+cobertos, e cobertura nominal de 90% lê cerca de
+26,913% efetivo após captura claims-made,
+cobrabilidade e escopo assumidos.
+
+Reading: the deductible erases small losses, the
+limit truncates large ones, and exclusions,
+sublimits, aggregate erosion, latency and
+non-payment decide what the headline limit means.
+Consequences for the plan: recovery against loss
+sizes, coinsurance, exclusion share, sublimits,
+aggregate erosion and reinstatement, claims-made
+capture, premium against expected recovery,
+collectability, waiting period, and effective
+cover, all declared.
+
+Leitura: a franquia apaga perdas pequenas, o limite
+trunca as grandes, e exclusões, sublimites, erosão
+do agregado, latência e não pagamento decidem o
+que o limite anunciado significa. Consequências
+para o plano: recuperação contra tamanhos de perda,
+cosseguro, fração de exclusão, sublimites, erosão
+do agregado e reintegração, captura claims-made,
+prêmio contra recuperação esperada, cobrabilidade,
+período de espera e cobertura efetiva, tudo
+declarado.

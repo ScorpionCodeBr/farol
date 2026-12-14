@@ -146,6 +146,7 @@ from terrapnt_sim import (
     step_in_rights_sensitivity,
     liability_cap_sensitivity,
     force_majeure_sensitivity,
+    insurance_coverage_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7364,6 +7365,65 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             force_majeure_sensitivity(
                 assumed_notice_means_days=(0.0,))
+
+    def test_insurance_nominal_cover_is_not_recovery(self):
+        block = insurance_coverage_sensitivity()[
+            "insurance_coverage"]
+        rec = block["recovery_percent"]["deductible_5"][
+            "limit_50"]
+        self.assertAlmostEqual(rec["loss_5"], 0.0, places=6)
+        self.assertAlmostEqual(rec["loss_10"], 5.0, places=6)
+        self.assertAlmostEqual(rec["loss_50"], 45.0, places=6)
+        self.assertAlmostEqual(rec["loss_100"], 50.0, places=6)
+        share = block["coverage_share_of_loss_percent"]
+        self.assertAlmostEqual(share["loss_50"], 90.0, places=6)
+        self.assertAlmostEqual(share["loss_100"], 50.0, places=6)
+        coins = block["coinsurance_recovery_percent"]
+        self.assertAlmostEqual(
+            coins["insurer_share_80"], 36.0, places=6)
+        excl = block["exclusion_recovery_percent"]
+        self.assertAlmostEqual(excl["exclusion_25"], 32.5, places=6)
+        self.assertAlmostEqual(excl["exclusion_50"], 20.0, places=6)
+        sub = block["sublimit_recovery_percent"]
+        self.assertAlmostEqual(sub["sublimit_10"], 10.0, places=6)
+        paid = block["aggregate_paid_total_percent"][
+            "aggregate_limit_50"]["claim_size_20"]
+        self.assertAlmostEqual(paid["claims_2"], 40.0, places=6)
+        self.assertAlmostEqual(paid["claims_3"], 50.0, places=6)
+        remaining = block["aggregate_remaining_percent"][
+            "aggregate_limit_50"]["claim_size_20"]
+        self.assertAlmostEqual(
+            remaining["claims_3"], 0.0, places=6)
+        capture = block["claims_made_capture_percent"]
+        self.assertAlmostEqual(
+            capture["policy_years_1"], 39.347, places=3)
+        self.assertAlmostEqual(
+            block["expected_recovery_given_claim_percent"],
+            17.698, places=3)
+        annual = block["expected_annual_recovery_percent"]
+        self.assertAlmostEqual(
+            annual["claim_probability_0.1"], 1.770, places=3)
+        breakeven = block["breakeven_claim_probability_percent"]
+        self.assertAlmostEqual(
+            breakeven["premium_2"], 11.301, places=3)
+        collected = block["collected_recovery_percent"]
+        self.assertAlmostEqual(
+            collected["nonpayment_25"], 33.75, places=6)
+        covered = block["covered_outage_days"]["outage_days_30"]
+        self.assertAlmostEqual(covered["waiting_days_14"], 16.0, places=6)
+        self.assertAlmostEqual(covered["waiting_days_30"], 0.0, places=6)
+        effective = block["effective_coverage_percent"]
+        self.assertAlmostEqual(
+            effective["scope_80"], 26.913, places=3)
+        with self.assertRaises(ValueError):
+            insurance_coverage_sensitivity(
+                assumed_losses_percent=(0.0,))
+        with self.assertRaises(ValueError):
+            insurance_coverage_sensitivity(
+                assumed_coinsurance_shares_percent=(101.0,))
+        with self.assertRaises(ValueError):
+            insurance_coverage_sensitivity(
+                assumed_claim_probabilities=(1.5,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
