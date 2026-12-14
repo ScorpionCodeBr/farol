@@ -77,6 +77,7 @@ from terrapnt_sim import (
     outlier_trimming_sensitivity,
     uncertainty_calibration_sensitivity,
     anisotropic_ellipse_sensitivity,
+    systematic_bias_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3724,6 +3725,34 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             anisotropic_ellipse_sensitivity(assumed_axis_ratios=(1.5,))
 
+
+    def test_systematic_bias_averaging_never_washes_out_offset(self):
+        result = systematic_bias_sensitivity()
+        rows = result["by_assumed_bias_m"]
+        # No bias: nominal circle is honest, averaging helps.
+        self.assertAlmostEqual(
+            rows["0.0"]["true_coverage_of_nominal95_circle"], 0.95, places=3)
+        self.assertAlmostEqual(
+            rows["0.0"]["rms_of_mean_of_assumed_count_m"], 1.414214, places=5)
+        # Assumed 20 m bias: nominal 95% circle covers about 58.5%,
+        # the true 95% radius is about 38.26 m, and the mean of 100
+        # assumed fixes still sits about 20.05 m RMS from truth.
+        self.assertAlmostEqual(
+            rows["20.0"]["true_coverage_of_nominal95_circle"], 0.5846, places=3)
+        self.assertAlmostEqual(
+            rows["20.0"]["radius_containing_95pct_m"], 38.26, places=2)
+        self.assertAlmostEqual(
+            rows["20.0"]["rms_of_mean_of_assumed_count_m"], 20.05, places=2)
+        self.assertAlmostEqual(
+            rows["30.0"]["bias_share_of_mean_square_error"], 0.818182, places=5)
+        # Coverage falls monotonically as the assumed bias grows.
+        coverages = [row["true_coverage_of_nominal95_circle"]
+                     for row in rows.values()]
+        self.assertEqual(coverages, sorted(coverages, reverse=True))
+        with self.assertRaises(ValueError):
+            systematic_bias_sensitivity(assumed_biases_m=(-1.0,))
+        with self.assertRaises(ValueError):
+            systematic_bias_sensitivity(assumed_sigma_m=0.0)
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

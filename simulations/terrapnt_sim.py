@@ -7841,6 +7841,79 @@ def anisotropic_ellipse_sensitivity(
     }
 
 
+def systematic_bias_sensitivity(
+    assumed_sigma_m: float = 10.0,
+    assumed_biases_m: tuple[float, ...] = (0.0, 5.0, 10.0, 15.0, 20.0, 30.0),
+    assumed_average_count: int = 100,
+) -> dict[str, object]:
+    """Systematic bias: averaging shrinks noise, never the offset.
+
+    Deterministic numerical integration under stated premises, not
+    a claim about any real layer: horizontal error is a Gaussian
+    with assumed per-axis sigma plus a fixed assumed bias vector
+    of magnitude b (a map, coordinate, propagation or calibration
+    offset that repeats identically at a place). The radial error
+    then follows a Rice distribution; its CDF is integrated by
+    Simpson quadrature over one axis and the radius containing
+    95% is found by bisection. The nominal zero-mean 95% circle
+    keeps its radius while its true coverage collapses, and the
+    RMS of the mean of N independent fixes at the same place is
+    sqrt(b^2 + 2 sigma^2 / N): it converges to b, not to zero,
+    so a long dwell or a dense average cannot wash out a bias --
+    only measuring and correcting it can. No value states any
+    real bias, sigma or accuracy.
+    """
+    if assumed_sigma_m <= 0:
+        raise ValueError("sigma must be positive")
+    if assumed_average_count < 1:
+        raise ValueError("average count must be at least 1")
+    sigma = assumed_sigma_m
+    nominal95 = sigma * math.sqrt(-2 * math.log(0.05))
+
+    def rice_cdf(radius, bias, steps=800):
+        if radius <= 0:
+            return 0.0
+        h = 2 * radius / steps
+        total = 0.0
+        for i in range(steps + 1):
+            x = -radius + i * h
+            y = math.sqrt(max(radius ** 2 - x ** 2, 0.0))
+            phi = (math.exp(-((x - bias) / sigma) ** 2 / 2)
+                   / (sigma * math.sqrt(2 * math.pi)))
+            inside_y = math.erf(y / (sigma * math.sqrt(2)))
+            weight = 1 if i in (0, steps) else (4 if i % 2 else 2)
+            total += weight * phi * inside_y
+        return total * h / 3
+
+    rows = {}
+    for bias in assumed_biases_m:
+        if bias < 0:
+            raise ValueError("bias magnitude must be non-negative")
+        lo, hi = 0.0, bias + 10 * sigma
+        for _ in range(45):
+            mid = (lo + hi) / 2
+            if rice_cdf(mid, bias) < 0.95:
+                lo = mid
+            else:
+                hi = mid
+        rows[str(bias)] = {
+            "radial_rms_m": round(math.hypot(bias, sigma * math.sqrt(2)), 6),
+            "bias_share_of_mean_square_error": round(
+                bias ** 2 / (bias ** 2 + 2 * sigma ** 2), 6),
+            "true_coverage_of_nominal95_circle": round(
+                rice_cdf(nominal95, bias), 6),
+            "radius_containing_95pct_m": round((lo + hi) / 2, 6),
+            "rms_of_mean_of_assumed_count_m": round(math.sqrt(
+                bias ** 2 + 2 * sigma ** 2 / assumed_average_count), 6),
+        }
+    return {
+        "assumed_sigma_per_axis_m": sigma,
+        "assumed_average_count": assumed_average_count,
+        "nominal_zero_mean_95pct_radius_m": round(nominal95, 6),
+        "by_assumed_bias_m": rows,
+    }
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -7975,6 +8048,8 @@ def run_all() -> dict[str, object]:
             uncertainty_calibration_sensitivity(),
         "anisotropic_ellipse_sensitivity":
             anisotropic_ellipse_sensitivity(),
+        "systematic_bias_sensitivity":
+            systematic_bias_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

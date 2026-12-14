@@ -2546,3 +2546,68 @@ publicada declara semieixos maior e menor, orientação do eixo
 maior e razão de eixos por estrato, e critério de corredor, via
 ou margem de segurança é avaliado na direção que importa,
 herdando o semieixo maior quando alinhado ao eixo fraco.
+
+## Systematic bias / Viés sistemático
+
+Premises (assumed, not measured): horizontal error is Gaussian
+with an assumed sigma of 10 m per axis plus a fixed assumed bias
+vector of magnitude b -- a map, coordinate, propagation or
+calibration offset that repeats identically at a place. The
+radial error follows a Rice distribution; its CDF is integrated
+deterministically (Simpson quadrature over one axis) and the
+radius containing 95% is found by bisection. The RMS of the mean
+of an assumed 100 independent fixes at the same place is
+sqrt(b^2 + 2 sigma^2 / 100). No value states any real bias,
+sigma or accuracy.
+
+Premissas (assumidas, não medidas): o erro horizontal é gaussiano
+com sigma assumido de 10 m por eixo mais um vetor de viés fixo
+assumido de módulo b -- deslocamento de mapa, coordenada,
+propagação ou calibração que se repete igual no lugar. O erro
+radial segue distribuição de Rice; sua CDF é integrada
+deterministicamente (quadratura de Simpson sobre um eixo) e o
+raio que contém 95% é achado por bisseção. O RMS da média de 100
+posições independentes assumidas no mesmo lugar é
+sqrt(b^2 + 2 sigma^2 / 100). Nenhum valor afirma viés, sigma ou
+precisão reais.
+
+| Assumed bias / Viés assumido | Radial RMS / RMS radial | Bias share of MSE / Parcela do viés no EQM | True coverage of nominal 95% circle / Cobertura verdadeira do círculo nominal de 95% | Radius containing 95% / Raio que contém 95% | RMS of mean of 100 fixes / RMS da média de 100 posições |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 m | 14.14 m | 0.0% | 95.0% | 24.48 m | 1.41 m |
+| 5 m | 15.00 m | 11.1% | 93.1% | 25.92 m | 5.20 m |
+| 10 m | 17.32 m | 33.3% | 86.7% | 29.40 m | 10.10 m |
+| 15 m | 20.62 m | 52.9% | 75.1% | 33.69 m | 15.07 m |
+| 20 m | 24.49 m | 66.7% | 58.5% | 38.26 m | 20.05 m |
+| 30 m | 33.17 m | 81.8% | 22.9% | 47.77 m | 30.03 m |
+
+The nominal circle keeps its radius while its coverage collapses:
+at an assumed bias of 20 m it covers about 58.5%, not 95%, and the
+radius truly containing 95% is about 38.26 m. Averaging does not
+rescue it -- the mean of an assumed 100 fixes converges to the
+bias itself (about 20.05 m RMS at an assumed 20 m bias, against
+about 1.41 m with no bias), so a long dwell produces a very
+precise estimate of the wrong place.
+
+O círculo nominal mantém o raio enquanto a cobertura desaba: a
+viés assumido de 20 m cobre cerca de 58,5%, não 95%, e o raio que
+contém 95% de fato é cerca de 38,26 m. Média não resgata -- a
+média de 100 posições assumidas converge para o próprio viés
+(cerca de 20,05 m de RMS a viés assumido de 20 m, contra cerca de
+1,41 m sem viés), logo permanência longa produz estimativa muito
+precisa do lugar errado.
+
+Reading: dispersion around a biased centre is not accuracy.
+Consequences for the plan: every pilot stratum publishes the mean
+bias vector (magnitude and direction) separately from the
+dispersion around it, a bias correction counts only when measured
+against independent ground truth and remeasured by season, and no
+accuracy claim may rest on averaging many fixes without declaring
+the bias the average preserves.
+
+Leitura: dispersão ao redor de centro enviesado não é precisão.
+Consequências para o plano: cada estrato do piloto publica o
+vetor de viés médio (módulo e direção) separado da dispersão ao
+redor dele, correção de viés só vale medida contra verdade de
+campo independente e remedida por estação do ano, e nenhuma
+afirmação de precisão pode apoiar-se em média de muitas posições
+sem declarar o viés que a média preserva.
