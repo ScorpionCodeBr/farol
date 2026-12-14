@@ -14764,6 +14764,207 @@ def escrow_deposit_sensitivity(
 
 
 
+def step_in_rights_sensitivity(
+    assumed_detection_delays_days: tuple[float, ...] = (
+        1.0, 7.0, 30.0),
+    assumed_cure_periods_days: tuple[float, ...] = (
+        0.0, 15.0, 30.0, 60.0),
+    assumed_cure_means_days: tuple[float, ...] = (
+        15.0, 30.0, 60.0),
+    assumed_readiness_items: tuple[float, ...] = (
+        5.0, 10.0, 20.0),
+    assumed_item_ready_percent: tuple[float, ...] = (
+        90.0, 95.0, 99.0),
+    assumed_mobilization_means_days: tuple[float, ...] = (
+        3.0, 7.0, 14.0),
+    assumed_mobilization_deadlines_days: tuple[float, ...] = (
+        2.0, 7.0, 14.0, 30.0),
+    assumed_scope_share_percent: tuple[float, ...] = (
+        50.0, 80.0, 95.0, 100.0),
+    assumed_readiness_half_lives_months: tuple[float, ...] = (
+        3.0, 6.0, 12.0),
+    assumed_exercise_intervals_months: tuple[float, ...] = (
+        3.0, 6.0, 12.0, 24.0),
+    assumed_standby_costs_percent_year: tuple[float, ...] = (
+        0.5, 1.0, 2.0),
+    assumed_losses_avoided_percent: tuple[float, ...] = (
+        10.0, 25.0, 50.0),
+    assumed_recovery_means_days: tuple[float, ...] = (
+        30.0, 60.0, 120.0),
+    assumed_duration_caps_days: tuple[float, ...] = (
+        30.0, 90.0, 180.0, 365.0),
+) -> dict[str, object]:
+    """Step-in rights: a right to take over is not a team.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, operator or step-in rule.
+    Exposure before step-in can even start is detection
+    delay plus cure period: an assumed detection delay
+    of 7 days with an assumed cure period of 0/15/30/60
+    days leaves about 7/22/37/67 days of failing
+    service before the right is exercisable, and an
+    assumed 30-day detection delay with an assumed
+    60-day cure period leaves about 90. The cure period
+    buys recovery only probabilistically: an assumed
+    exponential cure of mean 30 days lands within an
+    assumed 15/30/60/90-day cure period only about
+    39.347/63.212/86.466/95.021 percent of the time,
+    with expected excess of about 18.196/11.036/4.06/
+    1.494 days beyond it. Readiness multiplies down:
+    an assumed 10 readiness items (people, credentials,
+    access, spares, data) each ready with assumed
+    probability 95 percent are all ready only about
+    59.874 percent of the time, with 0.5 expected
+    missing, and an assumed 20 items at an assumed
+    95 percent only about 35.849 percent. Mobilization
+    takes time: an assumed exponential mobilization of
+    mean 7 days lands within an assumed 2/7/14/30-day
+    deadline only about 24.852/63.212/86.466/98.624
+    percent of the time. Scope caps everything:
+    multiplying assumed scope share by the assumed
+    reference readiness and mobilization, even an
+    assumed 100 percent scope reads about 37.847
+    percent effective, and an assumed 80 percent scope
+    about 30.278 percent. Readiness decays between
+    exercises: with an assumed readiness half-life of
+    6 months, exercising every assumed 3/6/12/24 months
+    keeps average readiness about 84.511/72.135/54.101/
+    33.813 percent and end-of-interval readiness about
+    70.711/50/25/6.25 percent. Standby is not free: an
+    assumed standby cost of 1 percent of the contract a
+    year breaks even against an assumed avoided loss of
+    10/25/50 percent only if the annual event
+    probability reaches about 10/4/2 percent. A duration
+    cap can expire before recovery: an assumed
+    exponential recovery of mean 60 days lands within an
+    assumed 30/90/180/365-day cap only about 39.347/
+    77.687/95.021/99.772 percent of the time. No value
+    states any real detection delay, cure practice,
+    readiness, mobilization or recovery.
+    """
+    import math as _math
+    for d in assumed_detection_delays_days:
+        if d < 0.0:
+            raise ValueError("detection delay must be >= 0")
+    for c in assumed_cure_periods_days:
+        if c < 0.0:
+            raise ValueError("cure period must be >= 0")
+    for mean in assumed_cure_means_days:
+        if mean <= 0.0:
+            raise ValueError("cure mean must be > 0")
+    for items in assumed_readiness_items:
+        if items <= 0.0:
+            raise ValueError("items must be > 0")
+    for p in assumed_item_ready_percent:
+        if not 0.0 < p <= 100.0:
+            raise ValueError("ready must be in (0, 100]")
+    for mean in assumed_mobilization_means_days:
+        if mean <= 0.0:
+            raise ValueError("mobilization mean must be > 0")
+    for dl in assumed_mobilization_deadlines_days:
+        if dl < 0.0:
+            raise ValueError("deadline must be >= 0")
+    for s in assumed_scope_share_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("scope must be in [0, 100]")
+    for h in assumed_readiness_half_lives_months:
+        if h <= 0.0:
+            raise ValueError("half-life must be > 0")
+    for i in assumed_exercise_intervals_months:
+        if i <= 0.0:
+            raise ValueError("exercise interval must be > 0")
+    for c in assumed_standby_costs_percent_year:
+        if c < 0.0:
+            raise ValueError("standby cost must be >= 0")
+    for loss in assumed_losses_avoided_percent:
+        if loss <= 0.0:
+            raise ValueError("loss avoided must be > 0")
+    for mean in assumed_recovery_means_days:
+        if mean <= 0.0:
+            raise ValueError("recovery mean must be > 0")
+    for cap in assumed_duration_caps_days:
+        if cap < 0.0:
+            raise ValueError("duration cap must be >= 0")
+
+    reference_ready = 0.95 ** 10.0
+    reference_mobilized = 1.0 - _math.exp(-7.0 / 7.0)
+    return {"step_in_rights": {
+        "exposure_before_step_in_days": {
+            f"detection_days_{d:g}": {
+                f"cure_days_{c:g}": round(d + c, 6)
+                for c in assumed_cure_periods_days}
+            for d in assumed_detection_delays_days},
+        "cure_within_period_percent": {
+            f"cure_mean_{mean:g}": {
+                f"cure_days_{c:g}": round(
+                    100.0 * (1.0 - _math.exp(-c / mean)), 6)
+                for c in assumed_cure_periods_days[1:]}
+            for mean in assumed_cure_means_days},
+        "expected_cure_excess_days": {
+            f"cure_mean_{mean:g}": {
+                f"cure_days_{c:g}": round(
+                    mean * _math.exp(-c / mean), 6)
+                for c in assumed_cure_periods_days[1:]}
+            for mean in assumed_cure_means_days},
+        "all_ready_percent": {
+            f"items_{items:g}": {
+                f"ready_{p:g}": round(
+                    100.0 * (p / 100.0) ** items, 6)
+                for p in assumed_item_ready_percent}
+            for items in assumed_readiness_items},
+        "expected_missing_items": {
+            f"items_{items:g}": {
+                f"ready_{p:g}": round(
+                    items * (1.0 - p / 100.0), 6)
+                for p in assumed_item_ready_percent}
+            for items in assumed_readiness_items},
+        "mobilized_within_deadline_percent": {
+            f"mobilization_mean_{mean:g}": {
+                f"deadline_days_{dl:g}": round(
+                    100.0 * (1.0 - _math.exp(-dl / mean)), 6)
+                for dl in
+                assumed_mobilization_deadlines_days}
+            for mean in assumed_mobilization_means_days},
+        "effective_coverage_percent": {
+            f"scope_{s:g}": round(
+                s * reference_ready
+                * reference_mobilized, 6)
+            for s in assumed_scope_share_percent},
+        "average_readiness_percent": {
+            f"half_life_months_{h:g}": {
+                f"exercise_months_{i:g}": round(
+                    100.0 * (h / (i * _math.log(2.0)))
+                    * (1.0 - 2.0 ** (-i / h)), 6)
+                for i in assumed_exercise_intervals_months}
+            for h in assumed_readiness_half_lives_months},
+        "end_of_interval_readiness_percent": {
+            f"half_life_months_{h:g}": {
+                f"exercise_months_{i:g}": round(
+                    100.0 * 2.0 ** (-i / h), 6)
+                for i in assumed_exercise_intervals_months}
+            for h in assumed_readiness_half_lives_months},
+        "standby_breakeven_event_percent_year": {
+            f"standby_cost_{c:g}": {
+                f"loss_avoided_{loss:g}": round(
+                    100.0 * c / loss, 6)
+                for loss in assumed_losses_avoided_percent}
+            for c in assumed_standby_costs_percent_year},
+        "recovery_within_cap_percent": {
+            f"recovery_mean_{mean:g}": {
+                f"cap_days_{cap:g}": round(
+                    100.0 * (1.0 - _math.exp(-cap / mean)), 6)
+                for cap in assumed_duration_caps_days}
+            for mean in assumed_recovery_means_days},
+        "expected_recovery_excess_days": {
+            f"recovery_mean_{mean:g}": {
+                f"cap_days_{cap:g}": round(
+                    mean * _math.exp(-cap / mean), 6)
+                for cap in assumed_duration_caps_days}
+            for mean in assumed_recovery_means_days},
+    }}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -15020,6 +15221,8 @@ def run_all() -> dict[str, object]:
             termination_transition_sensitivity(),
         "escrow_deposit_sensitivity":
             escrow_deposit_sensitivity(),
+        "step_in_rights_sensitivity":
+            step_in_rights_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

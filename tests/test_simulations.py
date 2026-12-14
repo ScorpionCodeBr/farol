@@ -143,6 +143,7 @@ from terrapnt_sim import (
     retention_holdback_sensitivity,
     termination_transition_sensitivity,
     escrow_deposit_sensitivity,
+    step_in_rights_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7167,6 +7168,71 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             escrow_deposit_sensitivity(
                 assumed_versions_kept=(0.0,))
+
+    def test_step_in_right_is_not_a_team(self):
+        block = step_in_rights_sensitivity()["step_in_rights"]
+        exposure = block["exposure_before_step_in_days"]
+        self.assertAlmostEqual(
+            exposure["detection_days_7"]["cure_days_30"],
+            37.0, places=6)
+        self.assertAlmostEqual(
+            exposure["detection_days_30"]["cure_days_60"],
+            90.0, places=6)
+        cure = block["cure_within_period_percent"]
+        self.assertAlmostEqual(
+            cure["cure_mean_30"]["cure_days_30"],
+            63.212, places=3)
+        self.assertAlmostEqual(
+            block["expected_cure_excess_days"]
+            ["cure_mean_30"]["cure_days_15"],
+            18.196, places=3)
+        ready = block["all_ready_percent"]
+        self.assertAlmostEqual(
+            ready["items_10"]["ready_95"], 59.874, places=3)
+        self.assertAlmostEqual(
+            ready["items_20"]["ready_95"], 35.849, places=3)
+        self.assertAlmostEqual(
+            block["expected_missing_items"]
+            ["items_10"]["ready_95"], 0.5, places=6)
+        mobilized = block["mobilized_within_deadline_percent"]
+        self.assertAlmostEqual(
+            mobilized["mobilization_mean_7"]
+            ["deadline_days_2"], 24.852, places=3)
+        self.assertAlmostEqual(
+            mobilized["mobilization_mean_7"]
+            ["deadline_days_14"], 86.466, places=3)
+        effective = block["effective_coverage_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 37.847, places=3)
+        self.assertAlmostEqual(
+            effective["scope_80"], 30.278, places=3)
+        self.assertLess(effective["scope_100"], 100.0)
+        average = block["average_readiness_percent"]
+        self.assertAlmostEqual(
+            average["half_life_months_6"]
+            ["exercise_months_6"], 72.135, places=3)
+        self.assertAlmostEqual(
+            block["end_of_interval_readiness_percent"]
+            ["half_life_months_6"]["exercise_months_12"],
+            25.0, places=6)
+        breakeven = block[
+            "standby_breakeven_event_percent_year"]
+        self.assertAlmostEqual(
+            breakeven["standby_cost_1"]["loss_avoided_25"],
+            4.0, places=6)
+        recovery = block["recovery_within_cap_percent"]
+        self.assertAlmostEqual(
+            recovery["recovery_mean_60"]["cap_days_90"],
+            77.687, places=3)
+        with self.assertRaises(ValueError):
+            step_in_rights_sensitivity(
+                assumed_cure_means_days=(0.0,))
+        with self.assertRaises(ValueError):
+            step_in_rights_sensitivity(
+                assumed_item_ready_percent=(0.0,))
+        with self.assertRaises(ValueError):
+            step_in_rights_sensitivity(
+                assumed_exercise_intervals_months=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

@@ -7949,3 +7949,92 @@ real ou versões guardadas, escopo incluindo
 chaves, ambiente, dados e direitos com cobertura
 efetiva, latência de liberação contra prazo e
 custo anual, tudo declarado.
+
+## Step-in rights: a right to take over is not a team / Direito de intervenção: direito de assumir não é equipe
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, operator or step-in rule.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, operador ou regra de
+intervenção real.
+
+| Assumed cure period, days / Prazo assumido de cura, dias | Exposure with assumed 7-day detection / Exposição com detecção assumida de 7 dias | Cure within period, assumed mean 30 days / Cura dentro do prazo, média assumida de 30 dias | Expected excess, days / Excesso esperado, dias |
+|---:|---:|---:|---:|
+| 0 | 7 | 0% | 30 |
+| 15 | 22 | 39.347% | 18.196 |
+| 30 | 37 | 63.212% | 11.036 |
+| 60 | 67 | 86.466% | 4.06 |
+
+An assumed 10 readiness items each ready with
+assumed probability 95 percent are all ready only
+about 59.874 percent of the time, and an assumed
+20 items about 35.849 percent, with 0.5/1.0
+expected missing. An assumed exponential
+mobilization of mean 7 days lands within an
+assumed 2/7/14/30-day deadline only about
+24.852/63.212/86.466/98.624 percent of the time.
+Multiplying assumed scope share by the assumed
+reference readiness and mobilization, an assumed
+100/80 percent scope reads about 37.847/30.278
+percent effective. With an assumed readiness
+half-life of 6 months, exercising every assumed
+3/6/12/24 months keeps average readiness about
+84.511/72.135/54.101/33.813 percent. An assumed
+standby cost of 1 percent a year breaks even
+against an assumed avoided loss of 10/25/50
+percent only at about 10/4/2 percent annual event
+probability. An assumed exponential recovery of
+mean 60 days lands within an assumed 30/90/180/
+365-day cap only about 39.347/77.687/95.021/
+99.772 percent of the time.
+
+Dez itens assumidos de prontidão, cada um pronto
+com probabilidade assumida de 95%, estão todos
+prontos só cerca de 59,874% das vezes, e 20 itens
+assumidos cerca de 35,849%, com 0,5/1,0 faltantes
+esperados. Mobilização exponencial assumida de
+média de 7 dias chega dentro de prazo assumido de
+2/7/14/30 dias só cerca de
+24,852/63,212/86,466/98,624% das vezes.
+Multiplicando fração de escopo assumida pela
+prontidão e mobilização de referência assumidas,
+escopo assumido de 100/80% lê cerca de
+37,847/30,278% efetivo. Com meia-vida assumida de
+prontidão de 6 meses, exercitar a cada 3/6/12/24
+meses assumidos mantém prontidão média de cerca
+de 84,511/72,135/54,101/33,813%. Custo assumido de
+prontidão permanente de 1% ao ano só empata contra
+perda evitada assumida de 10/25/50% com
+probabilidade anual do evento de cerca de
+10/4/2%. Recuperação exponencial assumida de
+média de 60 dias chega dentro de teto assumido de
+30/90/180/365 dias só cerca de
+39,347/77,687/95,021/99,772% das vezes.
+
+Reading: exposure is detection plus cure before
+the right is exercisable, readiness multiplies
+down with inventory size, mobilization and
+recovery are distributions against deadlines, and
+scope caps effective coverage below the headline.
+Consequences for the plan: trigger measurement and
+exposure days, cure probability and excess,
+readiness inventory, mobilization against
+deadline, scope with effective coverage, exercise
+interval against decay, standby cost against
+breakeven, and duration cap against recovery, all
+declared.
+
+Leitura: a exposição é detecção mais cura antes de
+o direito ser exercível, a prontidão multiplica
+para baixo com o tamanho do inventário,
+mobilização e recuperação são distribuições contra
+prazos e o escopo limita a cobertura efetiva
+abaixo do anunciado. Consequências para o plano:
+medição do gatilho e dias de exposição,
+probabilidade e excesso da cura, inventário de
+prontidão, mobilização contra prazo, escopo com
+cobertura efetiva, intervalo de exercício contra
+decaimento, custo de prontidão contra equilíbrio
+e teto de duração contra recuperação, tudo
+declarado.
