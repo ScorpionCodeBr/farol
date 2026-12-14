@@ -15591,6 +15591,198 @@ def insurance_coverage_sensitivity(
     }}
 
 
+def dispute_resolution_sensitivity(
+    assumed_claims_percent: tuple[float, ...] = (
+        5.0, 10.0, 25.0, 50.0),
+    assumed_delays_years: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0, 10.0),
+    assumed_discount_rates_percent: tuple[float, ...] = (
+        0.0, 5.0, 10.0, 20.0),
+    assumed_remaining_terms_years: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0, 10.0),
+    assumed_tier_settle_probabilities: tuple[float, ...] = (
+        0.3, 0.5, 0.7, 0.9),
+    assumed_interim_deadlines_days: tuple[float, ...] = (
+        7.0, 14.0, 30.0, 90.0),
+    assumed_limitation_periods_years: tuple[float, ...] = (
+        1.0, 3.0, 5.0, 10.0),
+    assumed_settlement_shares_percent: tuple[float, ...] = (
+        50.0, 70.0, 90.0),
+    assumed_win_probabilities: tuple[float, ...] = (
+        0.3, 0.5, 0.6, 0.8),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Dispute resolution: a right to dispute is not a
+    remedy in time.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real court, arbitration, contract or
+    claim. Delay discounts the remedy: an assumed
+    claim of 25 percent paid after an assumed delay
+    of 0.5/1/2/5/10 years at an assumed discount rate
+    of 10 percent a year is worth about 23.837/
+    22.727/20.661/15.523/9.639 percent today (about
+    95.346/90.909/82.645/62.092/38.554 percent of the
+    claim), and at an assumed 5-year delay an assumed
+    discount rate of 0/5/10/20 percent leaves 100/
+    about 78.353/62.092/40.188 percent. Assumed
+    interest of 5 percent a year on the award only
+    partly offsets assumed discounting at 10 percent:
+    the recovered share after an assumed 1/2/5/10
+    years is about 95.455/91.116/79.247/62.801
+    percent. Resolution races the remaining term: an
+    assumed exponential resolution time of mean 3
+    years lands within an assumed remaining term of
+    0.5/1/2/5/10 years only about 15.352/28.347/
+    48.658/81.112/96.433 percent of the time, so a
+    remedy that arrives after the contract ends is a
+    different remedy. Dispute cost eats small claims:
+    an assumed fixed cost of 2 percent plus an
+    assumed variable cost of 10 percent of the claim
+    nets 2.5/7/20.5/43 percent on an assumed claim
+    of 5/10/25/50 percent (50/70/82/86 percent of the
+    claim) and breaks even only above an assumed
+    claim of about 2.222 percent. Escalation tiers
+    compound time: assumed sequential tiers of 30/
+    60/90 days cumulate to 30/90/180 days, an assumed
+    settle probability of 0.3/0.5/0.7/0.9 per tier
+    still sends about 34.300/12.500/2.700/0.100
+    percent of disputes past all three tiers, and at
+    an assumed 0.5 per tier the expected time to
+    settle or exhaust the tiers is 82.5 days. Interim
+    relief races the outage: an assumed exponential
+    interim-decision time of mean 30 days lands
+    within an assumed 7/14/30/90 days only about
+    20.811/37.291/63.212/95.021 percent of the time.
+    Limitation races discovery: an assumed
+    exponential discovery latency of mean 2 years
+    lands within an assumed limitation period of
+    1/3/5/10 years about 39.347/77.687/91.792/99.326
+    percent of the time. Settlement now can beat
+    winning later: an assumed settlement share of
+    50/70/90 percent of an assumed 25 percent claim
+    pays 12.5/17.5/22.5 percent now, while litigating
+    at an assumed win probability of 0.6, an assumed
+    5-year delay, assumed discounting at 10 percent
+    and assumed cost of 4.5 percent expects only
+    about 4.814 percent. Withholding payment during
+    the dispute is its own exposure: at assumed
+    annual fees of 20 percent, withholding through
+    an assumed 0.5/1/2/5-year dispute withholds 10/
+    20/40/100 percent of the contract. Effective
+    remedy multiplies down: a nominal 100 percent
+    remedy times an assumed win probability of 0.6
+    times an assumed present-value factor of about
+    62.092 percent (5 years at 10 percent) times
+    assumed collectability of 95 percent times
+    assumed scope of 80 percent reads about 28.314
+    percent effective. No value states any real
+    dispute, delay, cost or outcome.
+    """
+    import math as _math
+    for c in assumed_claims_percent:
+        if c <= 0.0:
+            raise ValueError("claim must be > 0")
+    for t in assumed_delays_years:
+        if t < 0.0:
+            raise ValueError("delay must be >= 0")
+    for r in assumed_discount_rates_percent:
+        if r < 0.0:
+            raise ValueError("discount rate must be >= 0")
+    for t in assumed_remaining_terms_years:
+        if t < 0.0:
+            raise ValueError("remaining term must be >= 0")
+    for p in assumed_tier_settle_probabilities:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("settle probability in [0, 1]")
+    for t in assumed_interim_deadlines_days:
+        if t < 0.0:
+            raise ValueError("interim deadline must be >= 0")
+    for t in assumed_limitation_periods_years:
+        if t < 0.0:
+            raise ValueError("limitation period must be >= 0")
+    for s in assumed_settlement_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("settlement share in [0, 100]")
+    for p in assumed_win_probabilities:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("win probability in [0, 1]")
+    for s in assumed_scope_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    reference_claim = 25.0
+    reference_pv_factor = 1.10 ** -5.0
+    return {"dispute_resolution": {
+        "present_value_percent": {
+            f"claim_{c:g}": {
+                f"delay_years_{t:g}": round(
+                    c * 1.10 ** -t, 6)
+                for t in assumed_delays_years}
+            for c in assumed_claims_percent},
+        "present_value_share_percent": {
+            f"delay_years_{t:g}": round(
+                100.0 * 1.10 ** -t, 6)
+            for t in assumed_delays_years},
+        "discount_rate_share_at_5_years_percent": {
+            f"discount_rate_{r:g}": round(
+                100.0 * (1.0 + r / 100.0) ** -5.0, 6)
+            for r in assumed_discount_rates_percent},
+        "interest_offset_share_percent": {
+            f"delay_years_{t:g}": round(
+                100.0 * (1.05 / 1.10) ** t, 6)
+            for t in assumed_delays_years},
+        "resolution_within_term_percent": {
+            f"remaining_years_{t:g}": round(
+                100.0 * (1.0 - _math.exp(-t / 3.0)), 6)
+            for t in assumed_remaining_terms_years},
+        "net_after_dispute_cost_percent": {
+            f"claim_{c:g}": round(0.9 * c - 2.0, 6)
+            for c in assumed_claims_percent},
+        "net_share_of_claim_percent": {
+            f"claim_{c:g}": round(
+                100.0 * (0.9 * c - 2.0) / c, 6)
+            for c in assumed_claims_percent},
+        "breakeven_claim_percent": round(2.0 / 0.9, 6),
+        "tier_cumulative_days": {
+            "tier_1": 30.0, "tier_2": 90.0,
+            "tier_3": 180.0},
+        "past_all_tiers_percent": {
+            f"settle_probability_{p:g}": round(
+                100.0 * (1.0 - p) ** 3, 6)
+            for p in assumed_tier_settle_probabilities},
+        "expected_tier_days_at_settle_0.5": round(
+            0.5 * 30.0 + 0.25 * 90.0
+            + 0.125 * 180.0 + 0.125 * 180.0, 6),
+        "interim_relief_capture_percent": {
+            f"deadline_days_{t:g}": round(
+                100.0 * (1.0 - _math.exp(-t / 30.0)), 6)
+            for t in assumed_interim_deadlines_days},
+        "limitation_capture_percent": {
+            f"limitation_years_{t:g}": round(
+                100.0 * (1.0 - _math.exp(-t / 2.0)), 6)
+            for t in assumed_limitation_periods_years},
+        "settlement_now_percent": {
+            f"settlement_share_{s:g}": round(
+                reference_claim * s / 100.0, 6)
+            for s in assumed_settlement_shares_percent},
+        "expected_litigation_percent": {
+            f"win_probability_{p:g}": round(
+                p * reference_claim * reference_pv_factor
+                - 4.5, 6)
+            for p in assumed_win_probabilities},
+        "withheld_during_dispute_percent": {
+            f"delay_years_{t:g}": round(20.0 * t, 6)
+            for t in assumed_delays_years},
+        "effective_remedy_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.6 * reference_pv_factor * 0.95
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -15855,6 +16047,8 @@ def run_all() -> dict[str, object]:
             force_majeure_sensitivity(),
         "insurance_coverage_sensitivity":
             insurance_coverage_sensitivity(),
+        "dispute_resolution_sensitivity":
+            dispute_resolution_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

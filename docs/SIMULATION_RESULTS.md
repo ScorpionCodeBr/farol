@@ -8296,3 +8296,116 @@ do agregado e reintegração, captura claims-made,
 prêmio contra recuperação esperada, cobrabilidade,
 período de espera e cobertura efetiva, tudo
 declarado.
+
+## Dispute resolution: a right to dispute is not a remedy in time / Resolução de disputas: direito de disputar não é remédio a tempo
+
+Exact arithmetic on assumed premises, not a claim
+about any real court, arbitration, contract or
+claim.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre juízo, arbitragem, contrato ou
+pretensão real.
+
+| Assumed delay / Atraso assumido | Present value of assumed 25% claim at assumed 10%/yr discount / Valor presente de pretensão assumida de 25% a desconto assumido de 10%/ano | Share of claim / Fração da pretensão |
+|---:|---:|---:|
+| 0.5 yr / ano | about / cerca de 23.837% | about / cerca de 95.346% |
+| 1 yr / ano | about / cerca de 22.727% | about / cerca de 90.909% |
+| 2 yr / anos | about / cerca de 20.661% | about / cerca de 82.645% |
+| 5 yr / anos | about / cerca de 15.523% | about / cerca de 62.092% |
+| 10 yr / anos | about / cerca de 9.639% | about / cerca de 38.554% |
+
+Assumed interest of 5 percent a year only partly
+offsets assumed discounting at 10 percent: the
+recovered share after an assumed 1/2/5/10 years is
+about 95.455/91.116/79.247/62.801 percent. An
+assumed exponential resolution time of mean 3
+years lands within an assumed remaining term of
+0.5/1/2/5/10 years only about 15.352/28.347/
+48.658/81.112/96.433 percent of the time. An
+assumed fixed dispute cost of 2 percent plus an
+assumed variable cost of 10 percent of the claim
+nets 2.5/7/20.5/43 percent on an assumed claim of
+5/10/25/50 percent and breaks even only above an
+assumed claim of about 2.222 percent. Assumed
+sequential tiers of 30/60/90 days cumulate to
+30/90/180 days; an assumed settle probability of
+0.5 per tier still sends 12.5 percent of disputes
+past all three, with expected time to settle or
+exhaust of 82.5 days. An assumed exponential
+interim-decision time of mean 30 days lands within
+an assumed 7/14/30/90 days only about 20.811/
+37.291/63.212/95.021 percent of the time, and an
+assumed exponential discovery latency of mean 2
+years lands within an assumed limitation period of
+1/3/5/10 years about 39.347/77.687/91.792/99.326
+percent of the time. An assumed settlement share
+of 50/70/90 percent of an assumed 25 percent claim
+pays 12.5/17.5/22.5 percent now, while litigating
+at an assumed win probability of 0.6 after an
+assumed 5-year delay expects only about 4.814
+percent after assumed discounting and cost.
+Withholding at assumed annual fees of 20 percent
+through an assumed 0.5/1/2/5-year dispute withholds
+10/20/40/100 percent of the contract, and a nominal
+100 percent remedy reads about 28.314 percent
+effective after assumed win probability,
+discounting, collectability and scope.
+
+Juros assumidos de 5% ao ano só compensam em parte
+o desconto assumido de 10%: a fração recuperada
+após 1/2/5/10 anos assumidos é cerca de 95,455/
+91,116/79,247/62,801%. Tempo exponencial assumido
+de resolução com média de 3 anos chega dentro de
+prazo restante assumido de 0,5/1/2/5/10 anos só
+cerca de 15,352/28,347/48,658/81,112/96,433% das
+vezes. Custo fixo assumido de disputa de 2% mais
+custo variável assumido de 10% da pretensão líquida
+2,5/7/20,5/43% sobre pretensão assumida de
+5/10/25/50% e só empata acima de pretensão assumida
+de cerca de 2,222%. Degraus sequenciais assumidos
+de 30/60/90 dias acumulam 30/90/180 dias;
+probabilidade assumida de acordo de 0,5 por degrau
+ainda manda 12,5% das disputas para além dos três,
+com tempo esperado até acordo ou esgotamento de
+82,5 dias. Tempo exponencial assumido de decisão
+provisória com média de 30 dias chega dentro de
+7/14/30/90 dias assumidos só cerca de 20,811/
+37,291/63,212/95,021% das vezes, e latência
+exponencial assumida de descoberta com média de
+2 anos chega dentro de prazo prescricional assumido
+de 1/3/5/10 anos cerca de 39,347/77,687/91,792/
+99,326% das vezes. Fração assumida de acordo de
+50/70/90% de pretensão assumida de 25% paga
+12,5/17,5/22,5% agora, enquanto litigar com
+probabilidade assumida de vitória de 0,6 após
+atraso assumido de 5 anos espera só cerca de
+4,814% após desconto e custo assumidos. Reter com
+remuneração anual assumida de 20% durante disputa
+assumida de 0,5/1/2/5 anos retém 10/20/40/100% do
+contrato, e remédio nominal de 100% lê cerca de
+28,314% efetivo após probabilidade de vitória,
+desconto, cobrabilidade e escopo assumidos.
+
+Reading: delay, cost and latency decide what a
+dispute right is worth; a remedy after the term,
+below break-even claim size, or after the outage
+is a different remedy. Consequences for the plan:
+delay against present value, interest offset,
+resolution within term, dispute cost and break-even
+claim, tier cumulation, interim capture, limitation
+against discovery, settlement against expected
+litigation, withholding and continuity, and
+effective remedy, all declared.
+
+Leitura: atraso, custo e latência decidem quanto
+vale um direito de disputar; remédio depois do
+prazo, abaixo do tamanho de equilíbrio ou depois
+da interrupção é outro remédio. Consequências para
+o plano: atraso contra valor presente, compensação
+por juros, resolução dentro do prazo, custo da
+disputa e pretensão de equilíbrio, acumulação de
+degraus, captura provisória, prescrição contra
+descoberta, acordo contra litígio esperado,
+retenção e continuidade e remédio efetivo, tudo
+declarado.

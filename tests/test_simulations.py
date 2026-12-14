@@ -147,6 +147,7 @@ from terrapnt_sim import (
     liability_cap_sensitivity,
     force_majeure_sensitivity,
     insurance_coverage_sensitivity,
+    dispute_resolution_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7424,6 +7425,74 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             insurance_coverage_sensitivity(
                 assumed_claim_probabilities=(1.5,))
+
+    def test_dispute_right_is_not_remedy_in_time(self):
+        block = dispute_resolution_sensitivity()[
+            "dispute_resolution"]
+        pv = block["present_value_percent"]["claim_25"]
+        self.assertAlmostEqual(
+            pv["delay_years_0.5"], 23.837, places=3)
+        self.assertAlmostEqual(
+            pv["delay_years_5"], 15.523, places=3)
+        self.assertAlmostEqual(
+            pv["delay_years_10"], 9.639, places=3)
+        share = block["present_value_share_percent"]
+        self.assertAlmostEqual(
+            share["delay_years_5"], 62.092, places=3)
+        rates = block[
+            "discount_rate_share_at_5_years_percent"]
+        self.assertAlmostEqual(
+            rates["discount_rate_20"], 40.188, places=3)
+        offset = block["interest_offset_share_percent"]
+        self.assertAlmostEqual(
+            offset["delay_years_10"], 62.801, places=3)
+        within = block["resolution_within_term_percent"]
+        self.assertAlmostEqual(
+            within["remaining_years_1"], 28.347, places=3)
+        self.assertAlmostEqual(
+            within["remaining_years_5"], 81.112, places=3)
+        net = block["net_after_dispute_cost_percent"]
+        self.assertAlmostEqual(net["claim_5"], 2.5, places=6)
+        self.assertAlmostEqual(net["claim_50"], 43.0, places=6)
+        net_share = block["net_share_of_claim_percent"]
+        self.assertAlmostEqual(
+            net_share["claim_5"], 50.0, places=6)
+        self.assertAlmostEqual(
+            block["breakeven_claim_percent"], 2.222, places=3)
+        past = block["past_all_tiers_percent"]
+        self.assertAlmostEqual(
+            past["settle_probability_0.5"], 12.5, places=6)
+        self.assertAlmostEqual(
+            block["expected_tier_days_at_settle_0.5"],
+            82.5, places=6)
+        interim = block["interim_relief_capture_percent"]
+        self.assertAlmostEqual(
+            interim["deadline_days_7"], 20.811, places=3)
+        limitation = block["limitation_capture_percent"]
+        self.assertAlmostEqual(
+            limitation["limitation_years_3"], 77.687,
+            places=3)
+        settle = block["settlement_now_percent"]
+        self.assertAlmostEqual(
+            settle["settlement_share_50"], 12.5, places=6)
+        litigate = block["expected_litigation_percent"]
+        self.assertAlmostEqual(
+            litigate["win_probability_0.6"], 4.814, places=3)
+        withheld = block["withheld_during_dispute_percent"]
+        self.assertAlmostEqual(
+            withheld["delay_years_5"], 100.0, places=6)
+        effective = block["effective_remedy_percent"]
+        self.assertAlmostEqual(
+            effective["scope_80"], 28.314, places=3)
+        with self.assertRaises(ValueError):
+            dispute_resolution_sensitivity(
+                assumed_claims_percent=(0.0,))
+        with self.assertRaises(ValueError):
+            dispute_resolution_sensitivity(
+                assumed_win_probabilities=(1.5,))
+        with self.assertRaises(ValueError):
+            dispute_resolution_sensitivity(
+                assumed_discount_rates_percent=(-1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
