@@ -90,6 +90,7 @@ from terrapnt_sim import (
     failover_gap_sensitivity,
     spare_stockout_sensitivity,
     repair_crew_queue_sensitivity,
+    depot_travel_time_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4234,6 +4235,44 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             repair_crew_queue_sensitivity(
                 assumed_mean_repair_days=(0.0,))
+
+
+    def test_depot_travel_time_falls_only_with_sqrt_depots(self):
+        result = depot_travel_time_sensitivity()
+        rows = result["travel_by_assumed_area_and_depots"]
+        # Assumed 1,000,000 km2, circuity 1.3, 50 km/h:
+        # 1 assumed depot means about 382.6 km / 9.95 h mean
+        # travel, 707.1 km / 18.38 h worst; 9 depots about
+        # 3.32 h mean, 25 about 1.99 h.
+        big = rows["area_1000000_km2"]["by_depots"]
+        self.assertAlmostEqual(
+            big["depots_1"]["mean_distance_km"], 382.6, delta=0.1)
+        self.assertAlmostEqual(
+            big["depots_1"]["worst_distance_km"], 707.1, delta=0.1)
+        self.assertAlmostEqual(
+            big["depots_1"]["mean_travel_h"], 9.95, delta=0.01)
+        self.assertAlmostEqual(
+            big["depots_1"]["worst_travel_h"], 18.38, delta=0.01)
+        self.assertAlmostEqual(
+            big["depots_9"]["mean_travel_h"], 3.32, delta=0.01)
+        self.assertAlmostEqual(
+            big["depots_25"]["mean_travel_h"], 1.99, delta=0.01)
+        # Halving mean travel takes four times the depots:
+        # assumed targets 4 h / 2 h / 1 h need 7 / 25 / 99.
+        needed = rows["area_1000000_km2"][
+            "depots_needed_for_mean_travel_target"]
+        self.assertEqual(needed["mean_travel_4h"], 7)
+        self.assertEqual(needed["mean_travel_2h"], 25)
+        self.assertEqual(needed["mean_travel_1h"], 99)
+        # Smaller assumed area, same premises: 1 depot still
+        # means about 3.15 h mean travel.
+        small = rows["area_100000_km2"]["by_depots"]
+        self.assertAlmostEqual(
+            small["depots_1"]["mean_travel_h"], 3.15, delta=0.01)
+        with self.assertRaises(ValueError):
+            depot_travel_time_sensitivity(assumed_depot_counts=(0,))
+        with self.assertRaises(ValueError):
+            depot_travel_time_sensitivity(assumed_road_circuity=0.5)
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

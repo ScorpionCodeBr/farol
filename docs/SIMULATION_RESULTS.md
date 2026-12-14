@@ -3453,3 +3453,86 @@ folga explicita, espera média e de cauda em fila separada
 do tempo de reparo em si, e plano de surto para falhas
 simultâneas; equipe dimensionada pela média é manchete,
 não serviço.
+
+## Depot travel time / Tempo de deslocamento da base
+
+Exact square-cell geometry under stated premises, not a
+claim about any real region, road or depot. Each of k
+assumed depots serves an assumed square cell of side
+L = sqrt(A/k) km from its centre, and a failed site is
+uniformly placed in the cell, so the exact mean distance
+to the depot is L*(sqrt(2)+ln(1+sqrt(2)))/6, about
+0.3826*L, and the worst case (a corner) is L/sqrt(2),
+about 0.7071*L. Road distance is the straight distance
+times an assumed circuity factor, and travel time divides
+by an assumed effective speed. Real sites cluster, depots
+are rarely centred and roads, rivers and season break the
+uniform premise, so this is a floor, not a promise. No
+value states any real area, depot count, speed or
+requirement.
+
+Geometria exata de célula quadrada sob premissas
+declaradas, não afirmação sobre região, estrada ou base
+reais. Cada uma das k bases assumidas atende uma célula
+quadrada assumida de lado L = raiz(A/k) km a partir do
+centro, e um sítio falhado uniformemente colocado na
+célula fica em média exatamente a
+L*(raiz(2)+ln(1+raiz(2)))/6, cerca de 0,3826·L, e no pior
+caso (um canto) a L/raiz(2), cerca de 0,7071·L. A
+distância rodoviária é a distância reta vezes um fator de
+sinuosidade assumido, e o tempo de deslocamento divide
+por uma velocidade efetiva assumida. Sítios reais se
+agrupam, bases raramente ficam no centro e estradas, rios
+e estação quebram a premissa uniforme, logo isto é piso,
+não promessa. Nenhum valor afirma área, número de bases,
+velocidade ou exigência reais.
+
+Assumed circuity 1.3 and assumed effective speed 50 km/h
+throughout. / Sinuosidade assumida de 1,3 e velocidade
+efetiva assumida de 50 km/h em toda a tabela.
+
+| Assumed area, depots / Área, bases assumidas | Mean distance / Distância média | Worst distance / Pior distância | Mean travel / Deslocamento médio | Worst travel / Pior deslocamento |
+| --- | ---: | ---: | ---: | ---: |
+| 100,000 km2, 1 / 100.000 km², 1 | about 121.0 km / cerca de 121,0 km | about 223.6 km / cerca de 223,6 km | about 3.15 h / cerca de 3,15 h | about 5.81 h / cerca de 5,81 h |
+| 100,000 km2, 9 / 100.000 km², 9 | about 40.3 km / cerca de 40,3 km | about 74.5 km / cerca de 74,5 km | about 1.05 h / cerca de 1,05 h | about 1.94 h / cerca de 1,94 h |
+| 1,000,000 km2, 1 / 1.000.000 km², 1 | about 382.6 km / cerca de 382,6 km | about 707.1 km / cerca de 707,1 km | about 9.95 h / cerca de 9,95 h | about 18.38 h / cerca de 18,38 h |
+| 1,000,000 km2, 4 / 1.000.000 km², 4 | about 191.3 km / cerca de 191,3 km | about 353.6 km / cerca de 353,6 km | about 4.97 h / cerca de 4,97 h | about 9.19 h / cerca de 9,19 h |
+| 1,000,000 km2, 9 / 1.000.000 km², 9 | about 127.5 km / cerca de 127,5 km | about 235.7 km / cerca de 235,7 km | about 3.32 h / cerca de 3,32 h | about 6.13 h / cerca de 6,13 h |
+| 1,000,000 km2, 25 / 1.000.000 km², 25 | about 76.5 km / cerca de 76,5 km | about 141.4 km / cerca de 141,4 km | about 1.99 h / cerca de 1,99 h | about 3.68 h / cerca de 3,68 h |
+
+At an assumed 1,000,000 km2, one assumed depot means
+about 9.95 h mean travel (18.38 h worst) before repair
+starts; 9 assumed depots still mean about 3.32 h and 25
+about 1.99 h. Inverting the mean, that assumed area needs
+at least 7 assumed depots for an assumed 4 h mean travel
+target, 25 for 2 h and 99 for 1 h: halving mean travel
+takes four times the depots, because distance falls only
+with sqrt(k).
+
+Com 1.000.000 km² assumidos, 1 base assumida significa
+cerca de 9,95 h de deslocamento médio (18,38 h no pior
+caso) antes de o reparo começar; 9 bases assumidas ainda
+significam cerca de 3,32 h e 25 cerca de 1,99 h.
+Invertendo a média, essa área assumida precisa de pelo
+menos 7 bases assumidas para meta assumida de 4 h de
+deslocamento médio, 25 para 2 h e 99 para 1 h: reduzir o
+deslocamento médio à metade exige quatro vezes as bases,
+porque a distância cai só com a raiz de k.
+
+Reading: travel distance is charged before repair can
+start. Consequences for the plan: every
+repair-time/availability claim declares, per region,
+depot count and locations, mean and tail travel distance
+and time separately from queue and fix, circuity and
+effective speed by season, and the fraction of failures
+resolved remotely; MTTR without a depot map is a
+headline, not a service.
+
+Leitura: a distância de deslocamento é cobrada antes de
+o reparo poder começar. Consequências para o plano: toda
+afirmação de tempo de reparo/disponibilidade declara, por
+região, número e localização das bases, distância e tempo
+de deslocamento médios e de cauda separados de fila e
+conserto, sinuosidade e velocidade efetiva por estação, e
+fração de falhas resolvidas remotamente; MTTR sem mapa de
+bases é manchete, não serviço.

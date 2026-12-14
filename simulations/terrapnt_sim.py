@@ -8756,6 +8756,88 @@ def repair_crew_queue_sensitivity(
     return {"queue_by_assumed_rate_repair_and_crews": rows}
 
 
+def depot_travel_time_sensitivity(
+    assumed_service_areas_km2: tuple[float, ...] = (
+        100_000.0, 1_000_000.0),
+    assumed_depot_counts: tuple[int, ...] = (1, 4, 9, 25, 100),
+    assumed_road_circuity: float = 1.3,
+    assumed_effective_speed_kmh: float = 50.0,
+    assumed_mean_travel_targets_h: tuple[float, ...] = (
+        1.0, 2.0, 4.0),
+) -> dict[str, object]:
+    """Travel distance is charged before repair can start.
+
+    Exact square-cell geometry under stated premises, not a
+    claim about any real region, road or depot. Each of k
+    assumed depots serves an assumed square cell of side
+    L = sqrt(A/k) km from its centre, and a failed site is
+    uniformly placed in the cell, so the exact mean distance
+    to the depot is L*(sqrt(2)+ln(1+sqrt(2)))/6, about
+    0.3826*L, and the worst case (a corner) is L/sqrt(2),
+    about 0.7071*L. Road distance is the straight distance
+    times an assumed circuity factor, and travel time divides
+    by an assumed effective speed. At an assumed
+    1,000,000 km2 with assumed circuity 1.3 and assumed
+    50 km/h, one assumed depot means about 382.6 km mean
+    (707.1 km worst) and about 9.95 h mean travel (18.38 h
+    worst) before repair starts; 9 assumed depots still mean
+    about 3.32 h, and 25 about 1.99 h. Inverting the mean,
+    that assumed area needs at least 7 assumed depots for an
+    assumed 4 h mean travel target, 25 for 2 h and 99 for
+    1 h: halving mean travel takes four times the depots,
+    because distance falls only with sqrt(k). Real sites
+    cluster, depots are rarely centred and roads, rivers and
+    season break the uniform premise, so this is a floor, not
+    a promise. No value states any real area, depot count,
+    speed or requirement.
+    """
+    for area in assumed_service_areas_km2:
+        if area <= 0.0:
+            raise ValueError("service area must be positive")
+    for depots in assumed_depot_counts:
+        if depots < 1:
+            raise ValueError("depot count must be at least 1")
+    if assumed_road_circuity < 1.0:
+        raise ValueError("road circuity must be at least 1")
+    if assumed_effective_speed_kmh <= 0.0:
+        raise ValueError("effective speed must be positive")
+    for target in assumed_mean_travel_targets_h:
+        if target <= 0.0:
+            raise ValueError("travel target must be positive")
+
+    mean_factor = (math.sqrt(2.0)
+                   + math.log(1.0 + math.sqrt(2.0))) / 6.0
+    rows = {}
+    for area in assumed_service_areas_km2:
+        by_depots = {}
+        for depots in assumed_depot_counts:
+            side = math.sqrt(area / depots)
+            mean_km = mean_factor * side
+            worst_km = side / math.sqrt(2.0)
+            by_depots[f"depots_{depots}"] = {
+                "cell_side_km": round(side, 6),
+                "mean_distance_km": round(mean_km, 6),
+                "worst_distance_km": round(worst_km, 6),
+                "mean_travel_h": round(
+                    mean_km * assumed_road_circuity
+                    / assumed_effective_speed_kmh, 6),
+                "worst_travel_h": round(
+                    worst_km * assumed_road_circuity
+                    / assumed_effective_speed_kmh, 6),
+            }
+        needed = {}
+        for target in assumed_mean_travel_targets_h:
+            exact = area * (mean_factor * assumed_road_circuity
+                            / (assumed_effective_speed_kmh
+                               * target)) ** 2
+            needed[f"mean_travel_{target:.0f}h"] = math.ceil(exact)
+        rows[f"area_{area:.0f}_km2"] = {
+            "by_depots": by_depots,
+            "depots_needed_for_mean_travel_target": needed,
+        }
+    return {"travel_by_assumed_area_and_depots": rows}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -8911,6 +8993,8 @@ def run_all() -> dict[str, object]:
         "spare_stockout_sensitivity": spare_stockout_sensitivity(),
         "repair_crew_queue_sensitivity":
             repair_crew_queue_sensitivity(),
+        "depot_travel_time_sensitivity":
+            depot_travel_time_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
