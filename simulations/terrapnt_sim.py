@@ -9293,6 +9293,93 @@ def spare_obsolescence_sensitivity(
         "spare_shelf_ageing_by_assumed_storage": shelf,
     }
 
+def integer_spare_stock_sensitivity(
+    assumed_mean_lead_demand_per_site: tuple[float, ...] = (
+        0.2, 1.0, 4.0),
+    assumed_site_counts: tuple[int, ...] = (1, 9, 25),
+    assumed_z: float = 1.645,
+) -> dict[str, object]:
+    """Spares come in whole units: rounding moves the service.
+
+    Exact Poisson arithmetic under stated premises, not a claim
+    about any real part, site or supplier. Lead-time demand at
+    one site is assumed Poisson with assumed mean mu, and the
+    usual continuous stock formula mu + z*sqrt(mu) with assumed
+    z of 1.645 (nominally about 95% under a normal premise)
+    rarely lands on a whole unit, but shelves hold whole units.
+    At assumed mu of 0.2 the continuous stock is about 0.94
+    units: rounding up to 1 delivers about 98.2% Poisson
+    service, rounding down to 0 only about 81.9% -- one unit
+    is a 16-point service swing, and there is no stock level
+    that delivers the nominal 95%. At assumed mu of 1 and 4
+    the ceiling (3 and 8 units) delivers about 98.1% and
+    97.9%, the floor about 92.0% and 94.9%. Budgeting the
+    continuous figure therefore underfunds every separate
+    site: assumed 25 sites at assumed mu of 1 need 75 whole
+    units against about 66.1 continuous (about 13.4% more),
+    while pooling those assumed 25 sites (assumed independent
+    demand) needs 34 whole units against about 33.2
+    continuous (about 2.3% more) at about 96.6% service --
+    granularity is paid per shelf, so it is paid 25 times
+    separately and once pooled. It is not monotonic either:
+    pooling assumed 9 sites at assumed mu of 0.2 lands at
+    about 4.01 continuous units, so the ceiling of 5 costs
+    about 24.8% over the continuous figure. Correlated demand
+    breaks the pooled premise as before. No value states any
+    real demand, service level, stock or requirement.
+    """
+    if assumed_z <= 0.0:
+        raise ValueError("z must be positive")
+    for count in assumed_site_counts:
+        if count < 1:
+            raise ValueError("site count must be at least 1")
+
+    def poisson_cdf(units: int, mean: float) -> float:
+        return sum(math.exp(-mean) * mean ** k / math.factorial(k)
+                   for k in range(units + 1))
+
+    def stock_block(mean: float) -> dict[str, object]:
+        continuous = mean + assumed_z * math.sqrt(mean)
+        ceiling = math.ceil(continuous)
+        floor = math.floor(continuous)
+        return {
+            "continuous_stock_units": round(continuous, 6),
+            "ceiling_stock_units": ceiling,
+            "service_at_ceiling": round(
+                poisson_cdf(ceiling, mean), 6),
+            "floor_stock_units": floor,
+            "service_at_floor": round(
+                poisson_cdf(floor, mean), 6),
+            "ceiling_overhead_fraction": round(
+                ceiling / continuous - 1.0, 6),
+        }
+
+    rows = {}
+    for mu in assumed_mean_lead_demand_per_site:
+        if mu <= 0.0:
+            raise ValueError("mean lead demand must be positive")
+        per_site = stock_block(mu)
+        by_count = {}
+        for count in assumed_site_counts:
+            pooled = stock_block(mu * count)
+            separate_total = count * int(per_site[
+                "ceiling_stock_units"])
+            by_count[f"sites_{count}"] = {
+                "separate_ceiling_total_units": separate_total,
+                "separate_continuous_total_units": round(
+                    count * float(per_site[
+                        "continuous_stock_units"]), 6),
+                "pooled": pooled,
+                "pooled_vs_separate_ceiling_ratio": round(
+                    int(pooled["ceiling_stock_units"])
+                    / separate_total, 6),
+            }
+        rows[f"mean_lead_demand_{mu:g}"] = {
+            "per_site": per_site,
+            "by_assumed_site_count": by_count,
+        }
+    return {"integer_stock_by_assumed_mean_demand": rows}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -9461,6 +9548,8 @@ def run_all() -> dict[str, object]:
         "spare_pooling_sensitivity": spare_pooling_sensitivity(),
         "spare_obsolescence_sensitivity":
             spare_obsolescence_sensitivity(),
+        "integer_spare_stock_sensitivity":
+            integer_spare_stock_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

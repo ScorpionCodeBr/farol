@@ -97,6 +97,7 @@ from terrapnt_sim import (
     preventive_replacement_sensitivity,
     spare_pooling_sensitivity,
     spare_obsolescence_sensitivity,
+    integer_spare_stock_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4543,6 +4544,51 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             spare_obsolescence_sensitivity(
                 assumed_mean_shelf_life_years=0.0)
+
+    def test_integer_spare_stock_rounding_moves_service(self):
+        result = integer_spare_stock_sensitivity()
+        rows = result["integer_stock_by_assumed_mean_demand"]
+        # Assumed mu 0.2: continuous stock about 0.94 units;
+        # ceiling 1 delivers about 98.2% service, floor 0 only
+        # about 81.9% -- no whole stock gives nominal 95%.
+        small = rows["mean_lead_demand_0.2"]["per_site"]
+        self.assertAlmostEqual(
+            small["continuous_stock_units"], 0.9357, places=3)
+        self.assertEqual(small["ceiling_stock_units"], 1)
+        self.assertAlmostEqual(
+            small["service_at_ceiling"], 0.9825, places=3)
+        self.assertAlmostEqual(
+            small["service_at_floor"], 0.8187, places=3)
+        # Assumed mu 1, 25 assumed sites: separate ceilings
+        # total 75 units vs about 66.1 continuous (+13.4%);
+        # pooled ceiling is 34 vs about 33.2 (+2.3%).
+        mid = rows["mean_lead_demand_1"][
+            "by_assumed_site_count"]["sites_25"]
+        self.assertEqual(mid["separate_ceiling_total_units"], 75)
+        self.assertAlmostEqual(
+            mid["separate_continuous_total_units"], 66.125,
+            places=3)
+        self.assertEqual(
+            mid["pooled"]["ceiling_stock_units"], 34)
+        self.assertAlmostEqual(
+            mid["pooled"]["ceiling_overhead_fraction"], 0.0233,
+            places=3)
+        self.assertAlmostEqual(
+            mid["pooled"]["service_at_ceiling"], 0.9662,
+            places=3)
+        # Granularity is not monotonic: pooling 9 assumed
+        # sites at assumed mu 0.2 lands near 4.01 continuous
+        # units, so ceiling 5 costs about 24.8% overhead.
+        pooled_small = rows["mean_lead_demand_0.2"][
+            "by_assumed_site_count"]["sites_9"]["pooled"]
+        self.assertAlmostEqual(
+            pooled_small["ceiling_overhead_fraction"], 0.2478,
+            places=3)
+        with self.assertRaises(ValueError):
+            integer_spare_stock_sensitivity(assumed_z=0.0)
+        with self.assertRaises(ValueError):
+            integer_spare_stock_sensitivity(
+                assumed_mean_lead_demand_per_site=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

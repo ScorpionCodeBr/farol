@@ -4025,3 +4025,86 @@ contra esse horizonte, a idade e a vida de prateleira dos
 sobressalentes guardados com rotação e teste periódico, e
 um plano de redesenho ou substituição para quando a peça
 sair de linha.
+
+## Integer spare stock and rounding / Estoque inteiro de sobressalentes e arredondamento
+
+Exact Poisson arithmetic under stated premises, not a claim
+about any real part, site or supplier. Lead-time demand at
+one site is assumed Poisson with assumed mean mu, and the
+usual continuous stock formula mu + z*sqrt(mu) with assumed
+z of 1.645 (nominally about 95% under a normal premise)
+rarely lands on a whole unit, but shelves hold whole units.
+No value states any real demand, service level, stock or
+requirement.
+
+Aritmética exata de Poisson sob premissas declaradas, não
+afirmação sobre peça, sítio ou fornecedor reais. A demanda
+no prazo de reposição em um sítio é assumida Poisson com
+média assumida mu, e a fórmula usual de estoque contínuo
+mu + z*sqrt(mu) com z assumido de 1,645 (nominalmente cerca
+de 95% sob premissa normal) raramente cai em unidade
+inteira, mas prateleiras guardam unidades inteiras. Nenhum
+valor afirma demanda, nível de serviço, estoque ou
+exigência reais.
+
+| Assumed mean lead demand per site / Demanda média assumida no prazo por sítio | Continuous stock / Estoque contínuo | Ceiling stock and service / Estoque teto e serviço | Floor stock and service / Estoque piso e serviço |
+| ---: | ---: | ---: | ---: |
+| 0.2 units / 0,2 unidades | about 0.94 units / cerca de 0,94 unidades | 1 unit, about 98.2% / 1 unidade, cerca de 98,2% | 0 units, about 81.9% / 0 unidades, cerca de 81,9% |
+| 1 unit / 1 unidade | about 2.65 units / cerca de 2,65 unidades | 3 units, about 98.1% / 3 unidades, cerca de 98,1% | 2 units, about 92.0% / 2 unidades, cerca de 92,0% |
+| 4 units / 4 unidades | about 7.29 units / cerca de 7,29 unidades | 8 units, about 97.9% / 8 unidades, cerca de 97,9% | 7 units, about 94.9% / 7 unidades, cerca de 94,9% |
+
+At assumed mu of 0.2 one whole unit is a service swing of
+about 16 points and no stock level delivers the nominal
+95%: the nominal service level is not purchasable at small
+demand, only the step above or below it.
+
+A mu assumido de 0,2, uma unidade inteira é um salto de
+serviço de cerca de 16 pontos e nenhum nível de estoque
+entrega os 95% nominais: o nível de serviço nominal não é
+comprável com demanda pequena, só o degrau acima ou abaixo
+dele.
+
+| Assumed case / Caso assumido | Separate ceiling total / Total teto separado | Separate continuous total / Total contínuo separado | Pooled ceiling (assumed independence) / Teto agrupado (independência assumida) | Pooled service / Serviço agrupado |
+| --- | ---: | ---: | ---: | ---: |
+| 25 sites, mu 1 / 25 sítios, mu 1 | 75 units / 75 unidades | about 66.1 units / cerca de 66,1 unidades | 34 units / 34 unidades | about 96.6% / cerca de 96,6% |
+| 25 sites, mu 4 / 25 sítios, mu 4 | 200 units / 200 unidades | about 182.3 units / cerca de 182,3 unidades | 117 units / 117 unidades | about 95.7% / cerca de 95,7% |
+| 9 sites, mu 0.2 / 9 sítios, mu 0,2 | 9 units / 9 unidades | about 8.4 units / cerca de 8,4 unidades | 5 units / 5 unidades | about 99.0% / cerca de 99,0% |
+
+Budgeting the continuous figure underfunds every separate
+shelf: assumed 25 sites at assumed mu of 1 need 75 whole
+units against about 66.1 continuous (about 13.4% more),
+while pooling them needs 34 against about 33.2 continuous
+(about 2.3% more) -- granularity is paid per shelf, 25
+times separately and once pooled. It is not monotonic:
+pooling assumed 9 sites at assumed mu of 0.2 lands at
+about 4.01 continuous units, so the ceiling of 5 costs
+about 24.8% over the continuous figure. Correlated demand
+breaks the pooled premise as before.
+
+Orçar o número contínuo subfinancia cada prateleira
+separada: 25 sítios assumidos a mu assumido de 1 precisam
+de 75 unidades inteiras contra cerca de 66,1 contínuas
+(cerca de 13,4% mais), enquanto agrupá-los pede 34 contra
+cerca de 33,2 contínuas (cerca de 2,3% mais) -- a
+granularidade é paga por prateleira, 25 vezes no separado
+e uma no agrupado. Ela não é monotônica: agrupar 9 sítios
+assumidos a mu assumido de 0,2 cai em cerca de 4,01
+unidades contínuas, logo o teto de 5 custa cerca de 24,8%
+sobre o número contínuo. Demanda correlacionada quebra a
+premissa agrupada como antes.
+
+Reading: a fractional spare is a budgeting fiction.
+Consequences for the plan: every stock and budget claim
+states whole units per shelf, the rounding rule, and the
+actual Poisson service the integer stock delivers against
+the nominal target -- never the continuous figure alone --
+and pooled comparisons price granularity once against
+paying it at every site.
+
+Leitura: sobressalente fracionário é ficção orçamentária.
+Consequências para o plano: toda afirmação de estoque e
+orçamento declara unidades inteiras por prateleira, a
+regra de arredondamento e o serviço Poisson real que o
+estoque inteiro entrega contra a meta nominal -- nunca só
+o número contínuo -- e comparações agrupadas precificam a
+granularidade uma vez contra pagá-la em cada sítio.
