@@ -58,6 +58,7 @@ from terrapnt_sim import (
     inertial_bias_sensitivity,
     atmospheric_noise_sensitivity,
     eloran_antenna_efficiency_sensitivity,
+    seasonal_remeasurement_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3000,6 +3001,48 @@ class TimingAndPlanningTests(unittest.TestCase):
             eloran_antenna_efficiency_sensitivity(assumed_heights_m=(0.0,))
         with self.assertRaises(ValueError):
             eloran_antenna_efficiency_sensitivity(assumed_loss_ohms=(-1.0,))
+
+    def test_seasonal_remeasurement_is_a_paired_design(self):
+        result = seasonal_remeasurement_sensitivity()
+        self.assertAlmostEqual(result["combined_factor"], 2.801585,
+                               places=6)
+        rows = {(r["assumed_paired_sd_ns"], r["assumed_shift_ns"]): r
+                for r in result["rows"]}
+        # Halving the shift to detect quadruples the points.
+        self.assertEqual(rows[(20.0, 10.0)]["paired_points_required"], 32)
+        self.assertEqual(rows[(20.0, 5.0)]["paired_points_required"], 126)
+        self.assertEqual(rows[(50.0, 10.0)]["paired_points_required"], 197)
+        self.assertAlmostEqual(
+            rows[(20.0, 10.0)]["shift_range_equivalent_m"], 2.9979,
+            places=4)
+        # Assumed 20% attrition inflates recruitment, not analysis.
+        self.assertEqual(
+            rows[(20.0, 10.0)]["points_to_recruit_with_attrition"], 40)
+        corr = {r["assumed_correlation"]: r
+                for r in result["correlation_rows"]}
+        self.assertEqual(
+            corr[0.0]["paired_points_for_reference_shift"], 63)
+        self.assertEqual(
+            corr[0.8]["paired_points_for_reference_shift"], 13)
+        self.assertEqual(result["unpaired_points_per_season_reference"], 63)
+        # Twenty strata at 5% each manufacture false alarms; Bonferroni
+        # correction roughly doubles the sample.
+        self.assertAlmostEqual(
+            result["false_alarm_probability_any_stratum"], 0.641514,
+            places=6)
+        self.assertAlmostEqual(result["bonferroni_sample_factor"], 1.903193,
+                               places=6)
+        self.assertAlmostEqual(
+            result["minimum_detectable_shift_ns_at_25_points_sd20"],
+            11.2063, places=4)
+        self.assertAlmostEqual(
+            result["minimum_detectable_shift_ns_at_100_points_sd20"],
+            5.6032, places=4)
+        with self.assertRaises(ValueError):
+            seasonal_remeasurement_sensitivity(assumed_paired_sd_ns=(0.0,))
+        with self.assertRaises(ValueError):
+            seasonal_remeasurement_sensitivity(
+                assumed_attrition_fraction=1.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

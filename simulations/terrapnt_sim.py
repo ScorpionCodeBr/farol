@@ -6476,6 +6476,100 @@ def eloran_antenna_efficiency_sensitivity(
     }
 
 
+def seasonal_remeasurement_sensitivity(
+    assumed_paired_sd_ns: tuple[float, ...] = (10.0, 20.0, 50.0),
+    assumed_shifts_ns: tuple[float, ...] = (5.0, 10.0, 20.0),
+    assumed_alpha: float = 0.05,
+    assumed_power: float = 0.80,
+    assumed_point_sigma_ns: float = 20.0,
+    assumed_correlations: tuple[float, ...] = (0.0, 0.5, 0.8, 0.9),
+    assumed_reference_shift_ns: float = 10.0,
+    assumed_strata: int = 20,
+    assumed_attrition_fraction: float = 0.20,
+) -> dict[str, object]:
+    """Seasonal re-measurement is a paired design, or it is anecdote.
+
+    Exact normal-approximation arithmetic under assumed premises, not a
+    field result: the same calibration points are measured in two seasons
+    and the paired difference at each point has assumed standard deviation
+    sigma_d. Detecting a mean seasonal shift delta (two-sided alpha,
+    stated power) needs n = ((z(1-alpha/2) + z(power)) * sigma_d / delta)^2
+    paired points, rounded up. Pairing pays through correlation rho between
+    seasons at the same point: sigma_d = sigma * sqrt(2 * (1 - rho)) for
+    per-season point sigma, so re-measuring different points each season
+    (rho = 0) needs about twice the points per season of the paired design
+    at rho = 0.5 and far more than at high rho. Testing many strata at
+    alpha each manufactures false alarms, so a Bonferroni row prices the
+    correction; assumed attrition inflates the points to recruit, not the
+    points to analyse. A mean shift near zero does not prove stability:
+    point shifts of opposite sign cancel in the mean while each point is
+    wrong, so the protocol must also publish the distribution (RMS and
+    percentiles) of paired differences. No value states any real Brazilian
+    seasonal shift, noise or site; sigma_d and rho are premises the pilot
+    must measure per stratum.
+    """
+    if any(sd <= 0 for sd in assumed_paired_sd_ns):
+        raise ValueError("paired standard deviations must be positive")
+    if any(shift <= 0 for shift in assumed_shifts_ns):
+        raise ValueError("shifts must be positive")
+    if not (0 < assumed_alpha < 1) or not (0 < assumed_power < 1):
+        raise ValueError("alpha and power must be between 0 and 1")
+    if assumed_point_sigma_ns <= 0 or assumed_reference_shift_ns <= 0:
+        raise ValueError("point sigma and reference shift must be positive")
+    if any(not (-1 < rho < 1) for rho in assumed_correlations):
+        raise ValueError("correlations must be between -1 and 1")
+    if assumed_strata < 1:
+        raise ValueError("strata must be at least 1")
+    if not (0 <= assumed_attrition_fraction < 1):
+        raise ValueError("attrition fraction must be in [0, 1)")
+    normal = statistics.NormalDist()
+    z_alpha = normal.inv_cdf(1 - assumed_alpha / 2)
+    z_power = normal.inv_cdf(assumed_power)
+    factor = z_alpha + z_power
+    c_m_per_ns = 299_792_458.0 * 1e-9
+    rows = []
+    for sd in assumed_paired_sd_ns:
+        for shift in assumed_shifts_ns:
+            n = math.ceil((factor * sd / shift) ** 2)
+            rows.append({
+                "assumed_paired_sd_ns": sd,
+                "assumed_shift_ns": shift,
+                "shift_range_equivalent_m": round(shift * c_m_per_ns, 4),
+                "paired_points_required": n,
+                "points_to_recruit_with_attrition": math.ceil(
+                    n / (1 - assumed_attrition_fraction)),
+            })
+    correlation_rows = []
+    for rho in assumed_correlations:
+        sigma_d = assumed_point_sigma_ns * math.sqrt(2 * (1 - rho))
+        correlation_rows.append({
+            "assumed_correlation": rho,
+            "paired_sd_ns": round(sigma_d, 4),
+            "paired_points_for_reference_shift": math.ceil(
+                (factor * sigma_d / assumed_reference_shift_ns) ** 2),
+        })
+    z_bonferroni = normal.inv_cdf(1 - assumed_alpha / (2 * assumed_strata))
+    return {
+        "z_alpha": round(z_alpha, 6),
+        "z_power": round(z_power, 6),
+        "combined_factor": round(factor, 6),
+        "rows": rows,
+        "correlation_rows": correlation_rows,
+        "unpaired_points_per_season_reference": math.ceil(
+            2 * (factor * assumed_point_sigma_ns
+                 / assumed_reference_shift_ns) ** 2),
+        "false_alarm_probability_any_stratum": round(
+            1 - (1 - assumed_alpha) ** assumed_strata, 6),
+        "bonferroni_z": round(z_bonferroni, 6),
+        "bonferroni_sample_factor": round(
+            ((z_bonferroni + z_power) / factor) ** 2, 6),
+        "minimum_detectable_shift_ns_at_25_points_sd20": round(
+            factor * 20.0 / math.sqrt(25), 4),
+        "minimum_detectable_shift_ns_at_100_points_sd20": round(
+            factor * 20.0 / math.sqrt(100), 4),
+    }
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -6589,6 +6683,8 @@ def run_all() -> dict[str, object]:
         "atmospheric_noise_sensitivity": atmospheric_noise_sensitivity(),
         "eloran_antenna_efficiency_sensitivity":
             eloran_antenna_efficiency_sensitivity(),
+        "seasonal_remeasurement_sensitivity":
+            seasonal_remeasurement_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
