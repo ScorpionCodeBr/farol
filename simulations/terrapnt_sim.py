@@ -7501,6 +7501,84 @@ def regression_to_mean_sensitivity(
         "by_assumed_within_campaign_sigma_m": rows,
     }
 
+def alert_base_rate_sensitivity(
+    assumed_sensitivity: float = 0.99,
+    assumed_false_alarm_rates: tuple[float, ...] = (1e-3, 1e-4, 1e-5),
+    assumed_fault_prevalences: tuple[float, ...] = (
+        1e-3, 1e-4, 1e-5, 1e-6),
+    assumed_epochs_per_day: float = 86_400.0,
+) -> dict[str, object]:
+    """Alert base rate: a good detector still cries wolf when faults are rare.
+
+    Exact Bayes arithmetic under stated premises, not a claim about
+    any real fault rate or detector: an integrity monitor catches an
+    assumed 99% of faulty epochs (sensitivity) and false-alarms on an
+    assumed share of healthy epochs. The share of alerts that are
+    true (positive predictive value) is sensitivity * prevalence /
+    (sensitivity * prevalence + false_alarm_rate * (1 - prevalence)),
+    so it collapses as faults get rarer even though the detector did
+    not change: at assumed false-alarm rate 0.1% per epoch, alerts
+    are about 49.8% true when assumed fault prevalence is 0.1% of
+    epochs, about 9.0% true at prevalence 0.01%, about 0.98% true
+    at 0.001% and about 0.099% true at 0.0001% -- roughly 1,010
+    false alerts per true one. At an assumed one epoch per second
+    that false-alarm rate is also about 86.4 false alerts per
+    receiver-day. Holding even half of alerts true requires the
+    false-alarm rate to sit at or below about the fault prevalence
+    itself, and nine true alerts in ten require it about nine times
+    lower. No value states any real prevalence, sensitivity or
+    false-alarm rate.
+    """
+    if not (0 < assumed_sensitivity <= 1):
+        raise ValueError("sensitivity must be in (0, 1]")
+    if not assumed_false_alarm_rates or any(
+            not (0 < rate < 1) for rate in assumed_false_alarm_rates):
+        raise ValueError("false-alarm rates must be in (0, 1)")
+    if not assumed_fault_prevalences or any(
+            not (0 < p < 1) for p in assumed_fault_prevalences):
+        raise ValueError("fault prevalences must be in (0, 1)")
+    if assumed_epochs_per_day <= 0:
+        raise ValueError("epochs per day must be positive")
+
+    rows = {}
+    for far in assumed_false_alarm_rates:
+        by_prevalence = {}
+        for prevalence in assumed_fault_prevalences:
+            true_rate = assumed_sensitivity * prevalence
+            false_rate = far * (1.0 - prevalence)
+            by_prevalence[str(prevalence)] = {
+                "positive_predictive_value": round(
+                    true_rate / (true_rate + false_rate), 6),
+                "true_alerts_per_million_epochs": round(
+                    true_rate * 1e6, 6),
+                "false_alerts_per_million_epochs": round(
+                    false_rate * 1e6, 6),
+                "false_alerts_per_true_alert": round(
+                    false_rate / true_rate, 6),
+            }
+        rows[str(far)] = {
+            "false_alerts_per_receiver_day": round(
+                far * assumed_epochs_per_day, 6),
+            "by_assumed_fault_prevalence": by_prevalence,
+        }
+    max_far = {}
+    for prevalence in assumed_fault_prevalences:
+        max_far[str(prevalence)] = {
+            "for_half_of_alerts_true": round(
+                assumed_sensitivity * prevalence
+                / (1.0 - prevalence), 9),
+            "for_nine_of_ten_alerts_true": round(
+                assumed_sensitivity * prevalence
+                / (9.0 * (1.0 - prevalence)), 9),
+        }
+    return {
+        "assumed_sensitivity": assumed_sensitivity,
+        "assumed_epochs_per_day": assumed_epochs_per_day,
+        "by_assumed_false_alarm_rate": rows,
+        "max_false_alarm_rate_by_assumed_prevalence": max_far,
+    }
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -7626,6 +7704,7 @@ def run_all() -> dict[str, object]:
             winners_curse_selection_sensitivity(),
         "regression_to_mean_sensitivity":
             regression_to_mean_sensitivity(),
+        "alert_base_rate_sensitivity": alert_base_rate_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

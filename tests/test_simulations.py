@@ -71,6 +71,7 @@ from terrapnt_sim import (
     stratified_aggregation_sensitivity,
     winners_curse_selection_sensitivity,
     regression_to_mean_sensitivity,
+    alert_base_rate_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3510,6 +3511,48 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             regression_to_mean_sensitivity(
                 assumed_flag_threshold_m=20.0)
+
+
+    def test_alert_base_rate_rare_faults_cry_wolf(self):
+        result = alert_base_rate_sensitivity()
+        rows = result["by_assumed_false_alarm_rate"]
+        # Assumed 99% sensitivity, assumed 0.1% false-alarm rate:
+        # the share of true alerts collapses as assumed fault
+        # prevalence falls, with no change in the detector.
+        by_prev = rows["0.001"]["by_assumed_fault_prevalence"]
+        self.assertAlmostEqual(
+            by_prev["0.001"]["positive_predictive_value"],
+            0.497738, places=6)
+        self.assertAlmostEqual(
+            by_prev["0.0001"]["positive_predictive_value"],
+            0.090090, places=6)
+        self.assertAlmostEqual(
+            by_prev["1e-05"]["positive_predictive_value"],
+            0.009803, places=6)
+        self.assertAlmostEqual(
+            by_prev["1e-06"]["false_alerts_per_true_alert"],
+            1010.100, places=3)
+        # About 86.4 false alerts per receiver-day at one assumed
+        # epoch per second; a 1e-5 rate cuts that below one a day.
+        self.assertAlmostEqual(
+            rows["0.001"]["false_alerts_per_receiver_day"], 86.4)
+        self.assertAlmostEqual(
+            rows["1e-05"]["false_alerts_per_receiver_day"], 0.864)
+        # Half of alerts true needs the false-alarm rate at or
+        # below about the prevalence; nine in ten, about 9x lower.
+        max_far = result[
+            "max_false_alarm_rate_by_assumed_prevalence"]
+        self.assertAlmostEqual(
+            max_far["1e-05"]["for_half_of_alerts_true"],
+            9.9e-06, places=9)
+        self.assertAlmostEqual(
+            max_far["1e-05"]["for_nine_of_ten_alerts_true"],
+            1.1e-06, places=9)
+        with self.assertRaises(ValueError):
+            alert_base_rate_sensitivity(assumed_sensitivity=0.0)
+        with self.assertRaises(ValueError):
+            alert_base_rate_sensitivity(
+                assumed_fault_prevalences=(0.0,))
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

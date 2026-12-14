@@ -2185,3 +2185,68 @@ período sem a intervenção (ou com intervenção atrasada), a
 confiabilidade da campanha (variância entre sítios × dentro da
 campanha) é publicada, e a regressão esperada é subtraída ou
 eliminada pelo desenho antes de qualquer ganho ser anunciado ou pago.
+
+## Alert base rate / Taxa-base do alerta
+
+Premises (assumed, not measured): an integrity monitor catches an
+assumed 99% of faulty epochs (sensitivity) and false-alarms on an
+assumed share of healthy epochs; fault prevalence per epoch is
+assumed; one epoch per second is assumed for the per-day column.
+Exact Bayes arithmetic: the share of true alerts is sensitivity
+times prevalence over sensitivity times prevalence plus
+false-alarm rate times one minus prevalence. No value states any
+real prevalence, sensitivity or false-alarm rate.
+
+Premissas (assumidas, não medidas): um monitor de integridade pega
+99% assumidos das épocas com falha (sensibilidade) e alarma falso
+numa fração assumida das épocas saudáveis; a prevalência de falha
+por época é assumida; uma época por segundo é assumida para a
+coluna por dia. Aritmética de Bayes exata: a fração de alertas
+verdadeiros é sensibilidade vezes prevalência sobre sensibilidade
+vezes prevalência mais taxa de alarme falso vezes um menos
+prevalência. Nenhum valor afirma prevalência, sensibilidade ou
+taxa reais.
+
+| Assumed false-alarm rate / Taxa assumida de alarme falso | False alerts per receiver-day / Alarmes falsos por receptor-dia | True alerts at prevalence 0.1% / Alertas verdadeiros a prevalência de 0,1% | at 0.01% / a 0,01% | at 0.001% / a 0,001% | at 0.0001% / a 0,0001% |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.1% | 86.4 | 49.8% | 9.0% | 0.98% | 0.099% |
+| 0.01% | 8.64 | 90.8% | 49.8% | 9.0% | 0.98% |
+| 0.001% | 0.864 | 99.0% | 90.8% | 49.7% | 9.0% |
+
+The detector did not change across a row; only how rare faults are
+did. At an assumed false-alarm rate of 0.1% and assumed prevalence
+of 0.0001% there are about 1,010 false alerts per true one, and
+about 86.4 false alerts per receiver-day at one assumed epoch per
+second -- an alert stream operators learn to ignore. Holding half
+of alerts true requires the false-alarm rate at or below about the
+prevalence itself (at assumed prevalence 0.001%, at most about
+0.00099%); nine true alerts in ten require about nine times lower
+(about 0.00011%).
+
+O detector não mudou ao longo de uma linha; só mudou o quão raras
+as falhas são. Com taxa assumida de alarme falso de 0,1% e
+prevalência assumida de 0,0001% há cerca de 1.010 alarmes falsos
+por alerta verdadeiro, e cerca de 86,4 alarmes falsos por
+receptor-dia a uma época assumida por segundo — um fluxo de
+alertas que o operador aprende a ignorar. Manter metade dos
+alertas verdadeira exige taxa de alarme falso no máximo da ordem
+da própria prevalência (a prevalência assumida de 0,001%, no
+máximo cerca de 0,00099%); nove alertas verdadeiros em dez exigem
+cerca de nove vezes menor (cerca de 0,00011%).
+
+Reading: sensitivity and false-alarm rate do not state what an
+alert means; prevalence decides that. Consequences for the plan:
+every integrity threshold declares the assumed fault prevalence
+per stratum, the expected share of true alerts and false alerts
+per receiver-day at the operating epoch rate, and alert fatigue
+(operators ignoring or disabling alerts) is measured in pilots as
+an integrity outcome, not treated as noise.
+
+Leitura: sensibilidade e taxa de alarme falso não dizem o que um
+alerta significa; a prevalência decide isso. Consequências para o
+plano: todo limiar de integridade declara a prevalência de falha
+assumida por estrato, a fração esperada de alertas verdadeiros e
+os alarmes falsos por receptor-dia na taxa de épocas de operação,
+e a fadiga de alerta (operador ignorando ou desligando alertas) é
+medida nos pilotos como desfecho de integridade, não tratada como
+ruído.
