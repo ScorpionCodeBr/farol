@@ -2875,3 +2875,69 @@ pior caso ou excedência; a operação monitora o máximo diário
 observado e a contagem de excedências contra o limite, não só
 percentis, e percentil cumprido em piloto nunca é citado como
 limite do pior usuário em escala nacional.
+
+## Coverage weighting / Ponderação da cobertura
+
+Assumptions (assumed, not measured): exact two-zone arithmetic.
+An assumed dense zone holds 10% of the area and 80% of the
+population and is 99% covered; the assumed sparse zone holds
+the remaining 90% of area and 20% of population at the assumed
+covered fraction in each row. Population-weighted coverage
+weights the two fractions 80/20, area-weighted coverage weights
+them 10/90. No value states any real area, population share,
+coverage or target.
+
+Premissas (assumidas, não medidas): aritmética exata de duas
+zonas. Zona densa assumida detém 10% da área e 80% da
+população e está 99% coberta; a zona esparsa assumida detém os
+90% restantes da área e 20% da população, na fração coberta
+assumida de cada linha. Cobertura ponderada por população pesa
+as duas frações 80/20; ponderada por área, 10/90. Nenhum valor
+afirma área, parcela populacional, cobertura ou meta reais.
+
+| Assumed sparse-zone coverage / Cobertura assumida da zona esparsa | Population-weighted coverage / Cobertura ponderada por população | Area-weighted coverage / Cobertura ponderada por área | Gap / Diferença | Uncovered per million assumed people / Descobertos por milhão de pessoas assumidas |
+| ---: | ---: | ---: | ---: | ---: |
+| 0% | 79.2% | 9.9% | 69.3 points / pontos | 208,000 |
+| 25% | 84.2% | 32.4% | 51.8 points / pontos | 158,000 |
+| 50% | 89.2% | 54.9% | 34.3 points / pontos | 108,000 |
+| 75% | 94.2% | 77.4% | 16.8 points / pontos | 58,000 |
+| 90% | 97.2% | 90.9% | 6.3 points / pontos | 28,000 |
+| 100% | 99.2% | 99.9% | -0.7 points / pontos | 8,000 |
+
+The same transmitters support both headlines: with the assumed
+sparse zone half covered, coverage is 89.2% by population and
+54.9% by area. Inverting the arithmetic, an assumed 95% target
+demands 79.0% sparse-zone coverage read by population but about
+94.6% read by area -- two different programmes behind one
+number. The gap only closes when the sparse zone is nearly
+fully covered, and even then the assumed 1% dense shortfall
+leaves 8,000 uncovered per million assumed people.
+
+Os mesmos transmissores sustentam as duas manchetes: com a zona
+esparsa assumida metade coberta, a cobertura é 89,2% por
+população e 54,9% por área. Invertendo a aritmética, meta
+assumida de 95% pede 79,0% de cobertura da zona esparsa lida
+por população mas cerca de 94,6% lida por área — dois programas
+diferentes atrás de um número. A diferença só fecha quando a
+zona esparsa está quase toda coberta, e mesmo então a falha
+densa assumida de 1% deixa 8.000 descobertos por milhão de
+pessoas assumidas.
+
+Reading: one percentage hides two countries.
+Consequences for the plan: every coverage claim declares both
+weightings, the zone definitions and shares behind them,
+uncovered people and uncovered area beside any percentage, and
+the worst-served zone by name; phase targets state which
+weighting they bind, because a population target can be met
+while most of the territory -- roads, farms, rivers, borders
+and low-resident disaster areas -- remains uncovered.
+
+Leitura: uma porcentagem esconde dois países.
+Consequências para o plano: toda afirmação de cobertura declara
+as duas ponderações, as definições e parcelas das zonas por
+trás delas, pessoas descobertas e área descoberta ao lado de
+qualquer porcentagem, e a zona pior servida pelo nome; metas de
+fase declaram qual ponderação vinculam, porque meta por
+população pode ser cumprida com a maior parte do território —
+estradas, fazendas, rios, fronteiras e áreas de desastre com
+poucos moradores — ainda descoberta.

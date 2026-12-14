@@ -82,6 +82,7 @@ from terrapnt_sim import (
     confidence_vs_prediction_interval_sensitivity,
     equivalence_testing_sensitivity,
     fleet_maximum_error_sensitivity,
+    coverage_weighting_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3905,6 +3906,46 @@ class TimingAndPlanningTests(unittest.TestCase):
             fleet_maximum_error_sensitivity(assumed_limit_m=0.0)
         with self.assertRaises(ValueError):
             fleet_maximum_error_sensitivity(assumed_fix_counts=(0,))
+
+    def test_population_coverage_is_not_area_coverage(self):
+        result = coverage_weighting_sensitivity()
+        rows = result["by_assumed_sparse_coverage"]
+        # Assumed dense zone: 10% of area, 80% of population, 99%
+        # covered. With the assumed sparse zone half covered, the
+        # same service reads 89.2% by population but only 54.9%
+        # by area -- a 34.3-point gap -- leaving 108,000 uncovered
+        # per million assumed people.
+        self.assertAlmostEqual(
+            rows["sparse_0.50"]["population_weighted_coverage"],
+            0.892, places=3)
+        self.assertAlmostEqual(
+            rows["sparse_0.50"]["area_weighted_coverage"],
+            0.549, places=3)
+        self.assertAlmostEqual(
+            rows["sparse_0.50"]["gap_percentage_points"], 34.3, places=1)
+        self.assertAlmostEqual(
+            rows["sparse_0.50"]
+            ["uncovered_per_million_assumed_people"], 108_000, places=0)
+        # Sparse zone uncovered: 79.2% of people, 9.9% of area.
+        self.assertAlmostEqual(
+            rows["sparse_0.00"]["population_weighted_coverage"],
+            0.792, places=3)
+        self.assertAlmostEqual(
+            rows["sparse_0.00"]["area_weighted_coverage"], 0.099, places=3)
+        # An assumed 95% target demands assumed sparse coverage of
+        # 79.0% read by population but about 94.6% read by area.
+        self.assertAlmostEqual(
+            result["sparse_coverage_needed_for_population_target"],
+            0.79, places=3)
+        self.assertAlmostEqual(
+            result["sparse_coverage_needed_for_area_target"],
+            0.9456, places=3)
+        with self.assertRaises(ValueError):
+            coverage_weighting_sensitivity(
+                assumed_dense_area_share=1.0)
+        with self.assertRaises(ValueError):
+            coverage_weighting_sensitivity(
+                assumed_sparse_coverage_values=(1.5,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

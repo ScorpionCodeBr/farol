@@ -8163,6 +8163,78 @@ def fleet_maximum_error_sensitivity(
     }
 
 
+def coverage_weighting_sensitivity(
+    assumed_dense_area_share: float = 0.10,
+    assumed_dense_population_share: float = 0.80,
+    assumed_dense_coverage: float = 0.99,
+    assumed_sparse_coverage_values: tuple[float, ...] = (
+        0.0, 0.25, 0.50, 0.75, 0.90, 1.0),
+    assumed_target_coverage: float = 0.95,
+) -> dict[str, object]:
+    """Population-weighted coverage is not area-weighted coverage.
+
+    Exact two-zone arithmetic under stated premises, not a claim
+    about any real settlement pattern: an assumed dense zone holds
+    an assumed share of the area and a different assumed share of
+    the population, each zone has an assumed covered fraction, and
+    the two headline coverages weight the same two fractions by
+    population and by area. A service concentrated where people
+    are can report high population coverage while most of the
+    territory -- roads, farms, rivers, borders, disaster areas
+    with few residents -- is uncovered, and the reverse weighting
+    hides uncovered people. Inverting the arithmetic shows how
+    much sparse-zone coverage each reading of an assumed target
+    actually demands. No value states any real area, population
+    share, coverage or target.
+    """
+    for name, value in (
+            ("dense area share", assumed_dense_area_share),
+            ("dense population share", assumed_dense_population_share)):
+        if not 0.0 < value < 1.0:
+            raise ValueError(f"{name} must lie strictly between 0 and 1")
+    if not 0.0 <= assumed_dense_coverage <= 1.0:
+        raise ValueError("dense coverage must lie between 0 and 1")
+    if not 0.0 < assumed_target_coverage <= 1.0:
+        raise ValueError("target coverage must lie in (0, 1]")
+    rows = {}
+    for sparse in assumed_sparse_coverage_values:
+        if not 0.0 <= sparse <= 1.0:
+            raise ValueError("sparse coverage must lie between 0 and 1")
+        population = (assumed_dense_population_share
+                      * assumed_dense_coverage
+                      + (1 - assumed_dense_population_share) * sparse)
+        area = (assumed_dense_area_share * assumed_dense_coverage
+                + (1 - assumed_dense_area_share) * sparse)
+        rows[f"sparse_{sparse:.2f}"] = {
+            "assumed_sparse_coverage": sparse,
+            "population_weighted_coverage": round(population, 6),
+            "area_weighted_coverage": round(area, 6),
+            "gap_percentage_points": round(
+                (population - area) * 100, 6),
+            "uncovered_per_million_assumed_people": round(
+                (1 - population) * 1_000_000, 6),
+        }
+    sparse_for_population = (
+        (assumed_target_coverage
+         - assumed_dense_population_share * assumed_dense_coverage)
+        / (1 - assumed_dense_population_share))
+    sparse_for_area = (
+        (assumed_target_coverage
+         - assumed_dense_area_share * assumed_dense_coverage)
+        / (1 - assumed_dense_area_share))
+    return {
+        "assumed_dense_area_share": assumed_dense_area_share,
+        "assumed_dense_population_share": assumed_dense_population_share,
+        "assumed_dense_coverage": assumed_dense_coverage,
+        "assumed_target_coverage": assumed_target_coverage,
+        "sparse_coverage_needed_for_population_target": round(
+            sparse_for_population, 6),
+        "sparse_coverage_needed_for_area_target": round(
+            sparse_for_area, 6),
+        "by_assumed_sparse_coverage": rows,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -8304,6 +8376,7 @@ def run_all() -> dict[str, object]:
             confidence_vs_prediction_interval_sensitivity(),
         "equivalence_testing_sensitivity": equivalence_testing_sensitivity(),
         "fleet_maximum_error_sensitivity": fleet_maximum_error_sensitivity(),
+        "coverage_weighting_sensitivity": coverage_weighting_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
