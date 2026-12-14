@@ -144,6 +144,7 @@ from terrapnt_sim import (
     termination_transition_sensitivity,
     escrow_deposit_sensitivity,
     step_in_rights_sensitivity,
+    liability_cap_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7233,6 +7234,66 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             step_in_rights_sensitivity(
                 assumed_exercise_intervals_months=(0.0,))
+
+
+    def test_liability_cap_is_not_a_loss_cap(self):
+        block = liability_cap_sensitivity()["liability_cap"]
+        coverage = block["coverage_percent"]["cap_10"]
+        self.assertAlmostEqual(coverage["loss_10"], 100.0, places=6)
+        self.assertAlmostEqual(coverage["loss_25"], 40.0, places=6)
+        self.assertAlmostEqual(coverage["loss_50"], 20.0, places=6)
+        self.assertAlmostEqual(coverage["loss_100"], 10.0, places=6)
+        uncovered = block["uncovered_percent_of_contract"]["cap_10"]
+        self.assertAlmostEqual(uncovered["loss_100"], 90.0, places=6)
+        per_claim = block["per_claim_aggregate_exposure_percent"]
+        self.assertAlmostEqual(
+            per_claim["cap_10"]["claims_10"], 100.0, places=6)
+        carveout = block["carveout_recovery_percent_of_contract"]
+        self.assertAlmostEqual(
+            carveout["carveout_0"]["loss_100"], 10.0, places=6)
+        self.assertAlmostEqual(
+            carveout["carveout_25"]["loss_100"], 35.0, places=6)
+        self.assertAlmostEqual(
+            carveout["carveout_50"]["loss_100"], 60.0, places=6)
+        tower = block["insurance_tower_recovery_percent"]
+        self.assertAlmostEqual(
+            tower["deductible_15"]["limit_25"]["loss_25"],
+            20.0, places=6)
+        self.assertAlmostEqual(
+            tower["deductible_15"]["limit_25"]["loss_100"],
+            35.0, places=6)
+        binds = block["cap_binds_percent"]["loss_mean_25"]
+        self.assertAlmostEqual(binds["cap_10"], 67.032, places=3)
+        self.assertAlmostEqual(
+            block["expected_recovery_percent"]
+            ["loss_mean_25"]["cap_10"], 8.242, places=3)
+        self.assertAlmostEqual(
+            block["expected_uncovered_percent"]
+            ["loss_mean_25"]["cap_10"], 16.758, places=3)
+        self.assertAlmostEqual(
+            block["cap_years_of_fees"]["annual_fees_20"]["cap_25"],
+            1.25, places=6)
+        self.assertAlmostEqual(
+            block["cap_years_of_margin"]["margin_10"]["cap_50"],
+            5.0, places=6)
+        survival = block["claim_within_survival_percent"]
+        self.assertAlmostEqual(
+            survival["latency_mean_2"]["survival_years_2"],
+            63.212, places=3)
+        self.assertAlmostEqual(
+            survival["latency_mean_2"]["survival_years_0.5"],
+            22.120, places=3)
+        effective = block["effective_coverage_percent"]
+        self.assertAlmostEqual(
+            effective["collectability_95"]["loss_50"],
+            12.010, places=3)
+        with self.assertRaises(ValueError):
+            liability_cap_sensitivity(assumed_caps_percent=(-1.0,))
+        with self.assertRaises(ValueError):
+            liability_cap_sensitivity(assumed_losses_percent=(0.0,))
+        with self.assertRaises(ValueError):
+            liability_cap_sensitivity(
+                assumed_carveout_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

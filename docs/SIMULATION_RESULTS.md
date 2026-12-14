@@ -8038,3 +8038,86 @@ cobertura efetiva, intervalo de exercício contra
 decaimento, custo de prontidão contra equilíbrio
 e teto de duração contra recuperação, tudo
 declarado.
+
+## Liability cap: a liability cap is not a loss cap / Teto de responsabilidade: teto de responsabilidade não é teto de perda
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, operator or liability rule.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, operador ou regra de
+responsabilidade real.
+
+| Assumed loss, % of contract / Perda assumida, % do contrato | Coverage by assumed 10% cap / Cobertura do teto assumido de 10% | Uncovered, % of contract / Descoberto, % do contrato | Recovery with assumed insurance tower / Recuperação com torre de seguro assumida |
+|---:|---:|---:|---:|
+| 10 | 100% | 0% | 10% |
+| 25 | 40% | 15% | 20% |
+| 50 | 20% | 40% | 35% |
+| 100 | 10% | 90% | 35% |
+
+An assumed per-claim cap of 10 percent exposes
+10/30/50/100 percent across an assumed 1/3/5/10
+claims, against 10 percent under an aggregate cap.
+With an assumed loss of 100 percent and an assumed
+cap of 10 percent, an assumed carve-out share of
+0/10/25/50 percent recovers 10/20/35/60 percent.
+The tower above assumes insurance of limit
+25 percent above an assumed deductible of
+15 percent, so the band between cap and deductible
+is nobody's layer. An assumed exponential loss of
+mean 25 percent exceeds an assumed cap of
+5/10/25/50 percent about 81.873/67.032/36.788/
+13.534 percent of the time, with expected recovery
+about 4.532/8.242/15.803/21.617 percent. An assumed
+cap of 10/25/50/100 percent is 0.5/1.25/2.5/5 years
+of assumed annual fees of 20 percent. An assumed
+exponential claim latency of mean 2 years lands
+within an assumed survival of 0.5/1/2/5/10 years
+only about 22.120/39.347/63.212/91.792/99.326
+percent of the time, and nominal 20 percent
+coverage reads about 12.010 percent effective after
+assumed survival capture and collectability.
+
+Teto assumido por sinistro de 10% expõe
+10/30/50/100% em 1/3/5/10 sinistros assumidos,
+contra 10% sob teto agregado. Com perda assumida
+de 100% e teto assumido de 10%, fração assumida de
+exclusão de 0/10/25/50% recupera 10/20/35/60%. A
+torre acima assume seguro de limite de 25% acima
+de franquia assumida de 15%, logo a faixa entre
+teto e franquia é camada de ninguém. Perda
+exponencial assumida de média de 25% supera teto
+assumido de 5/10/25/50% cerca de 81,873/67,032/
+36,788/13,534% das vezes, com recuperação esperada
+de cerca de 4,532/8,242/15,803/21,617%. Teto
+assumido de 10/25/50/100% é 0,5/1,25/2,5/5 anos de
+remuneração anual assumida de 20%. Latência
+exponencial assumida de sinistro com média de
+2 anos chega dentro de sobrevivência assumida de
+0,5/1/2/5/10 anos só cerca de 22,120/39,347/63,212/
+91,792/99,326% das vezes, e cobertura nominal de
+20% lê cerca de 12,010% efetivo após captura
+assumida de sobrevivência e cobrabilidade.
+
+Reading: the cap limits payment, not loss; claim
+count, carve-outs and the insurance gap decide what
+the headline percentage means, and survival and
+collectability multiply coverage down.
+Consequences for the plan: cap against loss sizes
+with uncovered bearer, per-claim against aggregate,
+carve-out share, insurance gap band, cap-binding
+probability, cap in years of fees and margin,
+survival against latency, and effective coverage,
+all declared.
+
+Leitura: o teto limita o pagamento, não a perda;
+contagem de sinistros, exclusões e o vão do seguro
+decidem o que o percentual anunciado significa, e
+sobrevivência e cobrabilidade multiplicam a
+cobertura para baixo. Consequências para o plano:
+teto contra tamanhos de perda com portador do
+descoberto, por sinistro contra agregado, fração
+de exclusão, faixa de vão do seguro, probabilidade
+de o teto vincular, teto em anos de remuneração e
+de margem, sobrevivência contra latência e
+cobertura efetiva, tudo declarado.

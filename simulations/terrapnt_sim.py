@@ -14964,6 +14964,203 @@ def step_in_rights_sensitivity(
     }}
 
 
+def liability_cap_sensitivity(
+    assumed_caps_percent: tuple[float, ...] = (
+        5.0, 10.0, 25.0, 50.0, 100.0),
+    assumed_losses_percent: tuple[float, ...] = (
+        10.0, 25.0, 50.0, 100.0),
+    assumed_claim_counts: tuple[float, ...] = (
+        1.0, 3.0, 5.0, 10.0),
+    assumed_carveout_shares_percent: tuple[float, ...] = (
+        0.0, 10.0, 25.0, 50.0),
+    assumed_insurance_limits_percent: tuple[float, ...] = (
+        0.0, 25.0, 50.0),
+    assumed_insurance_deductibles_percent: tuple[float, ...] = (
+        10.0, 15.0, 25.0),
+    assumed_loss_means_percent: tuple[float, ...] = (
+        10.0, 25.0, 50.0),
+    assumed_annual_fees_percent: tuple[float, ...] = (
+        10.0, 20.0, 50.0),
+    assumed_margins_percent: tuple[float, ...] = (
+        5.0, 10.0, 20.0),
+    assumed_claim_latency_means_years: tuple[float, ...] = (
+        1.0, 2.0, 5.0),
+    assumed_survival_years: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0, 10.0),
+    assumed_collectability_percent: tuple[float, ...] = (
+        80.0, 95.0, 100.0),
+) -> dict[str, object]:
+    """Liability cap: a liability cap is not a loss cap.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, operator or liability rule.
+    Recovery is min(cap, loss): an assumed cap of
+    10 percent of the contract covers 100/40/20/10
+    percent of an assumed loss of 10/25/50/100 percent,
+    leaving 0/15/40/90 percent of the contract
+    uncovered -- the cap limits what is paid, never
+    what is lost. Per-claim and aggregate caps differ
+    by the claim count: an assumed per-claim cap of
+    10 percent exposes 10/30/50/100 percent across an
+    assumed 1/3/5/10 claims, against 10 percent under
+    an aggregate cap. Carve-outs move loss outside the
+    cap: with an assumed loss of 100 percent and an
+    assumed cap of 10 percent, an assumed carve-out
+    share of 0/10/25/50 percent of the loss recovers
+    10/20/35/60 percent, so the carve-out list is part
+    of the cap. An insurance tower above the cap can
+    still leave a gap: an assumed cap of 10 percent
+    plus assumed insurance of limit 25 percent above
+    an assumed deductible of 15 percent recovers
+    20/35/35 percent of an assumed loss of 25/50/100
+    percent (80/70/35 percent coverage), because the
+    band between cap and deductible is nobody's layer.
+    Against a loss distribution the cap binds often:
+    an assumed exponential loss of mean 25 percent
+    exceeds an assumed cap of 5/10/25/50 percent about
+    81.873/67.032/36.788/13.534 percent of the time,
+    with expected recovery about 4.532/8.242/15.803/
+    21.617 percent and expected uncovered about
+    20.468/16.758/9.197/3.383 percent. A cap is also
+    measured in time: an assumed cap of 10/25/50/100
+    percent is 0.5/1.25/2.5/5 years of assumed annual
+    fees of 20 percent, or 1/2.5/5/10 years of assumed
+    margin of 10 percent. Survival periods expire
+    before latent claims arrive: an assumed
+    exponential claim latency of mean 2 years lands
+    within an assumed survival of 0.5/1/2/5/10 years
+    only about 22.120/39.347/63.212/91.792/99.326
+    percent of the time. Effective coverage multiplies
+    down: nominal coverage of an assumed 50 percent
+    loss by an assumed 10 percent cap is 20 percent,
+    and times assumed survival capture of about
+    63.212 percent and assumed collectability of
+    95 percent it reads about 12.010 percent effective.
+    No value states any real cap, loss, carve-out,
+    insurance or claim latency.
+    """
+    import math as _math
+    for c in assumed_caps_percent:
+        if c < 0.0:
+            raise ValueError("cap must be >= 0")
+    for loss in assumed_losses_percent:
+        if loss <= 0.0:
+            raise ValueError("loss must be > 0")
+    for n in assumed_claim_counts:
+        if n <= 0.0:
+            raise ValueError("claims must be > 0")
+    for s in assumed_carveout_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("carve-out must be in [0, 100]")
+    for limit in assumed_insurance_limits_percent:
+        if limit < 0.0:
+            raise ValueError("insurance limit must be >= 0")
+    for d in assumed_insurance_deductibles_percent:
+        if d < 0.0:
+            raise ValueError("deductible must be >= 0")
+    for mean in assumed_loss_means_percent:
+        if mean <= 0.0:
+            raise ValueError("loss mean must be > 0")
+    for fee in assumed_annual_fees_percent:
+        if fee <= 0.0:
+            raise ValueError("annual fees must be > 0")
+    for m in assumed_margins_percent:
+        if m <= 0.0:
+            raise ValueError("margin must be > 0")
+    for mean in assumed_claim_latency_means_years:
+        if mean <= 0.0:
+            raise ValueError("latency mean must be > 0")
+    for y in assumed_survival_years:
+        if y < 0.0:
+            raise ValueError("survival must be >= 0")
+    for p in assumed_collectability_percent:
+        if not 0.0 <= p <= 100.0:
+            raise ValueError("collectability in [0, 100]")
+
+    reference_survival = 1.0 - _math.exp(-2.0 / 2.0)
+    return {"liability_cap": {
+        "recovery_percent_of_contract": {
+            f"cap_{c:g}": {
+                f"loss_{loss:g}": round(min(c, loss), 6)
+                for loss in assumed_losses_percent}
+            for c in assumed_caps_percent},
+        "coverage_percent": {
+            f"cap_{c:g}": {
+                f"loss_{loss:g}": round(
+                    100.0 * min(c, loss) / loss, 6)
+                for loss in assumed_losses_percent}
+            for c in assumed_caps_percent},
+        "uncovered_percent_of_contract": {
+            f"cap_{c:g}": {
+                f"loss_{loss:g}": round(
+                    max(0.0, loss - c), 6)
+                for loss in assumed_losses_percent}
+            for c in assumed_caps_percent},
+        "per_claim_aggregate_exposure_percent": {
+            f"cap_{c:g}": {
+                f"claims_{n:g}": round(n * c, 6)
+                for n in assumed_claim_counts}
+            for c in assumed_caps_percent},
+        "carveout_recovery_percent_of_contract": {
+            f"carveout_{s:g}": {
+                f"loss_{loss:g}": round(
+                    s / 100.0 * loss + min(
+                        10.0, (1.0 - s / 100.0) * loss), 6)
+                for loss in assumed_losses_percent}
+            for s in assumed_carveout_shares_percent},
+        "insurance_tower_recovery_percent": {
+            f"deductible_{d:g}": {
+                f"limit_{limit:g}": {
+                    f"loss_{loss:g}": round(min(
+                        loss, 10.0 + min(
+                            limit, max(0.0, loss - d))), 6)
+                    for loss in assumed_losses_percent}
+                for limit in assumed_insurance_limits_percent}
+            for d in assumed_insurance_deductibles_percent},
+        "cap_binds_percent": {
+            f"loss_mean_{mean:g}": {
+                f"cap_{c:g}": round(
+                    100.0 * _math.exp(-c / mean), 6)
+                for c in assumed_caps_percent}
+            for mean in assumed_loss_means_percent},
+        "expected_recovery_percent": {
+            f"loss_mean_{mean:g}": {
+                f"cap_{c:g}": round(
+                    mean * (1.0 - _math.exp(-c / mean)), 6)
+                for c in assumed_caps_percent}
+            for mean in assumed_loss_means_percent},
+        "expected_uncovered_percent": {
+            f"loss_mean_{mean:g}": {
+                f"cap_{c:g}": round(
+                    mean * _math.exp(-c / mean), 6)
+                for c in assumed_caps_percent}
+            for mean in assumed_loss_means_percent},
+        "cap_years_of_fees": {
+            f"annual_fees_{fee:g}": {
+                f"cap_{c:g}": round(c / fee, 6)
+                for c in assumed_caps_percent}
+            for fee in assumed_annual_fees_percent},
+        "cap_years_of_margin": {
+            f"margin_{m:g}": {
+                f"cap_{c:g}": round(c / m, 6)
+                for c in assumed_caps_percent}
+            for m in assumed_margins_percent},
+        "claim_within_survival_percent": {
+            f"latency_mean_{mean:g}": {
+                f"survival_years_{y:g}": round(
+                    100.0 * (1.0 - _math.exp(-y / mean)), 6)
+                for y in assumed_survival_years}
+            for mean in assumed_claim_latency_means_years},
+        "effective_coverage_percent": {
+            f"collectability_{p:g}": {
+                f"loss_{loss:g}": round(
+                    100.0 * min(10.0, loss) / loss
+                    * reference_survival * p / 100.0, 6)
+                for loss in assumed_losses_percent}
+            for p in assumed_collectability_percent},
+    }}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -15223,6 +15420,8 @@ def run_all() -> dict[str, object]:
             escrow_deposit_sensitivity(),
         "step_in_rights_sensitivity":
             step_in_rights_sensitivity(),
+        "liability_cap_sensitivity":
+            liability_cap_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
