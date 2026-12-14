@@ -5691,3 +5691,95 @@ relógio junto com comprimento e descanso, janela e
 multiplicador noturnos assumidos ou medidos, erros
 esperados por posição do turno e o deslocamento de
 rotação escolhido.
+
+## Independent check: a second pair of eyes is only as good as its independence / Conferência independente: um segundo par de olhos só vale a própria independência
+
+Exact beta-factor arithmetic on assumed premises, not
+a claim about any real operator, procedure or error
+rate. An assumed critical action carries an assumed
+error probability p; an assumed checker catches an
+error with assumed probability d when genuinely
+independent; an assumed common-cause share beta of
+errors defeats every checker at once, so the escape
+fraction given an error is exactly
+beta + (1-beta) x (1-d) for one checker. The table
+uses assumed p = 0.01, assumed d = 0.9 and an assumed
+1,000 critical actions a year.
+
+Aritmética exata de fator beta sobre premissas
+assumidas, sem afirmar nada sobre operador,
+procedimento ou taxa de erro reais. Uma ação crítica
+assumida carrega probabilidade assumida de erro p;
+um conferente assumido pega um erro com probabilidade
+assumida d quando genuinamente independente; uma
+parcela assumida de causa comum beta dos erros
+derrota todos os conferentes de uma vez, logo a
+fração de escape dado um erro é exatamente
+beta + (1-beta) x (1-d) para um conferente. A tabela
+usa p assumido de 0,01, d assumido de 0,9 e 1.000
+ações críticas assumidas por ano.
+
+| Assumed common-cause share beta / Parcela assumida de causa comum beta | Escape fraction given error / Fração de escape dado erro | Escape per action / Escape por ação | Reduction vs no check / Redução sem conferência | Expected escapes/year / Escapes esperados/ano | P(at least one/year) / P(pelo menos um/ano) |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 0.100 | 0.00100 | 10.00x | 1.00 | 63.2% |
+| 0.05 | 0.145 | 0.00145 | 6.90x | 1.45 | 76.6% |
+| 0.10 | 0.190 | 0.00190 | 5.26x | 1.90 | 85.1% |
+| 0.25 | 0.325 | 0.00325 | 3.08x | 3.25 | 96.1% |
+| 0.50 | 0.550 | 0.00550 | 1.82x | 5.50 | 99.6% |
+| 0.90 | 0.910 | 0.00910 | 1.10x | 9.10 | 99.99% |
+
+Extra checkers hit the floor fast: at assumed beta
+0.1, zero/one/two/three assumed checkers leave escape
+fractions of about 1.0/0.19/0.109/0.101 against the
+0.10 floor no headcount crosses. Coverage is the
+other silent term: even at assumed beta 0, checking
+an assumed 50/80/90/99/100% of actions leaves escape
+fractions of about 0.55/0.28/0.19/0.109/0.10 -- an
+assumed 90% coverage equals full coverage at assumed
+beta 0.1. A tenfold escape target is arithmetically
+impossible once assumed beta reaches 0.1; below it,
+the required assumed detection is 0.90 at beta 0,
+about 0.947 at beta 0.05 and about 0.989 at beta
+0.09. Beta and coverage are quantities to measure,
+by seeded-error audits and coverage logs, never
+constants borrowed from this table.
+
+Conferentes extras batem no piso rápido: com beta
+assumido de 0,1, zero/um/dois/três conferentes
+assumidos deixam frações de escape de cerca de
+1,0/0,19/0,109/0,101 contra o piso de 0,10 que
+nenhuma contagem de pessoas cruza. A cobertura é o
+outro termo silencioso: mesmo com beta assumido de
+0, conferir 50/80/90/99/100% assumidos das ações
+deixa frações de escape de cerca de
+0,55/0,28/0,19/0,109/0,10 -- cobertura assumida de
+90% iguala cobertura total com beta assumido de 0,1.
+Uma meta de escape dez vezes menor é aritmeticamente
+impossível quando beta assumido chega a 0,1; abaixo
+disso, a detecção assumida exigida é 0,90 com beta 0,
+cerca de 0,947 com beta 0,05 e cerca de 0,989 com
+beta 0,09. Beta e cobertura são quantidades a medir,
+por auditorias com erros plantados e registros de
+cobertura, nunca constantes emprestadas desta tabela.
+
+Reading: independence and coverage, not checker
+headcount, set the escape rate, and a checker sharing
+the same premise, data, tool or tired night shift
+shares the cause. Consequences for the plan: every
+operations plan states which actions are checked and
+the coverage fraction, what makes the check
+independent (person, data, tool and time, one by
+one), the assumed or measured beta and detection
+probability, and the escape target with its
+feasibility against beta.
+
+Leitura: independência e cobertura, não a contagem de
+conferentes, definem a taxa de escape, e conferente
+que compartilha a mesma premissa, dados, ferramenta
+ou turno noturno cansado compartilha a causa.
+Consequências para o plano: todo plano de operação
+declara quais ações são conferidas e a fração de
+cobertura, o que torna a conferência independente
+(pessoa, dados, ferramenta e momento, um a um), beta
+e probabilidade de detecção assumidos ou medidos, e
+a meta de escape com a viabilidade dela contra beta.

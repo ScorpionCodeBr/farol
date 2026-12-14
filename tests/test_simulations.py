@@ -115,6 +115,7 @@ from terrapnt_sim import (
     shift_fatigue_sensitivity,
     rest_recovery_sensitivity,
     circadian_night_sensitivity,
+    independent_check_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5552,6 +5553,92 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             circadian_night_sensitivity(
                 assumed_rotation_shift_length_hours=7.0)
+
+    def test_independent_check_only_as_good_as_independence(self):
+        block = independent_check_sensitivity()[
+            "independent_check"]
+        # Assumed p 0.01 per action, assumed detection
+        # d 0.9, assumed 1,000 actions a year. Escape
+        # fraction given an error is exactly
+        # beta + (1-beta)(1-d): tenfold only at beta 0.
+        by_beta = block["by_assumed_common_cause_share"]
+        for key, fraction, escape, factor, per_year in (
+                ("common_cause_share_0", 0.1, 0.001, 10.0, 1.0),
+                ("common_cause_share_0.05", 0.145, 0.00145,
+                 6.896552, 1.45),
+                ("common_cause_share_0.1", 0.19, 0.0019,
+                 5.263158, 1.9),
+                ("common_cause_share_0.25", 0.325, 0.00325,
+                 3.076923, 3.25),
+                ("common_cause_share_0.5", 0.55, 0.0055,
+                 1.818182, 5.5),
+                ("common_cause_share_0.9", 0.91, 0.0091,
+                 1.098901, 9.1)):
+            row = by_beta[key]
+            self.assertAlmostEqual(
+                row["escape_fraction_given_error"], fraction,
+                places=5)
+            self.assertAlmostEqual(
+                row["escape_prob_per_action"], escape, places=5)
+            self.assertAlmostEqual(
+                row["reduction_factor_vs_no_check"], factor,
+                places=5)
+            self.assertAlmostEqual(
+                row["expected_escapes_per_year"], per_year,
+                places=5)
+        self.assertAlmostEqual(
+            by_beta["common_cause_share_0"][
+                "prob_at_least_one_escape_per_year"],
+            0.632305, places=5)
+        # Extra checkers hit the assumed beta 0.1 floor.
+        by_n = block[
+            "by_assumed_checker_count_at_reference_share"]
+        for key, fraction in (
+                ("checkers_0", 1.0), ("checkers_1", 0.19),
+                ("checkers_2", 0.109), ("checkers_3", 0.1009)):
+            self.assertAlmostEqual(
+                by_n[key]["escape_fraction_given_error"],
+                fraction, places=5)
+        # Coverage at assumed beta 0: checking an assumed
+        # half leaves 0.55; assumed 90% leaves 0.19, the
+        # same as full coverage at assumed beta 0.1.
+        by_cov = block[
+            "by_assumed_coverage_at_zero_common_cause"]
+        for key, fraction in (
+                ("coverage_0.5", 0.55), ("coverage_0.8", 0.28),
+                ("coverage_0.9", 0.19), ("coverage_0.99", 0.109),
+                ("coverage_1", 0.1)):
+            self.assertAlmostEqual(
+                by_cov[key]["escape_fraction_given_error"],
+                fraction, places=5)
+        # A tenfold target is impossible at assumed
+        # beta 0.1 and demands near-perfect detection
+        # just below it.
+        required = block[
+            "required_detection_for_assumed_target"]
+        for key, feasible, detection in (
+                ("common_cause_share_0", True, 0.9),
+                ("common_cause_share_0.05", True, 0.947368),
+                ("common_cause_share_0.09", True, 0.989011),
+                ("common_cause_share_0.1", False, None)):
+            self.assertEqual(
+                required[key]["target_feasible"], feasible)
+            if detection is None:
+                self.assertIsNone(
+                    required[key]["required_detection_prob"])
+            else:
+                self.assertAlmostEqual(
+                    required[key]["required_detection_prob"],
+                    detection, places=5)
+        with self.assertRaises(ValueError):
+            independent_check_sensitivity(
+                assumed_common_cause_shares=(1.5,))
+        with self.assertRaises(ValueError):
+            independent_check_sensitivity(
+                assumed_detection_prob=1.5)
+        with self.assertRaises(ValueError):
+            independent_check_sensitivity(
+                assumed_coverage_fractions=(-0.1,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

@@ -11220,6 +11220,130 @@ def circadian_night_sensitivity(
         "rotation_by_assumed_offset_hours": by_offset}}
 
 
+def independent_check_sensitivity(
+    assumed_error_prob_per_action: float = 0.01,
+    assumed_detection_prob: float = 0.9,
+    assumed_common_cause_shares: tuple[float, ...] = (
+        0.0, 0.05, 0.1, 0.25, 0.5, 0.9),
+    assumed_actions_per_year: float = 1000.0,
+    assumed_reference_common_cause_share: float = 0.1,
+    assumed_checker_counts: tuple[int, ...] = (0, 1, 2, 3),
+    assumed_coverage_fractions: tuple[float, ...] = (
+        0.5, 0.8, 0.9, 0.99, 1.0),
+    assumed_target_escape_fraction: float = 0.1,
+    assumed_required_detection_shares: tuple[float, ...] = (
+        0.0, 0.05, 0.09, 0.1),
+) -> dict[str, object]:
+    """A second pair of eyes is only as good as its independence.
+
+    Exact beta-factor arithmetic on assumed premises, not
+    a claim about any real operator, procedure or error
+    rate. An assumed critical action carries an assumed
+    error probability p. An assumed checker catches an
+    error with assumed probability d when the check is
+    genuinely independent, but an assumed common-cause
+    share beta of errors -- same wrong premise, same
+    data, same tool, same fatigue -- defeats every
+    checker at once, so the escape fraction given an
+    error is exactly beta + (1-beta) x (1-d) for one
+    checker and beta + (1-beta) x (1-d)^n for n assumed
+    checkers: beta is a floor no number of checkers
+    crosses. At assumed p = 0.01 and assumed d = 0.9,
+    a fully independent check cuts escapes tenfold, to
+    0.001 per action, but assumed beta of 0.1 leaves
+    0.0019 (about 5.26x, not 10x), assumed beta of 0.5
+    leaves 0.0055 (about 1.82x) and assumed beta of 0.9
+    leaves 0.0091, barely better than no check at all.
+    Over an assumed 1,000 critical actions a year that
+    is about 1.0/1.9/5.5 expected escapes against 10
+    unchecked. Extra checkers hit the floor fast: at
+    assumed beta 0.1, one/two/three assumed checkers
+    leave escape fractions of about 0.19/0.109/0.101
+    against the 0.10 floor. Coverage is the other
+    silent term: even at assumed beta 0, checking only
+    an assumed half of actions leaves an escape
+    fraction of 0.55, and an assumed 90% coverage
+    leaves 0.19 -- the same as full coverage at assumed
+    beta 0.1. A tenfold escape target is arithmetically
+    impossible once assumed beta reaches 0.1, and below
+    it the required assumed detection rises from 0.90
+    at beta 0 to about 0.947 at beta 0.05 and about
+    0.989 at beta 0.09. No value states any real error
+    rate, detection rate or safe procedure.
+    """
+    p = assumed_error_prob_per_action
+    d = assumed_detection_prob
+    if not 0.0 <= p <= 1.0:
+        raise ValueError("error probability must be in [0, 1]")
+    if not 0.0 <= d <= 1.0:
+        raise ValueError("detection probability must be in [0, 1]")
+    if assumed_actions_per_year < 0.0:
+        raise ValueError("actions per year must be non-negative")
+    if not 0.0 < assumed_target_escape_fraction <= 1.0:
+        raise ValueError("target escape fraction must be in (0, 1]")
+
+    def check_share(beta: float) -> None:
+        if not 0.0 <= beta <= 1.0:
+            raise ValueError("common-cause share must be in [0, 1]")
+
+    def row(escape_fraction: float) -> dict:
+        escape = p * escape_fraction
+        return {
+            "escape_fraction_given_error": round(
+                escape_fraction, 6),
+            "escape_prob_per_action": round(escape, 6),
+            "reduction_factor_vs_no_check": round(
+                1.0 / escape_fraction, 6)
+            if escape_fraction > 0.0 else None,
+            "expected_escapes_per_year": round(
+                assumed_actions_per_year * escape, 6),
+            "prob_at_least_one_escape_per_year": round(
+                1.0 - (1.0 - escape)
+                ** assumed_actions_per_year, 6),
+        }
+
+    by_beta = {}
+    for beta in assumed_common_cause_shares:
+        check_share(beta)
+        by_beta[f"common_cause_share_{beta:g}"] = row(
+            beta + (1.0 - beta) * (1.0 - d))
+    beta_ref = assumed_reference_common_cause_share
+    check_share(beta_ref)
+    by_checkers = {}
+    for n in assumed_checker_counts:
+        if n < 0:
+            raise ValueError("checker count must be non-negative")
+        fraction = (1.0 if n == 0 else
+                    beta_ref + (1.0 - beta_ref) * (1.0 - d) ** n)
+        by_checkers[f"checkers_{n}"] = row(fraction)
+    by_coverage = {}
+    for s in assumed_coverage_fractions:
+        if not 0.0 <= s <= 1.0:
+            raise ValueError("coverage fraction must be in [0, 1]")
+        # Coverage isolated at assumed beta 0: unchecked
+        # actions escape in full, checked ones at (1-d).
+        by_coverage[f"coverage_{s:g}"] = row(
+            (1.0 - s) + s * (1.0 - d))
+    target = assumed_target_escape_fraction
+    required = {}
+    for beta in assumed_required_detection_shares:
+        check_share(beta)
+        feasible = beta < target
+        required[f"common_cause_share_{beta:g}"] = {
+            "target_feasible": feasible,
+            "required_detection_prob": round(
+                1.0 - (target - beta) / (1.0 - beta), 6)
+            if feasible else None,
+        }
+    return {"independent_check": {
+        "by_assumed_common_cause_share": by_beta,
+        "by_assumed_checker_count_at_reference_share":
+            by_checkers,
+        "by_assumed_coverage_at_zero_common_cause":
+            by_coverage,
+        "required_detection_for_assumed_target": required}}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -11423,6 +11547,8 @@ def run_all() -> dict[str, object]:
             rest_recovery_sensitivity(),
         "circadian_night_sensitivity":
             circadian_night_sensitivity(),
+        "independent_check_sensitivity":
+            independent_check_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
