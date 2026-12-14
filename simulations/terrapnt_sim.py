@@ -13379,6 +13379,142 @@ def single_bid_competition_sensitivity(
     }}
 
 
+
+def contract_amendment_creep_sensitivity(
+    assumed_amendment_fractions: tuple[float, ...] = (
+        0.05, 0.10, 0.25),
+    assumed_amendment_counts: tuple[int, ...] = (
+        1, 2, 3, 4, 6, 10),
+    assumed_caps_fraction_of_original: tuple[float, ...] = (
+        0.10, 0.25, 0.50, 1.0),
+    assumed_lowball_discounts: tuple[float, ...] = (
+        0.10, 0.20, 0.30, 0.40),
+    assumed_recovery_amendments: tuple[float, ...] = (
+        0.0, 0.25, 0.50, 1.0),
+    assumed_quantity_cuts: tuple[float, ...] = (
+        0.10, 0.20, 0.25, 0.50),
+    assumed_scope_creep_probabilities: tuple[float, ...] = (
+        0.05, 0.10, 0.20),
+    assumed_scope_creep_counts: tuple[int, ...] = (
+        1, 3, 5, 10, 20),
+) -> dict[str, object]:
+    """Contract amendments: the cap base is the control.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, supplier or amendment
+    rule. An amendment cap stated on the original
+    price bounds the total at 110/125/150/200 percent
+    of the original for assumed caps of 10/25/50/100
+    percent, but the same percentage applied
+    repeatedly to the current price compounds:
+    assumed amendments of 10 percent of current,
+    1/2/3/4/6/10 times, add about 10/21/33.1/46.41/
+    77.156/159.374 percent of the original, against
+    10/20/30/40/60/100 percent if each is measured
+    on the original; assumed 25 percent amendments
+    compound to about 25/56.25/95.312/144.141/
+    281.47/831.323 percent. Exceeding an assumed
+    25/50/100 percent cap takes only an assumed
+    5/9/15 amendments of an assumed 5 percent of
+    current, or 3/5/8 of an assumed 10 percent, so
+    a per-amendment limit without a cumulative cap
+    on the original is a speed limit, not a wall.
+    A low bid is recovered through amendments: a bid
+    an assumed 10/20/30/40 percent below an assumed
+    honest price of 100 needs an amendment of about
+    11.111/25/42.857/66.667 percent of the bid just
+    to return to the honest price, and with an
+    assumed 50 percent recovery amendment it ends
+    at 135/120/105/90 percent of honest -- the
+    deepest lowball still wins the comparison at
+    award and loses it after amendment. Cutting
+    quantity at a fixed total raises the unit price
+    by about 11.111/25/33.333/100 percent for
+    assumed cuts of 10/20/25/50 percent, so a
+    total-preserving amendment can be a large unit
+    price increase with no change in the headline.
+    Scope creep compounds in probability too: if
+    each amendment independently carries an assumed
+    5/10/20 percent chance of undisclosed scope,
+    at least one such amendment among an assumed
+    1/3/5/10/20 has chance about 5/14.263/22.622/
+    40.126/64.151 percent at the assumed 5 percent,
+    about 10/27.1/40.951/65.132/87.842 percent at
+    the assumed 10 percent and about 20/48.8/
+    67.232/89.263/98.847 percent at the assumed
+    20 percent. No value states any real amendment
+    rate, cap, discount or creep probability.
+    """
+    import math
+    for f in assumed_amendment_fractions:
+        if f < 0.0:
+            raise ValueError("amendment fraction must be >= 0")
+    for k in assumed_amendment_counts + assumed_scope_creep_counts:
+        if k < 1:
+            raise ValueError("amendment count must be positive")
+    for c in assumed_caps_fraction_of_original:
+        if c <= 0.0:
+            raise ValueError("cap must be positive")
+    for d in assumed_lowball_discounts:
+        if not 0.0 <= d < 1.0:
+            raise ValueError("discount must be in [0, 1)")
+    for a in assumed_recovery_amendments:
+        if a < 0.0:
+            raise ValueError("recovery amendment must be >= 0")
+    for cut in assumed_quantity_cuts:
+        if not 0.0 <= cut < 1.0:
+            raise ValueError("quantity cut must be in [0, 1)")
+    for q in assumed_scope_creep_probabilities:
+        if not 0.0 <= q <= 1.0:
+            raise ValueError("probability must be in [0, 1]")
+
+    def amendments_to_exceed(cap: float, fraction: float) -> int:
+        if fraction <= 0.0:
+            raise ValueError("fraction must be positive to exceed")
+        return math.floor(
+            math.log1p(cap) / math.log1p(fraction)) + 1
+
+    return {"contract_amendment_creep": {
+        "total_percent_of_original_at_cap": {
+            f"{c:g}": round(100.0 * (1.0 + c), 6)
+            for c in assumed_caps_fraction_of_original},
+        "cumulative_percent_of_original_compounded_on_current": {
+            f"{f:g}": {
+                f"amendments_{k}": round(
+                    100.0 * ((1.0 + f) ** k - 1.0), 6)
+                for k in assumed_amendment_counts}
+            for f in assumed_amendment_fractions},
+        "cumulative_percent_of_original_additive_on_original": {
+            f"{f:g}": {
+                f"amendments_{k}": round(100.0 * f * k, 6)
+                for k in assumed_amendment_counts}
+            for f in assumed_amendment_fractions},
+        "amendments_to_exceed_cap": {
+            f"cap_{c:g}": {
+                f"{f:g}": amendments_to_exceed(c, f)
+                for f in assumed_amendment_fractions}
+            for c in assumed_caps_fraction_of_original},
+        "final_percent_of_honest_price_by_lowball_and_recovery": {
+            f"discount_{d:g}": {
+                f"recovery_{a:g}": round(
+                    100.0 * (1.0 - d) * (1.0 + a), 6)
+                for a in assumed_recovery_amendments}
+            for d in assumed_lowball_discounts},
+        "breakeven_amendment_percent_of_bid": {
+            f"discount_{d:g}": round(100.0 * d / (1.0 - d), 6)
+            for d in assumed_lowball_discounts},
+        "unit_price_increase_percent_by_quantity_cut": {
+            f"{cut:g}": round(100.0 * (1.0 / (1.0 - cut) - 1.0), 6)
+            for cut in assumed_quantity_cuts},
+        "at_least_one_scope_creep_percent": {
+            f"q_{q:g}": {
+                f"amendments_{k}": round(
+                    100.0 * (1.0 - (1.0 - q) ** k), 6)
+                for k in assumed_scope_creep_counts}
+            for q in assumed_scope_creep_probabilities},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -13617,6 +13753,8 @@ def run_all() -> dict[str, object]:
             cooling_off_revolving_door_sensitivity(),
         "single_bid_competition_sensitivity":
             single_bid_competition_sensitivity(),
+        "contract_amendment_creep_sensitivity":
+            contract_amendment_creep_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

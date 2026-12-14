@@ -7178,3 +7178,92 @@ participação com sua cauda, licitantes efetivos
 após propriedade comum e indicadores de conluio e
 contingência de proposta única acionada antes da
 adjudicação.
+
+## Contract amendments: the cap base is the control / Aditivos contratuais: a base do teto é o controle
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, supplier or amendment
+rule.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, fornecedor ou regra
+de aditivo real.
+
+| Assumed amendments of 10% of current / Aditivos assumidos de 10% do vigente | Cumulative % of original, compounded / % acumulado do original, composto | Same, measured on original / Idem, medido sobre o original |
+|---:|---:|---:|
+| 1 | about / cerca de 10% | about / cerca de 10% |
+| 2 | about / cerca de 21% | about / cerca de 20% |
+| 3 | about / cerca de 33.1% | about / cerca de 30% |
+| 4 | about / cerca de 46.41% | about / cerca de 40% |
+| 6 | about / cerca de 77.156% | about / cerca de 60% |
+| 10 | about / cerca de 159.374% | about / cerca de 100% |
+
+A cap on the original bounds the total at 110/
+125/150/200 percent for assumed caps of 10/25/
+50/100 percent. Assumed 25 percent amendments
+compound to about 25/56.25/95.312/144.141/
+281.47/831.323 percent of the original at an
+assumed 1/2/3/4/6/10 amendments. Exceeding an
+assumed 25/50/100 percent cap takes only an
+assumed 5/9/15 amendments of an assumed 5 percent
+of current, or 3/5/8 of an assumed 10 percent.
+A bid an assumed 10/20/30/40 percent below an
+assumed honest price of 100 needs an amendment of
+about 11.111/25/42.857/66.667 percent of the bid
+to return to honest, and with an assumed 50
+percent recovery amendment ends at 135/120/105/
+90 percent of honest. Cutting quantity at a
+fixed total raises the unit price by about
+11.111/25/33.333/100 percent for assumed cuts of
+10/20/25/50 percent. At least one undisclosed-
+scope amendment among an assumed 1/3/5/10/20 has
+chance about 5/14.263/22.622/40.126/64.151
+percent at an assumed 5 percent per amendment,
+about 10/27.1/40.951/65.132/87.842 percent at an
+assumed 10 percent and about 20/48.8/67.232/
+89.263/98.847 percent at an assumed 20 percent.
+
+Teto sobre o original limita o total a 110/125/
+150/200% com tetos assumidos de 10/25/50/100%.
+Aditivos assumidos de 25% compõem para cerca de
+25/56,25/95,312/144,141/281,47/831,323% do
+original com 1/2/3/4/6/10 aditivos assumidos.
+Superar teto assumido de 25/50/100% leva só 5/9/
+15 aditivos assumidos de 5% do vigente, ou 3/5/8
+de 10% assumidos. Proposta 10/20/30/40%
+assumidos abaixo de preço honesto assumido de
+100 precisa de aditivo de cerca de 11,111/25/
+42,857/66,667% da proposta para voltar ao honesto
+e, com aditivo de recuperação assumido de 50%,
+termina em 135/120/105/90% do honesto. Cortar
+quantidade mantendo o total eleva o preço
+unitário em cerca de 11,111/25/33,333/100% com
+cortes assumidos de 10/20/25/50%. Pelo menos um
+aditivo com escopo não declarado entre 1/3/5/10/
+20 assumidos tem chance de cerca de 5/14,263/
+22,622/40,126/64,151% com 5% assumidos por
+aditivo, cerca de 10/27,1/40,951/65,132/87,842%
+com 10% assumidos e cerca de 20/48,8/67,232/
+89,263/98,847% com 20% assumidos.
+
+Reading: a per-amendment percentage on the
+current price compounds past any cap it was meant
+to respect, a lowball is a loan repaid by
+amendment, and a total-preserving quantity cut is
+a unit price increase. Consequences for the plan:
+cumulative cap on the original, running sum
+published at each amendment, bid comparison with
+expected recovery, unit price before and after
+quantity cuts, re-tender trigger before the cap
+is crossed.
+
+Leitura: percentual por aditivo sobre o vigente
+compõe além de qualquer teto que deveria
+respeitar, proposta baixa é empréstimo pago em
+aditivo e corte de quantidade com total mantido
+é aumento de preço unitário. Consequências para o
+plano: teto cumulativo sobre o original, soma
+corrida publicada a cada aditivo, comparação de
+propostas com recuperação esperada, preço
+unitário antes e depois de cortes de quantidade,
+gatilho de relicitação antes de cruzar o teto.

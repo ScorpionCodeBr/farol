@@ -134,6 +134,7 @@ from terrapnt_sim import (
     anonymous_reporting_sensitivity,
     cooling_off_revolving_door_sensitivity,
     single_bid_competition_sensitivity,
+    contract_amendment_creep_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6663,6 +6664,55 @@ class TimingAndPlanningTests(unittest.TestCase):
             single_bid_competition_sensitivity(
                 assumed_spec_exclusion_fractions=(1.5,))
 
+
+
+    def test_contract_amendment_cap_base_is_the_control(self):
+        block = contract_amendment_creep_sensitivity()[
+            "contract_amendment_creep"]
+        comp = block[
+            "cumulative_percent_of_original_compounded_on_current"]
+        self.assertAlmostEqual(
+            comp["0.1"]["amendments_3"], 33.1, places=6)
+        self.assertAlmostEqual(
+            comp["0.1"]["amendments_10"], 159.374, places=3)
+        self.assertAlmostEqual(
+            comp["0.25"]["amendments_4"], 144.141, places=3)
+        add = block[
+            "cumulative_percent_of_original_additive_on_original"]
+        self.assertAlmostEqual(
+            add["0.1"]["amendments_10"], 100.0, places=6)
+        exceed = block["amendments_to_exceed_cap"]
+        self.assertEqual(exceed["cap_0.25"]["0.05"], 5)
+        self.assertEqual(exceed["cap_0.5"]["0.1"], 5)
+        self.assertEqual(exceed["cap_1"]["0.05"], 15)
+        final = block[
+            "final_percent_of_honest_price_by_lowball_and_recovery"]
+        self.assertAlmostEqual(
+            final["discount_0.2"]["recovery_0.25"], 100.0,
+            places=6)
+        self.assertAlmostEqual(
+            final["discount_0.3"]["recovery_0.5"], 105.0,
+            places=6)
+        self.assertAlmostEqual(
+            block["breakeven_amendment_percent_of_bid"][
+                "discount_0.4"], 66.667, places=3)
+        self.assertAlmostEqual(
+            block["unit_price_increase_percent_by_quantity_cut"][
+                "0.25"], 33.333, places=3)
+        creep = block["at_least_one_scope_creep_percent"]
+        self.assertAlmostEqual(
+            creep["q_0.1"]["amendments_10"], 65.132, places=3)
+        self.assertAlmostEqual(
+            creep["q_0.2"]["amendments_20"], 98.847, places=3)
+        with self.assertRaises(ValueError):
+            contract_amendment_creep_sensitivity(
+                assumed_lowball_discounts=(1.0,))
+        with self.assertRaises(ValueError):
+            contract_amendment_creep_sensitivity(
+                assumed_quantity_cuts=(1.0,))
+        with self.assertRaises(ValueError):
+            contract_amendment_creep_sensitivity(
+                assumed_amendment_counts=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
