@@ -3002,3 +3002,76 @@ camada complementar — acessório, mapa offline, rádio civil ou
 eLoran — fica mais barata que perseguir o último ponto com a
 mesma camada; orçamento linear por ponto de cobertura
 subfinancia o fim da curva.
+
+## Signal coverage versus fix coverage / Cobertura de sinal versus cobertura de posição
+
+Exact Poisson arithmetic under stated premises, not a claim
+about any real network: the count of transmitters in range at a
+point is assumed Poisson with assumed mean lambda, so the chance
+of at least k in range is the Poisson upper tail. One signal in
+range is communication coverage; a position fix needs several
+transmitters at once. No value states any real density,
+coverage or minimum-count requirement.
+
+Aritmética de Poisson exata sob premissas declaradas, não
+afirmação sobre rede real alguma: a contagem de transmissores ao
+alcance num ponto é assumida Poisson com média assumida lambda,
+de modo que a chance de pelo menos k ao alcance é a cauda
+superior de Poisson. Um sinal ao alcance é cobertura de
+comunicação; uma posição precisa de vários transmissores ao
+mesmo tempo. Nenhum valor afirma densidade, cobertura ou
+exigência de contagem mínima reais.
+
+| Assumed mean in range / Média assumida ao alcance | At least 1 / Pelo menos 1 | At least 3 / Pelo menos 3 | At least 4 / Pelo menos 4 | At least 5 / Pelo menos 5 |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 86.5% / 86,5% | 32.3% / 32,3% | 14.3% / 14,3% | 5.3% / 5,3% |
+| 3 | 95.0% / 95,0% | 57.7% / 57,7% | 35.3% / 35,3% | 18.5% / 18,5% |
+| 5 | 99.3% / 99,3% | 87.5% / 87,5% | 73.5% / 73,5% | 56.0% / 56,0% |
+| 8 | 100.0% / 100,0% | 98.6% / 98,6% | 95.8% / 95,8% | 90.0% / 90,0% |
+
+The same transmitters read as two different networks: an
+assumed mean of 3 in range puts at least one signal in about
+95.0% of places but at least four in only about 35.3%, and an
+assumed mean of 5 reads about 99.3% for one signal against
+about 73.5% for four. An assumed 95% chance needs an assumed
+mean of about 3.00 for one transmitter, about 6.30 for three,
+about 7.75 for four and about 9.15 for five -- about 2.59 times
+the density for four as for one, at the same headline
+percentage. Planned siting and measured geometry move a real
+network off this random-placement bound in either direction,
+which is why the bound is a warning about definitions, not a
+design.
+
+Os mesmos transmissores leem como duas redes diferentes: média
+assumida de 3 ao alcance põe pelo menos um sinal em cerca de
+95,0% dos lugares, mas pelo menos quatro em apenas cerca de
+35,3%, e média assumida de 5 lê cerca de 99,3% para um sinal
+contra cerca de 73,5% para quatro. Chance assumida de 95% pede
+média assumida de cerca de 3,00 para um transmissor, cerca de
+6,30 para três, cerca de 7,75 para quatro e cerca de 9,15 para
+cinco — cerca de 2,59 vezes a densidade para quatro em relação
+a um, na mesma porcentagem de manchete. Locação planejada e
+geometria medida afastam uma rede real desse limite de locação
+aleatória em qualquer direção, e é por isso que o limite é
+aviso sobre definições, não projeto.
+
+Reading: coverage without a count is a communication claim.
+Consequences for the plan: every coverage claim declares the
+minimum transmitter count it means, the assumed or measured
+density and geometry behind it, and fix availability separately
+from signal availability; a map coloured by one signal in range
+must never be presented as a map of where a position can be
+obtained, and phase targets bind the count the service actually
+needs, with one spare above the minimum where integrity
+checking is promised.
+
+Leitura: cobertura sem contagem é afirmação de comunicação.
+Consequências para o plano: toda afirmação de cobertura declara
+a contagem mínima de transmissores que ela significa, a
+densidade e a geometria assumidas ou medidas por trás dela, e a
+disponibilidade de posição separada da disponibilidade de
+sinal; mapa colorido por um sinal ao alcance nunca pode ser
+apresentado como mapa de onde uma posição pode ser obtida, e
+metas de fase vinculam a contagem de que o serviço realmente
+precisa, com um transmissor de sobra acima do mínimo onde
+checagem de integridade é prometida.

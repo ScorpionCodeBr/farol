@@ -84,6 +84,7 @@ from terrapnt_sim import (
     fleet_maximum_error_sensitivity,
     coverage_weighting_sensitivity,
     coverage_diminishing_returns_sensitivity,
+    signal_coverage_vs_fix_coverage_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3990,6 +3991,40 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             coverage_diminishing_returns_sensitivity(
                 assumed_target_coverages=(1.0,))
+
+    def test_signal_coverage_is_not_fix_coverage(self):
+        result = signal_coverage_vs_fix_coverage_sensitivity()
+        rows = result["by_assumed_mean_transmitters_in_range"]
+        # Assumed Poisson count in range: assumed mean 3 puts at
+        # least one transmitter in range about 95.0% of places but
+        # at least four only about 35.3%; assumed mean 5 reads
+        # about 99.3% for one signal and about 73.5% for four.
+        self.assertAlmostEqual(
+            rows["mean_3.0"]["at_least_1"], 0.9502, places=3)
+        self.assertAlmostEqual(
+            rows["mean_3.0"]["at_least_4"], 0.3528, places=3)
+        self.assertAlmostEqual(
+            rows["mean_5.0"]["at_least_1"], 0.9933, places=3)
+        self.assertAlmostEqual(
+            rows["mean_5.0"]["at_least_4"], 0.7350, places=3)
+        # An assumed 95% chance needs assumed mean about 3.00 for
+        # one transmitter but about 7.75 for four -- about 2.59x
+        # the density for the same headline percentage.
+        needed = result["assumed_mean_needed_by_minimum_count"]
+        self.assertAlmostEqual(
+            needed["at_least_1"]["target_0.95"], 2.996, places=2)
+        self.assertAlmostEqual(
+            needed["at_least_4"]["target_0.95"], 7.754, places=2)
+        self.assertAlmostEqual(
+            result[
+                "mean_ratio_at_least_4_over_at_least_1_at_0.95"],
+            2.588, places=2)
+        with self.assertRaises(ValueError):
+            signal_coverage_vs_fix_coverage_sensitivity(
+                assumed_mean_transmitters_in_range=(0.0,))
+        with self.assertRaises(ValueError):
+            signal_coverage_vs_fix_coverage_sensitivity(
+                assumed_minimum_counts=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

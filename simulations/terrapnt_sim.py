@@ -8288,6 +8288,78 @@ def coverage_diminishing_returns_sensitivity(
     }
 
 
+def signal_coverage_vs_fix_coverage_sensitivity(
+    assumed_mean_transmitters_in_range: tuple[float, ...] = (
+        2.0, 3.0, 5.0, 8.0),
+    assumed_minimum_counts: tuple[int, ...] = (1, 3, 4, 5),
+    assumed_target_probabilities: tuple[float, ...] = (
+        0.95, 0.99),
+) -> dict[str, object]:
+    """Signal coverage is not position-fix coverage.
+
+    Exact Poisson arithmetic under stated premises, not a claim
+    about any real network: the count of transmitters in range at
+    a point is assumed Poisson with assumed mean lambda, so the
+    probability of at least k in range is the Poisson upper tail.
+    One signal in range is communication coverage; a position fix
+    needs several transmitters at once, so the same assumed mean
+    that puts at least one transmitter in range almost everywhere
+    can leave a fix unavailable in a large share of places, and
+    reaching an assumed fix probability needs a far higher mean
+    density than the same probability for one signal. Planned
+    siting and measured geometry do better or worse than this
+    random-placement bound, which is exactly why the minimum
+    count and the density belong beside any coverage claim. No
+    value states any real density, coverage or requirement.
+    """
+    for count in assumed_minimum_counts:
+        if count < 1:
+            raise ValueError("minimum count must be at least 1")
+    for target in assumed_target_probabilities:
+        if not 0.0 < target < 1.0:
+            raise ValueError(
+                "target probability must lie strictly "
+                "between 0 and 1")
+
+    def at_least(mean: float, count: int) -> float:
+        return 1.0 - sum(
+            math.exp(-mean) * mean ** i / math.factorial(i)
+            for i in range(count))
+
+    rows = {}
+    for mean in assumed_mean_transmitters_in_range:
+        if mean <= 0.0:
+            raise ValueError("assumed mean must be positive")
+        rows[f"mean_{mean:.1f}"] = {
+            f"at_least_{count}": round(at_least(mean, count), 6)
+            for count in assumed_minimum_counts
+        }
+    needed = {}
+    for count in assumed_minimum_counts:
+        by_target = {}
+        for target in assumed_target_probabilities:
+            low, high = 0.0, 100.0
+            for _ in range(80):
+                middle = (low + high) / 2
+                if at_least(middle, count) < target:
+                    low = middle
+                else:
+                    high = middle
+            by_target[f"target_{target:.2f}"] = round(
+                (low + high) / 2, 6)
+        needed[f"at_least_{count}"] = by_target
+    return {
+        "by_assumed_mean_transmitters_in_range": rows,
+        "assumed_mean_needed_by_minimum_count": needed,
+        "mean_ratio_at_least_4_over_at_least_1_at_0.95": round(
+            needed["at_least_4"]["target_0.95"]
+            / needed["at_least_1"]["target_0.95"], 6)
+        if 1 in assumed_minimum_counts
+        and 4 in assumed_minimum_counts
+        and 0.95 in assumed_target_probabilities else None,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -8432,6 +8504,8 @@ def run_all() -> dict[str, object]:
         "coverage_weighting_sensitivity": coverage_weighting_sensitivity(),
         "coverage_diminishing_returns_sensitivity":
             coverage_diminishing_returns_sensitivity(),
+        "signal_coverage_vs_fix_coverage_sensitivity":
+            signal_coverage_vs_fix_coverage_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
