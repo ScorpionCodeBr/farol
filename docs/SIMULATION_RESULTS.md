@@ -5051,3 +5051,105 @@ indisponibilidade com seu piso; pessoa única nomeada
 como cobertura; e nenhuma afirmação de
 disponibilidade é aceita de cadeia de escalação cujo
 piso de causa comum já passa da meta.
+
+## Simultaneous incidents / Incidentes simultâneos
+
+Exact Erlang B (loss-system) arithmetic under stated
+premises, not a claim about any real incident rate or
+roster: assumed incidents arrive as a Poisson stream at
+an assumed rate per day, each occupies one assumed
+responder for an assumed mean handling time of 4 hours,
+the offered load is a = rate x 4 / 24 erlangs, and an
+incident that finds every assumed responder busy is
+blocked, waiting unhandled -- there is no queue in this
+model, unlike the repair-crew queue. The table is the
+blocking probability.
+
+Aritmética exata de Erlang B (sistema de perda) sob
+premissas assumidas, sem afirmar nada sobre taxa de
+incidentes ou quadro reais: incidentes assumidos chegam
+como fluxo de Poisson a taxa assumida por dia, cada um
+ocupa uma pessoa assumida por tempo médio assumido de
+atendimento de 4 horas, a carga oferecida é
+a = taxa x 4 / 24 erlangs, e incidente que encontra
+todas as pessoas assumidas ocupadas fica bloqueado,
+esperando sem atendimento -- neste modelo não há fila,
+diferente da fila de equipes de reparo. A tabela é a
+probabilidade de bloqueio.
+
+| Assumed rate (4 h handling) / Taxa assumida (atendimento de 4 h) | 1 responder / 1 pessoa | 2 responders / 2 pessoas | 3 responders / 3 pessoas | 4 responders / 4 pessoas |
+|---|---:|---:|---:|---:|
+| assumed 0.5/day / 0,5/dia assumido | about 7.69% / cerca de 7,69% | about 0.319% / cerca de 0,319% | about 0.0089% / cerca de 0,0089% | about 0.00018% / cerca de 0,00018% |
+| assumed 1/day / 1/dia assumido | about 14.3% / cerca de 14,3% | about 1.18% / cerca de 1,18% | about 0.0653% / cerca de 0,0653% | about 0.0027% / cerca de 0,0027% |
+| assumed 2/day / 2/dia assumidos | about 25% / cerca de 25% | about 4% / cerca de 4% | about 0.442% / cerca de 0,442% | about 0.0369% / cerca de 0,0369% |
+| assumed surge x5 / surto x5 assumido | about 45.5% / cerca de 45,5% | about 15.9% / cerca de 15,9% | about 4.24% / cerca de 4,24% | about 0.875% / cerca de 0,875% |
+| assumed surge x10 / surto x10 assumido | about 62.5% / cerca de 62,5% | about 34.2% / cerca de 34,2% | about 16% / cerca de 16% | about 6.24% / cerca de 6,24% |
+| assumed surge x20 / surto x20 assumido | about 76.9% / cerca de 76,9% | about 56.2% / cerca de 56,2% | about 38.4% / cerca de 38,4% | about 24.3% / cerca de 24,3% |
+
+At an assumed 1 incident a day, a is about 0.167 -- one
+assumed responder looks only about 16.7% busy on
+average -- yet about 14.3% of arriving incidents find
+that sole responder busy, about 52 blocked a year,
+because arrivals sample busy moments, not the average.
+Two assumed responders still block about 1.18% (about
+4.3 a year) and three about 0.065%, so assumed blocking
+of at most 1% already needs three assumed responders at
+the base rate. Doubling assumed handling to 8 hours is
+exactly doubling the assumed rate in this arithmetic
+(a about 0.333, one responder blocks 25%, two 4%).
+Surge is where the roster breaks: an assumed rate
+multiplier of 5/10/20 times (storm, flood, shared
+failure) takes a to about 0.83/1.67/3.33, two assumed
+responders block about 15.9/34.2/56.2% and even four
+block about 0.88/6.24/24.3%; holding blocking at or
+below an assumed 1% needs 4/6/9 assumed responders
+under those assumed surges, and at or below an assumed
+0.1% needs 6/8/11. Correlated arrivals break the
+Poisson premise and make blocking worse, so these
+numbers are floors.
+
+Com 1 incidente assumido por dia, a é cerca de 0,167 --
+uma pessoa assumida parece só cerca de 16,7% ocupada
+em média --, mas cerca de 14,3% dos incidentes que
+chegam encontram essa pessoa única ocupada, cerca de
+52 bloqueados por ano, porque chegadas amostram os
+momentos ocupados, não a média. Duas pessoas assumidas
+ainda bloqueiam cerca de 1,18% (cerca de 4,3 por ano)
+e três cerca de 0,065%, logo bloqueio assumido de no
+máximo 1% já pede três pessoas assumidas na taxa base.
+Dobrar o atendimento assumido para 8 horas é exatamente
+dobrar a taxa assumida nesta aritmética (a cerca de
+0,333, uma pessoa bloqueia 25%, duas 4%). O surto é
+onde o quadro quebra: multiplicador assumido de taxa
+de 5/10/20 vezes (tempestade, enchente, falha
+compartilhada) leva a a cerca de 0,83/1,67/3,33, duas
+pessoas assumidas bloqueiam cerca de 15,9/34,2/56,2%
+e até quatro bloqueiam cerca de 0,88/6,24/24,3%;
+segurar bloqueio em no máximo 1% assumido pede 4/6/9
+pessoas assumidas nesses surtos assumidos, e em no
+máximo 0,1% assumido pede 6/8/11. Chegadas
+correlacionadas quebram a premissa de Poisson e pioram
+o bloqueio, logo estes números são pisos.
+
+Reading: low average occupancy is not a free responder.
+Consequences for the plan: every operations plan states
+incident rate, handling time, offered load, simultaneous
+responders available, blocking probability and expected
+blocked incidents at the base rate and under a declared
+surge, with surge reinforcement or declared degradation;
+a roster sized by average occupancy is declared as
+blocking, never as coverage; and no availability claim
+is accepted from a roster whose surge blocking already
+exceeds its target.
+
+Leitura: ocupação média baixa não é pessoa livre.
+Consequências para o plano: todo plano de operação
+declara taxa de incidentes, tempo de atendimento, carga
+oferecida, pessoas simultâneas disponíveis,
+probabilidade de bloqueio e incidentes bloqueados
+esperados na taxa base e em surto declarado, com
+reforço ou degradação declarada para o surto; quadro
+dimensionado pela ocupação média é declarado como
+bloqueio, nunca como cobertura; e nenhuma afirmação de
+disponibilidade é aceita de quadro cujo bloqueio em
+surto já passa da meta.

@@ -108,6 +108,7 @@ from terrapnt_sim import (
     crew_turnover_training_sensitivity,
     shift_coverage_sensitivity,
     oncall_escalation_sensitivity,
+    simultaneous_incident_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5123,6 +5124,62 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             oncall_escalation_sensitivity(
                 assumed_chain_lengths=(0,))
+
+    def test_simultaneous_incidents_occupancy_is_not_availability(self):
+        block = simultaneous_incident_sensitivity()[
+            "simultaneous_incidents"]
+        base = block["by_assumed_rate_per_day"]["rate_1_per_day"]
+        # Assumed 1 incident/day x assumed 4 h handling is
+        # only about 0.167 erlangs, yet one assumed responder
+        # blocks about 14.3% of arrivals -- about 52 a year.
+        self.assertAlmostEqual(base["offered_load_erlangs"], 0.166667)
+        self.assertAlmostEqual(
+            base["responders_1"]["blocking_probability"], 0.142857)
+        self.assertAlmostEqual(
+            base["responders_1"]["blocked_incidents_per_year"],
+            52.142857, places=5)
+        self.assertAlmostEqual(
+            base["responders_2"]["blocking_probability"], 0.011765)
+        self.assertAlmostEqual(
+            base["responders_3"]["blocking_probability"], 0.000653)
+        # Assumed 1% blocking already needs 3 assumed
+        # responders at the base rate, not 2.
+        self.assertEqual(
+            base["responders_for_blocking_at_most_0.01"], 3)
+        self.assertEqual(
+            base["responders_for_blocking_at_most_0.001"], 3)
+        # Doubling the assumed rate (or handling time) doubles
+        # the load: one assumed responder blocks 25%.
+        double = block["by_assumed_rate_per_day"]["rate_2_per_day"]
+        self.assertAlmostEqual(
+            double["responders_1"]["blocking_probability"], 0.25)
+        self.assertAlmostEqual(
+            double["responders_2"]["blocking_probability"], 0.04)
+        # Surge breaks a base-sized roster: assumed x10 rate
+        # blocks about 34.2% with two assumed responders and
+        # needs 6 for assumed 1%, 8 for assumed 0.1%.
+        surge = block["surge_on_assumed_rate_1_per_day"]
+        self.assertAlmostEqual(
+            surge["surge_x10_on_rate_1"]["responders_2"]
+            ["blocking_probability"], 0.342466, places=5)
+        self.assertAlmostEqual(
+            surge["surge_x5_on_rate_1"]["responders_4"]
+            ["blocking_probability"], 0.008747, places=5)
+        self.assertEqual(
+            surge["surge_x5_on_rate_1"]
+            ["responders_for_blocking_at_most_0.01"], 4)
+        self.assertEqual(
+            surge["surge_x10_on_rate_1"]
+            ["responders_for_blocking_at_most_0.01"], 6)
+        self.assertEqual(
+            surge["surge_x20_on_rate_1"]
+            ["responders_for_blocking_at_most_0.001"], 11)
+        with self.assertRaises(ValueError):
+            simultaneous_incident_sensitivity(
+                assumed_handling_hours=0.0)
+        with self.assertRaises(ValueError):
+            simultaneous_incident_sensitivity(
+                assumed_responder_counts=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

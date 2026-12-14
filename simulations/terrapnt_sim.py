@@ -10526,6 +10526,96 @@ def oncall_escalation_sensitivity(
     }
 
 
+def simultaneous_incident_sensitivity(
+    assumed_incident_rates_per_day: tuple[float, ...] = (0.5, 1.0, 2.0),
+    assumed_handling_hours: float = 4.0,
+    assumed_responder_counts: tuple[int, ...] = (1, 2, 3, 4),
+    assumed_surge_multipliers: tuple[float, ...] = (5.0, 10.0, 20.0),
+) -> dict[str, object]:
+    """Low average occupancy is not a free responder.
+
+    Exact Erlang B (loss-system) arithmetic under stated
+    premises, not a claim about any real incident rate or
+    roster. Assumed incidents arrive as a Poisson stream at
+    an assumed rate per day and each occupies one assumed
+    responder for an assumed mean handling time, so the
+    offered load is a = rate x handling_hours / 24 erlangs
+    and an incident that finds every assumed responder busy
+    is blocked (it waits unhandled; there is no queue in
+    this model, unlike the repair-crew queue). At an
+    assumed 1 incident a day and assumed 4-hour handling,
+    a is about 0.167 -- one assumed responder looks only
+    about 16.7% busy on average -- yet about 14.3% of
+    arriving incidents find that sole responder busy
+    (about 52 blocked a year), because arrivals sample
+    busy moments, not the average. Two assumed responders
+    still block about 1.18% (about 4.3 a year); three block
+    about 0.065%. Doubling assumed handling time to 8 hours
+    is exactly doubling the assumed rate in this arithmetic
+    (a about 0.333, one responder blocks 25%). Surge is
+    where the roster breaks: an assumed 5/10/20 times rate
+    multiplier (storm, flood, shared failure) takes a to
+    about 0.83/1.67/3.33, two assumed responders block
+    about 15.9/34.2/56.2% and even four block about
+    0.88/6.24/24.3%; holding blocking at or below an
+    assumed 1% needs 3 assumed responders at the base rate
+    and 4/6/9 under those assumed surges, and at or below
+    an assumed 0.1% needs 3 and 6/8/11. Correlated arrivals
+    break the Poisson premise and make blocking worse, so
+    these are floors. No value states any real incident
+    rate, handling time or roster.
+    """
+    if assumed_handling_hours <= 0.0:
+        raise ValueError("handling hours must be positive")
+    for count in assumed_responder_counts:
+        if count <= 0:
+            raise ValueError("responder count must be positive")
+
+    def erlang_b(responders: int, load: float) -> float:
+        blocking = 1.0
+        for k in range(1, responders + 1):
+            blocking = load * blocking / (k + load * blocking)
+        return blocking
+
+    def row(rate_per_day: float) -> dict[str, object]:
+        load = rate_per_day * assumed_handling_hours / 24.0
+        entry: dict[str, object] = {
+            "offered_load_erlangs": round(load, 6),
+        }
+        for count in assumed_responder_counts:
+            blocking = erlang_b(count, load)
+            entry[f"responders_{count}"] = {
+                "blocking_probability": round(blocking, 6),
+                "blocked_incidents_per_year": round(
+                    rate_per_day * 365.0 * blocking, 6),
+                "blocked_incidents_per_day": round(
+                    rate_per_day * blocking, 6),
+            }
+        for target in (0.01, 0.001):
+            needed = 1
+            while erlang_b(needed, load) > target:
+                needed += 1
+            entry[f"responders_for_blocking_at_most_{target:g}"] = needed
+        return entry
+
+    rows = {}
+    for rate in assumed_incident_rates_per_day:
+        if rate < 0.0:
+            raise ValueError("incident rate must be non-negative")
+        rows[f"rate_{rate:g}_per_day"] = row(rate)
+    surge = {}
+    for multiplier in assumed_surge_multipliers:
+        if multiplier <= 0.0:
+            raise ValueError("surge multiplier must be positive")
+        surge[f"surge_x{multiplier:g}_on_rate_1"] = row(multiplier * 1.0)
+    return {
+        "simultaneous_incidents": {
+            "by_assumed_rate_per_day": rows,
+            "surge_on_assumed_rate_1_per_day": surge,
+        }
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10715,6 +10805,8 @@ def run_all() -> dict[str, object]:
         "shift_coverage_sensitivity": shift_coverage_sensitivity(),
         "oncall_escalation_sensitivity":
             oncall_escalation_sensitivity(),
+        "simultaneous_incident_sensitivity":
+            simultaneous_incident_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
