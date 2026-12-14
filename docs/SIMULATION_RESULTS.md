@@ -7792,3 +7792,80 @@ custo descoberto esperado, latência de descoberta
 contra data de liberação com custo coberto
 efetivo, retenção como fração da margem e prazo
 de liberação com custo do atraso, tudo declarado.
+
+## Termination transition: an exit clause is not continuity / Transição na rescisão: cláusula de saída não é continuidade
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, notice rule or supplier.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, regra de aviso ou
+fornecedor real.
+
+| Assumed notice, months / Aviso assumido, meses | Replacement ready, assumed lead mean 12 months / Substituto pronto, média assumida de 12 meses | Expected gap, months / Hiato esperado, meses | Key staff left, assumed attrition 5%/month / Pessoal-chave restante, atrito assumido de 5%/mês |
+|---:|---:|---:|---:|
+| 3 | 22.120% | 9.346 | 85.737% |
+| 6 | 39.347% | 7.278 | 73.509% |
+| 12 | 63.212% | 4.415 | 54.036% |
+| 24 | 86.466% | 1.624 | — |
+
+With an assumed lead mean of 18 months even an
+assumed 24-month notice leaves about 4.745
+expected gap months. Assumed key-staff attrition
+of 10 percent a month leaves about 28.243 percent
+after an assumed 12 months. Straight-line over an
+assumed 10-year term, exit at an assumed 1/2/5
+years leaves about 90/80/50 percent of the assumed
+capital unamortized (75 percent at 5 years on an
+assumed 20-year term). An assumed 200 handover
+items each missing with assumed probability
+1 percent are all present only about 13.398
+percent of the time, with 2 expected missing; an
+assumed 1000 items at an assumed 0.1 percent are
+complete only about 36.770 percent of the time.
+An assumed 1/3/6/12 months of full dual running
+costs about 8.333/25/50/100 percent of a year of
+service.
+
+Com média assumida de prazo de 18 meses, mesmo
+aviso assumido de 24 meses deixa cerca de 4,745
+meses esperados de hiato. Atrito assumido de
+pessoal-chave de 10% ao mês deixa cerca de
+28,243% após 12 meses assumidos. Linear sobre
+prazo assumido de 10 anos, sair em 1/2/5 anos
+assumidos deixa cerca de 90/80/50% do capital
+assumido não amortizado (75% aos 5 anos num prazo
+assumido de 20 anos). Duzentos itens assumidos de
+entrega, cada um faltando com probabilidade
+assumida de 1%, estão todos presentes só cerca de
+13,398% das vezes, com 2 faltantes esperados;
+1.000 itens assumidos a 0,1% assumido só estão
+completos cerca de 36,770% das vezes. Operação
+dupla integral assumida de 1/3/6/12 meses custa
+cerca de 8,333/25/50/100% de um ano de serviço.
+
+Reading: longer notice shrinks the expected gap
+without zeroing it, the people meant to assist
+the exit leave during the window, compensation
+disputes the unamortized balance, and handover
+completeness multiplies down with inventory size.
+Consequences for the plan: notice against lead-time
+distribution with readiness and expected gap,
+attrition against the assistance window,
+unamortized capital by exit year, handover
+completeness with expected missing items, and
+overlap budgeted as a share of the service year,
+all declared.
+
+Leitura: aviso mais longo encolhe o hiato esperado
+sem zerá-lo, as pessoas que deveriam assistir à
+saída saem durante a janela, a compensação disputa
+o saldo não amortizado e a completude da entrega
+multiplica para baixo com o tamanho do inventário.
+Consequências para o plano: aviso contra
+distribuição do prazo com prontidão e hiato
+esperado, atrito contra a janela de assistência,
+capital não amortizado por ano de saída,
+completude da entrega com faltantes esperados e
+sobreposição orçada como fração do ano de serviço,
+tudo declarado.

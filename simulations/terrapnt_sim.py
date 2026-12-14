@@ -14467,6 +14467,132 @@ def retention_holdback_sensitivity(
             for mo in assumed_release_delay_months},
     }}
 
+def termination_transition_sensitivity(
+    assumed_notice_months: tuple[float, ...] = (
+        3.0, 6.0, 12.0, 18.0, 24.0),
+    assumed_replacement_lead_means_months: tuple[float, ...] = (
+        6.0, 12.0, 18.0),
+    assumed_reference_lead_mean_months: float = 12.0,
+    assumed_staff_attrition_percent_month: tuple[float, ...] = (
+        2.0, 5.0, 10.0),
+    assumed_transition_months: tuple[float, ...] = (
+        3.0, 6.0, 12.0),
+    assumed_contract_terms_years: tuple[float, ...] = (
+        5.0, 10.0, 20.0),
+    assumed_exit_years: tuple[float, ...] = (
+        1.0, 2.0, 5.0),
+    assumed_handover_items: tuple[float, ...] = (
+        50.0, 200.0, 1000.0),
+    assumed_item_missing_percent: tuple[float, ...] = (
+        0.1, 1.0),
+    assumed_overlap_months: tuple[float, ...] = (
+        1.0, 3.0, 6.0, 12.0),
+) -> dict[str, object]:
+    """Termination transition: an exit clause is not continuity.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, notice rule or supplier.
+    A replacement assumed to need an exponential lead
+    time of mean 12 months is ready within an assumed
+    notice of 3/6/12/24 months with probability about
+    22.120/39.347/63.212/86.466 percent, and the
+    expected uncovered gap after notice expires is
+    about 9.346/7.278/4.415/1.624 months; with an
+    assumed lead mean of 18 months even an assumed
+    24-month notice leaves about 4.745 expected gap
+    months. People leave during the window: assumed
+    key-staff attrition of 5 percent a month leaves
+    about 85.737/73.509/54.036 percent after an
+    assumed 3/6/12 months, and 10 percent a month
+    leaves about 28.243 percent after 12. Early exit
+    is priced by what is unamortized: straight-line
+    over an assumed 10-year term, exit at an assumed
+    1/2/5 years leaves about 90/80/50 percent of the
+    assumed capital unrecovered (75 percent at
+    5 years on an assumed 20-year term). Handover
+    completeness multiplies down: an assumed 200
+    items each missing with assumed probability
+    1 percent are all present only about 13.398
+    percent of the time, with 2 expected missing,
+    and an assumed 1000 items at an assumed
+    0.1 percent are complete only about 36.770
+    percent of the time. Dual running is the price
+    of overlap: an assumed 1/3/6/12 months of full
+    overlap costs about 8.333/25/50/100 percent of
+    a year of service. No value states any real
+    notice period, lead time, attrition, term,
+    handover or overlap practice.
+    """
+    import math as _math
+    for n in assumed_notice_months:
+        if n < 0.0:
+            raise ValueError("notice must be >= 0")
+    for lead in assumed_replacement_lead_means_months + (
+            assumed_reference_lead_mean_months,):
+        if lead <= 0.0:
+            raise ValueError("lead mean must be > 0")
+    for a in assumed_staff_attrition_percent_month:
+        if not 0.0 <= a < 100.0:
+            raise ValueError("attrition must be in [0, 100)")
+    for m in assumed_transition_months + assumed_overlap_months:
+        if m < 0.0:
+            raise ValueError("months must be >= 0")
+    for t in assumed_contract_terms_years:
+        if t <= 0.0:
+            raise ValueError("term must be > 0")
+    for y in assumed_exit_years:
+        if y < 0.0:
+            raise ValueError("exit year must be >= 0")
+    for items in assumed_handover_items:
+        if items <= 0.0:
+            raise ValueError("items must be > 0")
+    for p in assumed_item_missing_percent:
+        if not 0.0 <= p < 100.0:
+            raise ValueError("missing must be in [0, 100)")
+
+    return {"termination_transition": {
+        "replacement_ready_percent": {
+            f"lead_mean_{lead:g}": {
+                f"notice_months_{n:g}": round(
+                    100.0 * (1.0 - _math.exp(-n / lead)), 6)
+                for n in assumed_notice_months}
+            for lead in assumed_replacement_lead_means_months},
+        "expected_gap_months": {
+            f"lead_mean_{lead:g}": {
+                f"notice_months_{n:g}": round(
+                    lead * _math.exp(-n / lead), 6)
+                for n in assumed_notice_months}
+            for lead in assumed_replacement_lead_means_months},
+        "key_staff_remaining_percent": {
+            f"attrition_{a:g}": {
+                f"months_{m:g}": round(
+                    100.0 * (1.0 - a / 100.0) ** m, 6)
+                for m in assumed_transition_months}
+            for a in assumed_staff_attrition_percent_month},
+        "unamortized_capital_percent": {
+            f"term_years_{t:g}": {
+                f"exit_year_{y:g}": round(
+                    100.0 * max(0.0, 1.0 - y / t), 6)
+                for y in assumed_exit_years}
+            for t in assumed_contract_terms_years},
+        "handover_complete_percent": {
+            f"items_{items:g}": {
+                f"missing_{p:g}": round(
+                    100.0 * (1.0 - p / 100.0) ** items, 6)
+                for p in assumed_item_missing_percent}
+            for items in assumed_handover_items},
+        "expected_missing_items": {
+            f"items_{items:g}": {
+                f"missing_{p:g}": round(
+                    items * p / 100.0, 6)
+                for p in assumed_item_missing_percent}
+            for items in assumed_handover_items},
+        "dual_running_cost_percent_of_service_year": {
+            f"overlap_months_{m:g}": round(
+                100.0 * m / 12.0, 6)
+            for m in assumed_overlap_months},
+    }}
+
 
 
 def run_all() -> dict[str, object]:
@@ -14721,6 +14847,8 @@ def run_all() -> dict[str, object]:
             performance_payment_deduction_sensitivity(),
         "retention_holdback_sensitivity":
             retention_holdback_sensitivity(),
+        "termination_transition_sensitivity":
+            termination_transition_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

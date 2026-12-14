@@ -141,6 +141,7 @@ from terrapnt_sim import (
     price_indexation_mismatch_sensitivity,
     performance_payment_deduction_sensitivity,
     retention_holdback_sensitivity,
+    termination_transition_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7042,6 +7043,66 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             retention_holdback_sensitivity(
                 assumed_defect_cost_means_percent=(0.0,))
+
+    def test_termination_exit_clause_is_not_continuity(self):
+        block = termination_transition_sensitivity()[
+            "termination_transition"]
+        ready = block["replacement_ready_percent"]
+        self.assertAlmostEqual(
+            ready["lead_mean_12"]["notice_months_6"],
+            39.347, places=3)
+        self.assertAlmostEqual(
+            ready["lead_mean_12"]["notice_months_24"],
+            86.466, places=3)
+        gap = block["expected_gap_months"]
+        self.assertAlmostEqual(
+            gap["lead_mean_12"]["notice_months_3"],
+            9.346, places=3)
+        self.assertAlmostEqual(
+            gap["lead_mean_18"]["notice_months_24"],
+            4.745, places=3)
+        self.assertGreater(
+            gap["lead_mean_18"]["notice_months_24"], 0.0)
+        staff = block["key_staff_remaining_percent"]
+        self.assertAlmostEqual(
+            staff["attrition_5"]["months_12"],
+            54.036, places=3)
+        self.assertAlmostEqual(
+            staff["attrition_10"]["months_12"],
+            28.243, places=3)
+        unam = block["unamortized_capital_percent"]
+        self.assertAlmostEqual(
+            unam["term_years_10"]["exit_year_2"],
+            80.0, places=6)
+        self.assertAlmostEqual(
+            unam["term_years_20"]["exit_year_5"],
+            75.0, places=6)
+        self.assertAlmostEqual(
+            unam["term_years_5"]["exit_year_5"],
+            0.0, places=6)
+        hand = block["handover_complete_percent"]
+        self.assertAlmostEqual(
+            hand["items_200"]["missing_1"],
+            13.398, places=3)
+        self.assertAlmostEqual(
+            hand["items_1000"]["missing_0.1"],
+            36.770, places=3)
+        self.assertAlmostEqual(
+            block["expected_missing_items"]
+            ["items_200"]["missing_1"], 2.0, places=6)
+        dual = block[
+            "dual_running_cost_percent_of_service_year"]
+        self.assertAlmostEqual(
+            dual["overlap_months_6"], 50.0, places=6)
+        with self.assertRaises(ValueError):
+            termination_transition_sensitivity(
+                assumed_replacement_lead_means_months=(0.0,))
+        with self.assertRaises(ValueError):
+            termination_transition_sensitivity(
+                assumed_staff_attrition_percent_month=(100.0,))
+        with self.assertRaises(ValueError):
+            termination_transition_sensitivity(
+                assumed_contract_terms_years=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
