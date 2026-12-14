@@ -92,6 +92,7 @@ from terrapnt_sim import (
     repair_crew_queue_sensitivity,
     depot_travel_time_sensitivity,
     first_time_fix_sensitivity,
+    repair_time_variability_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4322,6 +4323,37 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             first_time_fix_sensitivity(
                 assumed_base_utilisations=(1.0,))
+
+    def test_repair_variability_same_mean_longer_queue(self):
+        result = repair_time_variability_sensitivity()
+        rows = result["queue_wait_by_assumed_service_cv"]
+        for cv, wait in (("0.0", 14.0), ("1.0", 28.0),
+                         ("2.0", 70.0), ("3.0", 140.0)):
+            self.assertAlmostEqual(
+                rows[f"service_cv_{cv}"]["by_utilisation"][
+                    "utilisation_0.80"]["mean_queue_wait_days"],
+                wait, places=6)
+        self.assertAlmostEqual(
+            rows["service_cv_1.0"][
+                "variability_factor_vs_exponential"], 1.0, places=6)
+        self.assertAlmostEqual(
+            rows["service_cv_2.0"][
+                "variability_factor_vs_exponential"], 2.5, places=6)
+        for cv, cap in (("0.0", 0.6667), ("1.0", 0.50),
+                        ("2.0", 0.2857), ("3.0", 0.1667)):
+            self.assertAlmostEqual(
+                rows[f"service_cv_{cv}"][
+                    "max_utilisation_for_wait_target"], cap, places=3)
+        self.assertAlmostEqual(
+            rows["service_cv_1.0"]["by_utilisation"][
+                "utilisation_0.50"]["mean_queue_wait_days"],
+            7.0, places=6)
+        with self.assertRaises(ValueError):
+            repair_time_variability_sensitivity(
+                assumed_service_cv=(-1.0,))
+        with self.assertRaises(ValueError):
+            repair_time_variability_sensitivity(
+                assumed_utilisations=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

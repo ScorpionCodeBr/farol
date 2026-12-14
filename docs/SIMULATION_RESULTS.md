@@ -3621,3 +3621,86 @@ de revisita (diagnóstico, sobressalente, acesso, clima)
 e o dimensionamento de equipes já dividido por essa
 taxa; diagnóstico remoto e levar o sobressalente provável
 são capacidade, não conveniência.
+
+## Repair-time variability / Variabilidade do tempo de reparo
+
+Exact M/G/1 Pollaczek-Khinchine arithmetic under stated
+premises, not a claim about any real crew, site or fault.
+One assumed crew, assumed Poisson arrivals and assumed
+independent repair times with assumed mean E[S] and
+coefficient of variation Cs = sd/mean give mean queue
+wait Wq = rho/(1-rho) * (1+Cs^2)/2 * E[S], so at fixed
+mean and utilisation the wait scales with (1+Cs^2)/2:
+0.5 for deterministic repair, 1 for exponential
+(Cs = 1, the usual hidden premise) and 2.5 / 5 at
+assumed Cs of 2 / 3. Correlated arrivals and repairs
+(storms, shared spares, one hard fault class) break the
+premises and worsen the wait, so this is a floor, not a
+promise. No value states any real repair time,
+variability, utilisation or requirement.
+
+Aritmética exata M/G/1 (Pollaczek-Khinchine) sob
+premissas declaradas, não afirmação sobre equipe, sítio
+ou falha reais. Uma equipe assumida, chegadas de Poisson
+assumidas e tempos de reparo independentes assumidos com
+média assumida E[S] e coeficiente de variação
+Cs = desvio/média dão espera média em fila
+Wq = rho/(1-rho) * (1+Cs^2)/2 * E[S], logo a média e a
+utilização fixas a espera escala com (1+Cs^2)/2: 0,5
+para reparo determinístico, 1 para exponencial
+(Cs = 1, a premissa escondida usual) e 2,5/5 com Cs
+assumido de 2/3. Chegadas e reparos correlacionados
+(temporal, sobressalente compartilhado, uma classe de
+falha difícil) quebram as premissas e pioram a espera,
+logo isto é piso, não promessa. Nenhum valor afirma
+tempo de reparo, variabilidade, utilização ou exigência
+reais.
+
+Assumed mean repair of 7 days throughout. / Reparo
+médio assumido de 7 dias em toda a tabela.
+
+| Assumed service CV Cs / CV do reparo Cs assumido | Variability factor / Fator de variabilidade | Mean queue wait at assumed utilisation 0.50 / 0.80 / Espera média em fila com utilização assumida de 0,50 / 0,80 | Max utilisation for assumed 7-day mean-wait target / Utilização máxima para meta assumida de 7 dias de espera média |
+| --- | ---: | ---: | ---: |
+| 0.0 / 0,0 | 0.50 / 0,50 | about 3.50 / 14.00 days / cerca de 3,50 / 14,00 dias | about 0.67 / cerca de 0,67 |
+| 0.5 / 0,5 | 0.625 / 0,625 | about 4.38 / 17.50 days / cerca de 4,38 / 17,50 dias | about 0.62 / cerca de 0,62 |
+| 1.0 / 1,0 | 1.00 / 1,00 | about 7.00 / 28.00 days / cerca de 7,00 / 28,00 dias | about 0.50 / cerca de 0,50 |
+| 2.0 / 2,0 | 2.50 / 2,50 | about 17.50 / 70.00 days / cerca de 17,50 / 70,00 dias | about 0.29 / cerca de 0,29 |
+| 3.0 / 3,0 | 5.00 / 5,00 | about 35.00 / 140.00 days / cerca de 35,00 / 140,00 dias | about 0.17 / cerca de 0,17 |
+
+At assumed mean repair of 7 days and assumed utilisation
+of 0.80, mean queue wait is about 14 / 28 / 70 / 140
+days at assumed Cs of 0 / 1 / 2 / 3 -- the mean repair
+never changed, only its spread. Holding mean wait at or
+below an assumed 7-day target caps utilisation at about
+0.67 deterministic, 0.50 exponential and only about
+0.29 / 0.17 at assumed Cs of 2 / 3, so a crew plan sized
+from the mean alone silently assumes the exponential
+row.
+
+Com reparo médio assumido de 7 dias e utilização
+assumida de 0,80, a espera média em fila é de cerca de
+14/28/70/140 dias com Cs assumido de 0/1/2/3 — a média
+do reparo nunca mudou, só a dispersão. Manter a espera
+média em no máximo meta assumida de 7 dias limita a
+utilização a cerca de 0,67 determinístico, 0,50
+exponencial e só cerca de 0,29/0,17 com Cs assumido de
+2/3, logo plano de equipes dimensionado só pela média
+assume em silêncio a linha exponencial.
+
+Reading: the same mean repair time with more spread is
+a different queue. Consequences for the plan: every
+repair-time/availability claim declares, per fault
+class, the measured mean and coefficient of variation
+(or percentiles) of repair time, not the mean alone,
+and sizes crews/utilisation already with the variability
+factor; mean MTTR without spread is a headline, not a
+service.
+
+Leitura: o mesmo tempo médio de reparo com mais
+dispersão é outra fila. Consequências para o plano: toda
+afirmação de tempo de reparo/disponibilidade declara,
+por classe de falha, média e coeficiente de variação
+(ou percentis) do tempo de reparo medidos, não só a
+média, e dimensiona equipes/utilização já com o fator de
+variabilidade; MTTR médio sem dispersão é manchete, não
+serviço.

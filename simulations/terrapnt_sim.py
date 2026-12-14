@@ -8908,6 +8908,68 @@ def first_time_fix_sensitivity(
         }
     return {"revisits_by_assumed_first_time_fix_rate": rows}
 
+def repair_time_variability_sensitivity(
+    assumed_service_cv: tuple[float, ...] = (0.0, 0.5, 1.0, 2.0, 3.0),
+    assumed_utilisations: tuple[float, ...] = (0.50, 0.80),
+    assumed_mean_repair_days: float = 7.0,
+    assumed_mean_wait_target_days: float = 7.0,
+) -> dict[str, object]:
+    """Same mean repair time, longer queue: variability is charged.
+
+    Exact M/G/1 Pollaczek-Khinchine arithmetic under stated
+    premises, not a claim about any real crew, site or fault.
+    One assumed crew, assumed Poisson arrivals and assumed
+    independent repair times with assumed mean E[S] and
+    coefficient of variation Cs = sd/mean give mean queue
+    wait Wq = rho/(1-rho) * (1+Cs^2)/2 * E[S], so at fixed
+    mean and utilisation the wait scales with (1+Cs^2)/2:
+    0.5 for deterministic repair, 1 for exponential
+    (Cs = 1, the usual hidden premise) and 2.5 / 5 at
+    assumed Cs of 2 / 3. At assumed mean repair of 7 days
+    and assumed utilisation of 0.80, mean wait is about
+    14 / 28 / 70 / 140 days at assumed Cs of 0 / 1 / 2 / 3
+    -- the mean repair never changed. Holding mean wait at
+    or below an assumed 7-day target caps utilisation at
+    about 0.67 deterministic, 0.50 exponential and only
+    about 0.29 / 0.17 at assumed Cs of 2 / 3. Correlated
+    arrivals and repairs (storms, shared spares, one hard
+    fault class) break the premises and worsen the wait,
+    so this is a floor, not a promise. No value states any
+    real repair time, variability, utilisation or
+    requirement.
+    """
+    for cv in assumed_service_cv:
+        if cv < 0.0:
+            raise ValueError("service CV must be non-negative")
+    for utilisation in assumed_utilisations:
+        if not 0.0 < utilisation < 1.0:
+            raise ValueError("utilisation must be in (0, 1)")
+    if assumed_mean_repair_days <= 0.0:
+        raise ValueError("mean repair must be positive")
+    if assumed_mean_wait_target_days <= 0.0:
+        raise ValueError("mean wait target must be positive")
+    rows = {}
+    for cv in assumed_service_cv:
+        factor = (1.0 + cv ** 2) / 2.0
+        by_utilisation = {}
+        for utilisation in assumed_utilisations:
+            wait = (utilisation / (1.0 - utilisation)
+                    * factor * assumed_mean_repair_days)
+            by_utilisation[f"utilisation_{utilisation:.2f}"] = {
+                "mean_queue_wait_days": round(wait, 6),
+                "mean_time_in_system_days": round(
+                    wait + assumed_mean_repair_days, 6),
+            }
+        bound = (assumed_mean_wait_target_days
+                 / (factor * assumed_mean_repair_days))
+        rows[f"service_cv_{cv:.1f}"] = {
+            "variability_factor_vs_exponential": round(factor, 6),
+            "by_utilisation": by_utilisation,
+            "max_utilisation_for_wait_target": round(
+                bound / (1.0 + bound), 6),
+        }
+    return {"queue_wait_by_assumed_service_cv": rows}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -9067,6 +9129,8 @@ def run_all() -> dict[str, object]:
             depot_travel_time_sensitivity(),
         "first_time_fix_sensitivity":
             first_time_fix_sensitivity(),
+        "repair_time_variability_sensitivity":
+            repair_time_variability_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
