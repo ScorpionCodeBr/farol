@@ -69,6 +69,7 @@ from terrapnt_sim import (
     radial_error_metric_sensitivity,
     conditional_accuracy_sensitivity,
     stratified_aggregation_sensitivity,
+    winners_curse_selection_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3433,6 +3434,37 @@ class TimingAndPlanningTests(unittest.TestCase):
             stratified_aggregation_sensitivity(
                 assumed_standard_weights={"easy": 0.9,
                                           "hard": 0.9})
+
+    def test_winners_curse_selection_inflates_best_pilot(self):
+        result = winners_curse_selection_sensitivity()
+        by_count = result["by_assumed_candidate_count"]
+        self.assertAlmostEqual(
+            by_count["1"]["expected_best_estimate_m"], 20.0, places=3)
+        self.assertAlmostEqual(
+            by_count["5"]["expected_best_estimate_m"], 16.511, places=3)
+        self.assertAlmostEqual(
+            by_count["10"]["expected_best_estimate_m"], 15.384, places=3)
+        self.assertAlmostEqual(
+            by_count["20"]["expected_best_estimate_m"], 14.398, places=3)
+        self.assertAlmostEqual(
+            by_count["50"]["expected_best_estimate_m"], 13.253, places=3)
+        for row in by_count.values():
+            self.assertAlmostEqual(row["expected_replication_m"], 20.0)
+        self.assertAlmostEqual(
+            result["single_candidate_threshold_probability"],
+            0.04779, places=5)
+        self.assertAlmostEqual(
+            by_count["20"]["prob_at_least_one_below_threshold"],
+            0.6245, places=3)
+        self.assertAlmostEqual(
+            by_count["50"]["prob_at_least_one_below_threshold"],
+            0.9136, places=3)
+        with self.assertRaises(ValueError):
+            winners_curse_selection_sensitivity(
+                assumed_estimate_sigma_m=0.0)
+        with self.assertRaises(ValueError):
+            winners_curse_selection_sensitivity(
+                assumed_candidate_counts=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

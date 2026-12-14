@@ -2070,3 +2070,56 @@ A vence todo estrato e ainda assim perde o agrupado por cerca de 22,5 pontos per
 Reading: a pooled national figure is a statement about the sample mix as much as about the layer. Consequences for the plan: every pilot result publishes rate, count and percentiles per stratum; any pooled figure declares its weights; layers are compared under pre-registered common weights (population, territory or operations, declared); and changing the mix between rounds is reported as a mix change, never as performance change.
 
 Leitura: número nacional agrupado é afirmação sobre a mistura da amostra tanto quanto sobre a camada. Consequências para o plano: todo resultado de piloto publica taxa, contagem e percentis por estrato; todo número agrupado declara seus pesos; camadas são comparadas sob pesos comuns pré-registrados (população, território ou operação, declarados); e mudar a mistura entre rodadas é reportado como mudança de mistura, nunca como mudança de desempenho.
+
+## Winner's curse / Maldição do vencedor
+
+Premises (assumed, not measured): every candidate site/configuration
+has the same assumed true mean error of 20 m; each pilot estimate is
+independent normal with assumed sigma 3 m; assumed threshold 15 m.
+Exact normal order statistics (deterministic quadrature). No value
+states any real error, sigma, count or threshold.
+
+Premissas (assumidas, não medidas): todo sítio/configuração candidato
+tem o mesmo erro médio verdadeiro assumido de 20 m; cada estimativa de
+piloto é normal independente com sigma assumido de 3 m; limiar assumido
+de 15 m. Estatística de ordem normal exata (quadratura determinística).
+Nenhum valor afirma erro, sigma, contagem ou limiar reais.
+
+| Assumed candidates / Candidatos assumidos | Expected best estimate / Melhor estimativa esperada (m) | Apparent gain / Ganho aparente (m) | Expected replication / Replicação esperada (m) | P(at least one below 15 m) / P(pelo menos um abaixo de 15 m) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 20.00 | 0.00 | 20.00 | 4.78% |
+| 2 | 18.31 | 1.69 | 20.00 | 9.33% |
+| 5 | 16.51 | 3.49 | 20.00 | 21.72% |
+| 10 | 15.38 | 4.62 | 20.00 | 38.72% |
+| 20 | 14.40 | 5.60 | 20.00 | 62.45% |
+| 50 | 13.25 | 6.75 | 20.00 | 91.36% |
+| 100 | 12.48 | 7.52 | 20.00 | 99.25% |
+
+Because all assumed candidates are equally good in truth, the entire
+apparent gain of the selected winner is selection: an independent
+replication is expected back at 20 m. Real candidates differ, so part
+of a winner's edge can be real -- but the selection component is
+always present, grows with the number tried and with estimate noise,
+and is invisible in the winner's own pilot number.
+
+Como todos os candidatos assumidos são igualmente bons de verdade,
+todo o ganho aparente do vencedor selecionado é seleção: a replicação
+independente é esperada de volta em 20 m. Candidatos reais diferem,
+então parte da vantagem de um vencedor pode ser real — mas o
+componente de seleção está sempre presente, cresce com o número de
+tentativas e com o ruído da estimativa, e é invisível no número do
+próprio piloto do vencedor.
+
+Reading: the best pilot result is a statement about the search as
+much as about the layer. Consequences for the plan: every pilot
+declares how many candidates, sites and configurations were tried;
+the selection criterion is pre-registered; and the winner is
+confirmed on new, independent data (sites or a period not used for
+selection) before its number is announced or budgeted.
+
+Leitura: o melhor resultado de piloto é afirmação sobre a busca tanto
+quanto sobre a camada. Consequências para o plano: todo piloto declara
+quantos candidatos, sítios e configurações foram tentados; o critério
+de seleção é pré-registrado; e o vencedor é confirmado em dados novos
+e independentes (sítios ou período não usados na seleção) antes de seu
+número ser anunciado ou orçado.

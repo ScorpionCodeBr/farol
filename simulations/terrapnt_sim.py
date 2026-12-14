@@ -7346,6 +7346,78 @@ def stratified_aggregation_sensitivity(
     }
 
 
+def winners_curse_selection_sensitivity(
+    assumed_true_mean_error_m: float = 20.0,
+    assumed_estimate_sigma_m: float = 3.0,
+    assumed_candidate_counts: tuple[int, ...] = (1, 2, 5, 10, 20, 50, 100),
+    assumed_threshold_m: float = 15.0,
+) -> dict[str, object]:
+    """Winner's curse: selecting the best of many noisy pilots.
+
+    Exact normal order statistics under stated premises, not a
+    claim about any real site or configuration: every assumed
+    candidate has the same assumed true mean error of 20 m and an
+    assumed independent estimate sigma of 3 m, so any apparent
+    advantage of the selected best is selection alone. The
+    expected best estimate falls to about 16.51 m among 5 assumed
+    candidates, about 15.38 m among 10, about 14.40 m among 20
+    and about 13.25 m among 50, while an independent replication
+    of the winner is still expected at the assumed true 20 m --
+    the whole apparent gain evaporates. With an assumed 15 m
+    threshold that a single candidate crosses only about 4.78% of
+    the time, at least one of 20 assumed candidates crosses it
+    about 62.45% of the time and at least one of 50 about 91.36%.
+    No value states any real error, sigma, count or threshold.
+    """
+    if assumed_estimate_sigma_m <= 0:
+        raise ValueError("estimate sigma must be positive")
+    if not assumed_candidate_counts or any(
+            not isinstance(k, int) or k < 1
+            for k in assumed_candidate_counts):
+        raise ValueError("candidate counts must be positive integers")
+
+    def phi_cdf(x: float) -> float:
+        return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+    def expected_max_standard_normal(k: int) -> float:
+        lo, hi, steps = -6.0, 8.0, 7000
+        h = (hi - lo) / steps
+        total = 0.0
+        for i in range(steps + 1):
+            x = lo + i * h
+            density = (k * math.exp(-x * x / 2.0)
+                       / math.sqrt(2.0 * math.pi)
+                       * phi_cdf(x) ** (k - 1))
+            weight = 1.0 if i in (0, steps) else (4.0 if i % 2 else 2.0)
+            total += weight * x * density
+        return total * h / 3.0
+
+    z = ((assumed_threshold_m - assumed_true_mean_error_m)
+         / assumed_estimate_sigma_m)
+    single_crossing = phi_cdf(z)
+    by_count = {}
+    for k in assumed_candidate_counts:
+        expected_best = (assumed_true_mean_error_m
+                         - assumed_estimate_sigma_m
+                         * expected_max_standard_normal(k))
+        by_count[str(k)] = {
+            "expected_best_estimate_m": round(expected_best, 6),
+            "apparent_gain_m": round(
+                assumed_true_mean_error_m - expected_best, 6),
+            "expected_replication_m": assumed_true_mean_error_m,
+            "prob_at_least_one_below_threshold": round(
+                1.0 - (1.0 - single_crossing) ** k, 6),
+        }
+    return {
+        "assumed_true_mean_error_m": assumed_true_mean_error_m,
+        "assumed_estimate_sigma_m": assumed_estimate_sigma_m,
+        "assumed_threshold_m": assumed_threshold_m,
+        "single_candidate_threshold_probability": round(
+            single_crossing, 6),
+        "by_assumed_candidate_count": by_count,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -7466,6 +7538,8 @@ def run_all() -> dict[str, object]:
             conditional_accuracy_sensitivity(),
         "stratified_aggregation_sensitivity":
             stratified_aggregation_sensitivity(),
+        "winners_curse_selection_sensitivity":
+            winners_curse_selection_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
