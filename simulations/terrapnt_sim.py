@@ -10616,6 +10616,86 @@ def simultaneous_incident_sensitivity(
     }
 
 
+def incident_priority_sensitivity(
+    assumed_total_rates_per_day: tuple[float, ...] = (2.0, 4.0, 5.0),
+    assumed_mean_handling_hours: float = 4.0,
+    assumed_high_priority_fractions: tuple[float, ...] = (
+        0.1, 0.25, 0.5),
+) -> dict[str, object]:
+    """Labelling everything urgent destroys the priority.
+
+    Exact nonpreemptive-priority M/G/1 arithmetic (Cobham)
+    under stated premises, not a claim about any real
+    incident rate, handling time or triage rule. One assumed
+    responder handles assumed incidents arriving as a
+    Poisson stream; handling is exponential with an assumed
+    mean, so the residual-service term is
+    W0 = 0.5 x rate x E[handling^2]. High-priority assumed
+    incidents jump the queue but cannot interrupt the job in
+    progress; low-priority assumed incidents wait behind
+    both. Mean queue waits are W_high = W0/(1-rho_high) and
+    W_low = W0/((1-rho_high)(1-rho_total)), against
+    W_fcfs = W0/(1-rho_total) with no priority at all. At an
+    assumed 4 incidents a day and assumed 4-hour handling
+    (utilization about 0.667), first-come-first-served waits
+    about 8 hours in queue; with an assumed 10% labelled
+    high, high waits about 2.86 hours and low about 8.57
+    hours, but with an assumed 50% labelled high, high
+    waits about 4 hours and low about 12 hours -- priority
+    inflation taxes the urgent and starves the rest. Even a
+    vanishingly rare high class cannot wait less than the
+    residual floor W0, about 2.67 hours here, because the
+    job in progress is never interrupted; only preemption
+    (with its own restart cost) breaks that floor. At an
+    assumed 5 a day (utilization about 0.833) the same
+    assumed 10%/50% high shares give high waits of about
+    3.64/5.71 hours and low waits of about 21.8/34.3 hours
+    against about 20 hours first-come-first-served. The
+    low-class penalty factor over first-come-first-served is
+    exactly 1/(1-rho_high), and the utilization-weighted
+    mean wait is conserved: priority only moves waiting
+    between classes, it never deletes it. Correlated
+    arrivals and heavier-tailed handling raise W0, so these
+    are floors. No value states any real rate, handling
+    time or priority share.
+    """
+    if assumed_mean_handling_hours <= 0.0:
+        raise ValueError("handling hours must be positive")
+    for fraction in assumed_high_priority_fractions:
+        if not 0.0 < fraction < 1.0:
+            raise ValueError("high fraction must lie in (0, 1)")
+    mean_days = assumed_mean_handling_hours / 24.0
+    second_moment_days2 = 2.0 * mean_days ** 2  # exponential
+    rows = {}
+    for rate in assumed_total_rates_per_day:
+        if rate <= 0.0:
+            raise ValueError("incident rate must be positive")
+        rho = rate * mean_days
+        if rho >= 1.0:
+            raise ValueError("utilization must stay below 1")
+        w0_hours = 0.5 * rate * second_moment_days2 * 24.0
+        entry: dict[str, object] = {
+            "utilization": round(rho, 6),
+            "residual_floor_hours": round(w0_hours, 6),
+            "fcfs_queue_wait_hours": round(w0_hours / (1.0 - rho), 6),
+        }
+        for fraction in assumed_high_priority_fractions:
+            rho_high = rho * fraction
+            w_high = w0_hours / (1.0 - rho_high)
+            w_low = w0_hours / ((1.0 - rho_high) * (1.0 - rho))
+            entry[f"high_fraction_{fraction:g}"] = {
+                "high_queue_wait_hours": round(w_high, 6),
+                "low_queue_wait_hours": round(w_low, 6),
+                "low_penalty_factor_over_fcfs": round(
+                    1.0 / (1.0 - rho_high), 6),
+                "utilization_weighted_wait_hours": round(
+                    rho_high * w_high
+                    + (rho - rho_high) * w_low, 6),
+            }
+        rows[f"rate_{rate:g}_per_day"] = entry
+    return {"incident_priority": {"by_assumed_total_rate_per_day": rows}}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10807,6 +10887,8 @@ def run_all() -> dict[str, object]:
             oncall_escalation_sensitivity(),
         "simultaneous_incident_sensitivity":
             simultaneous_incident_sensitivity(),
+        "incident_priority_sensitivity":
+            incident_priority_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -109,6 +109,7 @@ from terrapnt_sim import (
     shift_coverage_sensitivity,
     oncall_escalation_sensitivity,
     simultaneous_incident_sensitivity,
+    incident_priority_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5180,6 +5181,56 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             simultaneous_incident_sensitivity(
                 assumed_responder_counts=(0,))
+
+    def test_incident_priority_labelling_everything_urgent(self):
+        block = incident_priority_sensitivity()[
+            "incident_priority"]["by_assumed_total_rate_per_day"]
+        base = block["rate_4_per_day"]
+        # Assumed 4/day x assumed 4 h handling: utilization
+        # about 0.667, FCFS queue wait about 8 h, and even a
+        # vanishingly rare high class waits the residual
+        # floor of about 2.67 h (no preemption).
+        self.assertAlmostEqual(base["utilization"], 0.666667)
+        self.assertAlmostEqual(base["fcfs_queue_wait_hours"], 8.0)
+        self.assertAlmostEqual(base["residual_floor_hours"], 2.666667)
+        # Assumed 10% high: high about 2.86 h, low about
+        # 8.57 h. Assumed 50% high taxes the urgent (about
+        # 4 h) and starves the rest (about 12 h).
+        self.assertAlmostEqual(
+            base["high_fraction_0.1"]["high_queue_wait_hours"],
+            2.857143, places=5)
+        self.assertAlmostEqual(
+            base["high_fraction_0.1"]["low_queue_wait_hours"],
+            8.571429, places=5)
+        self.assertAlmostEqual(
+            base["high_fraction_0.5"]["high_queue_wait_hours"], 4.0)
+        self.assertAlmostEqual(
+            base["high_fraction_0.5"]["low_queue_wait_hours"], 12.0)
+        # Priority only moves waiting: the utilization-
+        # weighted mean is conserved across assumed shares.
+        for fraction in ("0.1", "0.25", "0.5"):
+            self.assertAlmostEqual(
+                base[f"high_fraction_{fraction}"]
+                ["utilization_weighted_wait_hours"],
+                0.666667 * 8.0, places=4)
+        # Near saturation the low class pays: assumed 5/day,
+        # assumed 50% high, low waits about 34.3 h against
+        # about 20 h FCFS (penalty factor about 1.714).
+        hot = block["rate_5_per_day"]
+        self.assertAlmostEqual(hot["fcfs_queue_wait_hours"], 20.0)
+        self.assertAlmostEqual(
+            hot["high_fraction_0.5"]["low_queue_wait_hours"],
+            34.285714, places=5)
+        self.assertAlmostEqual(
+            hot["high_fraction_0.5"]
+            ["low_penalty_factor_over_fcfs"], 1.714286, places=5)
+        with self.assertRaises(ValueError):
+            incident_priority_sensitivity(
+                assumed_high_priority_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            incident_priority_sensitivity(
+                assumed_total_rates_per_day=(6.0,))
+
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

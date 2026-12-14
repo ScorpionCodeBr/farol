@@ -5153,3 +5153,101 @@ dimensionado pela ocupação média é declarado como
 bloqueio, nunca como cobertura; e nenhuma afirmação de
 disponibilidade é aceita de quadro cujo bloqueio em
 surto já passa da meta.
+
+## Incident priority / Prioridade de incidentes
+
+Exact nonpreemptive-priority M/G/1 arithmetic (Cobham)
+under stated premises, not a claim about any real
+incident rate, handling time or triage rule: one assumed
+responder, assumed incidents arriving as a Poisson
+stream, exponential handling with an assumed mean of
+4 hours. The assumed high class jumps the queue but
+cannot interrupt the job in progress. Mean queue waits
+are W_high = W0/(1-rho_high) and
+W_low = W0/((1-rho_high)(1-rho_total)), where W0 is the
+residual-service term, against W0/(1-rho_total) with no
+priority at all. The table is mean queue wait in hours.
+
+Aritmética exata de prioridade não preemptiva M/G/1
+(Cobham) sob premissas assumidas, sem afirmar nada sobre
+taxa de incidentes, tempo de atendimento ou regra de
+triagem reais: uma pessoa assumida, incidentes assumidos
+em fluxo de Poisson, atendimento exponencial com média
+assumida de 4 horas. A classe alta assumida fura a fila
+mas não interrompe o atendimento em curso. As esperas
+médias em fila são W_alta = W0/(1-rho_alta) e
+W_baixa = W0/((1-rho_alta)(1-rho_total)), com W0 o termo
+de serviço residual, contra W0/(1-rho_total) sem
+prioridade alguma. A tabela é a espera média em fila em
+horas.
+
+| Assumed rate/day / Taxa assumida/dia | Utilization / Utilização | FCFS wait / Espera por chegada | Residual floor / Piso residual | High 10% / Alta 10% | Low 10% / Baixa 10% | High 50% / Alta 50% | Low 50% / Baixa 50% |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 0.333 | 2.00 | 1.33 | 1.38 | 2.07 | 1.60 | 2.40 |
+| 4 | 0.667 | 8.00 | 2.67 | 2.86 | 8.57 | 4.00 | 12.00 |
+| 5 | 0.833 | 20.00 | 3.33 | 3.64 | 21.82 | 5.71 | 34.29 |
+
+At an assumed 4 incidents a day and assumed 4-hour
+handling (utilization about 0.667),
+first-come-first-served waits about 8 hours in queue;
+with an assumed 10% labelled high, high waits about
+2.86 hours and low about 8.57 hours, but with an assumed
+50% labelled high, high waits about 4 hours and low
+about 12 hours -- priority inflation taxes the urgent
+and starves the rest. Even a vanishingly rare high class
+waits no less than the residual floor W0, about
+2.67 hours here, because the job in progress is never
+interrupted; only preemption, with its own restart cost,
+breaks that floor. At an assumed 5 a day (utilization
+about 0.833) the same assumed 10%/50% high shares give
+high waits of about 3.64/5.71 hours and low waits of
+about 21.8/34.3 hours against about 20 hours
+first-come-first-served; the low-class penalty factor
+over first-come-first-served is exactly 1/(1-rho_high)
+(about 1.71 in the hottest row) and the
+utilization-weighted mean wait is conserved -- priority
+only moves waiting between classes, it never deletes it.
+Correlated arrivals and heavier-tailed handling raise
+W0, so these numbers are floors.
+
+Com 4 incidentes assumidos por dia e atendimento
+assumido de 4 horas (utilização de cerca de 0,667), a
+ordem de chegada espera cerca de 8 horas em fila; com
+10% assumidos rotulados como altos, a alta espera cerca
+de 2,86 horas e a baixa cerca de 8,57 horas, mas com
+50% assumidos rotulados como altos a alta espera cerca
+de 4 horas e a baixa cerca de 12 horas -- inflação de
+prioridade cobra dos urgentes e deixa o resto sem
+atendimento. Nem classe alta raríssima espera menos que
+o piso residual W0, cerca de 2,67 horas aqui, porque o
+atendimento em curso nunca é interrompido; só preempção,
+com seu custo de reinício, quebra esse piso. Com 5
+assumidos por dia (utilização de cerca de 0,833), as
+mesmas frações assumidas de 10%/50% dão esperas altas
+de cerca de 3,64/5,71 horas e baixas de cerca de
+21,8/34,3 horas contra cerca de 20 horas por ordem de
+chegada; o fator de penalidade da classe baixa sobre a
+ordem de chegada é exatamente 1/(1-rho_alta) (cerca de
+1,71 na linha mais quente) e a espera média ponderada
+pela utilização é conservada -- prioridade só move
+espera entre classes, nunca a apaga. Chegadas
+correlacionadas e atendimento de cauda mais pesada
+elevam W0, logo estes números são pisos.
+
+Reading: labelling everything urgent destroys the
+priority. Consequences for the plan: every operations
+plan states the fraction labelled high with an explicit
+cap, queue wait by class, the residual floor, the
+preemption rule with restart cost when one exists, and
+the maximum low-class age before promotion; a queue with
+no cap on urgents is declared as disguised
+first-come-first-served, never as prioritization.
+
+Leitura: rotular tudo como urgente destrói a prioridade.
+Consequências para o plano: todo plano de operação
+declara a fração rotulada como alta com teto explícito,
+espera em fila por classe, piso residual, regra de
+preempção com custo de reinício quando existir e idade
+máxima da classe baixa antes de ela ser promovida; fila
+sem teto de urgentes é declarada como ordem de chegada
+disfarçada, nunca como priorização.
