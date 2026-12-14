@@ -85,6 +85,7 @@ from terrapnt_sim import (
     coverage_weighting_sensitivity,
     coverage_diminishing_returns_sensitivity,
     signal_coverage_vs_fix_coverage_sensitivity,
+    series_chain_availability_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4025,6 +4026,49 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             signal_coverage_vs_fix_coverage_sensitivity(
                 assumed_minimum_counts=(0,))
+
+    def test_series_chain_availability_is_a_product(self):
+        result = series_chain_availability_sensitivity()
+        rows = result["by_assumed_per_link_availability"]
+        # Five assumed links at an assumed 99.9% each deliver
+        # about 99.50% end to end (about 43.7 h/year down), not
+        # 99.9%; five at an assumed 99% deliver about 95.10%.
+        five = rows["per_link_0.9990"]["links_5"]
+        self.assertAlmostEqual(five["end_to_end"], 0.9950, places=3)
+        self.assertAlmostEqual(
+            five["downtime_hours_per_year"], 43.71, places=1)
+        self.assertAlmostEqual(
+            rows["per_link_0.9900"]["links_5"]["end_to_end"],
+            0.9510, places=3)
+        self.assertAlmostEqual(
+            rows["per_link_0.9990"]["links_10"]["end_to_end"],
+            0.9900, places=3)
+        # An assumed 99.9% end-to-end target over five equal
+        # assumed links forces each link to about 99.980%
+        # (about 1.75 h/year of downtime budget per link).
+        required = result["required_per_link_by_assumed_target"]
+        self.assertAlmostEqual(
+            required["target_0.999"]["links_5"]
+            ["required_per_link"], 0.99980, places=4)
+        self.assertAlmostEqual(
+            required["target_0.999"]["links_5"]
+            ["downtime_hours_per_link_year"], 1.753, places=2)
+        # One assumed 99% weak link caps four assumed 99.99%
+        # links at about 98.96%; duplicating the weak link in
+        # parallel lifts the chain to about 99.95%.
+        weak = result["weak_link_chain"]
+        self.assertAlmostEqual(weak["end_to_end"], 0.9896, places=3)
+        self.assertAlmostEqual(
+            weak["cap_if_strong_links_were_perfect"], 0.99, places=6)
+        self.assertAlmostEqual(
+            weak["end_to_end_with_weak_link_duplicated"],
+            0.9995, places=3)
+        with self.assertRaises(ValueError):
+            series_chain_availability_sensitivity(
+                assumed_per_link_availabilities=(1.0,))
+        with self.assertRaises(ValueError):
+            series_chain_availability_sensitivity(
+                assumed_link_counts=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

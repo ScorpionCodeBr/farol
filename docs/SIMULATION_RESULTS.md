@@ -3075,3 +3075,75 @@ apresentado como mapa de onde uma posição pode ser obtida, e
 metas de fase vinculam a contagem de que o serviço realmente
 precisa, com um transmissor de sobra acima do mínimo onde
 checagem de integridade é prometida.
+
+## Series-chain availability / Disponibilidade da cadeia em série
+
+Exact arithmetic under stated premises, not a claim about any
+real service: a delivered position needs every link in series
+at once -- transmitters up, time synchronisation, assistance
+or backhaul, site power, receiver software -- so under an
+assumed independence premise the end-to-end availability is
+the product of the per-link availabilities. No value states
+any real link, chain or requirement.
+
+Aritmética exata sob premissas declaradas, não afirmação sobre
+serviço real algum: posição entregue precisa de todos os elos
+em série ao mesmo tempo — transmissores no ar, sincronização
+de tempo, assistência ou enlace de retorno, energia do sítio,
+programa do receptor —, logo sob premissa assumida de
+independência a disponibilidade de ponta a ponta é o produto
+das disponibilidades por elo. Nenhum valor afirma elo, cadeia
+ou exigência reais.
+
+| Assumed per link / Assumido por elo | 1 link / 1 elo | 3 links / 3 elos | 5 links / 5 elos | 8 links / 8 elos | 10 links / 10 elos |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 99% | 99.00% / 99,00% | 97.03% / 97,03% | 95.10% / 95,10% | 92.27% / 92,27% | 90.44% / 90,44% |
+| 99.9% / 99,9% | 99.90% / 99,90% | 99.70% / 99,70% | 99.50% / 99,50% | 99.20% / 99,20% | 99.00% / 99,00% |
+| 99.99% / 99,99% | 99.99% / 99,99% | 99.97% / 99,97% | 99.95% / 99,95% | 99.92% / 99,92% | 99.90% / 99,90% |
+
+Five assumed links at an assumed 99.9% each deliver about
+99.50% end to end -- about 43.7 hours a year down, five times
+the single-link figure -- and five at an assumed 99% deliver
+about 95.10%, about 429.3 hours a year. An assumed 99.9%
+end-to-end target over five equal links forces each link to
+about 99.980%, a downtime budget of about 1.75 hours per link
+per year (over ten equal links, about 99.990% and about
+0.88 hours). One assumed 99% weak link caps four assumed
+99.99% links at about 98.96% (about 91.1 hours a year):
+perfecting the strong links gains at most about 3.5 hours a
+year, while duplicating the weak link in parallel lifts the
+chain to about 99.95% (about 4.4 hours a year). Correlated
+failures make the product optimistic, so it is a ceiling, not
+a promise.
+
+Cinco elos assumidos a 99,9% assumidos cada entregam cerca de
+99,50% de ponta a ponta — cerca de 43,7 horas por ano fora,
+cinco vezes o valor de um elo só — e cinco a 99% assumidos
+entregam cerca de 95,10%, cerca de 429,3 horas por ano. Meta
+assumida de 99,9% de ponta a ponta sobre cinco elos iguais
+força cada elo a cerca de 99,980%, orçamento de
+indisponibilidade de cerca de 1,75 hora por elo por ano
+(sobre dez elos iguais, cerca de 99,990% e cerca de
+0,88 hora). Um elo fraco assumido de 99% limita quatro elos
+assumidos de 99,99% a cerca de 98,96% (cerca de 91,1 horas
+por ano): aperfeiçoar os elos fortes ganha no máximo cerca
+de 3,5 horas por ano, enquanto duplicar o elo fraco em
+paralelo eleva a cadeia a cerca de 99,95% (cerca de
+4,4 horas por ano). Falhas correlacionadas tornam o produto
+otimista, logo ele é teto, não promessa.
+
+Reading: availability is a chain, and the weakest link is the
+service. Consequences for the plan: every availability claim
+inventories the series chain link by link, declares the
+per-link downtime budget against the end-to-end target,
+duplicates or removes the weakest link before polishing the
+strong ones, and reports measured end-to-end availability
+separately from any single link's figure.
+
+Leitura: disponibilidade é cadeia, e o elo mais fraco é o
+serviço. Consequências para o plano: toda afirmação de
+disponibilidade inventaria a cadeia em série elo a elo,
+declara o orçamento de indisponibilidade por elo contra a
+meta de ponta a ponta, duplica ou elimina o elo mais fraco
+antes de polir os fortes e reporta a disponibilidade de
+ponta a ponta medida separada do valor de qualquer elo só.

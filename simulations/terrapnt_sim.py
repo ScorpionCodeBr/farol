@@ -8359,6 +8359,97 @@ def signal_coverage_vs_fix_coverage_sensitivity(
         and 0.95 in assumed_target_probabilities else None,
     }
 
+def series_chain_availability_sensitivity(
+    assumed_per_link_availabilities: tuple[float, ...] = (
+        0.99, 0.999, 0.9999),
+    assumed_link_counts: tuple[int, ...] = (1, 3, 5, 8, 10),
+    assumed_end_to_end_targets: tuple[float, ...] = (0.99, 0.999),
+    assumed_weak_link_availability: float = 0.99,
+    assumed_strong_link_availability: float = 0.9999,
+    assumed_strong_link_count: int = 4,
+) -> dict[str, object]:
+    """End-to-end availability is a product, not a headline link.
+
+    Exact arithmetic under stated premises, not a claim about any
+    real service: a delivered position needs every link in series
+    at once -- transmitters up, time synchronisation, assistance
+    or backhaul, site power, receiver software -- so under an
+    assumed independence premise the end-to-end availability is
+    the product of the per-link availabilities. Five assumed
+    links at an assumed 99.9% each deliver about 99.50% end to
+    end, not 99.9%, and five at an assumed 99% deliver about
+    95.10%. Meeting an assumed end-to-end target with equal links
+    forces each link far above the target, and one weak link caps
+    the whole chain near its own value however strong the rest
+    are; duplicating the weak link in parallel, not polishing the
+    strong ones, is what lifts the chain. Correlated failures make
+    the product optimistic, which is why the chain inventory and
+    the per-link budget belong beside any availability claim. No
+    value states any real link, chain or requirement.
+    """
+    for availability in assumed_per_link_availabilities:
+        if not 0.0 < availability < 1.0:
+            raise ValueError(
+                "per-link availability must lie strictly "
+                "between 0 and 1")
+    for target in assumed_end_to_end_targets:
+        if not 0.0 < target < 1.0:
+            raise ValueError(
+                "end-to-end target must lie strictly "
+                "between 0 and 1")
+    for count in assumed_link_counts:
+        if count < 1:
+            raise ValueError("link count must be at least 1")
+    if not 0.0 < assumed_weak_link_availability < 1.0:
+        raise ValueError("weak-link availability out of range")
+    if not 0.0 < assumed_strong_link_availability < 1.0:
+        raise ValueError("strong-link availability out of range")
+    if assumed_strong_link_count < 1:
+        raise ValueError("strong-link count must be at least 1")
+
+    rows = {}
+    for availability in assumed_per_link_availabilities:
+        rows[f"per_link_{availability:.4f}"] = {
+            f"links_{count}": {
+                "end_to_end": round(availability ** count, 6),
+                "downtime_hours_per_year": round(
+                    (1.0 - availability ** count) * 8_760.0, 2),
+            }
+            for count in assumed_link_counts
+        }
+    required = {}
+    for target in assumed_end_to_end_targets:
+        required[f"target_{target:.3f}"] = {
+            f"links_{count}": {
+                "required_per_link": round(
+                    target ** (1.0 / count), 6),
+                "downtime_hours_per_link_year": round(
+                    (1.0 - target ** (1.0 / count)) * 8_760.0, 3),
+            }
+            for count in assumed_link_counts
+            if count > 1
+        }
+    strong = assumed_strong_link_availability ** (
+        assumed_strong_link_count)
+    weak_chain = strong * assumed_weak_link_availability
+    duplicated_weak = 1.0 - (
+        1.0 - assumed_weak_link_availability) ** 2
+    return {
+        "by_assumed_per_link_availability": rows,
+        "required_per_link_by_assumed_target": required,
+        "weak_link_chain": {
+            "end_to_end": round(weak_chain, 6),
+            "downtime_hours_per_year": round(
+                (1.0 - weak_chain) * 8_760.0, 2),
+            "cap_if_strong_links_were_perfect": round(
+                assumed_weak_link_availability, 6),
+            "end_to_end_with_weak_link_duplicated": round(
+                strong * duplicated_weak, 6),
+            "downtime_hours_per_year_duplicated": round(
+                (1.0 - strong * duplicated_weak) * 8_760.0, 2),
+        },
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -8506,6 +8597,8 @@ def run_all() -> dict[str, object]:
             coverage_diminishing_returns_sensitivity(),
         "signal_coverage_vs_fix_coverage_sensitivity":
             signal_coverage_vs_fix_coverage_sensitivity(),
+        "series_chain_availability_sensitivity":
+            series_chain_availability_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
