@@ -7624,6 +7624,51 @@ def sequential_peeking_sensitivity(
     }
 
 
+def empirical_percentile_uncertainty_sensitivity(
+    assumed_percentiles: tuple[float, ...] = (0.80, 0.95, 0.99),
+    assumed_sample_sizes: tuple[int, ...] = (20, 50, 100, 300, 1000),
+    assumed_confidence: float = 0.95,
+) -> dict[str, object]:
+    """Empirical percentile uncertainty: a percentile is a count.
+
+    Exact binomial arithmetic under stated premises, not a claim
+    about any real pilot: for a true percentile p and n independent
+    assumed samples, the number of samples above the true
+    percentile is binomial with mean n(1-p), so the chance that no
+    sample exceeds it -- the sample maximum sitting below the true
+    percentile -- is p^n, and the relative standard deviation of
+    the exceedance count is sqrt(p / (n(1-p))). The smallest n for
+    which the sample maximum bounds the true percentile at assumed
+    confidence is ceil(ln(1-confidence) / ln(p)). No value states
+    any real error distribution or pilot size.
+    """
+    if not 0 < assumed_confidence < 1:
+        raise ValueError("confidence must be in (0, 1)")
+    rows = {}
+    for p in assumed_percentiles:
+        if not 0 < p < 1:
+            raise ValueError("percentile must be in (0, 1)")
+        by_n = {}
+        for n in assumed_sample_sizes:
+            if n < 1:
+                raise ValueError("sample size must be at least 1")
+            by_n[str(n)] = {
+                "probability_no_sample_above_true_percentile": round(p ** n, 6),
+                "expected_samples_above": round(n * (1 - p), 4),
+                "relative_sd_of_exceedance_count": round(
+                    math.sqrt(p / (n * (1 - p))), 6),
+            }
+        rows[str(p)] = {
+            "min_sample_for_maximum_to_bound_at_confidence": math.ceil(
+                math.log(1 - assumed_confidence) / math.log(p)),
+            "by_assumed_sample_size": by_n,
+        }
+    return {
+        "assumed_confidence": assumed_confidence,
+        "by_assumed_percentile": rows,
+    }
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -7751,6 +7796,8 @@ def run_all() -> dict[str, object]:
             regression_to_mean_sensitivity(),
         "alert_base_rate_sensitivity": alert_base_rate_sensitivity(),
         "sequential_peeking_sensitivity": sequential_peeking_sensitivity(),
+        "empirical_percentile_uncertainty_sensitivity":
+            empirical_percentile_uncertainty_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

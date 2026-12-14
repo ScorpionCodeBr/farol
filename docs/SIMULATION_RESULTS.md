@@ -2314,3 +2314,61 @@ parada e gasto de significância antes da primeira coleta;
 resultado intermediário sem essa regra é exploração declarada,
 nunca critério de avanço, e parar cedo por sucesso sem correção
 conta como aprovação não demonstrada.
+
+## Empirical percentile uncertainty / Incerteza do percentil empírico
+
+Premises (assumed, not measured): for a true percentile p and n
+independent assumed samples, the number of samples above the true
+percentile is binomial with mean n(1-p). The chance that no sample
+exceeds it -- the sample maximum below the true percentile -- is
+p^n, and the relative standard deviation of the exceedance count
+is sqrt(p / (n(1-p))). No value states any real error distribution
+or pilot size.
+
+Premissas (assumidas, não medidas): para um percentil verdadeiro p
+e n amostras assumidas independentes, o número de amostras acima
+do percentil verdadeiro é binomial com média n(1-p). A chance de
+nenhuma amostra passar dele — o máximo amostral abaixo do
+percentil verdadeiro — é p^n, e o desvio-padrão relativo da
+contagem de excedências é sqrt(p / (n(1-p))). Nenhum valor afirma
+distribuição de erro ou tamanho de piloto reais.
+
+| Assumed percentile / Percentil assumido | Assumed samples / Amostras assumidas | Chance no sample exceeds it / Chance de nenhuma amostra passar | Expected above / Esperadas acima | Relative SD of exceedance count / DP relativo da contagem |
+| ---: | ---: | ---: | ---: | ---: |
+| P80 | 20 | 1.2% | 4 | 44.7% |
+| P80 | 100 | ~0% | 20 | 20.0% |
+| P95 | 20 | 35.8% | 1 | 97.5% |
+| P95 | 50 | 7.7% | 2.5 | 61.6% |
+| P95 | 100 | 0.6% | 5 | 43.6% |
+| P95 | 300 | ~0% | 15 | 25.2% |
+| P99 | 100 | 36.6% | 1 | 99.5% |
+| P99 | 300 | 4.9% | 3 | 57.5% |
+| P99 | 1000 | ~0% | 10 | 31.5% |
+
+A P95 read off 20 assumed samples is mostly the largest one or two
+observations: about 35.8% of such pilots never sample above the
+true P95 at all, and a P99 from 100 assumed samples misses it
+about 36.6% of the time. Merely for the sample maximum to bound
+the percentile at assumed 95% confidence takes at least 14
+samples for the P80, 59 for the P95 and 299 for the P99.
+
+Um P95 lido de 20 amostras assumidas é quase só a maior observação
+ou as duas maiores: cerca de 35,8% desses pilotos nunca amostram
+acima do P95 verdadeiro, e um P99 de 100 amostras assumidas o
+perde cerca de 36,6% das vezes. Só para o máximo amostral limitar
+o percentil com confiança assumida de 95% são necessárias pelo
+menos 14 amostras para o P80, 59 para o P95 e 299 para o P99.
+
+Reading: a percentile without its exceedance count is a small
+number wearing a precise costume. Consequences for the plan:
+every published percentile declares n per stratum, expected and
+observed samples above it and a confidence interval; a percentile
+whose exceedance count is too small is declared exploration,
+never an advancement criterion.
+
+Leitura: percentil sem a contagem de excedências é número pequeno
+vestido de precisão. Consequências para o plano: todo percentil
+publicado declara n por estrato, amostras esperadas e observadas
+acima dele e intervalo de confiança; percentil com contagem de
+excedência pequena demais é exploração declarada, nunca critério
+de avanço.

@@ -73,6 +73,7 @@ from terrapnt_sim import (
     regression_to_mean_sensitivity,
     alert_base_rate_sensitivity,
     sequential_peeking_sensitivity,
+    empirical_percentile_uncertainty_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3584,6 +3585,41 @@ class TimingAndPlanningTests(unittest.TestCase):
             sequential_peeking_sensitivity(assumed_alpha=0.0)
         with self.assertRaises(ValueError):
             sequential_peeking_sensitivity(assumed_looks=(0,))
+
+
+    def test_empirical_percentile_is_a_small_count(self):
+        result = empirical_percentile_uncertainty_sensitivity()
+        rows = result["by_assumed_percentile"]
+        # Assumed P95 from 20 assumed samples: about a 35.8% chance
+        # no sample exceeds the true P95, one expected above it.
+        p95 = rows["0.95"]["by_assumed_sample_size"]
+        self.assertAlmostEqual(
+            p95["20"]["probability_no_sample_above_true_percentile"],
+            0.358486, places=6)
+        self.assertAlmostEqual(p95["20"]["expected_samples_above"], 1.0)
+        self.assertAlmostEqual(
+            p95["100"]["relative_sd_of_exceedance_count"],
+            0.435890, places=6)
+        # Assumed P99 from 100 assumed samples still has about a
+        # 36.6% chance the maximum sits below the true P99.
+        p99 = rows["0.99"]["by_assumed_sample_size"]
+        self.assertAlmostEqual(
+            p99["100"]["probability_no_sample_above_true_percentile"],
+            0.366032, places=6)
+        # Minimum n for the maximum to bound the percentile at
+        # assumed 95% confidence: 14 / 59 / 299.
+        self.assertEqual(
+            rows["0.8"]["min_sample_for_maximum_to_bound_at_confidence"], 14)
+        self.assertEqual(
+            rows["0.95"]["min_sample_for_maximum_to_bound_at_confidence"], 59)
+        self.assertEqual(
+            rows["0.99"]["min_sample_for_maximum_to_bound_at_confidence"], 299)
+        with self.assertRaises(ValueError):
+            empirical_percentile_uncertainty_sensitivity(
+                assumed_percentiles=(1.0,))
+        with self.assertRaises(ValueError):
+            empirical_percentile_uncertainty_sensitivity(
+                assumed_sample_sizes=(0,))
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):
