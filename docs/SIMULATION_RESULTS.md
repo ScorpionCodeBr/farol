@@ -3704,3 +3704,83 @@ por classe de falha, média e coeficiente de variação
 média, e dimensiona equipes/utilização já com o fator de
 variabilidade; MTTR médio sem dispersão é manchete, não
 serviço.
+
+## Inspection detection delay / Atraso de detecção por inspeção
+
+Exact arithmetic under stated premises, not a claim about
+any real site, monitor or fault. An assumed fault occurs
+uniformly inside an assumed inspection interval of T days
+and each assumed inspection detects it independently with
+assumed probability q, so mean detection delay is
+T * (1/q - 1/2): T/2 with perfect detection, plus one
+whole extra interval per missed inspection. Faults
+clustered just after an inspection, inspections skipped
+in bad weather and detection probability that depends on
+fault class break the premises and worsen the delay, so
+this is a floor, not a promise. No value states any real
+interval, detection probability, MTBF, repair time or
+requirement.
+
+Aritmética exata sob premissas declaradas, não afirmação
+sobre sítio, monitor ou falha reais. Falha assumida
+ocorrendo uniformemente num intervalo de inspeção
+assumido de T dias e cada inspeção assumida detectando
+independentemente com probabilidade assumida q dão atraso
+médio de detecção T × (1/q − 1/2): T/2 com detecção
+perfeita, mais um intervalo inteiro por inspeção que não
+vê a falha. Falhas agrupadas logo após a inspeção,
+inspeções puladas por clima e probabilidade de detecção
+dependente da classe de falha quebram as premissas e
+pioram o atraso, logo isto é piso, não promessa. Nenhum
+valor afirma intervalo, probabilidade de detecção, MTBF,
+reparo ou exigência reais.
+
+Assumed MTBF of 365 days and assumed mean repair of
+7 days throughout. / MTBF assumido de 365 dias e reparo
+médio assumido de 7 dias em toda a tabela.
+
+| Assumed inspection interval / Intervalo de inspeção assumido | Mean detection delay at assumed q = 1 / 0.9 / 0.5 / Atraso médio de detecção com q assumido de 1 / 0,9 / 0,5 | Availability at assumed q = 1 / 0.9 / 0.5 / Disponibilidade com q assumido de 1 / 0,9 / 0,5 |
+| --- | ---: | ---: |
+| 1 day / 1 dia | 0.50 / about 0.61 / 1.50 days / 0,50 / cerca de 0,61 / 1,50 dias | about 97.99% / 97.96% / 97.72% / cerca de 97,99% / 97,96% / 97,72% |
+| 7 days / 7 dias | 3.50 / about 4.28 / 10.50 days / 3,50 / cerca de 4,28 / 10,50 dias | about 97.20% / 97.00% / 95.43% / cerca de 97,20% / 97,00% / 95,43% |
+| 30 days / 30 dias | 15.00 / about 18.33 / 45.00 days / 15,00 / cerca de 18,33 / 45,00 dias | about 94.32% / 93.51% / 87.53% / cerca de 94,32% / 93,51% / 87,53% |
+| 90 days / 90 dias | 45.00 / 55.00 / 135.00 days / 45,00 / 55,00 / 135,00 dias | about 87.53% / 85.48% / 71.99% / cerca de 87,53% / 85,48% / 71,99% |
+
+At assumed monthly inspection, mean detection delay is
+15.00 days even with perfect detection, about 18.33 days
+at assumed q = 0.9 and 45.00 days at assumed q = 0.5 --
+detection alone exceeds the assumed 7-day mean repair, so
+availability falls to about 94.32% / 87.53% before any
+queue, travel or repair inefficiency. Holding mean delay
+at or below an assumed 1-day target caps the interval at
+2.00 days with q = 1, about 1.64 days at assumed q = 0.9
+and about 0.67 day at assumed q = 0.5.
+
+Com inspeção mensal assumida, o atraso médio de detecção
+é de 15,00 dias mesmo com detecção perfeita, cerca de
+18,33 dias com q assumido de 0,9 e 45,00 dias com q
+assumido de 0,5 — só a detecção já supera o reparo médio
+assumido de 7 dias, logo a disponibilidade cai para cerca
+de 94,32%/87,53% antes de qualquer fila, deslocamento ou
+ineficiência de conserto. Manter o atraso médio em no
+máximo meta assumida de 1 dia limita o intervalo a 2,00
+dias com q = 1, cerca de 1,64 dia com q assumido de 0,9 e
+cerca de 0,67 dia com q assumido de 0,5.
+
+Reading: an undetected fault is downtime that no repair
+statistic sees. Consequences for the plan: every
+repair-time/availability claim declares, per site and
+fault class, whether detection is continuous or by
+inspection, the interval, the measured per-inspection
+detection probability and the resulting mean delay
+separated from queue, travel and repair; MTTR that starts
+only when someone notices is a headline, not a service.
+
+Leitura: falha não detectada é indisponibilidade que
+nenhuma estatística de reparo vê. Consequências para o
+plano: toda afirmação de tempo de reparo/disponibilidade
+declara, por classe de sítio e de falha, se a detecção é
+contínua ou por inspeção, o intervalo, a probabilidade de
+detecção medida por inspeção e o atraso médio resultante
+separado de fila, deslocamento e conserto; MTTR que
+começa só quando alguém percebe é manchete, não serviço.

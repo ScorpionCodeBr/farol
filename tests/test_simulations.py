@@ -93,6 +93,7 @@ from terrapnt_sim import (
     depot_travel_time_sensitivity,
     first_time_fix_sensitivity,
     repair_time_variability_sensitivity,
+    inspection_detection_delay_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4354,6 +4355,51 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             repair_time_variability_sensitivity(
                 assumed_utilisations=(1.0,))
+
+    def test_inspection_delay_latent_fault_waits(self):
+        result = inspection_detection_delay_sensitivity()
+        rows = result["detection_delay_by_assumed_probability"]
+        # Assumed monthly inspection: mean detection delay is
+        # 15.00 days even with perfect detection, about 18.33
+        # at assumed q=0.9 and 45.00 at assumed q=0.5 -- more
+        # than the assumed 7-day mean repair itself.
+        for q, delay in (("1.00", 15.0), ("0.90", 18.3333),
+                         ("0.50", 45.0)):
+            self.assertAlmostEqual(
+                rows[f"detection_probability_{q}"]["by_interval"][
+                    "interval_30_days"]["mean_detection_delay_days"],
+                delay, places=3)
+        # Assumed MTBF 365 days + assumed 7-day repair:
+        # availability about 97.99% daily/perfect, about
+        # 94.32% monthly/perfect, about 87.53% monthly at
+        # assumed q=0.5 and about 71.99% quarterly at q=0.5.
+        self.assertAlmostEqual(
+            rows["detection_probability_1.00"]["by_interval"][
+                "interval_1_days"]["availability"], 0.9799, places=3)
+        self.assertAlmostEqual(
+            rows["detection_probability_1.00"]["by_interval"][
+                "interval_30_days"]["availability"], 0.9432, places=3)
+        self.assertAlmostEqual(
+            rows["detection_probability_0.50"]["by_interval"][
+                "interval_30_days"]["availability"], 0.8753, places=3)
+        self.assertAlmostEqual(
+            rows["detection_probability_0.50"]["by_interval"][
+                "interval_90_days"]["mean_detection_delay_days"],
+            135.0, places=6)
+        # Assumed 1-day mean-detection target caps the
+        # interval at 2.00 / about 1.64 / about 0.67 days.
+        for q, cap in (("1.00", 2.0), ("0.90", 1.6364),
+                       ("0.50", 0.6667)):
+            self.assertAlmostEqual(
+                rows[f"detection_probability_{q}"][
+                    "max_interval_for_detection_target_days"],
+                cap, places=3)
+        with self.assertRaises(ValueError):
+            inspection_detection_delay_sensitivity(
+                assumed_detection_probabilities=(0.0,))
+        with self.assertRaises(ValueError):
+            inspection_detection_delay_sensitivity(
+                assumed_inspection_intervals_days=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

@@ -8971,6 +8971,79 @@ def repair_time_variability_sensitivity(
     return {"queue_wait_by_assumed_service_cv": rows}
 
 
+def inspection_detection_delay_sensitivity(
+    assumed_inspection_intervals_days: tuple[float, ...] = (
+        1.0, 7.0, 30.0, 90.0),
+    assumed_detection_probabilities: tuple[float, ...] = (
+        1.0, 0.9, 0.5),
+    assumed_mtbf_days: float = 365.0,
+    assumed_mean_repair_days: float = 7.0,
+    assumed_mean_detection_target_days: float = 1.0,
+) -> dict[str, object]:
+    """A latent fault waits for the next inspection, not repair.
+
+    Exact arithmetic under stated premises, not a claim about
+    any real site, monitor or fault. An assumed fault occurs
+    uniformly inside an assumed inspection interval of T days
+    and each assumed inspection detects it independently with
+    assumed probability q, so mean detection delay is
+    T * (1/q - 1/2): T/2 with perfect detection, plus one
+    whole extra interval per missed inspection. At assumed
+    monthly inspection (T = 30 days) mean detection delay is
+    15.00 days with q = 1, about 18.33 days at assumed
+    q = 0.9 and 45.00 days at assumed q = 0.5 -- detection
+    alone exceeds an assumed 7-day mean repair. With assumed
+    MTBF of 365 days and that assumed repair, availability
+    MTBF / (MTBF + delay + repair) is about 97.99% at assumed
+    daily inspection with q = 1, about 94.32% monthly and
+    about 87.53% monthly at assumed q = 0.5; assumed
+    quarterly inspection at q = 0.5 gives 135.00 days mean
+    delay and about 71.99%. Holding mean detection delay at
+    or below an assumed 1-day target caps the interval at
+    2.00 days with q = 1, about 1.64 days at assumed q = 0.9
+    and about 0.67 day at assumed q = 0.5, so continuous
+    monitoring is the only way to make detection small.
+    Faults clustered just after an inspection, inspections
+    skipped in bad weather and detection probability that
+    depends on fault class break the premises and worsen the
+    delay, so this is a floor, not a promise. No value states
+    any real interval, detection probability, MTBF, repair
+    time or requirement.
+    """
+    for interval in assumed_inspection_intervals_days:
+        if interval <= 0.0:
+            raise ValueError("inspection interval must be positive")
+    for probability in assumed_detection_probabilities:
+        if not 0.0 < probability <= 1.0:
+            raise ValueError("detection probability must be in (0, 1]")
+    if assumed_mtbf_days <= 0.0:
+        raise ValueError("MTBF must be positive")
+    if assumed_mean_repair_days < 0.0:
+        raise ValueError("mean repair must be non-negative")
+    if assumed_mean_detection_target_days <= 0.0:
+        raise ValueError("detection target must be positive")
+    rows = {}
+    for probability in assumed_detection_probabilities:
+        factor = 1.0 / probability - 0.5
+        by_interval = {}
+        for interval in assumed_inspection_intervals_days:
+            delay = interval * factor
+            by_interval[f"interval_{interval:g}_days"] = {
+                "mean_detection_delay_days": round(delay, 6),
+                "availability": round(
+                    assumed_mtbf_days / (assumed_mtbf_days + delay
+                                         + assumed_mean_repair_days), 6),
+            }
+        rows[f"detection_probability_{probability:.2f}"] = {
+            "expected_missed_inspections": round(
+                (1.0 - probability) / probability, 6),
+            "by_interval": by_interval,
+            "max_interval_for_detection_target_days": round(
+                assumed_mean_detection_target_days / factor, 6),
+        }
+    return {"detection_delay_by_assumed_probability": rows}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -9131,6 +9204,8 @@ def run_all() -> dict[str, object]:
             first_time_fix_sensitivity(),
         "repair_time_variability_sensitivity":
             repair_time_variability_sensitivity(),
+        "inspection_detection_delay_sensitivity":
+            inspection_detection_delay_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
