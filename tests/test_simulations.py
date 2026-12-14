@@ -104,6 +104,7 @@ from terrapnt_sim import (
     no_fault_found_sensitivity,
     cannibalization_sensitivity,
     maintenance_induced_failure_sensitivity,
+    deferred_maintenance_backlog_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -4931,6 +4932,56 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             maintenance_induced_failure_sensitivity(
                 assumed_verification_catch_fraction=1.5)
+
+    def test_deferred_maintenance_backlog_never_clears_at_parity(self):
+        block = deferred_maintenance_backlog_sensitivity()[
+            "deferred_maintenance_backlog"]
+        by_cap = block["by_assumed_capacity"]
+        # Capacity 10% below arrivals grows the backlog by the
+        # shortfall every year; the wait grows with it.
+        short = by_cap["capacity_45_per_year"]
+        self.assertAlmostEqual(short["backlog_after_1_year"], 15.0)
+        self.assertAlmostEqual(short["backlog_after_5_years"], 35.0)
+        self.assertAlmostEqual(
+            short["wait_days_joining_after_5_years"], 283.889,
+            places=3)
+        self.assertIsNone(short["years_to_clear_initial_backlog"])
+        # Capacity exactly equal to arrivals freezes the backlog
+        # and its wait forever; it clears nothing.
+        parity = by_cap["capacity_50_per_year"]
+        self.assertAlmostEqual(parity["backlog_after_5_years"], 10.0)
+        self.assertAlmostEqual(
+            parity["wait_days_joining_after_5_years"], 73.0)
+        self.assertIsNone(parity["years_to_clear_initial_backlog"])
+        # Only surplus capacity clears, in backlog/surplus years.
+        self.assertAlmostEqual(
+            by_cap["capacity_55_per_year"]
+            ["years_to_clear_initial_backlog"], 2.0)
+        self.assertAlmostEqual(
+            by_cap["capacity_60_per_year"]
+            ["years_to_clear_initial_backlog"], 1.0)
+        self.assertAlmostEqual(
+            by_cap["capacity_60_per_year"]["backlog_after_3_years"],
+            0.0)
+        # Catch-up capacity is arrivals plus backlog/horizon.
+        self.assertAlmostEqual(
+            block["capacity_to_clear_initial_in_1_year"], 60.0)
+        self.assertAlmostEqual(
+            block["capacity_to_clear_initial_in_5_years"], 52.0)
+        # A later surge must first repay five years of growth.
+        self.assertAlmostEqual(
+            short["surge_years_to_clear_after_5_years"], 2.333,
+            places=3)
+        # Deferral compounds the job's own cost.
+        self.assertAlmostEqual(
+            block["cost_multiplier_by_years_deferred"]
+            ["deferred_5_years"], 2.488, places=3)
+        with self.assertRaises(ValueError):
+            deferred_maintenance_backlog_sensitivity(
+                assumed_capacities_jobs_per_year=(0.0,))
+        with self.assertRaises(ValueError):
+            deferred_maintenance_backlog_sensitivity(
+                assumed_initial_backlog_jobs=-1.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

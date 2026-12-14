@@ -4737,3 +4737,87 @@ maior, com seu custo de tempo declarado contra o ponto de
 equilíbrio; e nenhuma afirmação de confiabilidade é aceita
 de estatísticas que não sabem dizer quantas falhas a
 própria manutenção causou.
+
+## Deferred-maintenance backlog / Backlog de manutenção diferida
+
+Exact fluid arithmetic under stated premises, not a claim
+about any real fleet or budget: jobs arrive at an assumed
+rate, crews complete an assumed capacity, and the backlog
+moves by arrivals minus capacity every year. The assumed
+baseline is an initial backlog of 10 jobs and 50 jobs
+arriving a year.
+
+Aritmética fluida exata sob premissas assumidas, sem afirmar
+nada sobre frota ou orçamento reais: serviços chegam a uma
+taxa assumida, equipes concluem uma capacidade assumida e o
+backlog se move por chegadas menos capacidade a cada ano. A
+base assumida é backlog inicial de 10 serviços e 50 serviços
+chegando por ano.
+
+| Assumed capacity (jobs/year) / Capacidade assumida (serviços/ano) | Backlog after 1/3/5 assumed years / Backlog após 1/3/5 anos assumidos | Wait joining after 5 years / Espera de quem entra após 5 anos | Years to clear initial backlog / Anos para limpar o backlog inicial |
+|---:|---:|---:|---:|
+| 40 | 20 / 40 / 60 | about 548 days / cerca de 548 dias | never / nunca |
+| 45 | 15 / 25 / 35 | about 284 days / cerca de 284 dias | never / nunca |
+| 48 | 12 / 16 / 20 | about 152 days / cerca de 152 dias | never / nunca |
+| 50 | 10 / 10 / 10 | 73 days / 73 dias | never / nunca |
+| 55 | 5 / 0 / 0 | 0 days / 0 dias | 2 |
+| 60 | 0 / 0 / 0 | 0 days / 0 dias | 1 |
+
+Capacity exactly equal to arrivals is not recovery: the
+assumed 10-job backlog and its about 73-day wait become
+permanent, and a budget that funds only arrivals funds a
+permanent backlog. Only surplus capacity clears, in
+backlog-over-surplus years: clearing the assumed initial
+backlog in an assumed 1/2/5 years requires an assumed
+60/55/52 jobs a year, so the catch-up bill is arrivals plus
+backlog over the chosen horizon, never arrivals alone.
+Postponing the surge compounds it: after an assumed 5 years
+at an assumed capacity of 45 jobs a year, an assumed surge
+capacity of 65 needs about 2.33 years just to return to
+zero, while the oldest jobs have already waited years. And
+deferral can raise the job itself: at an assumed cost
+growth of 20% per year deferred, a job done 1/2/3/5 assumed
+years late costs about 1.20/1.44/1.73/2.49 times the
+on-time job, so the backlog compounds in money as well as
+in count.
+
+Capacidade exatamente igual às chegadas não é recuperação:
+o backlog assumido de 10 serviços e sua espera de cerca de
+73 dias viram permanentes, e orçamento que financia só as
+chegadas financia um backlog permanente. Só a capacidade
+excedente limpa, em backlog sobre excedente anos: limpar o
+backlog inicial assumido em 1/2/5 anos assumidos exige
+60/55/52 serviços assumidos por ano, logo a conta da
+recuperação é chegadas mais backlog sobre o horizonte
+escolhido, nunca só as chegadas. Adiar o mutirão compõe o
+problema: após 5 anos assumidos a capacidade assumida de
+45 serviços por ano, capacidade de mutirão assumida de 65
+precisa de cerca de 2,33 anos só para voltar a zero,
+enquanto os serviços mais antigos já esperaram anos. E o
+diferimento pode encarecer o próprio serviço: com
+crescimento de custo assumido de 20% por ano diferido, um
+serviço feito 1/2/3/5 anos assumidos atrasado custa cerca
+de 1,20/1,44/1,73/2,49 vezes o serviço no prazo, logo o
+backlog compõe em dinheiro além de em contagem.
+
+Reading: deferred maintenance is a queue with an age, not a
+savings account. Consequences for the plan: every
+maintenance plan states arrivals, capacity, backlog count
+and age distribution, the wait a new job faces, the surplus
+and horizon that clear the backlog, and the cost growth of
+deferral per job class; capacity at or below arrivals is
+declared as a permanent or growing backlog, never as
+recovery; and no availability claim is accepted from a plan
+that cannot say how old its oldest deferred job is.
+
+Leitura: manutenção diferida é fila com idade, não conta
+poupança. Consequências para o plano: todo plano de
+manutenção declara chegadas, capacidade, contagem e
+distribuição de idade do backlog, a espera que um serviço
+novo enfrenta, o excedente e o horizonte que limpam o
+backlog e o crescimento de custo do diferimento por classe
+de serviço; capacidade igual ou abaixo das chegadas é
+declarada como backlog permanente ou crescente, nunca como
+recuperação; e nenhuma afirmação de disponibilidade é
+aceita de um plano que não sabe dizer a idade do seu
+serviço diferido mais antigo.

@@ -10176,6 +10176,97 @@ def maintenance_induced_failure_sensitivity(
     }
 
 
+def deferred_maintenance_backlog_sensitivity(
+    assumed_jobs_arriving_per_year: float = 50.0,
+    assumed_initial_backlog_jobs: float = 10.0,
+    assumed_capacities_jobs_per_year: tuple[float, ...] = (
+        40.0, 45.0, 48.0, 50.0, 55.0, 60.0),
+    assumed_surge_capacity_jobs_per_year: float = 65.0,
+    assumed_cost_growth_per_year_deferred: float = 0.20,
+) -> dict[str, object]:
+    """Deferred maintenance is a queue, not a savings account.
+
+    Exact fluid arithmetic under stated premises, not a claim
+    about any real fleet or budget. Jobs arrive at an assumed
+    rate and crews complete an assumed capacity, so the backlog
+    moves by arrivals minus capacity every year: from an
+    assumed initial backlog of 10 jobs and an assumed 50 jobs
+    arriving a year, an assumed capacity of 45 a year -- only
+    10% short -- leaves 15/25/35 jobs after 1/3/5 assumed
+    years, and by Little's law a job joining then waits about
+    35/45 of a year, about 284 days, before work even starts.
+    Capacity exactly equal to arrivals never clears anything:
+    the assumed 10-job backlog and its about 73-day wait are
+    permanent. Clearing takes capacity above arrivals, for as
+    long as the surplus lasts: an assumed 55 a year clears the
+    assumed backlog in 2 years, an assumed 60 in 1, and
+    clearing it in an assumed 1/2/5 years needs an assumed
+    60/55/52 jobs a year -- the catch-up bill is arrivals plus
+    backlog over the chosen horizon, never arrivals alone.
+    Waiting for a later surge does not freeze the bill: if the
+    backlog first grows for an assumed 5 years at an assumed
+    capacity of 45, an assumed surge capacity of 65 then needs
+    about 2.33 years just to return to zero, during which the
+    oldest jobs have waited years. And deferral can raise the
+    job itself: at an assumed cost growth of 20% per year
+    deferred, a job done 1/2/3/5 assumed years late costs
+    about 1.20/1.44/1.73/2.49 times the on-time job, so the
+    backlog compounds in money as well as in count. No value
+    states any real backlog, capacity or cost growth.
+    """
+    if assumed_jobs_arriving_per_year <= 0.0:
+        raise ValueError("arriving jobs must be positive")
+    if assumed_initial_backlog_jobs < 0.0:
+        raise ValueError("initial backlog must not be negative")
+    if assumed_surge_capacity_jobs_per_year <= 0.0:
+        raise ValueError("surge capacity must be positive")
+    if assumed_cost_growth_per_year_deferred < 0.0:
+        raise ValueError("cost growth must not be negative")
+    arrivals = assumed_jobs_arriving_per_year
+    initial = assumed_initial_backlog_jobs
+    surge = assumed_surge_capacity_jobs_per_year
+    growth = assumed_cost_growth_per_year_deferred
+    rows = {}
+    for capacity in assumed_capacities_jobs_per_year:
+        if capacity <= 0.0:
+            raise ValueError("capacity must be positive")
+        net = arrivals - capacity
+        backlog = {
+            years: max(0.0, initial + net * years)
+            for years in (1, 3, 5)
+        }
+        rows[f"capacity_{capacity:g}_per_year"] = {
+            "net_backlog_change_per_year": round(net, 6),
+            "backlog_after_1_year": round(backlog[1], 6),
+            "backlog_after_3_years": round(backlog[3], 6),
+            "backlog_after_5_years": round(backlog[5], 6),
+            "wait_days_joining_after_5_years": round(
+                backlog[5] / capacity * 365.0, 6),
+            "years_to_clear_initial_backlog": (
+                round(initial / (capacity - arrivals), 6)
+                if capacity > arrivals else None),
+            "surge_years_to_clear_after_5_years": (
+                round(backlog[5] / (surge - arrivals), 6)
+                if surge > arrivals else None),
+        }
+    return {
+        "deferred_maintenance_backlog": {
+            "by_assumed_capacity": rows,
+            "capacity_to_clear_initial_in_1_year": round(
+                arrivals + initial / 1.0, 6),
+            "capacity_to_clear_initial_in_2_years": round(
+                arrivals + initial / 2.0, 6),
+            "capacity_to_clear_initial_in_5_years": round(
+                arrivals + initial / 5.0, 6),
+            "cost_multiplier_by_years_deferred": {
+                f"deferred_{years}_years": round(
+                    (1.0 + growth) ** years, 6)
+                for years in (1, 2, 3, 5)
+            },
+        }
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10358,6 +10449,8 @@ def run_all() -> dict[str, object]:
             cannibalization_sensitivity(),
         "maintenance_induced_failure_sensitivity":
             maintenance_induced_failure_sensitivity(),
+        "deferred_maintenance_backlog_sensitivity":
+            deferred_maintenance_backlog_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
