@@ -4464,3 +4464,105 @@ retorno de NFF contra o de reparo, dias de bancada por
 remoção e se unidades NFF esperam atrás de reparos reais;
 taxas de falha são estimadas de falhas confirmadas, nunca
 só de contagens de remoção.
+
+## Phantom inventory and recorded stock / Estoque fantasma e estoque registrado
+
+Exact binomial/Poisson arithmetic under stated premises, not
+a claim about any real store, record system or fleet. Demand
+off the shelf is assumed Poisson with assumed mean mu = rate
+x turnaround/365 (about 4.11 at an assumed 50 failures a
+year and assumed 30-day turnaround), and each of an assumed
+8 recorded units is independently actually present and
+usable with assumed probability 1-q, so usable stock is
+binomial and delivered service is its expectation over the
+Poisson service curve. No value states any real phantom
+rate, stock level or requirement.
+
+Aritmética exata binomial/Poisson sob premissas declaradas,
+não afirmação sobre almoxarifado, sistema de registro ou
+frota reais. A demanda fora da prateleira é assumida Poisson
+com média assumida mu = taxa x prazo/365 (cerca de 4,11 com
+50 falhas por ano assumidas e prazo assumido de 30 dias), e
+cada uma de 8 unidades registradas assumidas está de fato
+presente e utilizável, independentemente, com probabilidade
+assumida 1-q, logo o estoque utilizável é binomial e o
+serviço entregue é sua esperança sobre a curva de serviço
+de Poisson. Nenhum valor afirma taxa fantasma, nível de
+estoque ou exigência reais.
+
+| Assumed phantom fraction q / Fração fantasma assumida q | Expected usable units of 8 recorded / Unidades utilizáveis esperadas de 8 registradas | At least one phantom / Pelo menos uma fantasma | Delivered service / Serviço entregue | Expected backorders / Faltas esperadas | Recorded units for assumed 95% / Unidades registradas para 95% assumidos |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 / 0 | 8.0 / 8,0 | 0% / 0% | about 97.5% / cerca de 97,5% | about 0.04 / cerca de 0,04 | 8 units / 8 unidades |
+| 0.05 / 0,05 | 7.6 / 7,6 | about 33.7% / cerca de 33,7% | about 96.0% / cerca de 96,0% | about 0.07 / cerca de 0,07 | 8 units / 8 unidades |
+| 0.10 / 0,10 | 7.2 / 7,2 | about 57.0% / cerca de 57,0% | about 93.9% / cerca de 93,9% | about 0.11 / cerca de 0,11 | 9 units / 9 unidades |
+| 0.20 / 0,20 | 6.4 / 6,4 | about 83.2% / cerca de 83,2% | about 88.2% / cerca de 88,2% | about 0.22 / cerca de 0,22 | 10 units / 10 unidades |
+| 0.30 / 0,30 | 5.6 / 5,6 | about 94.2% / cerca de 94,2% | about 80.2% / cerca de 80,2% | about 0.41 / cerca de 0,41 | 12 units / 12 unidades |
+| 0.50 / 0,50 | 4.0 / 4,0 | about 99.6% / cerca de 99,6% | about 58.1% / cerca de 58,1% | about 1.03 / cerca de 1,03 | 17 units / 17 unidades |
+
+Assumed premises behind the table: 50 failures a year,
+30-day mean repair turnaround, 8 recorded units. The
+assumed 95% target survives only up to assumed q of about
+0.075 on the recorded 8: one phantom unit in thirteen
+spends the whole margin the eighth unit bought, and at
+assumed q of 0.10 the shelf already delivers about 93.9%
+while the record still reads 8. Buying recorded units back
+to the target takes 8/9/10/12/17 recorded units at assumed
+q of 0.05/0.10/0.20/0.30/0.50 -- at q of 0.50 more than
+double the shelf is bought to stand still, and the phantom
+half still falsifies every reorder point, audit and rate
+computed from the record.
+
+Premissas assumidas por trás da tabela: 50 falhas por ano,
+prazo médio de reparo de 30 dias, 8 unidades registradas.
+A meta assumida de 95% sobrevive só até q assumido de cerca
+de 0,075 nas 8 registradas: uma unidade fantasma em treze
+gasta toda a margem que a oitava unidade comprou, e com q
+assumido de 0,10 a prateleira já entrega cerca de 93,9%
+enquanto o registro continua lendo 8. Comprar unidades
+registradas de volta à meta pede 8/9/10/12/17 unidades
+registradas com q assumido de 0,05/0,10/0,20/0,30/0,50 --
+com q de 0,50 compra-se mais que o dobro da prateleira
+para ficar no mesmo lugar, e a metade fantasma segue
+falsificando todo ponto de reposição, auditoria e taxa
+calculados do registro.
+
+Counting is the cheaper instrument but a weak one at small
+scale: checking all 8 recorded units detects at least one
+phantom with probability only about 33.7% at assumed q of
+0.05 and 57.0% at 0.10, so a clean count of a small shelf
+is weak evidence of clean records; assumed counts of 20/50
+recorded units detect about 64.2%/92.3% at q of 0.05 and
+about 87.8%/99.5% at q of 0.10. Accuracy of the record is
+therefore a measured quantity with a sample size, not a
+property a small clean count can certify.
+
+Contar é o instrumento mais barato, mas fraco em escala
+pequena: conferir as 8 unidades registradas detecta pelo
+menos uma fantasma com probabilidade de só cerca de 33,7%
+com q assumido de 0,05 e 57,0% com 0,10, logo contagem
+limpa de prateleira pequena é evidência fraca de registro
+limpo; contagens assumidas de 20/50 unidades registradas
+detectam cerca de 64,2%/92,3% com q de 0,05 e cerca de
+87,8%/99,5% com q de 0,10. A exatidão do registro é,
+portanto, quantidade medida com tamanho de amostra, não
+propriedade que uma contagem pequena e limpa possa
+certificar.
+
+Reading: the shelf that serves is the usable shelf, not the
+recorded one. Consequences for the plan: every spare-stock
+claim states recorded stock, the measured phantom fraction
+per part class and store, expected usable stock, count size
+and interval, and service computed on usable stock; buying
+recorded units is never presented as repairing record
+accuracy, and a clean small count is never presented as
+proof of clean records.
+
+Leitura: a prateleira que serve é a utilizável, não a
+registrada. Consequências para o plano: toda afirmação de
+estoque de sobressalentes declara estoque registrado, a
+fração fantasma medida por classe de peça e almoxarifado,
+estoque utilizável esperado, tamanho e intervalo da
+contagem e serviço calculado sobre o estoque utilizável;
+comprar unidades registradas nunca é apresentado como
+conserto da exatidão do registro, e contagem pequena e
+limpa nunca é apresentada como prova de registro limpo.

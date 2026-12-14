@@ -9866,6 +9866,132 @@ def no_fault_found_sensitivity(
     }
 
 
+def phantom_inventory_sensitivity(
+    assumed_failure_rate_per_year: float = 50.0,
+    assumed_repair_turnaround_days: float = 30.0,
+    assumed_recorded_stock_units: int = 8,
+    assumed_phantom_fractions: tuple[float, ...] = (
+        0.0, 0.05, 0.10, 0.20, 0.30, 0.50),
+    assumed_service_target: float = 0.95,
+) -> dict[str, object]:
+    """Recorded stock is not shelf stock: phantom units serve nobody.
+
+    Exact binomial/Poisson arithmetic under stated premises, not
+    a claim about any real store, record system or fleet. Demand
+    off the shelf is assumed Poisson with assumed mean mu = rate
+    x turnaround/365 (about 4.11 at an assumed 50 failures a
+    year and assumed 30-day turnaround), and each of an assumed
+    8 recorded units is independently actually present and
+    usable with assumed probability 1-q, so usable stock is
+    binomial and delivered service is its expectation over the
+    Poisson service curve. Perfect records (q = 0) deliver
+    about 97.5% no-backorder service with about 0.04 expected
+    backorders; assumed q of 0.05/0.10/0.20/0.30/0.50 leaves
+    expected usable stock of 7.6/7.2/6.4/5.6/4.0 units, at
+    least one phantom unit with probability about 33.7%/57.0%/
+    83.2%/94.2%/99.6%, and delivered service of about 96.0%/
+    93.9%/88.2%/80.2%/58.1% with about 0.07/0.11/0.22/0.41/
+    1.03 expected backorders. The assumed 95% target therefore
+    survives only up to assumed q of about 0.075 on the recorded
+    8 units: one phantom unit in thirteen already spends the
+    whole margin the eighth unit bought. Buying recorded units
+    back to the target takes 8/9/10/12/17 recorded units at
+    assumed q of 0.05/0.10/0.20/0.30/0.50 -- at q of 0.50 more
+    than double the shelf is bought to stand still, and the
+    phantom half still falsifies every downstream rate, audit
+    and reorder point computed from the record. Counting is the
+    cheaper instrument but a weak one at small scale: checking
+    all 8 recorded units detects at least one phantom with
+    probability only about 33.7% at assumed q of 0.05 and
+    57.0% at 0.10, so a clean count of a small shelf is weak
+    evidence of clean records; assumed counts of 20/50 recorded
+    units detect about 64.2%/92.3% at q of 0.05. No value
+    states any real phantom rate, stock level or requirement.
+    """
+    if assumed_failure_rate_per_year <= 0.0:
+        raise ValueError("failure rate must be positive")
+    if assumed_repair_turnaround_days <= 0.0:
+        raise ValueError("repair turnaround must be positive")
+    if assumed_recorded_stock_units < 0:
+        raise ValueError("recorded stock must not be negative")
+    if not 0.0 < assumed_service_target < 1.0:
+        raise ValueError(
+            "service target must lie strictly between 0 and 1")
+    mean = (assumed_failure_rate_per_year
+            * assumed_repair_turnaround_days / 365.0)
+
+    def pmf(k: int) -> float:
+        return math.exp(-mean + k * math.log(mean)
+                        - math.lgamma(k + 1))
+
+    def service(units: int) -> float:
+        return sum(pmf(k) for k in range(units + 1))
+
+    def expected_backorders(units: int) -> float:
+        return sum((k - units) * pmf(k)
+                   for k in range(units + 1, 400))
+
+    def delivered(recorded: int, phantom: float) -> tuple[float, float]:
+        total_service = 0.0
+        total_backorders = 0.0
+        for usable in range(recorded + 1):
+            weight = (math.comb(recorded, usable)
+                      * (1.0 - phantom) ** usable
+                      * phantom ** (recorded - usable))
+            total_service += weight * service(usable)
+            total_backorders += weight * expected_backorders(usable)
+        return total_service, total_backorders
+
+    # Largest phantom fraction the recorded stock still serves
+    # at target, by bisection (delivered service falls in q).
+    if delivered(assumed_recorded_stock_units, 0.0)[0] \
+            < assumed_service_target:
+        max_phantom = 0.0
+    else:
+        low, high = 0.0, 1.0
+        for _ in range(80):
+            mid = (low + high) / 2.0
+            if delivered(assumed_recorded_stock_units, mid)[0] \
+                    >= assumed_service_target:
+                low = mid
+            else:
+                high = mid
+        max_phantom = low
+
+    rows = {}
+    for phantom in assumed_phantom_fractions:
+        if not 0.0 <= phantom < 1.0:
+            raise ValueError("phantom fraction must lie in [0, 1)")
+        delivered_service, delivered_backorders = delivered(
+            assumed_recorded_stock_units, phantom)
+        recorded_needed = 0
+        while delivered(recorded_needed, phantom)[0] \
+                < assumed_service_target:
+            recorded_needed += 1
+        rows[f"phantom_fraction_{phantom:g}"] = {
+            "expected_usable_units": round(
+                assumed_recorded_stock_units * (1.0 - phantom), 6),
+            "probability_at_least_one_phantom": round(
+                1.0 - (1.0 - phantom)
+                ** assumed_recorded_stock_units, 6),
+            "delivered_service": round(delivered_service, 6),
+            "expected_backorders": round(delivered_backorders, 6),
+            "recorded_units_for_target": recorded_needed,
+            "detection_probability_counting_20_recorded": round(
+                1.0 - (1.0 - phantom) ** 20, 6),
+            "detection_probability_counting_50_recorded": round(
+                1.0 - (1.0 - phantom) ** 50, 6),
+        }
+    return {
+        "phantom_inventory": {
+            "mean_units_in_pipeline": round(mean, 6),
+            "max_phantom_fraction_for_recorded_stock": round(
+                max_phantom, 6),
+            "by_assumed_phantom_fraction": rows,
+        }
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10042,6 +10168,8 @@ def run_all() -> dict[str, object]:
         "repair_condemnation_sensitivity":
             repair_condemnation_sensitivity(),
         "no_fault_found_sensitivity": no_fault_found_sensitivity(),
+        "phantom_inventory_sensitivity":
+            phantom_inventory_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -102,6 +102,7 @@ from terrapnt_sim import (
     rotable_repair_pipeline_sensitivity,
     repair_condemnation_sensitivity,
     no_fault_found_sensitivity,
+    phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4806,6 +4807,46 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             no_fault_found_sensitivity(
                 assumed_no_fault_found_turnaround_days=0.0)
+
+    def test_phantom_inventory_record_is_not_shelf(self):
+        result = phantom_inventory_sensitivity()
+        block = result["phantom_inventory"]
+        by_q = block["by_assumed_phantom_fraction"]
+        # Assumed 8 recorded units hold the assumed 95% target
+        # only up to assumed phantom fraction about 0.075.
+        self.assertAlmostEqual(
+            block["max_phantom_fraction_for_recorded_stock"],
+            0.075, places=3)
+        self.assertAlmostEqual(
+            by_q["phantom_fraction_0"]["delivered_service"],
+            0.975, places=3)
+        tenth = by_q["phantom_fraction_0.1"]
+        self.assertAlmostEqual(tenth["expected_usable_units"], 7.2)
+        self.assertAlmostEqual(
+            tenth["probability_at_least_one_phantom"], 0.570,
+            places=3)
+        self.assertAlmostEqual(
+            tenth["delivered_service"], 0.939, places=3)
+        self.assertEqual(tenth["recorded_units_for_target"], 9)
+        half = by_q["phantom_fraction_0.5"]
+        # At assumed q of 0.50 service collapses to about 58.1%
+        # and 17 recorded units are bought to stand still.
+        self.assertAlmostEqual(
+            half["delivered_service"], 0.581, places=3)
+        self.assertAlmostEqual(
+            half["expected_backorders"], 1.026, places=3)
+        self.assertEqual(half["recorded_units_for_target"], 17)
+        # A clean count of a small shelf is weak evidence.
+        self.assertAlmostEqual(
+            by_q["phantom_fraction_0.05"]
+            ["detection_probability_counting_20_recorded"],
+            0.642, places=3)
+        with self.assertRaises(ValueError):
+            phantom_inventory_sensitivity(
+                assumed_phantom_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            phantom_inventory_sensitivity(
+                assumed_recorded_stock_units=-1)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
