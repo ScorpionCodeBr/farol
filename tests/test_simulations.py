@@ -62,6 +62,7 @@ from terrapnt_sim import (
     brazilian_pricing_uncertainty_sensitivity,
     eloran_differential_correction_age_sensitivity,
     integrity_time_to_alert_sensitivity,
+    protection_level_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3173,6 +3174,43 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             integrity_time_to_alert_sensitivity(
                 assumed_detection_threshold_m=30.0)
+
+    def test_protection_level_is_not_accuracy(self):
+        result = protection_level_sensitivity()
+        rows = {r["assumed_integrity_risk"]: r for r in result["rows"]}
+        # PL = K * sigma with K = Phi^-1(1 - p/2): an assumed risk
+        # of 1e-7 needs K about 5.33, so an assumed sigma of 5 m
+        # bounds at about 26.63 m -- about 2.72x the 95% figure.
+        self.assertAlmostEqual(rows[1e-7]["multiplier_k"], 5.3267,
+                               places=4)
+        self.assertAlmostEqual(
+            rows[1e-7]["protection_level_by_sigma_m"]["5.0"], 26.6337,
+            places=3)
+        self.assertAlmostEqual(result["protection_to_p95_ratio"],
+                               2.718, places=3)
+        # Availability: PL below an assumed 30 m alert limit needs
+        # sigma below 30 / K, about 5.63 m at the assumed 1e-7 risk
+        # and only about 1.88 m against an assumed 10 m limit.
+        self.assertAlmostEqual(
+            rows[1e-7]["max_sigma_by_alert_limit_m"]["30.0"], 5.632,
+            places=3)
+        self.assertAlmostEqual(
+            rows[1e-7]["max_sigma_by_alert_limit_m"]["10.0"], 1.877,
+            places=3)
+        # Tail fragility: true sigma an assumed 1.5x the sizing
+        # sigma turns the assumed 1e-7 risk into about 3.8e-4.
+        fragility = {r["assumed_sigma_underestimation_factor"]: r
+                     for r in result["fragility_rows"]}
+        self.assertAlmostEqual(fragility[1.0]["delivered_risk"], 1e-7,
+                               delta=1e-9)
+        self.assertAlmostEqual(fragility[1.5]["delivered_risk"],
+                               3.8355e-4, delta=1e-7)
+        self.assertGreater(fragility[1.5]["risk_growth_factor"], 1000)
+        with self.assertRaises(ValueError):
+            protection_level_sensitivity(assumed_sigmas_m=(0.0,))
+        with self.assertRaises(ValueError):
+            protection_level_sensitivity(
+                assumed_integrity_risks=(1.5,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

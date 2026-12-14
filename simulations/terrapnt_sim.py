@@ -6838,6 +6838,79 @@ def integrity_time_to_alert_sensitivity(
         "broadcast_rows": broadcast_rows,
     }
 
+def protection_level_sensitivity(
+    assumed_sigmas_m: tuple[float, ...] = (3.0, 5.0, 10.0),
+    assumed_integrity_risks: tuple[float, ...] = (1e-3, 1e-5, 1e-7, 1e-9),
+    assumed_alert_limits_m: tuple[float, ...] = (10.0, 30.0),
+    assumed_sigma_underestimation_factors: tuple[float, ...] = (
+        1.0, 1.25, 1.5, 2.0),
+    assumed_reference_risk: float = 1e-7,
+) -> dict[str, object]:
+    """A protection level is not an accuracy figure: PL = K * sigma.
+
+    Exact Gaussian-tail arithmetic under assumed premises, not a
+    claim about any real service: bounding the probability that the
+    true error exceeds the stated bound at an assumed integrity
+    risk p needs a multiplier K = Phi^-1(1 - p/2), so the bound the
+    user may trust (the protection level) is K times the assumed
+    one-sigma error -- about 2.7 times the familiar 95% figure at
+    an assumed risk of 1e-7. Availability follows immediately: the
+    service is usable only while PL stays below the assumed alert
+    limit, i.e. sigma below limit / K. And the tail is fragile:
+    if the true sigma is an assumed factor larger than the sigma
+    used to size K, the delivered risk is 2*(1 - Phi(K/factor)),
+    which grows by orders of magnitude for a modest factor. No
+    value states any real sigma, risk or limit; each layer must
+    declare PL, alert limit and risk together, overbound its sigma
+    per stratum, and declare the service unavailable -- not merely
+    less accurate -- when PL exceeds the limit.
+    """
+    if any(v <= 0 for v in assumed_sigmas_m):
+        raise ValueError("sigmas must be positive")
+    if any(not 0 < r < 1 for r in assumed_integrity_risks):
+        raise ValueError("integrity risks must lie in (0, 1)")
+    if any(v <= 0 for v in assumed_alert_limits_m):
+        raise ValueError("alert limits must be positive")
+    if any(f < 1 for f in assumed_sigma_underestimation_factors):
+        raise ValueError("underestimation factors must be >= 1")
+    if not 0 < assumed_reference_risk < 1:
+        raise ValueError("reference risk must lie in (0, 1)")
+    normal = statistics.NormalDist()
+    rows = []
+    for risk in assumed_integrity_risks:
+        k = normal.inv_cdf(1.0 - risk / 2.0)
+        rows.append({
+            "assumed_integrity_risk": risk,
+            "multiplier_k": round(k, 4),
+            "protection_level_by_sigma_m": {
+                str(sigma): round(k * sigma, 4)
+                for sigma in assumed_sigmas_m
+            },
+            "max_sigma_by_alert_limit_m": {
+                str(limit): round(limit / k, 4)
+                for limit in assumed_alert_limits_m
+            },
+        })
+    k_ref = normal.inv_cdf(1.0 - assumed_reference_risk / 2.0)
+    fragility_rows = []
+    for factor in assumed_sigma_underestimation_factors:
+        delivered = 2.0 * (1.0 - normal.cdf(k_ref / factor))
+        fragility_rows.append({
+            "assumed_sigma_underestimation_factor": factor,
+            "delivered_risk": delivered,
+            "risk_growth_factor": round(
+                delivered / assumed_reference_risk, 4),
+        })
+    return {
+        "assumed_reference_risk": assumed_reference_risk,
+        "reference_multiplier_k": round(k_ref, 4),
+        "p95_multiplier": round(normal.inv_cdf(0.975), 4),
+        "protection_to_p95_ratio": round(
+            k_ref / normal.inv_cdf(0.975), 4),
+        "rows": rows,
+        "fragility_rows": fragility_rows,
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -6945,6 +7018,8 @@ def run_all() -> dict[str, object]:
             eloran_differential_correction_age_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
+        "protection_level_sensitivity":
+            protection_level_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
