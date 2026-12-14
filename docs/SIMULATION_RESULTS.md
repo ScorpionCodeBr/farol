@@ -5419,3 +5419,93 @@ passagem com e sem registro estruturado, sobreposição
 entre turnos e dono contínuo do incidente quando
 existir; passagem só verbal é declarada como perda de
 fato programada, nunca como continuidade.
+
+## Shift fatigue: a longer shift buys fewer handovers and pays in error hazard / Fadiga de turno: turno mais longo compra menos passagens e paga em risco de erro
+
+Exact integral of an assumed exponentially growing
+error hazard, with no claim about any real operator,
+shift or error rate. The assumed hazard of a critical
+error at hour t into a shift is lambda0 x 2^(t/H): it
+starts at an assumed baseline lambda0 per hour and
+doubles every assumed H hours of continuous duty, with
+no rest, circadian or task effect -- those sit outside
+this arithmetic and are declared separately. Expected
+errors in an assumed shift of length L are exactly
+lambda0 x (H/ln 2) x (2^(L/H) - 1), and covering an
+assumed 24-hour day takes 24/L shifts, each assumed to
+start fresh. The table uses assumed lambda0 = 0.01 per
+hour and assumed H = 8 hours.
+
+Integral exata de risco de erro assumido crescendo
+exponencialmente, sem afirmar nada sobre operador,
+turno ou taxa de erro reais. O risco assumido de erro
+crítico na hora t do turno é lambda0 x 2^(t/H): começa
+em linha de base assumida lambda0 por hora e dobra a
+cada H horas assumidas de serviço contínuo, sem
+descanso, ritmo circadiano ou efeito de tarefa --
+esses ficam fora desta aritmética e são declarados à
+parte. Erros esperados em turno assumido de comprimento
+L são exatamente lambda0 x (H/ln 2) x (2^(L/H) - 1), e
+cobrir um dia assumido de 24 horas pede 24/L turnos,
+cada um assumido começando descansado. A tabela usa
+lambda0 assumido de 0,01 por hora e H assumido de
+8 horas.
+
+| Assumed shift (h) / Turno assumido (h) | Expected errors per shift / Erros esperados por turno | Expected errors per covered day / Erros esperados por dia coberto | P(at least one per day) / P(pelo menos um por dia) | Average hazard x baseline / Risco médio x linha de base | End hazard x baseline / Risco final x linha de base | Share in second half / Parcela na segunda metade |
+|---:|---:|---:|---:|---:|---:|---:|
+| 8 | 0.115 | 0.346 | 29.3% | 1.44 | 2.00 | 58.6% |
+| 12 | 0.211 | 0.422 | 34.4% | 1.76 | 2.83 | 62.7% |
+| 16 | 0.346 | 0.519 | 40.5% | 2.16 | 4.00 | 66.7% |
+| 24 | 0.808 | 0.808 | 55.4% | 3.37 | 8.00 | 73.9% |
+
+Covering the same assumed day with longer shifts
+expects more errors, not fewer, even though handovers
+fall: the assumed chance of at least one critical
+error in the day rises from about 29.3% at assumed
+8-hour shifts to about 55.4% at an assumed 24-hour
+shift, and most expected errors concentrate in the
+second half of each shift. The assumed doubling time
+dominates the answer: for an assumed 24-hour shift,
+assumed H of 6/8/12 hours gives about 1.298/0.808/
+0.519 expected errors and about 72.7/55.4/40.5%
+chance of at least one, so H is a quantity to measure
+in the real operation, never a constant to borrow from
+this table.
+
+Cobrir o mesmo dia assumido com turnos mais longos
+espera mais erros, não menos, mesmo com menos
+passagens: a probabilidade assumida de pelo menos um
+erro crítico no dia sobe de cerca de 29,3% em turnos
+assumidos de 8 horas para cerca de 55,4% em turno
+assumido de 24 horas, e a maioria dos erros esperados
+se concentra na segunda metade de cada turno. O tempo
+de duplicação assumido domina a resposta: no turno
+assumido de 24 horas, H assumido de 6/8/12 horas dá
+cerca de 1,298/0,808/0,519 erros esperados e cerca de
+72,7/55,4/40,5% de pelo menos um, logo H é quantidade
+a medir na operação real, nunca constante emprestada
+desta tabela.
+
+Reading: handover loss and fatigue loss pull shift
+length in opposite directions, and neither account may
+be shown alone. Consequences for the plan: every
+operations plan states shift length together with the
+assumed or measured fatigue curve, hazard per hour of
+continuous duty, breaks and rest that do or do not
+reset the fatigue clock, and the explicit trade between
+handovers avoided and fatigue errors added; a long
+shift justified only by fewer handovers is declared
+half an economy, never as continuity.
+
+Leitura: perda por passagem e perda por fadiga puxam o
+comprimento do turno em direções opostas, e nenhuma das
+duas contas pode ser mostrada sozinha. Consequências
+para o plano: todo plano de operação declara
+comprimento de turno junto com a curva de fadiga
+assumida ou medida, risco por hora de serviço
+contínuo, pausas e descanso que reiniciam ou não o
+relógio de fadiga, e o compromisso explícito entre
+passagens evitadas e erros de fadiga acrescentados;
+turno longo justificado só por menos passagens é
+declarado economia pela metade, nunca como
+continuidade.

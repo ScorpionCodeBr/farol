@@ -112,6 +112,7 @@ from terrapnt_sim import (
     incident_priority_sensitivity,
     preemption_restart_cost_sensitivity,
     shift_handover_sensitivity,
+    shift_fatigue_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5352,6 +5353,62 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             shift_handover_sensitivity(
                 assumed_drop_probability_per_handover=1.5)
+
+    def test_shift_fatigue_grows_superlinearly_with_length(self):
+        block = shift_fatigue_sensitivity()["shift_fatigue"]
+        by_shift = block["by_assumed_shift_hours"]
+        # Assumed baseline 0.01 errors/hour, assumed hazard
+        # doubling every 8 h of continuous duty. Covering an
+        # assumed day with longer shifts expects MORE errors,
+        # not fewer: about 0.346/0.422/0.519/0.808 per day.
+        for key, per_shift, per_day, prob, avg, end, half in (
+                ("shift_8_hours", 0.115416, 0.346247, 0.292662,
+                 1.442695, 2.0, 0.585786),
+                ("shift_12_hours", 0.211029, 0.422058, 0.344304,
+                 1.758575, 2.828427, 0.627115),
+                ("shift_16_hours", 0.346247, 0.519370, 0.405105,
+                 2.164043, 4.0, 0.666667),
+                ("shift_24_hours", 0.807909, 0.807909, 0.554211,
+                 3.366288, 8.0, 0.738796)):
+            row = by_shift[key]
+            self.assertAlmostEqual(
+                row["expected_errors_per_shift"], per_shift,
+                places=5)
+            self.assertAlmostEqual(
+                row["expected_errors_per_covered_day"], per_day,
+                places=5)
+            self.assertAlmostEqual(
+                row["prob_at_least_one_error_per_day"], prob,
+                places=5)
+            self.assertAlmostEqual(
+                row["average_hazard_multiplier"], avg, places=5)
+            self.assertAlmostEqual(
+                row["end_of_shift_hazard_multiplier"], end,
+                places=5)
+            self.assertAlmostEqual(
+                row["share_of_expected_errors_in_second_half"],
+                half, places=5)
+        # The assumed doubling time dominates: assumed 24 h
+        # shift, assumed H of 6/8/12 h.
+        by_doubling = block[
+            "longest_assumed_shift_by_assumed_doubling_hours"]
+        for key, expected, prob in (
+                ("doubling_6_hours", 1.298426, 0.727039),
+                ("doubling_8_hours", 0.807909, 0.554211),
+                ("doubling_12_hours", 0.519370, 0.405105)):
+            self.assertAlmostEqual(
+                by_doubling[key]["expected_errors_per_shift"],
+                expected, places=5)
+            self.assertAlmostEqual(
+                by_doubling[key][
+                    "prob_at_least_one_error_per_day"],
+                prob, places=5)
+        with self.assertRaises(ValueError):
+            shift_fatigue_sensitivity(
+                assumed_fatigue_doubling_hours=0.0)
+        with self.assertRaises(ValueError):
+            shift_fatigue_sensitivity(
+                assumed_shift_lengths_hours=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

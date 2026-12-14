@@ -10880,6 +10880,93 @@ def shift_handover_sensitivity(
             structured}}
 
 
+def shift_fatigue_sensitivity(
+    assumed_shift_lengths_hours: tuple[float, ...] = (
+        8.0, 12.0, 16.0, 24.0),
+    assumed_baseline_error_rate_per_hour: float = 0.01,
+    assumed_fatigue_doubling_hours: float = 8.0,
+    assumed_doubling_hours_options: tuple[float, ...] = (
+        6.0, 8.0, 12.0),
+) -> dict[str, object]:
+    """A longer shift buys fewer handovers and pays in fatigue.
+
+    Exact integral of an assumed exponentially growing
+    error hazard, not a claim about any real operator,
+    shift or error rate. The assumed hazard of a critical
+    error at hour t into a shift is lambda0 x 2^(t/H):
+    it starts at an assumed baseline lambda0 per hour and
+    doubles every assumed H hours of continuous duty, with
+    no rest, circadian or task effect -- those sit outside
+    this arithmetic and must be declared separately.
+    Expected errors in a shift of length L are exactly
+    lambda0 x (H/ln 2) x (2^(L/H) - 1), and covering an
+    assumed 24 hours takes 24/L such shifts, each assumed
+    to start fresh. At assumed lambda0 = 0.01 per hour and
+    assumed H = 8 hours, assumed 8/12/16/24-hour shifts
+    expect about 0.115/0.211/0.346/0.808 errors per shift
+    and about 0.346/0.422/0.519/0.808 per covered day, so
+    the chance of at least one assumed critical error in
+    the day rises from about 29.3% to about 55.4% even
+    though the longer shift has fewer handovers: the
+    average hazard over the shift is about 1.44/1.76/
+    2.16/3.37 times baseline, the hazard at the end is
+    2/2.83/4/8 times baseline, and about 58.6/62.7/66.7/
+    73.9% of expected errors fall in the second half. The
+    assumed doubling time dominates the answer: for an
+    assumed 24-hour shift, assumed H of 6/8/12 hours gives
+    about 1.298/0.808/0.519 expected errors and about
+    72.7/55.4/40.5% chance of at least one, so H is a
+    quantity to measure, never a constant to borrow. No
+    value states any real error rate, fatigue curve or
+    safe shift length.
+    """
+    if assumed_baseline_error_rate_per_hour < 0.0:
+        raise ValueError("baseline error rate must be non-negative")
+    if assumed_fatigue_doubling_hours <= 0.0:
+        raise ValueError("fatigue doubling time must be positive")
+    lam0 = assumed_baseline_error_rate_per_hour
+    horizon = 24.0
+
+    def row(shift: float, doubling: float) -> dict:
+        if shift <= 0.0:
+            raise ValueError("shift length must be positive")
+        if doubling <= 0.0:
+            raise ValueError(
+                "fatigue doubling time must be positive")
+        growth = 2.0 ** (shift / doubling)
+        per_shift = (lam0 * (doubling / math.log(2.0))
+                     * (growth - 1.0))
+        per_day = per_shift * horizon / shift
+        second_half = ((growth - 2.0 ** (shift / (2.0 * doubling)))
+                       / (growth - 1.0))
+        return {
+            "expected_errors_per_shift": round(per_shift, 6),
+            "expected_errors_per_covered_day": round(per_day, 6),
+            "prob_at_least_one_error_per_day": round(
+                1.0 - math.exp(-per_day), 6),
+            "average_hazard_multiplier": round(
+                per_shift / (lam0 * shift), 6) if lam0 else 1.0,
+            "end_of_shift_hazard_multiplier": round(growth, 6),
+            "share_of_expected_errors_in_second_half": round(
+                second_half, 6),
+            "shifts_per_covered_day": round(horizon / shift, 6),
+        }
+
+    by_shift = {
+        f"shift_{length:g}_hours": row(
+            length, assumed_fatigue_doubling_hours)
+        for length in assumed_shift_lengths_hours}
+    longest = max(assumed_shift_lengths_hours)
+    by_doubling = {
+        f"doubling_{h:g}_hours": row(longest, h)
+        for h in assumed_doubling_hours_options}
+    return {"shift_fatigue": {
+        "by_assumed_shift_hours": by_shift,
+        "longest_assumed_shift_by_assumed_doubling_hours":
+            by_doubling}}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -11077,6 +11164,8 @@ def run_all() -> dict[str, object]:
             preemption_restart_cost_sensitivity(),
         "shift_handover_sensitivity":
             shift_handover_sensitivity(),
+        "shift_fatigue_sensitivity":
+            shift_fatigue_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
