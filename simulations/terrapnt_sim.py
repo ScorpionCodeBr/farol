@@ -12661,6 +12661,96 @@ def break_glass_exception_sensitivity(
         "of_100_actions": by_routing,
     }}
 
+def audit_sampling_sensitivity(
+    assumed_population: int = 1000,
+    assumed_defective_counts: tuple[int, ...] = (1, 5, 10, 50, 100),
+    assumed_sample_sizes: tuple[int, ...] = (10, 30, 60, 100, 300),
+    assumed_detection_target: float = 0.95,
+) -> dict[str, object]:
+    """Audit sampling: a clean sample bounds, never proves.
+
+    Exact hypergeometric arithmetic on assumed premises,
+    not a claim about any real records, sites or defect
+    rate. Sampling n of an assumed population of 1,000
+    records containing K defective ones finds at least
+    one with probability 1 - C(1000-K, n)/C(1000, n).
+    Rare defects hide: at assumed K = 10 (1 percent),
+    assumed samples of 10/30/60/100/300 detect about
+    9.603/26.361/46.294/65.307/97.230 percent, so the
+    common assumed sample of 30 misses a 1 percent
+    defect rate about three times in four; at assumed
+    K = 1 detection is exactly the sampled share, so
+    95 percent detection of a single defect means
+    auditing 950 of 1,000 -- sampling cannot find the
+    one bad record. At assumed K = 50 (5 percent) the
+    same samples detect about 40.269/79.032/95.819/
+    99.552/~100 percent, and at assumed K = 100 about
+    65.307/95.965/99.854/~100/~100: sampling is a tool
+    against common defects, not rare ones. Inverting
+    (binomial form), 95 percent detection needs an
+    assumed sample near 2,995/598/299/59/29 at assumed
+    defect rates of 0.1/0.5/1/5/10 percent. Finding
+    zero is a bound, not a clean bill: zero in an
+    assumed sample of 30/60/100/300 still allows a
+    defect rate up to about 9.503/4.870/2.951/0.994
+    percent at 95 percent confidence. Predictability
+    deletes the arithmetic: a sample the audited side
+    can foresee or influence can be cleaned in advance,
+    so detection falls toward zero whatever n is; the
+    draw must be random, secret until drawn, and from
+    a frame the audited side cannot edit. No value
+    states any real defect rate or audit result.
+    """
+    from math import comb, log, ceil
+    n_pop = assumed_population
+    if n_pop <= 0:
+        raise ValueError("population must be positive")
+    if not 0.0 < assumed_detection_target < 1.0:
+        raise ValueError("detection target must be in (0, 1)")
+    for k in assumed_defective_counts:
+        if not 0 <= k <= n_pop:
+            raise ValueError(
+                "defective count must be in [0, population]")
+    for n in assumed_sample_sizes:
+        if not 0 <= n <= n_pop:
+            raise ValueError(
+                "sample size must be in [0, population]")
+
+    def detection(k: int, n: int) -> float:
+        if k == 0 or n == 0:
+            return 0.0
+        if n > n_pop - k:
+            return 1.0
+        return 1.0 - comb(n_pop - k, n) / comb(n_pop, n)
+
+    by_defective = {}
+    for k in assumed_defective_counts:
+        by_defective[f"{k}"] = {
+            f"sample_{n}": round(100.0 * detection(k, n), 6)
+            for n in assumed_sample_sizes}
+    required = {}
+    for rate in (0.001, 0.005, 0.01, 0.05, 0.10):
+        required[f"{rate:g}"] = ceil(
+            log(1.0 - assumed_detection_target)
+            / log(1.0 - rate))
+    zero_bound = {}
+    for n in (30, 60, 100, 300, 1000):
+        zero_bound[f"sample_{n}"] = round(100.0 * (
+            1.0 - (1.0 - assumed_detection_target)
+            ** (1.0 / n)), 6)
+    return {"audit_sampling": {
+        "assumed_population": n_pop,
+        "detection_percent_by_assumed_defective_count":
+            by_defective,
+        "sample_for_95_percent_detection_by_assumed_"
+        "defect_rate_binomial": required,
+        "zero_found_95_percent_upper_rate_percent":
+            zero_bound,
+        "single_defect_sample_for_95_percent_detection":
+            ceil(assumed_detection_target * n_pop),
+    }}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -12888,6 +12978,8 @@ def run_all() -> dict[str, object]:
             delayed_action_timelock_sensitivity(),
         "break_glass_exception_sensitivity":
             break_glass_exception_sensitivity(),
+        "audit_sampling_sensitivity":
+            audit_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -6750,3 +6750,63 @@ atacante invocaria, detecção e reversão da revisão
 e quais ações são irreversíveis, validade e escopo
 da concessão, exposição antes da reversão e parcela
 roteada contra capacidade de revisão.
+
+## Audit sampling: a clean sample only bounds / Amostragem de auditoria: amostra limpa só limita
+
+Exact hypergeometric arithmetic on assumed premises,
+not a claim about any real records, sites or defect
+rate. Sampling n of an assumed population of 1,000
+containing K defective records finds at least one
+with probability 1 - C(1000-K, n)/C(1000, n).
+
+Aritmética hipergeométrica exata sobre premissas
+assumidas, sem afirmar nada sobre registros, sítios
+ou taxa de defeito reais. Amostrar n de uma
+população assumida de 1.000 contendo K registros
+defeituosos encontra pelo menos um com
+probabilidade 1 - C(1000-K, n)/C(1000, n).
+
+| Assumed defective K of 1,000 / K defeituoso assumido de 1.000 | Sample 10 / Amostra 10 | Sample 30 / Amostra 30 | Sample 60 / Amostra 60 | Sample 100 / Amostra 100 | Sample 300 / Amostra 300 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | about 1% | about 3% | about 6% | about 10% | about 30% |
+| 5 | about 4.911% | about 14.153% | about 26.657% | about 41.017% | about 83.265% |
+| 10 | about 9.603% | about 26.361% | about 46.294% | about 65.307% | about 97.230% |
+| 50 | about 40.269% | about 79.032% | about 95.819% | about 99.552% | about 100% |
+| 100 | about 65.307% | about 95.965% | about 99.854% | about 100% | about 100% |
+
+95 percent detection needs an assumed sample near
+2,995/598/299/59/29 at assumed defect rates of
+0.1/0.5/1/5/10 percent (binomial form); a single
+assumed defect in 1,000 needs auditing 950 for
+95 percent detection. Zero found in an assumed
+sample of 30/60/100/300 still allows a defect rate
+up to about 9.503/4.870/2.951/0.994 percent at
+95 percent confidence. A sample the audited side
+can foresee or clean in advance detects toward
+zero whatever its size.
+
+Detectar com 95% pede amostra assumida perto de
+2.995/598/299/59/29 com taxas de defeito assumidas
+de 0,1/0,5/1/5/10% (forma binomial); um único
+defeito assumido em 1.000 pede auditar 950 para
+detectar com 95%. Zero encontrado em amostra
+assumida de 30/60/100/300 ainda permite taxa de
+defeito até cerca de 9,503/4,870/2,951/0,994% com
+95% de confiança. Amostra que o lado auditado pode
+prever ou limpar antes detecta perto de zero
+qualquer que seja o tamanho.
+
+Reading: a clean small sample is a bound, not
+proof. Consequences for the plan: every audit claim
+states population and frame, sample size against
+the rarest defect rate it must catch, detection
+probability at that rate, the zero-found upper
+bound, and how the draw was kept unpredictable.
+
+Leitura: amostra pequena limpa é limite, não prova.
+Consequências para o plano: toda afirmação de
+auditoria declara população e cadastro, tamanho da
+amostra contra a menor taxa de defeito que precisa
+pegar, probabilidade de detecção nessa taxa,
+limite superior do zero encontrado e como o
+sorteio foi mantido imprevisível.

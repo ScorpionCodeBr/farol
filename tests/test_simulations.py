@@ -128,6 +128,7 @@ from terrapnt_sim import (
     quorum_threshold_sensitivity,
     delayed_action_timelock_sensitivity,
     break_glass_exception_sensitivity,
+    audit_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6395,6 +6396,48 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             break_glass_exception_sensitivity(
                 assumed_fleet_sites=0.0)
+
+    def test_audit_sampling_clean_sample_only_bounds(self):
+        block = audit_sampling_sensitivity()["audit_sampling"]
+        by_k = block[
+            "detection_percent_by_assumed_defective_count"]
+        self.assertAlmostEqual(by_k["10"]["sample_30"],
+                               26.360811, places=5)
+        self.assertAlmostEqual(by_k["10"]["sample_100"],
+                               65.307229, places=5)
+        self.assertAlmostEqual(by_k["10"]["sample_300"],
+                               97.229617, places=5)
+        self.assertAlmostEqual(by_k["1"]["sample_100"], 10.0,
+                               places=6)
+        self.assertAlmostEqual(by_k["50"]["sample_60"],
+                               95.819, places=3)
+        self.assertAlmostEqual(by_k["100"]["sample_30"],
+                               95.965, places=3)
+        required = block[
+            "sample_for_95_percent_detection_by_assumed_"
+            "defect_rate_binomial"]
+        self.assertEqual(required["0.001"], 2995)
+        self.assertEqual(required["0.01"], 299)
+        self.assertEqual(required["0.05"], 59)
+        zero = block["zero_found_95_percent_upper_rate_percent"]
+        self.assertAlmostEqual(zero["sample_30"], 9.503,
+                               places=3)
+        self.assertAlmostEqual(zero["sample_300"], 0.994,
+                               places=3)
+        self.assertEqual(block[
+            "single_defect_sample_for_95_percent_detection"],
+            950)
+        with self.assertRaises(ValueError):
+            audit_sampling_sensitivity(assumed_population=0)
+        with self.assertRaises(ValueError):
+            audit_sampling_sensitivity(
+                assumed_defective_counts=(1001,))
+        with self.assertRaises(ValueError):
+            audit_sampling_sensitivity(
+                assumed_sample_sizes=(1001,))
+        with self.assertRaises(ValueError):
+            audit_sampling_sensitivity(
+                assumed_detection_target=1.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
