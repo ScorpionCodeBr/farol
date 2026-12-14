@@ -10083,6 +10083,99 @@ def cannibalization_sensitivity(
     }
 
 
+def maintenance_induced_failure_sensitivity(
+    assumed_original_failures_per_year: float = 50.0,
+    assumed_downtime_days_per_failure: float = 3.0,
+    assumed_induced_probabilities: tuple[float, ...] = (
+        0.0, 0.01, 0.02, 0.05, 0.10, 0.20),
+    assumed_verification_days_per_intervention: float = 0.25,
+    assumed_verification_catch_fraction: float = 0.90,
+) -> dict[str, object]:
+    """Every repair can also be the next failure's cause.
+
+    Exact geometric arithmetic under stated premises, not a
+    claim about any real crew or fleet. Each intervention is
+    assumed to induce a further failure with probability p,
+    independently, and that failure's repair can induce
+    another, so total events multiply by 1/(1-p): at an
+    assumed 50 original failures a year and an assumed 3
+    downtime days each, p of 0.02/0.05/0.10/0.20 assumed
+    turns 150 site-days into about 153.1/157.9/166.7/187.5
+    -- the equipment is then blamed for an apparent failure
+    rate inflated by the same factor and an apparent MTBF
+    shortened by the fraction p. Scale makes even a small p
+    a certainty somewhere: at least one induced failure
+    among the assumed 50 originals has probability about
+    63.6% at p 0.02 assumed and about 92.3% at 0.05, so
+    "it never happens here" is not evidence p is zero.
+    Independent verification is not free either: adding an
+    assumed 0.25 day to every intervention and optimistically
+    catching an assumed 90% of induced failures inside that
+    window only pays above p of about 8.5% assumed (about
+    3.6% if verification costs an assumed 0.1 day, about
+    27.0% at an assumed 1 day) -- below that, verifying
+    everything costs more downtime than the induced failures
+    it prevents, and verification belongs on the interventions
+    whose p or consequence is highest. Halving p from 0.10
+    to 0.05 assumed saves about 8.77 site-days a year in
+    this arithmetic, from 0.20 to 0.10 about 20.83. No value
+    states any real induced-failure rate or requirement.
+    """
+    if assumed_original_failures_per_year <= 0.0:
+        raise ValueError("original failures must be positive")
+    if assumed_downtime_days_per_failure <= 0.0:
+        raise ValueError("downtime per failure must be positive")
+    if assumed_verification_days_per_intervention < 0.0:
+        raise ValueError("verification time must not be negative")
+    if not 0.0 <= assumed_verification_catch_fraction <= 1.0:
+        raise ValueError("catch fraction must lie in [0, 1]")
+    failures = assumed_original_failures_per_year
+    downtime = assumed_downtime_days_per_failure
+    verify = assumed_verification_days_per_intervention
+    catch = assumed_verification_catch_fraction
+    rows = {}
+    for p in assumed_induced_probabilities:
+        if not 0.0 <= p < 1.0:
+            raise ValueError(
+                "induced probability must lie in [0, 1)")
+        multiplier = 1.0 / (1.0 - p)
+        rows[f"induced_probability_{p:g}"] = {
+            "event_multiplier": round(multiplier, 6),
+            "total_events_per_year": round(
+                failures * multiplier, 6),
+            "site_days_per_year": round(
+                failures * multiplier * downtime, 6),
+            "extra_site_days_per_year": round(
+                failures * downtime * (multiplier - 1.0), 6),
+            "probability_at_least_one_induced": round(
+                1.0 - (1.0 - p) ** failures, 6),
+            "site_days_with_verification": round(
+                failures * (downtime + verify)
+                / (1.0 - p * (1.0 - catch)), 6),
+        }
+    # Verification pays when (D+v)/(1-p(1-c)) < D/(1-p), i.e.
+    # p > v / ((D+v) - D(1-c)); the denominator is positive
+    # whenever verification catches anything or costs time.
+    denominator = (downtime + verify) - downtime * (1.0 - catch)
+    breakeven = (verify / denominator
+                 if denominator > 0.0 else float("inf"))
+    return {
+        "maintenance_induced_failure": {
+            "baseline_site_days_per_year": round(
+                failures * downtime, 6),
+            "by_assumed_induced_probability": rows,
+            "verification_breakeven_induced_probability": round(
+                breakeven, 6),
+            "site_days_saved_halving_p_0.10_to_0.05": round(
+                failures * downtime
+                * (1.0 / 0.90 - 1.0 / 0.95), 6),
+            "site_days_saved_halving_p_0.20_to_0.10": round(
+                failures * downtime
+                * (1.0 / 0.80 - 1.0 / 0.90), 6),
+        }
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10263,6 +10356,8 @@ def run_all() -> dict[str, object]:
             phantom_inventory_sensitivity(),
         "cannibalization_sensitivity":
             cannibalization_sensitivity(),
+        "maintenance_induced_failure_sensitivity":
+            maintenance_induced_failure_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

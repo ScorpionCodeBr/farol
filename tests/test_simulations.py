@@ -103,6 +103,7 @@ from terrapnt_sim import (
     repair_condemnation_sensitivity,
     no_fault_found_sensitivity,
     cannibalization_sensitivity,
+    maintenance_induced_failure_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -4879,6 +4880,57 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_transfer_days=30.0)
         with self.assertRaises(ValueError):
             cannibalization_sensitivity(assumed_fleet_sites=1)
+
+    def test_maintenance_induced_failures_multiply_events(self):
+        block = maintenance_induced_failure_sensitivity()[
+            "maintenance_induced_failure"]
+        self.assertAlmostEqual(
+            block["baseline_site_days_per_year"], 150.0)
+        by_p = block["by_assumed_induced_probability"]
+        # Geometric multiplier 1/(1-p) on events and site-days.
+        self.assertAlmostEqual(
+            by_p["induced_probability_0.1"]["event_multiplier"],
+            1.111, places=3)
+        self.assertAlmostEqual(
+            by_p["induced_probability_0.1"]
+            ["site_days_per_year"], 166.667, places=3)
+        self.assertAlmostEqual(
+            by_p["induced_probability_0.2"]
+            ["extra_site_days_per_year"], 37.5)
+        # Even a small assumed p is near-certain somewhere at
+        # the assumed scale of 50 original failures a year.
+        self.assertAlmostEqual(
+            by_p["induced_probability_0.02"]
+            ["probability_at_least_one_induced"], 0.636,
+            places=3)
+        self.assertAlmostEqual(
+            by_p["induced_probability_0.05"]
+            ["probability_at_least_one_induced"], 0.923,
+            places=3)
+        # Verifying everything only pays above the break-even
+        # induced probability; below it, it costs site-days.
+        self.assertAlmostEqual(
+            block["verification_breakeven_induced_probability"],
+            0.085, places=3)
+        self.assertGreater(
+            by_p["induced_probability_0.02"]
+            ["site_days_with_verification"],
+            by_p["induced_probability_0.02"]
+            ["site_days_per_year"])
+        self.assertLess(
+            by_p["induced_probability_0.2"]
+            ["site_days_with_verification"],
+            by_p["induced_probability_0.2"]
+            ["site_days_per_year"])
+        self.assertAlmostEqual(
+            block["site_days_saved_halving_p_0.10_to_0.05"],
+            8.772, places=3)
+        with self.assertRaises(ValueError):
+            maintenance_induced_failure_sensitivity(
+                assumed_induced_probabilities=(1.0,))
+        with self.assertRaises(ValueError):
+            maintenance_induced_failure_sensitivity(
+                assumed_verification_catch_fraction=1.5)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

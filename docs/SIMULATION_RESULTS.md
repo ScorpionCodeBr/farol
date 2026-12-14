@@ -4647,3 +4647,93 @@ na disponibilidade da frota (nunca só na do sítio
 crítico) e um limite de cadeia -- quantos buracos
 doadores simultâneos são permitidos antes de a prática
 parar e a escassez ser declarada como escassez.
+
+## Maintenance-induced failures / Falhas induzidas pela manutenção
+
+Exact geometric arithmetic under stated premises, not a
+claim about any real crew or fleet: each intervention is
+assumed to induce a further failure with probability p,
+independently, and that failure's repair can induce
+another, so total events multiply by 1/(1-p). The assumed
+baseline is 50 original failures a year at an assumed 3
+downtime days each, 150 site-days.
+
+Aritmética geométrica exata sob premissas assumidas, sem
+afirmar nada sobre equipe ou frota reais: cada intervenção
+induz outra falha com probabilidade p assumida, de forma
+independente, e o reparo dessa falha pode induzir outra,
+logo os eventos totais multiplicam por 1/(1-p). A base
+assumida é de 50 falhas originais por ano a 3 dias
+assumidos de parada cada, 150 sítio-dias.
+
+| Assumed induced probability p / Probabilidade induzida assumida p | Event multiplier / Multiplicador de eventos | Site-days per year / Sítio-dias por ano | Extra site-days / Sítio-dias extras | Probability of at least one induced / Probabilidade de pelo menos uma induzida |
+|---:|---:|---:|---:|---:|
+| 0 | 1.000 / 1,000 | 150.0 / 150,0 | 0.0 / 0,0 | 0% |
+| 0.01 / 0,01 | about 1.010 / cerca de 1,010 | about 151.5 / cerca de 151,5 | about 1.5 / cerca de 1,5 | about 39.5% / cerca de 39,5% |
+| 0.02 / 0,02 | about 1.020 / cerca de 1,020 | about 153.1 / cerca de 153,1 | about 3.1 / cerca de 3,1 | about 63.6% / cerca de 63,6% |
+| 0.05 / 0,05 | about 1.053 / cerca de 1,053 | about 157.9 / cerca de 157,9 | about 7.9 / cerca de 7,9 | about 92.3% / cerca de 92,3% |
+| 0.10 / 0,10 | about 1.111 / cerca de 1,111 | about 166.7 / cerca de 166,7 | about 16.7 / cerca de 16,7 | about 99.5% / cerca de 99,5% |
+| 0.20 / 0,20 | 1.250 / 1,250 | 187.5 / 187,5 | 37.5 / 37,5 | about 100% / cerca de 100% |
+
+The equipment is blamed for the multiplier: the apparent
+failure rate inflates by 1/(1-p) and the apparent MTBF
+shortens by the fraction p, so reliability statistics that
+do not separate induced failures punish the hardware for
+the intervention. Scale makes even a small p a certainty
+somewhere -- at least one induced failure among the
+assumed 50 originals has probability about 63.6% at p
+0.02 assumed and about 92.3% at 0.05 -- so "it never
+happens here" is not evidence that p is zero. Independent
+verification is not free either: adding an assumed 0.25
+day to every intervention and optimistically catching an
+assumed 90% of induced failures inside that window only
+pays above p of about 8.5% assumed (about 3.6% if
+verification costs an assumed 0.1 day, about 27.0% at an
+assumed 1 day); below that, verifying everything costs
+more downtime than the induced failures it prevents.
+Halving p from 0.10 to 0.05 assumed saves about 8.77
+site-days a year in this arithmetic, from 0.20 to 0.10
+about 20.83.
+
+O equipamento é culpado pelo multiplicador: a taxa
+aparente de falha infla por 1/(1-p) e o MTBF aparente
+encurta pela fração p, logo estatísticas de confiabilidade
+que não separam falhas induzidas punem o hardware pela
+intervenção. A escala torna até um p pequeno certeza em
+algum lugar -- pelo menos uma falha induzida entre as 50
+originais assumidas tem probabilidade de cerca de 63,6%
+com p assumido de 0,02 e cerca de 92,3% com 0,05 --, logo
+"isso nunca acontece aqui" não é evidência de que p seja
+zero. Verificação independente também não é grátis:
+somar 0,25 dia assumido a cada intervenção e, de forma
+otimista, capturar 90% assumidos das falhas induzidas
+nessa janela só paga acima de p assumido de cerca de 8,5%
+(cerca de 3,6% se a verificação custar 0,1 dia assumido,
+cerca de 27,0% com 1 dia assumido); abaixo disso,
+verificar tudo custa mais parada que as falhas induzidas
+que evita. Reduzir p à metade, de 0,10 para 0,05
+assumidos, economiza cerca de 8,77 sítio-dias por ano
+nesta aritmética; de 0,20 para 0,10, cerca de 20,83.
+
+Reading: maintenance is part of the failure process, not
+outside it. Consequences for the plan: induced failures
+are recorded as their own category, separated from
+equipment failures in every rate and MTBF; the induced
+probability is estimated per intervention class from
+return-visit data; independent verification is targeted
+where p or consequence is highest, with its time cost
+declared against the break-even; and no reliability claim
+is accepted from statistics that cannot say how many of
+the failures the maintenance itself caused.
+
+Leitura: a manutenção faz parte do processo de falha, não
+está fora dele. Consequências para o plano: falhas
+induzidas são registradas como categoria própria, separadas
+das falhas de equipamento em toda taxa e MTBF; a
+probabilidade induzida é estimada por classe de
+intervenção a partir dos dados de revisita; a verificação
+independente é direcionada a onde p ou a consequência é
+maior, com seu custo de tempo declarado contra o ponto de
+equilíbrio; e nenhuma afirmação de confiabilidade é aceita
+de estatísticas que não sabem dizer quantas falhas a
+própria manutenção causou.
