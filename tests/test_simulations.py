@@ -111,6 +111,7 @@ from terrapnt_sim import (
     simultaneous_incident_sensitivity,
     incident_priority_sensitivity,
     preemption_restart_cost_sensitivity,
+    shift_handover_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5289,6 +5290,68 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             preemption_restart_cost_sensitivity(
                 assumed_high_rates_per_day=(0.0,))
+
+    def test_shift_handover_drops_facts_at_boundaries(self):
+        block = shift_handover_sensitivity()["shift_handover"]
+        by_duration = block["by_assumed_duration_hours"]
+        # Assumed 12 h shift, assumed 0.5 h re-brief,
+        # assumed drop probability 0.10 per handover.
+        # Short assumed incidents cross with chance D/L.
+        for key, cross, drop in (
+                ("duration_2_hours", 0.166667, 0.016667),
+                ("duration_4_hours", 0.333333, 0.033333),
+                ("duration_8_hours", 0.666667, 0.066667)):
+            row = by_duration[key]
+            self.assertAlmostEqual(
+                row["prob_at_least_one_handover"], cross,
+                places=5)
+            self.assertAlmostEqual(
+                row["prob_at_least_one_dropped_fact"], drop,
+                places=5)
+        # A full assumed shift or more always hands over:
+        # assumed 12/24/48 h expect 1/2/4 handovers and
+        # drop chances of about 10/19/34.4%.
+        for key, expected, rebrief, drop in (
+                ("duration_12_hours", 1.0, 0.5, 0.10),
+                ("duration_24_hours", 2.0, 1.0, 0.19),
+                ("duration_48_hours", 4.0, 2.0, 0.3439)):
+            row = by_duration[key]
+            self.assertEqual(
+                row["prob_at_least_one_handover"], 1.0)
+            self.assertAlmostEqual(
+                row["expected_handovers"], expected)
+            self.assertAlmostEqual(
+                row["expected_rebrief_hours"], rebrief)
+            self.assertAlmostEqual(
+                row["prob_at_least_one_dropped_fact"], drop,
+                places=5)
+        # Assumed 24 h incident: assumed 8/12/24 h shifts
+        # expect 3/2/1 handovers, drop about 27.1/19/10%.
+        by_shift = block[
+            "assumed_24_hour_incident_by_assumed_shift_hours"]
+        for key, expected, drop in (
+                ("shift_8_hours", 3.0, 0.271),
+                ("shift_12_hours", 2.0, 0.19),
+                ("shift_24_hours", 1.0, 0.10)):
+            self.assertAlmostEqual(
+                by_shift[key]["expected_handovers"], expected)
+            self.assertAlmostEqual(
+                by_shift[key][
+                    "prob_at_least_one_dropped_fact"],
+                drop, places=5)
+        # Assumed structured q = 0.02 cuts the assumed
+        # 48 h drop chance from about 34.4% to about 7.8%.
+        structured = block[
+            "longest_assumed_incident_structured_handover"]
+        self.assertAlmostEqual(
+            structured["prob_at_least_one_dropped_fact"],
+            0.077632, places=5)
+        with self.assertRaises(ValueError):
+            shift_handover_sensitivity(
+                assumed_shift_length_hours=0.0)
+        with self.assertRaises(ValueError):
+            shift_handover_sensitivity(
+                assumed_drop_probability_per_handover=1.5)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

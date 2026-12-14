@@ -5334,3 +5334,88 @@ assumidas e teto de taxa alta acima do qual a classe
 baixa é declarada faminta; preempção sem estado
 retomável é declarada como exclusão da classe baixa,
 nunca como priorização.
+
+## Shift handover: a long incident is retold, and each retelling can drop a fact / Passagem de turno: incidente longo é recontado, e cada reconto pode derrubar um fato
+
+Exact boundary-crossing arithmetic under assumed
+premises, with no claim about any real shift length,
+incident duration or handover quality. An assumed
+incident of duration D starts at a uniform phase inside
+an assumed shift of length L, so expected handovers are
+exactly D/L and the chance of at least one is
+min(1, D/L). Each assumed handover adds an assumed
+serial re-brief of 0.5 hours and carries an assumed
+independent probability q = 0.10 of dropping a critical
+fact; with D = kL + r the count is k or k+1, so the drop
+chance is exact. The table uses the assumed 12-hour
+shift.
+
+Aritmética exata de cruzamento de fronteira sob premissas
+assumidas, sem afirmar nada sobre turno, duração de
+incidente ou qualidade de passagem reais. Incidente
+assumido de duração D começa em fase uniforme dentro de
+turno assumido de comprimento L, logo as passagens
+esperadas são exatamente D/L e a probabilidade de pelo
+menos uma é min(1, D/L). Cada passagem assumida
+acrescenta reexplicação serial assumida de 0,5 hora e
+carrega probabilidade assumida independente q = 0,10 de
+derrubar um fato crítico; com D = kL + r a contagem é k
+ou k+1, logo a probabilidade de queda é exata. A tabela
+usa o turno assumido de 12 horas.
+
+| Assumed duration (h) / Duração assumida (h) | Expected handovers / Passagens esperadas | P(at least one) / P(pelo menos uma) | Re-brief (h) / Reexplicação (h) | P(dropped fact) / P(fato derrubado) |
+|---:|---:|---:|---:|---:|
+| 2 | 0.167 | 16.7% | 0.08 | 1.67% |
+| 4 | 0.333 | 33.3% | 0.17 | 3.33% |
+| 8 | 0.667 | 66.7% | 0.33 | 6.67% |
+| 12 | 1.000 | 100% | 0.50 | 10.0% |
+| 24 | 2.000 | 100% | 1.00 | 19.0% |
+| 48 | 4.000 | 100% | 2.00 | 34.4% |
+
+Every assumed incident lasting a full assumed shift or
+more is handed over with certainty, and the re-brief
+overhead is a constant assumed fraction of duration
+(about 4.17% here) while the drop chance keeps growing
+with duration. For an assumed 24-hour incident, assumed
+8/12/24-hour shifts expect 3/2/1 handovers, 1.5/1.0/0.5
+hours of re-brief and drop chances of about
+27.1/19.0/10.0% -- longer shifts buy fewer handovers,
+with any fatigue cost outside this arithmetic and
+declared separately. Cutting the assumed drop
+probability from 0.10 to an assumed structured, written
+0.02 cuts the assumed 48-hour drop chance from about
+34.4% to about 7.8%.
+
+Todo incidente assumido que dura um turno assumido
+inteiro ou mais é passado com certeza, e a sobrecarga de
+reexplicação é fração assumida constante da duração
+(cerca de 4,17% aqui) enquanto a probabilidade de queda
+segue crescendo com a duração. Para incidente assumido
+de 24 horas, turnos assumidos de 8/12/24 horas esperam
+3/2/1 passagens, 1,5/1,0/0,5 horas de reexplicação e
+quedas de cerca de 27,1/19,0/10,0% -- turno mais longo
+compra menos passagens, com qualquer custo de fadiga
+fora desta aritmética e declarado à parte. Reduzir a
+probabilidade assumida de queda de 0,10 para 0,02
+assumido estruturado e escrito corta a queda do
+incidente assumido de 48 horas de cerca de 34,4% para
+cerca de 7,8%.
+
+Reading: the written incident log, not memory, survives
+the boundary. Consequences for the plan: every
+operations plan states shift length, expected handovers
+by incident duration, re-brief time, drop probability
+per handover with and without a structured log, shift
+overlap and a continuous incident owner when one exists;
+a verbal-only handover is declared as scheduled fact
+loss, never as continuity.
+
+Leitura: é o registro escrito do incidente, não a
+memória, que sobrevive à fronteira. Consequências para o
+plano: todo plano de operação declara comprimento de
+turno, passagens esperadas por duração de incidente,
+tempo de reexplicação, probabilidade de queda por
+passagem com e sem registro estruturado, sobreposição
+entre turnos e dono contínuo do incidente quando
+existir; passagem só verbal é declarada como perda de
+fato programada, nunca como continuidade.

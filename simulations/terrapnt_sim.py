@@ -10781,6 +10781,105 @@ def preemption_restart_cost_sensitivity(
         "by_assumed_high_rate_per_day": rows}}
 
 
+def shift_handover_sensitivity(
+    assumed_incident_durations_hours: tuple[float, ...] = (
+        2.0, 4.0, 8.0, 12.0, 24.0, 48.0),
+    assumed_shift_length_hours: float = 12.0,
+    assumed_shift_lengths_hours: tuple[float, ...] = (
+        8.0, 12.0, 24.0),
+    assumed_rebrief_hours_per_handover: float = 0.5,
+    assumed_drop_probability_per_handover: float = 0.10,
+    assumed_structured_drop_probability: float = 0.02,
+) -> dict[str, object]:
+    """A long incident is re-explained, and each retelling can drop a fact.
+
+    Exact boundary-crossing arithmetic under stated
+    premises, not a claim about any real shift length,
+    incident duration or handover quality. An assumed
+    incident of duration D starts at a uniform phase inside
+    an assumed shift of length L, so the expected number of
+    shift boundaries it crosses is exactly D/L and the
+    chance of crossing at least one is min(1, D/L): every
+    assumed incident lasting a full assumed shift or more
+    is handed over with certainty. Each assumed handover
+    adds an assumed serial re-brief time, so expected
+    overhead is h x D/L -- a constant assumed fraction h/L
+    of duration, about 4.17% at the assumed values -- and
+    carries an assumed independent probability q of
+    dropping a critical fact. With D = kL + r the handover
+    count is k or k+1, so the chance of at least one drop
+    is exact, not a Poisson approximation. At the assumed
+    12-hour shift, assumed incidents of 2/4/8 hours cross a
+    boundary about 16.7/33.3/66.7% of the time and drop a
+    fact about 1.67/3.33/6.67% of the time at assumed
+    q = 0.10; assumed 12/24/48-hour incidents always cross,
+    expect 1/2/4 handovers and 0.5/1.0/2.0 hours of
+    re-brief, and drop at least one fact about
+    10.0/19.0/34.4% of the time. For an assumed 24-hour
+    incident, assumed 8/12/24-hour shifts expect 3/2/1
+    handovers, 1.5/1.0/0.5 hours of re-brief and drop
+    chances of about 27.1/19.0/10.0% -- longer shifts buy
+    fewer handovers, while any fatigue cost of the longer
+    shift is outside this arithmetic and must be declared
+    separately, never netted silently. Cutting the assumed
+    drop probability from 0.10 to an assumed structured,
+    written 0.02 cuts the assumed 48-hour drop chance from
+    about 34.4% to about 7.8%: the written incident log,
+    not memory, is what survives the boundary. No value
+    states any real duration, shift length, re-brief time
+    or drop probability.
+    """
+    if assumed_shift_length_hours <= 0.0:
+        raise ValueError("shift length must be positive")
+    if assumed_rebrief_hours_per_handover < 0.0:
+        raise ValueError("re-brief hours must be non-negative")
+    for q in (assumed_drop_probability_per_handover,
+              assumed_structured_drop_probability):
+        if not 0.0 <= q <= 1.0:
+            raise ValueError("drop probability must lie in [0, 1]")
+
+    def row(duration: float, shift: float, q: float) -> dict:
+        if duration <= 0.0:
+            raise ValueError("incident duration must be positive")
+        if shift <= 0.0:
+            raise ValueError("shift length must be positive")
+        whole = int(duration // shift)
+        rest = duration - whole * shift
+        frac = rest / shift
+        prob_no_drop = ((1.0 - frac) * (1.0 - q) ** whole
+                        + frac * (1.0 - q) ** (whole + 1))
+        expected = duration / shift
+        overhead = assumed_rebrief_hours_per_handover * expected
+        return {
+            "expected_handovers": round(expected, 6),
+            "prob_at_least_one_handover": round(
+                min(1.0, expected), 6),
+            "expected_rebrief_hours": round(overhead, 6),
+            "expected_elapsed_hours": round(duration + overhead, 6),
+            "prob_at_least_one_dropped_fact": round(
+                1.0 - prob_no_drop, 6),
+            "expected_dropped_facts": round(q * expected, 6),
+        }
+
+    q = assumed_drop_probability_per_handover
+    by_duration = {
+        f"duration_{d:g}_hours": row(
+            d, assumed_shift_length_hours, q)
+        for d in assumed_incident_durations_hours}
+    by_shift = {
+        f"shift_{s:g}_hours": row(24.0, s, q)
+        for s in assumed_shift_lengths_hours}
+    longest = max(assumed_incident_durations_hours)
+    structured = row(longest, assumed_shift_length_hours,
+                     assumed_structured_drop_probability)
+    return {"shift_handover": {
+        "by_assumed_duration_hours": by_duration,
+        "assumed_24_hour_incident_by_assumed_shift_hours":
+            by_shift,
+        "longest_assumed_incident_structured_handover":
+            structured}}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10976,6 +11075,8 @@ def run_all() -> dict[str, object]:
             incident_priority_sensitivity(),
         "preemption_restart_cost_sensitivity":
             preemption_restart_cost_sensitivity(),
+        "shift_handover_sensitivity":
+            shift_handover_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
