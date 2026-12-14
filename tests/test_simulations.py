@@ -120,6 +120,7 @@ from terrapnt_sim import (
     version_skew_sensitivity,
     canary_rollout_sensitivity,
     rollback_sensitivity,
+    backup_restore_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5912,6 +5913,57 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rollback_sensitivity(
                 assumed_unreachable_fractions=(1.0,))
+
+    def test_backup_is_not_a_restore(self):
+        block = backup_restore_sensitivity()[
+            "backup_restore"]
+        # Moving an assumed 100 GB takes 800 Gbit / rate;
+        # a full verification read doubles it.
+        by_rate = block["by_assumed_restore_rate_mbit_s"]
+        for key, hours in (
+                ("rate_10", 22.222222), ("rate_50", 4.444444),
+                ("rate_100", 2.222222), ("rate_500", 0.444444)):
+            self.assertAlmostEqual(
+                by_rate[key]["hours_to_restore"], hours,
+                places=6)
+            self.assertAlmostEqual(
+                by_rate[key]["hours_to_restore_and_verify"],
+                2.0 * hours, places=5)
+        # The interval bounds loss: expected age is half
+        # the interval, worst a full interval.
+        by_interval = block["by_assumed_backup_interval"]
+        for key, exp_lost, worst_lost in (
+                ("interval_1h", 50.0, 100.0),
+                ("interval_6h", 300.0, 600.0),
+                ("interval_24h", 1200.0, 2400.0),
+                ("interval_168h", 8400.0, 16800.0)):
+            self.assertAlmostEqual(
+                by_interval[key]["expected_updates_lost"],
+                exp_lost, places=6)
+            self.assertAlmostEqual(
+                by_interval[key]["worst_updates_lost"],
+                worst_lost, places=6)
+        # Copies help only while independent; the assumed
+        # common cause floors the gain.
+        by_p = block["by_assumed_unusable_probability"]
+        self.assertAlmostEqual(
+            by_p["p_0.1"]["copies_3_all_unusable_percent"],
+            0.1, places=6)
+        for k, pct in ((1, 10.9), (2, 1.99), (3, 1.099),
+                       (4, 1.0099)):
+            self.assertAlmostEqual(
+                by_p["p_0.1"][
+                    f"copies_{k}_with_common_cause_percent"],
+                pct, places=6)
+        with self.assertRaises(ValueError):
+            backup_restore_sensitivity(
+                assumed_restore_rates_mbit_s=(0.0,))
+        with self.assertRaises(ValueError):
+            backup_restore_sensitivity(
+                assumed_backup_intervals_hours=(0.0,))
+        with self.assertRaises(ValueError):
+            backup_restore_sensitivity(
+                assumed_unusable_probabilities=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

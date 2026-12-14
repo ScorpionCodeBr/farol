@@ -6115,3 +6115,89 @@ Consequências para o plano: todo plano de rollback
 declara o atraso de decisão assumido ou medido, a
 taxa de reversão medida, o tempo até exposição zero
 e como os sítios inalcançáveis são recuperados.
+
+## Backup restore: having a copy is not being restored / Backup e restore: ter cópia não é estar restaurado
+
+Exact arithmetic on assumed premises, not a claim
+about any real dataset, link or backup system.
+Suppose an assumed dataset of 100 GB must be
+restored at an assumed steady rate, so moving
+800 assumed Gbit takes 800,000 / rate assumed
+seconds.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre conjunto de dados, enlace ou
+sistema de backup reais. Supondo um conjunto
+assumido de 100 GB restaurado a uma taxa assumida
+constante, mover 800 Gbit assumidos leva
+800.000 / taxa segundos assumidos.
+
+| Assumed rate (Mbit/s) / Taxa assumida (Mbit/s) | Hours to restore / Horas p/ restaurar | Hours with full verification read / Horas com leitura completa de verificação |
+|---:|---:|---:|
+| 10 | 22.22 | 44.44 |
+| 50 | 4.44 | 8.89 |
+| 100 | 2.22 | 4.44 |
+| 500 | 0.44 | 0.89 |
+
+Restoring within an assumed 1 hour needs about
+222 assumed Mbit/s before verification, within an
+assumed 4 hours about 56. The backup interval
+bounds loss the other way: with assumed backups
+every 1/6/24/168 hours and failure equally likely
+at any point in the interval, the newest backup
+is on average 0.5/3/12/84 assumed hours old and
+at worst a full interval old; at an assumed 100
+updates per hour that is about 50/300/1,200/8,400
+assumed updates lost on average and
+100/600/2,400/16,800 at worst, so a daily assumed
+backup silently accepts losing up to a day of
+assumed updates. Copies help only while they fail
+independently: at assumed unusable probability
+p = 0.1 per copy, 1/2/3 assumed copies are all
+unusable about 10%/1%/0.1% of the time, but an
+assumed common-cause fraction c = 0.01 floors
+that at c + (1-c)p^k, about 10.9%/1.99%/1.099%/
+1.01% for 1/2/3/4 assumed copies, so the fourth
+assumed copy buys almost nothing until the common
+cause is removed.
+
+Restaurar em 1 hora assumida pede cerca de
+222 Mbit/s assumidos antes da verificação, em
+4 horas assumidas cerca de 56. O intervalo entre
+backups limita a perda pelo outro lado: com
+backups assumidos a cada 1/6/24/168 horas e falha
+igualmente provável em qualquer ponto do
+intervalo, o backup mais novo tem em média
+0,5/3/12/84 horas assumidas e no pior caso um
+intervalo inteiro; com 100 atualizações assumidas
+por hora são cerca de 50/300/1.200/8.400
+atualizações assumidas perdidas em média e
+100/600/2.400/16.800 no pior caso, logo um backup
+assumido diário aceita em silêncio perder até um
+dia de atualizações assumidas. Cópias só ajudam
+enquanto falham independentemente: com
+probabilidade assumida p = 0,1 de cópia
+inutilizável, 1/2/3 cópias assumidas estão todas
+inutilizáveis cerca de 10%/1%/0,1% das vezes, mas
+uma fração assumida de causa comum c = 0,01 impõe
+piso c + (1-c)p^k, cerca de 10,9%/1,99%/1,099%/
+1,01% para 1/2/3/4 cópias assumidas, de modo que
+a quarta cópia assumida quase nada compra até a
+causa comum ser removida.
+
+Reading: a backup claim is only as good as its
+measured restore time, its interval and a restore
+actually rehearsed. Consequences for the plan:
+every backup claim states the measured restore
+time, the interval and maximum accepted loss, the
+number of copies and the common cause between
+them, and when a restore was last rehearsed.
+
+Leitura: uma afirmação de backup só é tão boa
+quanto seu tempo de restore medido, seu intervalo
+e um restore de fato ensaiado. Consequências para
+o plano: toda afirmação de backup declara o tempo
+de restore medido, o intervalo e a perda máxima
+aceita, o número de cópias e a causa comum entre
+elas, e quando um restore foi ensaiado pela
+última vez.

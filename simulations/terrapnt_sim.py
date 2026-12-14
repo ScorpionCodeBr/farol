@@ -11792,6 +11792,115 @@ def rollback_sensitivity(
         "by_assumed_unreachable_fraction": by_unreachable}}
 
 
+def backup_restore_sensitivity(
+    assumed_dataset_gb: float = 100.0,
+    assumed_restore_rates_mbit_s: tuple[float, ...] = (
+        10.0, 50.0, 100.0, 500.0),
+    assumed_backup_intervals_hours: tuple[float, ...] = (
+        1.0, 6.0, 24.0, 168.0),
+    assumed_updates_per_hour: float = 100.0,
+    assumed_unusable_probabilities: tuple[float, ...] = (
+        0.01, 0.05, 0.1, 0.2),
+    assumed_common_cause_fraction: float = 0.01,
+) -> dict[str, object]:
+    """Backup restore: having a backup is not being restored.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real dataset, link or backup system.
+    Suppose an assumed dataset of 100 GB must be
+    restored over an assumed steady rate. Moving
+    800 assumed Gbit takes about 22.22/4.44/2.22/0.44
+    assumed hours at assumed 10/50/100/500 Mbit/s,
+    and a full assumed verification read at the same
+    rate doubles that to about 44.44/8.89/4.44/0.89
+    assumed hours -- restoring within an assumed
+    1 hour needs about 222 assumed Mbit/s before
+    verification, within an assumed 4 hours about
+    56. The backup interval bounds data loss the
+    other way: with assumed backups every
+    1/6/24/168 hours and failure equally likely at
+    any point in the interval, the newest backup is
+    on average 0.5/3/12/84 assumed hours old and at
+    worst a full interval old; at an assumed 100
+    updates per hour that is about 50/300/1,200/
+    8,400 assumed updates lost on average and
+    100/600/2,400/16,800 at worst, so a daily
+    assumed backup silently accepts losing up to a
+    day of assumed updates. Copies help only while
+    they fail independently: at assumed unusable
+    probability p per copy, k copies are all
+    unusable with probability p^k -- assumed p = 0.1
+    reads 10%/1%/0.1% for 1/2/3 assumed copies --
+    but an assumed common-cause fraction c = 0.01
+    (same assumed procedure, credentials or site)
+    floors that at c + (1-c)p^k, about
+    10.9%/1.99%/1.099%/1.01% for 1/2/3/4 assumed
+    copies, so the fourth assumed copy buys almost
+    nothing until the common cause is removed. A
+    backup claim is therefore only as good as its
+    measured restore time, its interval and a
+    restore actually rehearsed; "backups exist"
+    without those numbers is a hope, not recovery.
+    No value states any real size, rate or
+    probability.
+    """
+    if assumed_dataset_gb <= 0:
+        raise ValueError("dataset size must be positive")
+    if assumed_updates_per_hour < 0:
+        raise ValueError("updates per hour cannot be negative")
+    if not 0.0 <= assumed_common_cause_fraction < 1.0:
+        raise ValueError(
+            "common-cause fraction must be in [0, 1)")
+    assumed_mbit = assumed_dataset_gb * 8_000.0
+    by_rate = {}
+    for r in assumed_restore_rates_mbit_s:
+        if r <= 0:
+            raise ValueError("restore rate must be positive")
+        hours = assumed_mbit / r / 3600.0
+        by_rate[f"rate_{r:g}"] = {
+            "hours_to_restore": round(hours, 6),
+            "hours_to_restore_and_verify": round(
+                2.0 * hours, 6),
+        }
+    by_interval = {}
+    for i in assumed_backup_intervals_hours:
+        if i <= 0:
+            raise ValueError("backup interval must be positive")
+        by_interval[f"interval_{i:g}h"] = {
+            "expected_backup_age_hours": round(i / 2.0, 6),
+            "worst_backup_age_hours": round(i, 6),
+            "expected_updates_lost": round(
+                assumed_updates_per_hour * i / 2.0, 6),
+            "worst_updates_lost": round(
+                assumed_updates_per_hour * i, 6),
+        }
+    by_copies = {}
+    for p in assumed_unusable_probabilities:
+        if not 0.0 < p < 1.0:
+            raise ValueError(
+                "unusable probability must be in (0, 1)")
+        entry = {}
+        for k in (1, 2, 3, 4):
+            entry[f"copies_{k}_all_unusable_percent"] = round(
+                100.0 * p ** k, 6)
+            entry[
+                f"copies_{k}_with_common_cause_percent"
+            ] = round(
+                100.0 * (
+                    assumed_common_cause_fraction
+                    + (1.0 - assumed_common_cause_fraction)
+                    * p ** k), 6)
+        by_copies[f"p_{p:g}"] = entry
+    return {"backup_restore": {
+        "assumed_dataset_gb": assumed_dataset_gb,
+        "assumed_updates_per_hour": assumed_updates_per_hour,
+        "assumed_common_cause_fraction":
+            assumed_common_cause_fraction,
+        "by_assumed_restore_rate_mbit_s": by_rate,
+        "by_assumed_backup_interval": by_interval,
+        "by_assumed_unusable_probability": by_copies}}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -12003,6 +12112,8 @@ def run_all() -> dict[str, object]:
         "canary_rollout_sensitivity":
             canary_rollout_sensitivity(),
         "rollback_sensitivity": rollback_sensitivity(),
+        "backup_restore_sensitivity":
+            backup_restore_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
