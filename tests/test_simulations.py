@@ -63,6 +63,7 @@ from terrapnt_sim import (
     eloran_differential_correction_age_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
+    continuity_risk_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3211,6 +3212,50 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             protection_level_sensitivity(
                 assumed_integrity_risks=(1.5,))
+
+    def test_continuity_is_not_availability(self):
+        result = continuity_risk_sensitivity()
+        rows = {r["assumed_mtbf_hours"]: r for r in result["rows"]}
+        # Assumed MTBF 1,000 h with assumed 1 h repair advertises
+        # about 99.90% availability, yet an assumed 24 h operation
+        # still loses the service with probability about 2.37%.
+        self.assertAlmostEqual(
+            rows[1000.0]["availability_at_assumed_mttr"], 0.999001,
+            places=6)
+        self.assertAlmostEqual(
+            rows[1000.0]["loss_probability_by_operation_hours"]["24.0"],
+            0.023714, places=6)
+        self.assertAlmostEqual(
+            rows[100.0]["loss_probability_by_operation_hours"]["24.0"],
+            0.213372, places=6)
+        # Inverting: an assumed 24 h operation at assumed
+        # continuity risk 1e-3 demands MTBF of about 23,988 h,
+        # and 1e-4 about ten times that.
+        required = {r["assumed_operation_hours"]: r
+                    for r in result["required_rows"]}
+        self.assertAlmostEqual(
+            required[24.0]["required_mtbf_hours_by_risk"]["0.001"],
+            23988.0, delta=1.0)
+        self.assertAlmostEqual(
+            required[1.0]["required_mtbf_hours_by_risk"]["0.0001"],
+            9999.5, delta=1.0)
+        # A second independent layer squares the loss probability,
+        # but an assumed 10% common-cause fraction floors it near
+        # a tenth of the single-layer figure instead.
+        dual = {r["assumed_common_cause_fraction"]: r
+                for r in result["dual_rows"]}
+        p_single = result["reference_single_layer_loss_probability"]
+        self.assertAlmostEqual(
+            dual[0.0]["dual_layer_loss_probability"], p_single ** 2,
+            places=9)
+        self.assertGreater(
+            dual[0.1]["dual_layer_loss_probability"],
+            5 * dual[0.0]["dual_layer_loss_probability"])
+        with self.assertRaises(ValueError):
+            continuity_risk_sensitivity(assumed_mtbf_hours=(0.0,))
+        with self.assertRaises(ValueError):
+            continuity_risk_sensitivity(
+                assumed_continuity_risks=(1.5,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

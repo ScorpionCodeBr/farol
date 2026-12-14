@@ -6911,6 +6911,91 @@ def protection_level_sensitivity(
         "fragility_rows": fragility_rows,
     }
 
+def continuity_risk_sensitivity(
+    assumed_mtbf_hours: tuple[float, ...] = (100.0, 1_000.0, 10_000.0,
+                                             100_000.0),
+    assumed_operation_hours: tuple[float, ...] = (1.0, 8.0, 24.0, 168.0),
+    assumed_continuity_risks: tuple[float, ...] = (1e-2, 1e-3, 1e-4),
+    assumed_mttr_hours: float = 1.0,
+    assumed_reference_mtbf_hours: float = 1_000.0,
+    assumed_reference_operation_hours: float = 24.0,
+    assumed_common_cause_fractions: tuple[float, ...] = (0.0, 0.01, 0.1),
+) -> dict[str, object]:
+    """Availability is not continuity: loss during the operation.
+
+    Exact exponential arithmetic under assumed premises, not a
+    claim about any real service: with failures as a Poisson
+    process of assumed mean time between failures, the probability
+    of losing the service at least once during an assumed
+    operation of length T is 1 - exp(-T / MTBF), whatever the
+    steady-state availability MTBF / (MTBF + MTTR) says. Inverting
+    gives the MTBF a stated continuity risk demands,
+    -T / ln(1 - p), about T / p. A second independent layer that
+    must also fail inside the same window (no repair credited
+    inside it) squares the single-layer loss probability, but an
+    assumed common-cause fraction beta of the failure rate puts a
+    floor near beta times the single-layer probability that no
+    amount of identical redundancy removes. No value states any
+    real MTBF, repair time or risk; each layer must declare
+    continuity risk per operation length, separately from
+    availability, and state what common causes the redundancy
+    does and does not cover.
+    """
+    if any(v <= 0 for v in assumed_mtbf_hours):
+        raise ValueError("MTBF values must be positive")
+    if any(v <= 0 for v in assumed_operation_hours):
+        raise ValueError("operation lengths must be positive")
+    if any(not 0 < r < 1 for r in assumed_continuity_risks):
+        raise ValueError("continuity risks must lie in (0, 1)")
+    if assumed_mttr_hours < 0:
+        raise ValueError("MTTR must be non-negative")
+    if assumed_reference_mtbf_hours <= 0:
+        raise ValueError("reference MTBF must be positive")
+    if assumed_reference_operation_hours <= 0:
+        raise ValueError("reference operation must be positive")
+    if any(not 0 <= b <= 1 for b in assumed_common_cause_fractions):
+        raise ValueError("common-cause fractions must lie in [0, 1]")
+    rows = []
+    for mtbf in assumed_mtbf_hours:
+        rows.append({
+            "assumed_mtbf_hours": mtbf,
+            "availability_at_assumed_mttr": round(
+                mtbf / (mtbf + assumed_mttr_hours), 6),
+            "loss_probability_by_operation_hours": {
+                str(t): 1.0 - math.exp(-t / mtbf)
+                for t in assumed_operation_hours
+            },
+        })
+    required_rows = []
+    for t in assumed_operation_hours:
+        required_rows.append({
+            "assumed_operation_hours": t,
+            "required_mtbf_hours_by_risk": {
+                str(risk): round(-t / math.log(1.0 - risk), 1)
+                for risk in assumed_continuity_risks
+            },
+        })
+    p_single = 1.0 - math.exp(
+        -assumed_reference_operation_hours
+        / assumed_reference_mtbf_hours)
+    dual_rows = []
+    for beta in assumed_common_cause_fractions:
+        dual_rows.append({
+            "assumed_common_cause_fraction": beta,
+            "dual_layer_loss_probability": (
+                beta * p_single + (1.0 - beta) * p_single ** 2),
+        })
+    return {
+        "assumed_mttr_hours": assumed_mttr_hours,
+        "assumed_reference_mtbf_hours": assumed_reference_mtbf_hours,
+        "assumed_reference_operation_hours":
+            assumed_reference_operation_hours,
+        "reference_single_layer_loss_probability": p_single,
+        "rows": rows,
+        "required_rows": required_rows,
+        "dual_rows": dual_rows,
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -7020,6 +7105,8 @@ def run_all() -> dict[str, object]:
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
             protection_level_sensitivity(),
+        "continuity_risk_sensitivity":
+            continuity_risk_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
