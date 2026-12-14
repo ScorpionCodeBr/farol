@@ -7015,3 +7015,85 @@ redação/paráfrase, tratamento de subconjuntos e
 de relatos repetidos, atraso do agrupamento, sem
 metadado de identidade e promessa que a
 aritmética sustenta.
+
+## Cooling-off: knowledge decays, the favour does not / Quarentena pós-emprego: conhecimento decai, o favor não
+
+Exact arithmetic on assumed premises, not a claim
+about any real person, employer or rule. Insider
+knowledge is modelled as decaying with an assumed
+half-life; the benefit granted before exit is not.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre pessoa, empregador ou regra
+real. Conhecimento interno é modelado decaindo
+com meia-vida assumida; o benefício concedido
+antes da saída, não.
+
+| Assumed half-life / Meia-vida assumida | Remaining at 6/12/24/36 months / Restante aos 6/12/24/36 meses |
+|---:|---:|
+| 3 months / meses | about 25 / 6.25 / 0.391 / 0.024% |
+| 6 months / meses | about 50 / 25 / 6.25 / 1.5625% |
+| 12 months / meses | about 70.711 / 50 / 25 / 12.5% |
+
+Reaching an assumed ceiling of 25/10/5/1 percent
+remaining takes about 12/19.93/25.93/39.86 months
+at the assumed 6-month half-life and about
+24/39.86/51.86/79.73 months at the assumed
+12-month one. A decision awarding an assumed
+60-month contract still has 90/80/60 percent of
+its term left after an assumed 6/12/24 months of
+cooling-off. With an assumed per-decision
+conflict probability of 1 percent, at least one
+conflicted decision among an assumed
+20/50/100/200 decisions has chance about
+18.209/39.499/63.397/86.602 percent; at an
+assumed 5 percent, about 64.151/92.306/99.408/
+99.996 percent. A ban covering an assumed
+50/80/95/100 percent of routes to the same
+beneficiary leaves residual routes of 50/20/5/0
+percent, and combined with the assumed 25 percent
+knowledge remaining at 12 months (assumed 6-month
+half-life) a combined residual of about
+12.5/5/1.25/0 percent.
+
+Chegar a teto assumido de 25/10/5/1% restante
+leva cerca de 12/19,93/25,93/39,86 meses com a
+meia-vida assumida de 6 meses e cerca de
+24/39,86/51,86/79,73 meses com a assumida de 12
+meses. Decisão que concede contrato assumido de
+60 meses ainda tem 90/80/60% do prazo restante
+após 6/12/24 meses assumidos de quarentena. Com
+probabilidade assumida de conflito de 1% por
+decisão, pelo menos uma decisão conflitante entre
+20/50/100/200 decisões assumidas tem chance de
+cerca de 18,209/39,499/63,397/86,602%; com 5%
+assumidos, cerca de 64,151/92,306/99,408/99,996%.
+Proibição cobrindo 50/80/95/100% assumidos das
+rotas ao mesmo beneficiário deixa rotas residuais
+de 50/20/5/0%, e combinada com os 25% assumidos
+de conhecimento restantes aos 12 meses (meia-vida
+assumida de 6 meses) resíduo combinado de cerca
+de 12,5/5/1,25/0%.
+
+Reading: duration without a declared half-life
+and ceiling is unjudgeable, waiting does not
+ungrant a long-lived benefit, pre-exit exposure
+compounds to near-certainty for busy roles, and
+a consultancy hole can outweigh extra months.
+Consequences for the plan: declared half-life by
+role class, remaining-knowledge ceiling, recusal
+and negotiation disclosure with decision review,
+pre-exit exposure, route scope covered, both
+directions of the door.
+
+Leitura: duração sem meia-vida e teto declarados
+é injulgável, espera não desconcede benefício
+longevo, exposição pré-saída compõe até quase
+certeza em cargos movimentados e buraco de
+consultoria pode pesar mais que meses extras.
+Consequências para o plano: meia-vida declarada
+por classe de cargo, teto de conhecimento
+restante, impedimento e divulgação de negociação
+com revisão de decisões, exposição pré-saída,
+escopo de rotas coberto, os dois sentidos da
+porta.

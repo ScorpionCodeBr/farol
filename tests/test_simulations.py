@@ -132,6 +132,7 @@ from terrapnt_sim import (
     segregation_of_duties_sensitivity,
     mandatory_leave_rotation_sensitivity,
     anonymous_reporting_sensitivity,
+    cooling_off_revolving_door_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6572,6 +6573,51 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             anonymous_reporting_sensitivity(
                 assumed_pooled_reports_per_month=0)
+
+    def test_cooling_off_knowledge_decays_favour_does_not(self):
+        block = cooling_off_revolving_door_sensitivity()[
+            "cooling_off_revolving_door"]
+        rem = block[
+            "knowledge_remaining_percent_by_half_life_and_months"]
+        self.assertAlmostEqual(
+            rem["half_life_6"]["months_12"], 25.0, places=6)
+        self.assertAlmostEqual(
+            rem["half_life_12"]["months_12"], 50.0, places=6)
+        self.assertAlmostEqual(
+            rem["half_life_3"]["months_12"], 6.25, places=6)
+        self.assertAlmostEqual(
+            rem["half_life_6"]["months_36"], 1.5625, places=6)
+        ceil = block["months_to_knowledge_ceiling_by_half_life"]
+        self.assertAlmostEqual(
+            ceil["half_life_6"]["10_percent"], 19.932, places=3)
+        self.assertAlmostEqual(
+            ceil["half_life_12"]["1_percent"], 79.726, places=3)
+        contract = block[
+            "contract_term_remaining_percent_by_cooling"]
+        self.assertAlmostEqual(contract["months_12"], 80.0, places=6)
+        self.assertAlmostEqual(contract["months_24"], 60.0, places=6)
+        conflict = block[
+            "at_least_one_conflicted_decision_percent"]
+        self.assertAlmostEqual(
+            conflict["p_0.01"]["decisions_100"], 63.397, places=3)
+        self.assertAlmostEqual(
+            conflict["p_0.05"]["decisions_20"], 64.151, places=3)
+        self.assertAlmostEqual(
+            block["residual_route_percent_by_scope_coverage"]["0.8"],
+            20.0, places=6)
+        self.assertAlmostEqual(
+            block["combined_residual_percent_12_months_by_scope"][
+                "0.8"], 5.0, places=6)
+        with self.assertRaises(ValueError):
+            cooling_off_revolving_door_sensitivity(
+                assumed_half_lives_months=(0.0,))
+        with self.assertRaises(ValueError):
+            cooling_off_revolving_door_sensitivity(
+                assumed_scope_coverage_fractions=(1.5,))
+        with self.assertRaises(ValueError):
+            cooling_off_revolving_door_sensitivity(
+                assumed_contract_months=0)
+
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

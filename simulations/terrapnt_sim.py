@@ -13107,6 +13107,142 @@ def anonymous_reporting_sensitivity(
     }}
 
 
+def cooling_off_revolving_door_sensitivity(
+    assumed_half_lives_months: tuple[float, ...] = (3.0, 6.0, 12.0),
+    assumed_cooling_months: tuple[float, ...] = (
+        0.0, 6.0, 12.0, 24.0, 36.0),
+    assumed_reference_half_life_months: float = 6.0,
+    assumed_knowledge_ceilings_percent: tuple[float, ...] = (
+        25.0, 10.0, 5.0, 1.0),
+    assumed_contract_months: float = 60.0,
+    assumed_conflict_probabilities: tuple[float, ...] = (
+        0.005, 0.01, 0.02, 0.05),
+    assumed_decision_counts: tuple[int, ...] = (20, 50, 100, 200),
+    assumed_scope_coverage_fractions: tuple[float, ...] = (
+        0.5, 0.8, 0.95, 1.0),
+) -> dict[str, object]:
+    """Cooling-off: knowledge decays, the favour does not.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real person, employer or rule. Insider
+    knowledge is modelled as decaying with an assumed
+    half-life: at an assumed 6-month half-life the
+    remaining share after an assumed 0/6/12/24/36
+    months of cooling-off is 100/50/25/6.25/1.5625
+    percent, but at an assumed 12-month half-life an
+    assumed 12 months still leaves 50 percent and 36
+    months leaves 12.5 percent, while an assumed
+    3-month half-life leaves only 6.25 percent at 12
+    months -- the same nominal ban is a different
+    control depending on how fast the knowledge it
+    targets actually stales, which is a property of
+    the role, not of the calendar. Reaching an
+    assumed ceiling of 25/10/5/1 percent remaining
+    takes about 12/19.93/25.93/39.86 months at the
+    assumed 6-month half-life and about 24/39.86/
+    51.86/79.73 months at the assumed 12-month one,
+    so a ceiling must be declared before a duration
+    can be judged. The favour bought before exit
+    does not decay on the same clock: a decision
+    awarding an assumed 60-month contract still has
+    90/80/60 percent of its term left when the
+    decision-maker joins the beneficiary after an
+    assumed 6/12/24 months, so cooling-off taxes
+    knowledge transfer and does almost nothing to a
+    long-lived benefit already granted; that needs
+    recusal, disclosure of negotiations and review
+    of decisions taken while a move was in prospect,
+    none of which a waiting period supplies. Exposure
+    before exit compounds: with an assumed per-
+    decision conflict probability of 1 percent, the
+    chance of at least one conflicted decision among
+    an assumed 20/50/100/200 decisions is about
+    18.209/39.499/63.397/86.602 percent, and at an
+    assumed 5 percent it is about 64.151/92.306/
+    99.408/99.996 percent, so a busy decision-maker
+    is near-certain to have decided something
+    touching a future employer and a rule that only
+    starts at exit arrives after the exposure.
+    Scope multiplies what is left: a ban covering an
+    assumed 50/80/95/100 percent of the routes to
+    the same beneficiary (direct employment,
+    consultancy, affiliate, intermediary) leaves a
+    residual route share of 50/20/5/0 percent, and
+    combined with the assumed 25 percent knowledge
+    remaining after 12 months at the assumed 6-month
+    half-life the combined residual is about 12.5/5/
+    1.25/0 percent -- a long ban with a consultancy
+    hole can be weaker than a short ban without one.
+    The incoming direction is symmetric in this
+    model: a hire arriving from a beneficiary brings
+    the same decaying knowledge and the same
+    undecayed loyalty horizon, so entry recusal
+    periods need the same declared half-life,
+    ceiling and scope. No value states any real
+    half-life, contract, decision rate or rule.
+    """
+    import math
+    for h in assumed_half_lives_months:
+        if h <= 0:
+            raise ValueError("half-life must be positive")
+    for m in assumed_cooling_months:
+        if m < 0:
+            raise ValueError("cooling months must be non-negative")
+    if assumed_reference_half_life_months <= 0:
+        raise ValueError("reference half-life must be positive")
+    for c in assumed_knowledge_ceilings_percent:
+        if not 0.0 < c < 100.0:
+            raise ValueError("ceiling must be in (0, 100)")
+    if assumed_contract_months <= 0:
+        raise ValueError("contract months must be positive")
+    for p in assumed_conflict_probabilities:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("probability must be in [0, 1]")
+    for n in assumed_decision_counts:
+        if n < 0:
+            raise ValueError("decision count must be non-negative")
+    for f in assumed_scope_coverage_fractions:
+        if not 0.0 <= f <= 1.0:
+            raise ValueError("coverage fraction must be in [0, 1]")
+
+    def remaining_percent(months: float, half_life: float) -> float:
+        return round(100.0 * 0.5 ** (months / half_life), 6)
+
+    reference_12 = remaining_percent(
+        12.0, assumed_reference_half_life_months)
+    return {"cooling_off_revolving_door": {
+        "knowledge_remaining_percent_by_half_life_and_months": {
+            f"half_life_{h:g}": {
+                f"months_{m:g}": remaining_percent(m, h)
+                for m in assumed_cooling_months}
+            for h in assumed_half_lives_months},
+        "months_to_knowledge_ceiling_by_half_life": {
+            f"half_life_{h:g}": {
+                f"{c:g}_percent": round(
+                    h * math.log2(100.0 / c), 6)
+                for c in assumed_knowledge_ceilings_percent}
+            for h in assumed_half_lives_months},
+        "contract_term_remaining_percent_by_cooling": {
+            f"months_{m:g}": round(100.0 * max(
+                0.0, assumed_contract_months - m)
+                / assumed_contract_months, 6)
+            for m in assumed_cooling_months},
+        "at_least_one_conflicted_decision_percent": {
+            f"p_{p:g}": {
+                f"decisions_{n}": round(
+                    100.0 * (1.0 - (1.0 - p) ** n), 6)
+                for n in assumed_decision_counts}
+            for p in assumed_conflict_probabilities},
+        "residual_route_percent_by_scope_coverage": {
+            f"{f:g}": round(100.0 * (1.0 - f), 6)
+            for f in assumed_scope_coverage_fractions},
+        "combined_residual_percent_12_months_by_scope": {
+            f"{f:g}": round(
+                reference_12 * (1.0 - f), 6)
+            for f in assumed_scope_coverage_fractions},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -13341,6 +13477,8 @@ def run_all() -> dict[str, object]:
             mandatory_leave_rotation_sensitivity(),
         "anonymous_reporting_sensitivity":
             anonymous_reporting_sensitivity(),
+        "cooling_off_revolving_door_sensitivity":
+            cooling_off_revolving_door_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
