@@ -13684,6 +13684,142 @@ def performance_bond_sensitivity(
     }}
 
 
+def liquidated_damages_sensitivity(
+    assumed_daily_rates: tuple[float, ...] = (
+        0.001, 0.0025, 0.005, 0.01),
+    assumed_caps: tuple[float, ...] = (0.05, 0.10, 0.20),
+    assumed_delay_days: tuple[int, ...] = (7, 30, 90, 180, 365),
+    assumed_delay_means_days: tuple[float, ...] = (15.0, 30.0, 90.0),
+    assumed_daily_loss_rates: tuple[float, ...] = (
+        0.002, 0.005, 0.01),
+    assumed_daily_savings: tuple[float, ...] = (
+        0.001, 0.0025, 0.005, 0.01),
+    assumed_enforcement_probabilities: tuple[float, ...] = (
+        0.25, 0.5, 0.9, 1.0),
+    assumed_reference_rate: float = 0.005,
+    assumed_reference_cap: float = 0.10,
+) -> dict[str, object]:
+    """Liquidated damages: the cap switches deterrence off.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, penalty clause or delay.
+    Penalty is min(rate x delay, cap), so days to the
+    cap are cap/rate: an assumed cap of 10 percent is
+    reached in 100/40/20/10 assumed days at assumed
+    rates of 0.1/0.25/0.5/1 percent per day, and at
+    an assumed 30/90/365 days of delay the assumed
+    0.5 percent rate already reads the full 10
+    percent cap -- every further day is free at the
+    margin. Expected penalty under assumed
+    exponential delay of mean 30 days is about
+    2.893/5.523/7.299/8.504 percent of the contract
+    at those rates, with the cap binding with chance
+    about 3.567/26.360/51.342/71.653 percent; raising
+    the rate mostly raises how often the cap binds,
+    not what a long delay pays. Coverage of the
+    buyer's own loss decays after the cap: penalty at
+    the assumed 0.5 percent rate capped at an assumed
+    10 percent covers 100 percent of an assumed loss
+    of 0.5 percent per day up to day 20, then about
+    66.667/22.222/5.479 percent at assumed delays of
+    30/90/365 days -- a clause calibrated for a short
+    delay is a rounding error on a long one. Delay
+    pays whenever the contractor's assumed saving per
+    day beats the rate, and after the cap it pays at
+    any positive saving: saving an assumed 0.25
+    percent per day against the assumed 0.5 percent
+    rate nets -5 percent of the contract at 20
+    assumed days but +12.5 percent at 90 assumed
+    days, so the cap converts the penalty into a
+    fixed-price option to be late. Enforcement scales
+    everything: assumed collection probability of
+    0.25/0.5/0.9/1.0 turns the assumed 0.5 percent
+    rate into an effective 0.125/0.25/0.45/0.5
+    percent per day. No value states any real rate,
+    cap, delay, loss, saving or collection chance.
+    """
+    import math
+    for r in assumed_daily_rates + (assumed_reference_rate,):
+        if r <= 0.0:
+            raise ValueError("daily rate must be positive")
+    for c in assumed_caps + (assumed_reference_cap,):
+        if not 0.0 < c <= 1.0:
+            raise ValueError("cap must be in (0, 1]")
+    for d in assumed_delay_days:
+        if d < 0:
+            raise ValueError("delay must be >= 0")
+    for mu in assumed_delay_means_days:
+        if mu <= 0.0:
+            raise ValueError("delay mean must be positive")
+    for loss in assumed_daily_loss_rates:
+        if loss <= 0.0:
+            raise ValueError("daily loss must be positive")
+    for s in assumed_daily_savings:
+        if s < 0.0:
+            raise ValueError("daily saving must be >= 0")
+    for q in assumed_enforcement_probabilities:
+        if not 0.0 <= q <= 1.0:
+            raise ValueError("probability must be in [0, 1]")
+
+    def penalty(rate: float, cap: float, days: float) -> float:
+        return min(rate * days, cap)
+
+    return {"liquidated_damages": {
+        "days_to_cap": {
+            f"cap_{c:g}": {
+                f"rate_{r:g}": round(c / r, 6)
+                for r in assumed_daily_rates}
+            for c in assumed_caps},
+        "penalty_percent_of_contract": {
+            f"cap_{c:g}": {
+                f"rate_{r:g}": {
+                    f"delay_{d}": round(
+                        100.0 * penalty(r, c, d), 6)
+                    for d in assumed_delay_days}
+                for r in assumed_daily_rates}
+            for c in assumed_caps},
+        "expected_penalty_percent_of_contract": {
+            f"mean_{mu:g}": {
+                f"cap_{c:g}": {
+                    f"rate_{r:g}": round(
+                        100.0 * r * mu
+                        * (1.0 - math.exp(-c / (r * mu))), 6)
+                    for r in assumed_daily_rates}
+                for c in assumed_caps}
+            for mu in assumed_delay_means_days},
+        "cap_binds_percent": {
+            f"mean_{mu:g}": {
+                f"cap_{c:g}": {
+                    f"rate_{r:g}": round(
+                        100.0 * math.exp(-c / (r * mu)), 6)
+                    for r in assumed_daily_rates}
+                for c in assumed_caps}
+            for mu in assumed_delay_means_days},
+        "coverage_percent_of_buyer_loss": {
+            f"loss_rate_{loss:g}": {
+                f"delay_{d}": round(
+                    100.0 * penalty(
+                        assumed_reference_rate,
+                        assumed_reference_cap, d) / (loss * d), 6)
+                if d > 0 else 0.0
+                for d in assumed_delay_days}
+            for loss in assumed_daily_loss_rates},
+        "net_gain_from_delay_percent_of_contract": {
+            f"saving_{s:g}": {
+                f"delay_{d}": round(
+                    100.0 * (s * d - penalty(
+                        assumed_reference_rate,
+                        assumed_reference_cap, d)), 6)
+                for d in assumed_delay_days}
+            for s in assumed_daily_savings},
+        "effective_daily_rate_percent": {
+            f"q_{q:g}": round(
+                100.0 * assumed_reference_rate * q, 6)
+            for q in assumed_enforcement_probabilities},
+    }}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -13926,6 +14062,8 @@ def run_all() -> dict[str, object]:
             contract_amendment_creep_sensitivity(),
         "performance_bond_sensitivity":
             performance_bond_sensitivity(),
+        "liquidated_damages_sensitivity":
+            liquidated_damages_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -136,6 +136,7 @@ from terrapnt_sim import (
     single_bid_competition_sensitivity,
     contract_amendment_creep_sensitivity,
     performance_bond_sensitivity,
+    liquidated_damages_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6763,6 +6764,48 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             performance_bond_sensitivity(
                 assumed_portfolio_default_probability=1.5)
+
+    def test_liquidated_damages_cap_switches_deterrence_off(self):
+        block = liquidated_damages_sensitivity()[
+            "liquidated_damages"]
+        self.assertAlmostEqual(
+            block["days_to_cap"]["cap_0.1"]["rate_0.005"],
+            20.0, places=6)
+        self.assertAlmostEqual(
+            block["days_to_cap"]["cap_0.1"]["rate_0.001"],
+            100.0, places=6)
+        pen = block["penalty_percent_of_contract"][
+            "cap_0.1"]["rate_0.005"]
+        self.assertAlmostEqual(pen["delay_7"], 3.5, places=6)
+        self.assertAlmostEqual(pen["delay_30"], 10.0, places=6)
+        self.assertAlmostEqual(pen["delay_365"], 10.0, places=6)
+        self.assertAlmostEqual(
+            block["expected_penalty_percent_of_contract"][
+                "mean_30"]["cap_0.1"]["rate_0.005"],
+            7.299, places=3)
+        self.assertAlmostEqual(
+            block["cap_binds_percent"]["mean_30"][
+                "cap_0.1"]["rate_0.005"], 51.342, places=3)
+        cov = block["coverage_percent_of_buyer_loss"][
+            "loss_rate_0.005"]
+        self.assertAlmostEqual(cov["delay_30"], 66.667, places=3)
+        self.assertAlmostEqual(cov["delay_365"], 5.479, places=3)
+        net = block["net_gain_from_delay_percent_of_contract"][
+            "saving_0.0025"]
+        self.assertAlmostEqual(net["delay_30"], -2.5, places=6)
+        self.assertAlmostEqual(net["delay_90"], 12.5, places=6)
+        self.assertAlmostEqual(
+            block["effective_daily_rate_percent"]["q_0.25"],
+            0.125, places=6)
+        with self.assertRaises(ValueError):
+            liquidated_damages_sensitivity(
+                assumed_daily_rates=(0.0,))
+        with self.assertRaises(ValueError):
+            liquidated_damages_sensitivity(
+                assumed_caps=(0.0,))
+        with self.assertRaises(ValueError):
+            liquidated_damages_sensitivity(
+                assumed_enforcement_probabilities=(1.5,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

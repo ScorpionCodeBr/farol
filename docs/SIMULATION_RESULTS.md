@@ -7358,3 +7358,80 @@ inadimplência de equilíbrio, não pagamento
 condicional, prazo contra latência e concentração
 com chance de superação de capacidade, tudo
 declarado.
+
+## Liquidated damages: the cap switches deterrence off / Multa por atraso: o teto desliga a dissuasão
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, penalty clause or delay.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, cláusula de multa ou
+atraso real.
+
+| Assumed daily rate / Taxa diária assumida | Days to assumed 10% cap / Dias até o teto assumido de 10% | Penalty at assumed 30-day delay / Multa com atraso assumido de 30 dias | Penalty at assumed 365-day delay / Multa com atraso assumido de 365 dias |
+|---:|---:|---:|---:|
+| 0.1% | about / cerca de 100 | about / cerca de 3% | about / cerca de 10% |
+| 0.25% | about / cerca de 40 | about / cerca de 7.5% | about / cerca de 10% |
+| 0.5% | about / cerca de 20 | about / cerca de 10% | about / cerca de 10% |
+| 1% | about / cerca de 10 | about / cerca de 10% | about / cerca de 10% |
+
+Expected penalty under assumed exponential delay
+of mean 30 days is about 2.893/5.523/7.299/8.504
+percent of the contract at assumed rates of
+0.1/0.25/0.5/1 percent per day with an assumed
+10 percent cap, the cap binding with chance about
+3.567/26.360/51.342/71.653 percent. Coverage of
+an assumed buyer loss of 0.5 percent per day by
+the assumed 0.5 percent rate capped at an assumed
+10 percent is 100 percent up to day 20, then about
+66.667/22.222/5.479 percent at assumed delays of
+30/90/365 days. Saving an assumed 0.25 percent
+per day against that rate nets -5 percent of the
+contract at 20 assumed days but +12.5 percent at
+90 assumed days. Assumed collection probability
+of 0.25/0.5/0.9/1.0 makes the effective rate
+0.125/0.25/0.45/0.5 percent per day.
+
+Multa esperada sob atraso exponencial assumido de
+média de 30 dias é cerca de 2,893/5,523/7,299/
+8,504% do contrato a taxas assumidas de 0,1/0,25/
+0,5/1% ao dia com teto assumido de 10%, o teto
+vinculando com chance de cerca de 3,567/26,360/
+51,342/71,653%. A cobertura de perda assumida do
+comprador de 0,5% ao dia pela taxa assumida de
+0,5% com teto assumido de 10% é 100% até o dia
+20, depois cerca de 66,667/22,222/5,479% com
+atrasos assumidos de 30/90/365 dias. Economizar
+0,25% assumidos ao dia contra essa taxa rende -5%
+do contrato em 20 dias assumidos, mas +12,5% em
+90 dias assumidos. Probabilidade de cobrança
+assumida de 0,25/0,5/0,9/1,0 faz a taxa efetiva de
+0,125/0,25/0,45/0,5% ao dia.
+
+Reading: rate and cap together set days to the
+cap, after which marginal deterrence is zero,
+coverage of the buyer's loss decays with delay,
+and any positive daily saving makes further delay
+pay; raising the rate mostly raises how often the
+cap binds. Consequences for the plan: rate, cap
+and days to the cap declared together, expected
+penalty and cap-binding chance under a stated
+delay distribution, coverage at short and long
+delays, the saving rate at which delay pays, collection
+probability, and escalation, step-in or termination
+triggers that replace deterrence once the cap binds.
+
+Leitura: taxa e teto juntos fixam os dias até o
+teto, depois do qual a dissuasão marginal é zero,
+a cobertura da perda do comprador decai com o
+atraso e qualquer economia diária positiva faz o
+atraso adicional compensar; elevar a taxa eleva
+sobretudo a frequência com que o teto vincula.
+Consequências para o plano: taxa, teto e dias até
+o teto declarados juntos, multa esperada e chance
+de o teto vincular sob distribuição de atraso
+declarada, cobertura em atrasos curtos e longos,
+a taxa de economia em que atrasar compensa,
+probabilidade de cobrança e gatilhos de
+escalonamento, intervenção ou rescisão que
+substituem a dissuasão quando o teto vincula.
