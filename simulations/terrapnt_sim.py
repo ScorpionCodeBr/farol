@@ -12223,6 +12223,117 @@ def shared_key_blast_radius_sensitivity(
             by_probability}}
 
 
+def audit_log_anchor_window_sensitivity(
+    assumed_records_per_day: float = 10000.0,
+    assumed_anchor_intervals_hours: tuple[float, ...] = (
+        1.0, 6.0, 24.0, 168.0),
+    assumed_missed_anchor_probabilities: tuple[float, ...] = (
+        0.0, 0.01, 0.1, 0.5),
+    assumed_reference_interval_hours: float = 24.0,
+    assumed_witness_counts: tuple[int, ...] = (1, 2, 3, 5),
+    assumed_witness_failure_probability: float = 0.1,
+    assumed_verification_interval_hours: float = 24.0,
+) -> dict[str, object]:
+    """Audit-log anchoring: a hash chain alone proves little.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real log, record rate or witness. A
+    hash-chained log held only by its operator can be
+    rewritten whole, chain and all; it becomes
+    tamper-evident only when its head is anchored
+    outside the operator's control, so everything
+    since the last anchor is the rewritable window.
+    At an assumed 10,000 records per day, assumed
+    anchor intervals of 1/6/24/168 hours leave at
+    most about 417/2,500/10,000/70,000 records
+    rewritable, half that in expectation if the
+    tampering lands uniformly in the interval.
+    Anchoring is not detection: with verification
+    every assumed 24 hours, expected time from
+    tampering to detection is about 12.5/15/24/96
+    assumed hours for the same intervals, and the
+    worst case adds a full verification interval.
+    Missed anchors stretch the window geometrically:
+    at an assumed reference interval of 24 hours,
+    assumed miss probabilities of 0/0.01/0.1/0.5
+    give expected gaps between successful anchors
+    of about 24/24.24/26.67/48 assumed hours, and a
+    gap of at least three intervals with probability
+    q^2, about 0/0.01/1/25 percent. Independent
+    witnesses are what make an anchor hard to erase:
+    if each assumed witness independently fails to
+    retain the original with assumed probability
+    0.1, at least one of an assumed 1/2/3/5
+    witnesses retains it with probability about
+    90/99/99.9/99.999 percent -- but witnesses under
+    the same control are one witness. No value
+    states any real record rate, anchor interval,
+    miss probability or witness reliability.
+    """
+    if assumed_records_per_day <= 0:
+        raise ValueError("records per day must be positive")
+    if assumed_reference_interval_hours <= 0:
+        raise ValueError("reference interval must be positive")
+    if assumed_verification_interval_hours <= 0:
+        raise ValueError(
+            "verification interval must be positive")
+    r = assumed_witness_failure_probability
+    if not 0.0 <= r < 1.0:
+        raise ValueError(
+            "witness failure probability must be in [0, 1)")
+    by_interval = {}
+    for hours in assumed_anchor_intervals_hours:
+        if hours <= 0:
+            raise ValueError("anchor interval must be positive")
+        max_records = assumed_records_per_day * hours / 24.0
+        by_interval[f"interval_{hours:g}h"] = {
+            "max_records_rewritable": round(max_records, 6),
+            "expected_records_rewritable": round(
+                max_records / 2.0, 6),
+            "expected_hours_to_detection": round(
+                hours / 2.0
+                + assumed_verification_interval_hours / 2.0, 6),
+            "max_hours_to_detection": round(
+                hours + assumed_verification_interval_hours, 6),
+        }
+    by_missed = {}
+    for q in assumed_missed_anchor_probabilities:
+        if not 0.0 <= q < 1.0:
+            raise ValueError(
+                "missed-anchor probability must be in [0, 1)")
+        expected_gap = assumed_reference_interval_hours / (1.0 - q)
+        by_missed[f"q_{q:g}"] = {
+            "expected_hours_between_successful_anchors": round(
+                expected_gap, 6),
+            "expected_max_records_rewritable": round(
+                assumed_records_per_day * expected_gap / 24.0, 6),
+            "gap_at_least_two_intervals_percent": round(
+                100.0 * q, 6),
+            "gap_at_least_three_intervals_percent": round(
+                100.0 * q ** 2, 6),
+        }
+    by_witness = {}
+    for count in assumed_witness_counts:
+        if count <= 0:
+            raise ValueError("witness count must be positive")
+        by_witness[f"witnesses_{count:g}"] = {
+            "at_least_one_retains_original_percent": round(
+                100.0 * (1.0 - r ** count), 6),
+            "all_witnesses_fail_percent": round(
+                100.0 * r ** count, 6),
+        }
+    return {"audit_log_anchor_window": {
+        "assumed_records_per_day": assumed_records_per_day,
+        "assumed_reference_interval_hours":
+            assumed_reference_interval_hours,
+        "assumed_witness_failure_probability": r,
+        "assumed_verification_interval_hours":
+            assumed_verification_interval_hours,
+        "by_assumed_anchor_interval_hours": by_interval,
+        "by_assumed_missed_anchor_probability": by_missed,
+        "by_assumed_witness_count": by_witness}}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -12441,6 +12552,8 @@ def run_all() -> dict[str, object]:
             revocation_propagation_sensitivity(),
         "shared_key_blast_radius_sensitivity":
             shared_key_blast_radius_sensitivity(),
+        "audit_log_anchor_window_sensitivity":
+            audit_log_anchor_window_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

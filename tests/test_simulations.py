@@ -124,6 +124,7 @@ from terrapnt_sim import (
     credential_expiry_sensitivity,
     revocation_propagation_sensitivity,
     shared_key_blast_radius_sensitivity,
+    audit_log_anchor_window_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6152,6 +6153,75 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             shared_key_blast_radius_sensitivity(
                 assumed_rekey_capacity_sites_per_day=0.0)
+
+    def test_hash_chain_without_anchor_is_rewritable(self):
+        block = audit_log_anchor_window_sensitivity()[
+            "audit_log_anchor_window"]
+        # The rewritable window is everything since the
+        # last external anchor; detection adds the
+        # verification lag on top of the anchor lag.
+        by_interval = block["by_assumed_anchor_interval_hours"]
+        for key, max_rec, exp_rec, exp_det, max_det in (
+                ("interval_1h", 416.666667, 208.333333, 12.5, 25.0),
+                ("interval_6h", 2500.0, 1250.0, 15.0, 30.0),
+                ("interval_24h", 10000.0, 5000.0, 24.0, 48.0),
+                ("interval_168h", 70000.0, 35000.0, 96.0, 192.0)):
+            self.assertAlmostEqual(
+                by_interval[key]["max_records_rewritable"],
+                max_rec, places=6)
+            self.assertAlmostEqual(
+                by_interval[key]["expected_records_rewritable"],
+                exp_rec, places=6)
+            self.assertAlmostEqual(
+                by_interval[key]["expected_hours_to_detection"],
+                exp_det, places=6)
+            self.assertAlmostEqual(
+                by_interval[key]["max_hours_to_detection"],
+                max_det, places=6)
+        # Missed anchors stretch the gap geometrically.
+        by_missed = block[
+            "by_assumed_missed_anchor_probability"]
+        for key, gap, two, three in (
+                ("q_0", 24.0, 0.0, 0.0),
+                ("q_0.01", 24.242424, 1.0, 0.01),
+                ("q_0.1", 26.666667, 10.0, 1.0),
+                ("q_0.5", 48.0, 50.0, 25.0)):
+            self.assertAlmostEqual(
+                by_missed[key][
+                    "expected_hours_between_successful_anchors"],
+                gap, places=6)
+            self.assertAlmostEqual(
+                by_missed[key][
+                    "gap_at_least_two_intervals_percent"],
+                two, places=6)
+            self.assertAlmostEqual(
+                by_missed[key][
+                    "gap_at_least_three_intervals_percent"],
+                three, places=6)
+        # Independent witnesses make erasure hard;
+        # one witness is a single point of failure.
+        by_witness = block["by_assumed_witness_count"]
+        for key, retains in (
+                ("witnesses_1", 90.0),
+                ("witnesses_2", 99.0),
+                ("witnesses_3", 99.9),
+                ("witnesses_5", 99.999)):
+            self.assertAlmostEqual(
+                by_witness[key][
+                    "at_least_one_retains_original_percent"],
+                retains, places=6)
+        with self.assertRaises(ValueError):
+            audit_log_anchor_window_sensitivity(
+                assumed_anchor_intervals_hours=(0.0,))
+        with self.assertRaises(ValueError):
+            audit_log_anchor_window_sensitivity(
+                assumed_missed_anchor_probabilities=(1.0,))
+        with self.assertRaises(ValueError):
+            audit_log_anchor_window_sensitivity(
+                assumed_witness_counts=(0,))
+        with self.assertRaises(ValueError):
+            audit_log_anchor_window_sensitivity(
+                assumed_records_per_day=0.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

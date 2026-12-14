@@ -6465,3 +6465,70 @@ impacto condicional, e capacidade e prazo de troca
 de chave; chave por sítio é o padrão, e
 compartilhamento só com orçamento de impacto
 declarado.
+
+## Audit-log anchoring: hash chain alone proves little / Ancoragem de log de auditoria: cadeia de hashes sozinha prova pouco
+
+Exact arithmetic on assumed premises, not a claim
+about any real log, record rate or witness. A
+hash-chained log held only by its operator can be
+rewritten whole, chain and all; it becomes
+tamper-evident only when its head is anchored
+outside the operator's control.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre log, taxa de registros ou
+testemunha reais. Um log encadeado por hashes
+guardado só pelo operador pode ser reescrito
+inteiro, cadeia incluída; ele só vira evidência
+de adulteração quando a cabeça é ancorada fora do
+controle do operador.
+
+| Assumed anchor interval (hours) / Intervalo assumido de ancoragem (horas) | Max records rewritable (assumed 10,000/day) / Máximo de registros reescrevíveis (10.000/dia assumidos) | Expected records rewritable / Registros reescrevíveis esperados | Expected hours to detection (assumed verification every 24 h) / Horas esperadas até a detecção (verificação assumida a cada 24 h) | Max hours to detection / Máximo de horas até a detecção |
+|---:|---:|---:|---:|---:|
+| 1 | about 417 | about 208 | about 12.5 | 25 |
+| 6 | 2,500 | 1,250 | about 15 | 30 |
+| 24 | 10,000 | 5,000 | about 24 | 48 |
+| 168 | 70,000 | 35,000 | about 96 | 192 |
+
+| Assumed missed-anchor probability / Probabilidade assumida de ancoragem perdida | Expected hours between successful anchors (assumed 24 h interval) / Horas esperadas entre ancoragens bem-sucedidas (intervalo assumido de 24 h) | Gap of at least two intervals / Lacuna de pelo menos dois intervalos | Gap of at least three intervals / Lacuna de pelo menos três intervalos |
+|---:|---:|---:|---:|
+| 0 | 24 | 0% | 0% |
+| 0.01 | about 24.24 | about 1% | about 0.01% |
+| 0.1 | about 26.67 | about 10% | about 1% |
+| 0.5 | 48 | about 50% | about 25% |
+
+| Assumed independent witnesses / Testemunhas independentes assumidas | At least one retains the original (assumed failure 0.1 each) / Pelo menos uma guarda o original (falha assumida de 0,1 cada) |
+|---:|---:|
+| 1 | about 90% |
+| 2 | about 99% |
+| 3 | about 99.9% |
+| 5 | about 99.999% |
+
+Anchoring is not detection: verification lag adds
+on top of anchor lag, missed anchors stretch the
+rewritable window geometrically, and witnesses
+under the same control are one witness.
+
+Ancorar não é detectar: o atraso de verificação
+soma ao atraso de ancoragem, ancoragens perdidas
+esticam a janela reescrevível geometricamente, e
+testemunhas sob o mesmo controle são uma
+testemunha só.
+
+Reading: tamper evidence lives in the anchor, not
+the chain. Consequences for the plan: every
+tamper-evident log claim states anchor interval,
+records in the rewritable window, missed-anchor
+handling, witness count and independence, and
+verification cadence; without an external anchor,
+"hash-chained" is a format, not evidence.
+
+Leitura: a evidência de adulteração mora na
+ancoragem, não na cadeia. Consequências para o
+plano: toda afirmação de log à prova de
+adulteração declara intervalo de ancoragem,
+registros na janela reescrevível, tratamento de
+ancoragem perdida, número e independência das
+testemunhas e cadência de verificação; sem
+ancoragem externa, "encadeado por hashes" é
+formato, não evidência.
