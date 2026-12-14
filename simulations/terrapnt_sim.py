@@ -8611,6 +8611,74 @@ def failover_gap_sensitivity(
         "standby_dead_on_demand_by_assumed_proof_test": dormant_rows,
     }
 
+def spare_stockout_sensitivity(
+    assumed_fleet_failures_per_year: tuple[float, ...] = (
+        2.0, 10.0, 50.0),
+    assumed_lead_times_days: tuple[float, ...] = (
+        7.0, 30.0, 90.0, 180.0),
+    assumed_spares_on_shelf: tuple[int, ...] = (0, 1, 2, 3, 5),
+    assumed_stockout_target: float = 0.01,
+) -> dict[str, object]:
+    """Repair time is capped by the shelf, not only by the crew.
+
+    Exact Poisson arithmetic under stated premises, not a claim
+    about any real fleet, part or supplier. Failures needing a
+    part arrive at an assumed fleet rate; during an assumed
+    replenishment lead time the expected demand is
+    mu = rate * lead_days / 365, and with s spares on the shelf
+    a stockout -- a failure with no part to fit -- has exact
+    probability P(N > s) for N Poisson(mu). At an assumed
+    10 failures a year and an assumed 90-day lead time
+    (mu about 2.47), even 3 assumed spares still stock out
+    about 23.5% of replenishment cycles and 7 are needed for
+    an assumed 1% target; at an assumed 50 a year and 90 days
+    (mu about 12.33), 5 spares stock out about 98.3% of cycles
+    and 21 are needed for 1%. Halving the lead time roughly
+    halves mu, so lead time and shelf stock are substitutes
+    that must be priced together. No value states any real
+    failure rate, lead time, stock level or requirement.
+    """
+    for rate in assumed_fleet_failures_per_year:
+        if rate <= 0.0:
+            raise ValueError("fleet failure rate must be positive")
+    for lead in assumed_lead_times_days:
+        if lead <= 0.0:
+            raise ValueError("lead time must be positive")
+    for spares in assumed_spares_on_shelf:
+        if spares < 0:
+            raise ValueError("spares must not be negative")
+    if not 0.0 < assumed_stockout_target < 1.0:
+        raise ValueError(
+            "stockout target must lie strictly between 0 and 1")
+
+    def stockout(mu: float, spares: int) -> float:
+        return 1.0 - sum(
+            math.exp(-mu) * mu ** k / math.factorial(k)
+            for k in range(spares + 1))
+
+    rows = {}
+    for rate in assumed_fleet_failures_per_year:
+        rows[f"failures_{rate:.0f}_per_year"] = {}
+        for lead in assumed_lead_times_days:
+            mu = rate * lead / 365.0
+            needed = 0
+            while stockout(mu, needed) > assumed_stockout_target:
+                needed += 1
+            rows[f"failures_{rate:.0f}_per_year"][
+                f"lead_{lead:.0f}d"] = {
+                "expected_demand_in_lead_time": round(mu, 4),
+                "stockout_probability_by_spares": {
+                    f"spares_{spares}": round(
+                        stockout(mu, spares), 6)
+                    for spares in assumed_spares_on_shelf
+                },
+                "spares_needed_for_target": needed,
+            }
+    return {
+        "stockout_by_assumed_rate_lead_time_and_spares": rows,
+    }
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -8763,6 +8831,7 @@ def run_all() -> dict[str, object]:
         "common_cause_redundancy_sensitivity":
             common_cause_redundancy_sensitivity(),
         "failover_gap_sensitivity": failover_gap_sensitivity(),
+        "spare_stockout_sensitivity": spare_stockout_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

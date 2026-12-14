@@ -3306,3 +3306,70 @@ a probabilidade resultante de ela estar morta na demanda, e
 exercita a comutação real em calendário sob carga;
 disponibilidade calculada com comutação instantânea e reserva
 imortal é manchete, não serviço.
+
+## Spare stockout and lead time / Falta de sobressalente e prazo de reposição
+
+Exact Poisson arithmetic under stated premises, not a claim
+about any real fleet, part or supplier. Failures needing a
+part arrive at an assumed fleet rate; during an assumed
+replenishment lead time the expected demand is
+mu = rate x lead_days / 365, and with s spares on the shelf
+a stockout -- a failure with no part to fit -- has exact
+probability P(N > s) for N Poisson(mu). No value states any
+real failure rate, lead time, stock level or requirement.
+
+Aritmética exata de Poisson sob premissas declaradas, não
+afirmação sobre frota, peça ou fornecedor reais. Falhas que
+pedem peça chegam a uma taxa assumida da frota; durante um
+prazo assumido de reposição a demanda esperada é
+mu = taxa x prazo_dias / 365 e, com s sobressalentes na
+prateleira, a falta de peça -- falha sem peça para instalar
+-- tem probabilidade exata P(N > s) para N de Poisson(mu).
+Nenhum valor afirma taxa de falha, prazo, estoque ou
+exigência reais.
+
+| Assumed failures/year, lead / Falhas/ano, prazo assumidos | mu | Stockout, 1 spare / Falta, 1 sobressalente | 3 spares / 3 sobressalentes | 5 spares / 5 sobressalentes | Spares for 1% / Sobressalentes p/ 1% |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2/year, 7 d / 2/ano, 7 d | 0.04 / 0,04 | 0.07% / 0,07% | ~0% / ~0% | ~0% / ~0% | 1 |
+| 2/year, 90 d / 2/ano, 90 d | 0.49 / 0,49 | 8.81% / 8,81% | 0.17% / 0,17% | ~0% / ~0% | 3 |
+| 10/year, 30 d / 10/ano, 30 d | 0.82 / 0,82 | 19.91% / 19,91% | 1.00% / 1,00% | 0.02% / 0,02% | 3 |
+| 10/year, 90 d / 10/ano, 90 d | 2.47 / 2,47 | 70.56% / 70,56% | 23.51% / 23,51% | 3.98% / 3,98% | 7 |
+| 50/year, 30 d / 50/ano, 30 d | 4.11 / 4,11 | 91.61% / 91,61% | 58.76% / 58,76% | 23.22% / 23,22% | 9 |
+| 50/year, 90 d / 50/ano, 90 d | 12.33 / 12,33 | ~100% / ~100% | 99.82% / 99,82% | 98.35% / 98,35% | 21 |
+
+At an assumed 10 failures a year and an assumed 90-day lead
+time, even 3 assumed spares still stock out in about 23.5%
+of replenishment cycles and 7 are needed for an assumed 1%
+target; at an assumed 50 a year and 90 days, 5 spares stock
+out in about 98.3% of cycles and 21 are needed for 1%.
+Halving the lead time roughly halves mu, so lead time and
+shelf stock are substitutes that must be priced together;
+a short assumed lead time rescues a thin shelf (assumed
+2 a year, 7 days, 1 spare: well under 1%).
+
+Com 10 falhas/ano assumidas e prazo assumido de 90 dias,
+mesmo 3 sobressalentes assumidos ainda faltam em cerca de
+23,5% dos ciclos de reposição e são necessários 7 para
+meta assumida de 1%; com 50/ano assumidas e 90 dias, 5
+sobressalentes faltam em cerca de 98,3% dos ciclos e são
+necessários 21 para 1%. Cortar o prazo pela metade corta
+mu aproximadamente pela metade, logo prazo e estoque são
+substitutos precificados juntos; prazo assumido curto salva
+prateleira fina (2/ano assumidas, 7 dias, 1 sobressalente:
+bem menos de 1%).
+
+Reading: repair time is capped by the shelf. Consequences
+for the plan: every repair-time/availability claim declares,
+per critical part, fleet demand rate, replenishment lead
+time (including import and customs where applicable), shelf
+stock per region and the resulting stockout probability;
+MTTR computed assuming a part is always available is a
+headline, not a service.
+
+Leitura: o tempo de reparo é limitado pela prateleira.
+Consequências para o plano: toda afirmação de tempo de
+reparo/disponibilidade declara, por peça crítica, taxa de
+demanda da frota, prazo de reposição (incluindo importação
+e alfândega quando aplicável), estoque na prateleira por
+região e probabilidade de falta resultante; MTTR calculado
+supondo peça sempre disponível é manchete, não serviço.

@@ -88,6 +88,7 @@ from terrapnt_sim import (
     series_chain_availability_sensitivity,
     common_cause_redundancy_sensitivity,
     failover_gap_sensitivity,
+    spare_stockout_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4162,6 +4163,39 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             failover_gap_sensitivity(
                 assumed_proof_test_intervals_hours=(0.0,))
+
+    def test_spare_stockout_caps_repair_time(self):
+        result = spare_stockout_sensitivity()
+        rows = result[
+            "stockout_by_assumed_rate_lead_time_and_spares"]
+        # Assumed 10 failures/year, assumed 90-day lead time:
+        # mu about 2.47, 3 assumed spares still stock out about
+        # 23.5% of cycles; 7 needed for assumed 1% target.
+        mid = rows["failures_10_per_year"]["lead_90d"]
+        self.assertAlmostEqual(
+            mid["expected_demand_in_lead_time"], 2.4658, places=3)
+        self.assertAlmostEqual(
+            mid["stockout_probability_by_spares"]["spares_3"],
+            0.2351, places=3)
+        self.assertEqual(mid["spares_needed_for_target"], 7)
+        # Assumed 50/year, 90 days: mu about 12.33, 5 spares
+        # stock out about 98.3%; 21 needed for 1%.
+        high = rows["failures_50_per_year"]["lead_90d"]
+        self.assertAlmostEqual(
+            high["stockout_probability_by_spares"]["spares_5"],
+            0.9835, places=3)
+        self.assertEqual(high["spares_needed_for_target"], 21)
+        # Short lead time rescues a thin shelf: assumed 2/year,
+        # 7 days, 1 spare stocks out well under 1%.
+        low = rows["failures_2_per_year"]["lead_7d"]
+        self.assertLess(
+            low["stockout_probability_by_spares"]["spares_1"], 0.01)
+        with self.assertRaises(ValueError):
+            spare_stockout_sensitivity(
+                assumed_lead_times_days=(0.0,))
+        with self.assertRaises(ValueError):
+            spare_stockout_sensitivity(
+                assumed_spares_on_shelf=(-1,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
