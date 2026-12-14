@@ -3226,3 +3226,83 @@ enlace de retorno, programa, espectro, várzea de enchente —,
 compra diversidade que reduz beta antes de outra cópia
 idêntica e testa o par derrubando as partes compartilhadas,
 não só uma cópia por vez.
+
+## Failover gap and untested standby / Lacuna de comutação e reserva não testada
+
+Exact arithmetic under stated premises, not a claim about any
+real service. Two gaps hide inside every parallel-redundancy
+figure. First, switchover takes time: with an assumed primary
+MTBF the expected failures a year are 8760/MTBF, and each one
+costs the assumed detection-plus-switchover gap even when the
+standby works perfectly. Second, a standby that only runs on
+demand can fail silently between proof tests: under an assumed
+dormant failure rate lambda and proof-test interval T, the
+average probability it is already dead when demanded is exactly
+1 - (1-exp(-lambda*T))/(lambda*T), about lambda*T/2. No value
+states any real MTBF, gap, interval or requirement.
+
+Aritmética exata sob premissas declaradas, não afirmação sobre
+serviço real algum. Duas lacunas se escondem dentro de todo
+número de redundância em paralelo. Primeira: comutar leva
+tempo — com MTBF primário assumido, as falhas esperadas por
+ano são 8760/MTBF, e cada uma custa a lacuna assumida de
+detecção mais comutação mesmo com a reserva funcionando
+perfeitamente. Segunda: reserva que só roda sob demanda pode
+falhar em silêncio entre testes de prova — sob taxa dormente
+assumida lambda e intervalo de teste T, a probabilidade média
+de ela já estar morta quando demandada é exatamente
+1 - (1-exp(-lambda*T))/(lambda*T), cerca de lambda*T/2.
+Nenhum valor afirma MTBF, lacuna, intervalo ou exigência reais.
+
+| Assumed primary MTBF / MTBF primário assumido | Failures/year / Falhas/ano | Gap 60 s / Lacuna de 60 s | Gap 600 s / Lacuna de 600 s | Gap 3600 s / Lacuna de 3600 s |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 h | 87.6 / 87,6 | 1.46 h/year / 1,46 h/ano | 14.6 h/year / 14,6 h/ano | 87.6 h/year / 87,6 h/ano |
+| 1,000 h / 1.000 h | 8.76 / 8,76 | 0.146 h/year / 0,146 h/ano | 1.46 h/year / 1,46 h/ano | 8.76 h/year / 8,76 h/ano |
+| 10,000 h / 10.000 h | 0.876 / 0,876 | 0.0146 h/year / 0,0146 h/ano | 0.146 h/year / 0,146 h/ano | 0.876 h/year / 0,876 h/ano |
+
+| Assumed dormant MTBF / MTBF dormente assumido | Proof test 24 h / Teste a 24 h | 168 h | 720 h | 8,760 h / 8.760 h |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 h / 1.000 h | 1.19% / 1,19% | 7.95% / 7,95% | 28.72% / 28,72% | 88.59% / 88,59% |
+| 10,000 h / 10.000 h | 0.12% / 0,12% | 0.84% / 0,84% | 3.52% / 3,52% | 33.38% / 33,38% |
+
+An assumed 1,000 h primary MTBF fails about 8.76 times a year,
+so an assumed one-hour switchover gap spends about 8.76 hours
+a year -- the whole budget of an assumed 99.9% target -- before
+any repair, common cause or standby failure is counted, and the
+gap alone fits an assumed 99.99% target only up to an assumed
+360 seconds at that MTBF (an assumed 100 h MTBF allows only an
+assumed 360 seconds even for 99.9%). The standby side is worse
+when untested: at an assumed dormant MTBF of 10,000 h,
+proof-tested yearly it is already dead on demand about 33.4% of
+the time -- roughly three of the assumed 8.76 yearly demands --
+monthly about 3.5% and weekly about 0.84%.
+
+MTBF primário assumido de 1.000 h falha cerca de 8,76 vezes
+por ano, logo lacuna de comutação assumida de uma hora gasta
+cerca de 8,76 horas por ano — todo o orçamento de uma meta
+assumida de 99,9% — antes de contar reparo, causa comum ou
+falha da reserva, e a lacuna sozinha cabe numa meta assumida
+de 99,99% só até 360 segundos assumidos nesse MTBF (MTBF
+assumido de 100 h permite só 360 segundos assumidos mesmo
+para 99,9%). O lado da reserva é pior sem teste: com MTBF
+dormente assumido de 10.000 h, testada uma vez por ano ela já
+está morta na demanda cerca de 33,4% das vezes — cerca de três
+das 8,76 demandas anuais assumidas —, mensalmente cerca de
+3,5% e semanalmente cerca de 0,84%.
+
+Reading: redundancy has a clock and an expiry date.
+Consequences for the plan: every redundancy claim declares the
+measured end-to-end switchover gap with detection included, the
+standby proof-test interval and the resulting probability of
+being dead on demand, and exercises real failover on a calendar
+under load; availability computed with instant switchover and an
+immortal standby is a headline, not a service.
+
+Leitura: redundância tem relógio e prazo de validade.
+Consequências para o plano: toda afirmação de redundância
+declara a lacuna de comutação medida de ponta a ponta, com
+detecção incluída, o intervalo de teste de prova da reserva e
+a probabilidade resultante de ela estar morta na demanda, e
+exercita a comutação real em calendário sob carga;
+disponibilidade calculada com comutação instantânea e reserva
+imortal é manchete, não serviço.

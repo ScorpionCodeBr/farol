@@ -87,6 +87,7 @@ from terrapnt_sim import (
     signal_coverage_vs_fix_coverage_sensitivity,
     series_chain_availability_sensitivity,
     common_cause_redundancy_sensitivity,
+    failover_gap_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4114,6 +4115,53 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             common_cause_redundancy_sensitivity(
                 assumed_redundant_counts=(1,))
+
+    def test_failover_gap_and_untested_standby_spend_the_budget(self):
+        result = failover_gap_sensitivity()
+        gaps = result["switchover_gap_by_assumed_primary_mtbf"]
+        # Assumed 1,000 h MTBF: about 8.76 failures a year, so
+        # an assumed 60 s gap costs about 0.146 h/year and an
+        # assumed one-hour gap about 8.76 h/year -- the whole
+        # assumed 99.9% budget before anything else is counted.
+        mtbf1000 = gaps["primary_mtbf_1000h"]
+        self.assertAlmostEqual(
+            mtbf1000["expected_failures_per_year"], 8.76, places=2)
+        self.assertAlmostEqual(
+            mtbf1000["gap_downtime_hours_per_year"]["gap_60s"],
+            0.146, places=3)
+        self.assertAlmostEqual(
+            mtbf1000["gap_downtime_hours_per_year"]["gap_3600s"],
+            8.76, places=2)
+        # Gap alone fits an assumed 99.99% target only up to an
+        # assumed 360 s at that MTBF; at assumed 100 h MTBF an
+        # assumed 99.9% target allows only 360 s.
+        self.assertAlmostEqual(
+            mtbf1000["max_gap_seconds_for_target"]
+            ["target_unavailability_0.0001"], 360.0, places=1)
+        self.assertAlmostEqual(
+            gaps["primary_mtbf_100h"]["max_gap_seconds_for_target"]
+            ["target_unavailability_0.0010"], 360.0, places=1)
+        # Assumed dormant MTBF of 10,000 h: proof-tested yearly
+        # the standby is dead on demand about a third of the
+        # time, monthly about 3.5%, weekly under 1%.
+        dormant = result[
+            "standby_dead_on_demand_by_assumed_proof_test"]
+        standby = dormant["dormant_mtbf_10000h"]
+        self.assertAlmostEqual(
+            standby["proof_test_8760h"]
+            ["probability_dead_on_demand"], 0.3338, places=3)
+        self.assertAlmostEqual(
+            standby["proof_test_720h"]
+            ["probability_dead_on_demand"], 0.0352, places=3)
+        self.assertLess(
+            standby["proof_test_168h"]
+            ["probability_dead_on_demand"], 0.01)
+        with self.assertRaises(ValueError):
+            failover_gap_sensitivity(
+                assumed_switchover_gaps_seconds=(-1.0,))
+        with self.assertRaises(ValueError):
+            failover_gap_sensitivity(
+                assumed_proof_test_intervals_hours=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

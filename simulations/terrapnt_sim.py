@@ -8526,6 +8526,92 @@ def common_cause_redundancy_sensitivity(
     }
 
 
+def failover_gap_sensitivity(
+    assumed_primary_mtbf_hours: tuple[float, ...] = (
+        100.0, 1_000.0, 10_000.0),
+    assumed_switchover_gaps_seconds: tuple[float, ...] = (
+        1.0, 10.0, 60.0, 600.0, 3_600.0),
+    assumed_target_unavailabilities: tuple[float, ...] = (
+        0.001, 0.0001),
+    assumed_dormant_mtbf_hours: tuple[float, ...] = (
+        1_000.0, 10_000.0),
+    assumed_proof_test_intervals_hours: tuple[float, ...] = (
+        24.0, 168.0, 720.0, 8_760.0),
+) -> dict[str, object]:
+    """Redundancy is not instant, and an untested standby may be dead.
+
+    Exact arithmetic under stated premises, not a claim about any
+    real service. Two gaps hide inside every parallel-redundancy
+    figure. First, switchover takes time: with an assumed primary
+    MTBF the expected failures a year are 8760/MTBF, and each one
+    costs the assumed detection-plus-switchover gap even when the
+    standby works perfectly, so gap downtime alone is
+    gap/(MTBF*3600) of the year. An assumed 1,000 h MTBF fails
+    about 8.76 times a year; an assumed one-hour gap then spends
+    about 8.76 h/year -- the whole assumed 99.9% budget -- before
+    any repair, common cause or standby failure is counted.
+    Second, a standby that only runs on demand can fail silently
+    between proof tests: under an assumed dormant failure rate
+    lambda and proof-test interval T, the average probability it
+    is already dead when demanded is exactly
+    1 - (1-exp(-lambda*T))/(lambda*T), about lambda*T/2. An
+    assumed dormant MTBF of 10,000 h proof-tested only yearly is
+    dead on demand about a third of the time; tested monthly,
+    about 3.5%; weekly, under 1%. No value states any real MTBF,
+    gap, interval or requirement.
+    """
+    for mtbf in assumed_primary_mtbf_hours:
+        if mtbf <= 0.0:
+            raise ValueError("primary MTBF must be positive")
+    for gap in assumed_switchover_gaps_seconds:
+        if gap < 0.0:
+            raise ValueError("switchover gap must not be negative")
+    for target in assumed_target_unavailabilities:
+        if not 0.0 < target < 1.0:
+            raise ValueError(
+                "target unavailability must lie strictly "
+                "between 0 and 1")
+    for mtbf in assumed_dormant_mtbf_hours:
+        if mtbf <= 0.0:
+            raise ValueError("dormant MTBF must be positive")
+    for interval in assumed_proof_test_intervals_hours:
+        if interval <= 0.0:
+            raise ValueError("proof-test interval must be positive")
+
+    gap_rows = {}
+    for mtbf in assumed_primary_mtbf_hours:
+        failures_per_year = 8_760.0 / mtbf
+        gap_rows[f"primary_mtbf_{mtbf:.0f}h"] = {
+            "expected_failures_per_year": round(failures_per_year, 4),
+            "gap_downtime_hours_per_year": {
+                f"gap_{gap:.0f}s": round(
+                    failures_per_year * gap / 3_600.0, 4)
+                for gap in assumed_switchover_gaps_seconds
+            },
+            # Largest gap whose downtime alone still fits an
+            # assumed target; any other downtime shrinks it.
+            "max_gap_seconds_for_target": {
+                f"target_unavailability_{target:.4f}": round(
+                    target * mtbf * 3_600.0, 2)
+                for target in assumed_target_unavailabilities
+            },
+        }
+    dormant_rows = {}
+    for mtbf in assumed_dormant_mtbf_hours:
+        dormant_rows[f"dormant_mtbf_{mtbf:.0f}h"] = {}
+        for interval in assumed_proof_test_intervals_hours:
+            x = interval / mtbf
+            pfd = 1.0 - (1.0 - math.exp(-x)) / x
+            dormant_rows[f"dormant_mtbf_{mtbf:.0f}h"][
+                f"proof_test_{interval:.0f}h"] = {
+                "probability_dead_on_demand": round(pfd, 6),
+            }
+    return {
+        "switchover_gap_by_assumed_primary_mtbf": gap_rows,
+        "standby_dead_on_demand_by_assumed_proof_test": dormant_rows,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -8676,6 +8762,7 @@ def run_all() -> dict[str, object]:
             series_chain_availability_sensitivity(),
         "common_cause_redundancy_sensitivity":
             common_cause_redundancy_sensitivity(),
+        "failover_gap_sensitivity": failover_gap_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
