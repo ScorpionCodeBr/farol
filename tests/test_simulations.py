@@ -72,6 +72,7 @@ from terrapnt_sim import (
     winners_curse_selection_sensitivity,
     regression_to_mean_sensitivity,
     alert_base_rate_sensitivity,
+    sequential_peeking_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3553,6 +3554,36 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             alert_base_rate_sensitivity(
                 assumed_fault_prevalences=(0.0,))
+
+
+    def test_sequential_peeking_stop_when_it_passes(self):
+        result = sequential_peeking_sensitivity()
+        rows = result["by_assumed_looks"]
+        # One look at assumed alpha 5% is 5%; repeated independent
+        # looks inflate the false-pass chance far above it.
+        self.assertAlmostEqual(
+            rows["1"]["false_pass_probability_independent_looks"], 0.05)
+        self.assertAlmostEqual(
+            rows["5"]["false_pass_probability_independent_looks"],
+            0.226219, places=6)
+        self.assertAlmostEqual(
+            rows["10"]["false_pass_probability_independent_looks"],
+            0.401263, places=6)
+        self.assertAlmostEqual(
+            rows["50"]["false_pass_probability_independent_looks"],
+            0.923055, places=6)
+        # Holding the family-wise rate by Bonferroni costs sample:
+        # about 1.70x at 10 looks, 2.18x at 50 (assumed 80% power).
+        self.assertAlmostEqual(
+            rows["10"]["bonferroni_per_look_alpha"], 0.005)
+        self.assertAlmostEqual(
+            rows["10"]["bonferroni_sample_factor"], 1.696125, places=6)
+        self.assertAlmostEqual(
+            rows["50"]["bonferroni_sample_factor"], 2.175425, places=6)
+        with self.assertRaises(ValueError):
+            sequential_peeking_sensitivity(assumed_alpha=0.0)
+        with self.assertRaises(ValueError):
+            sequential_peeking_sensitivity(assumed_looks=(0,))
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

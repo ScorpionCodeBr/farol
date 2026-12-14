@@ -2250,3 +2250,67 @@ os alarmes falsos por receptor-dia na taxa de épocas de operação,
 e a fadiga de alerta (operador ignorando ou desligando alertas) é
 medida nos pilotos como desfecho de integridade, não tratada como
 ruído.
+
+## Sequential peeking / Parada opcional
+
+Premises (assumed, not measured): each interim look at a pilot
+tests at assumed significance alpha of 5%, and the independent-looks
+column prices the chance of at least one false pass in k looks as
+1 - (1 - alpha)^k. Real cumulative looks are correlated, so their
+true inflation sits between alpha and that column -- above alpha
+either way. The Bonferroni columns price holding the family-wise
+rate at alpha by testing each look at alpha/k, as a sample-size
+factor at assumed 80% power for a two-sided normal test. No value
+states any real pilot result.
+
+Premissas (assumidas, não medidas): cada olhada intermediária num
+piloto testa a significância assumida alfa de 5%, e a coluna de
+olhadas independentes precifica a chance de pelo menos uma
+aprovação falsa em k olhadas como 1 - (1 - alfa)^k. Olhadas
+acumuladas reais são correlacionadas, logo a inflação verdadeira
+fica entre alfa e essa coluna — acima de alfa de qualquer forma.
+As colunas de Bonferroni precificam segurar a taxa familiar em
+alfa testando cada olhada a alfa/k, como fator de tamanho de
+amostra a poder assumido de 80% para teste normal bilateral.
+Nenhum valor afirma resultado de piloto real.
+
+| Assumed looks / Olhadas assumidas | False-pass probability, independent looks / Probabilidade de aprovação falsa, olhadas independentes | Bonferroni alpha per look / Alfa de Bonferroni por olhada | Sample factor / Fator de amostra |
+| ---: | ---: | ---: | ---: |
+| 1 | 5.0% | 0.05 | 1.00 |
+| 2 | 9.8% | 0.025 | 1.21 |
+| 5 | 22.6% | 0.01 | 1.49 |
+| 10 | 40.1% | 0.005 | 1.70 |
+| 20 | 64.2% | 0.0025 | 1.90 |
+| 50 | 92.3% | 0.001 | 2.18 |
+
+Checking weekly and stopping at the first pass is not a 5% test:
+ten assumed independent looks already carry about a 40.1% chance
+of at least one false pass, and fifty about 92.3%, with no change
+in the system under test. Correlation between cumulative looks
+softens the number but never restores alpha, and the correction is
+not free -- holding the family-wise rate at an assumed 5% costs
+about 1.70 times the sample at ten looks.
+
+Olhar toda semana e parar na primeira aprovação não é um teste de
+5%: dez olhadas independentes assumidas já carregam cerca de
+40,1% de chance de pelo menos uma aprovação falsa, e cinquenta
+cerca de 92,3%, sem o sistema testado mudar. A correlação entre
+olhadas acumuladas amacia o número mas nunca restaura o alfa, e a
+correção não é grátis — segurar a taxa familiar em 5% assumidos
+custa cerca de 1,70 vez a amostra com dez olhadas.
+
+Reading: an interim look is a statistical decision, not free
+information. Consequences for the plan: every pilot pre-registers
+the number and timing of interim looks, the stopping rule and the
+significance spending before the first collection; interim results
+without that rule are declared exploration, never an advancement
+criterion, and stopping early for success without correction
+counts as approval not demonstrated.
+
+Leitura: olhada intermediária é decisão estatística, não
+informação grátis. Consequências para o plano: todo piloto
+pré-registra número e momento das olhadas intermediárias, regra de
+parada e gasto de significância antes da primeira coleta;
+resultado intermediário sem essa regra é exploração declarada,
+nunca critério de avanço, e parar cedo por sucesso sem correção
+conta como aprovação não demonstrada.

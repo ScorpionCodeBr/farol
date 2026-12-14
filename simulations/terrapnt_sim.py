@@ -7579,6 +7579,51 @@ def alert_base_rate_sensitivity(
     }
 
 
+def sequential_peeking_sensitivity(
+    assumed_alpha: float = 0.05,
+    assumed_looks: tuple[int, ...] = (1, 2, 5, 10, 20, 50),
+    assumed_power: float = 0.80,
+) -> dict[str, object]:
+    """Sequential peeking: stopping a pilot when it first passes.
+
+    Exact arithmetic under stated premises, not a claim about any
+    real pilot: each interim look tests at assumed alpha, and the
+    independent-looks row prices the chance of at least one false
+    pass as 1 - (1 - alpha)^k. Real cumulative looks are correlated,
+    so their true inflation sits between alpha and that row -- above
+    alpha either way, which is the point. The Bonferroni column
+    prices holding the family-wise rate at alpha by testing each
+    look at alpha/k, as a sample-size factor at assumed power for a
+    two-sided normal test. No value states any real pilot result.
+    """
+    if not 0 < assumed_alpha < 1:
+        raise ValueError("alpha must be in (0, 1)")
+    if not 0 < assumed_power < 1:
+        raise ValueError("power must be in (0, 1)")
+    normal = statistics.NormalDist()
+    z_alpha = normal.inv_cdf(1 - assumed_alpha / 2)
+    z_power = normal.inv_cdf(assumed_power)
+    rows = {}
+    for looks in assumed_looks:
+        if looks < 1:
+            raise ValueError("looks must be at least 1")
+        per_look_alpha = assumed_alpha / looks
+        z_bonferroni = normal.inv_cdf(1 - per_look_alpha / 2)
+        rows[str(looks)] = {
+            "false_pass_probability_independent_looks": round(
+                1 - (1 - assumed_alpha) ** looks, 6),
+            "bonferroni_per_look_alpha": round(per_look_alpha, 6),
+            "bonferroni_z": round(z_bonferroni, 6),
+            "bonferroni_sample_factor": round(
+                ((z_bonferroni + z_power) / (z_alpha + z_power)) ** 2, 6),
+        }
+    return {
+        "assumed_alpha": assumed_alpha,
+        "assumed_power": assumed_power,
+        "by_assumed_looks": rows,
+    }
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -7705,6 +7750,7 @@ def run_all() -> dict[str, object]:
         "regression_to_mean_sensitivity":
             regression_to_mean_sensitivity(),
         "alert_base_rate_sensitivity": alert_base_rate_sensitivity(),
+        "sequential_peeking_sensitivity": sequential_peeking_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
