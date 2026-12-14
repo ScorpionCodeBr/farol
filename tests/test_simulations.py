@@ -75,6 +75,7 @@ from terrapnt_sim import (
     sequential_peeking_sensitivity,
     empirical_percentile_uncertainty_sensitivity,
     outlier_trimming_sensitivity,
+    uncertainty_calibration_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3653,6 +3654,42 @@ class TimingAndPlanningTests(unittest.TestCase):
             outlier_trimming_sensitivity(assumed_trim_fractions=(1.0,))
         with self.assertRaises(ValueError):
             outlier_trimming_sensitivity(assumed_sigma_m=0.0)
+
+
+    def test_uncertainty_calibration_nominal_circle_collapses(self):
+        result = uncertainty_calibration_sensitivity()
+        rows = result["by_assumed_sigma_ratio_true_over_reported"]
+        # Calibrated (k=1): actual coverage equals nominal.
+        self.assertAlmostEqual(
+            rows["1.0"]["by_nominal_coverage"]["0.95"]["actual_coverage"], 0.95)
+        self.assertAlmostEqual(
+            rows["1.0"]["by_nominal_coverage"]["0.95"]["reported_radius_m"],
+            24.477468, places=6)
+        # True sigma an assumed 1.5x reported: nominal 95% circle
+        # actually covers about 73.6%; at 2x, about 52.7%.
+        self.assertAlmostEqual(
+            rows["1.5"]["by_nominal_coverage"]["0.95"]["actual_coverage"],
+            0.7359, places=4)
+        self.assertAlmostEqual(
+            rows["2.0"]["by_nominal_coverage"]["0.95"]["actual_coverage"],
+            0.5271, places=4)
+        self.assertAlmostEqual(
+            rows["2.0"]["by_nominal_coverage"]["0.8"]["actual_coverage"],
+            0.3313, places=4)
+        # Restoring nominal coverage multiplies the radius by k.
+        self.assertAlmostEqual(
+            rows["1.5"]["by_nominal_coverage"]["0.95"]
+            ["radius_needed_for_nominal_m"], 36.7162, places=4)
+        # Verifying 95% coverage to +-2 points needs 457
+        # independent samples; +-1 point needs 1,825.
+        verify = result["independent_samples_to_verify_95pct_coverage"]
+        self.assertEqual(verify["0.02"], 457)
+        self.assertEqual(verify["0.01"], 1825)
+        with self.assertRaises(ValueError):
+            uncertainty_calibration_sensitivity(assumed_sigma_ratios=(0.0,))
+        with self.assertRaises(ValueError):
+            uncertainty_calibration_sensitivity(
+                assumed_nominal_coverages=(1.0,))
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

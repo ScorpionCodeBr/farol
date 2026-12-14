@@ -2425,3 +2425,63 @@ piloto é pré-registrada e só vale por falha de instrumento
 documentada e independente da magnitude do erro, e todo percentil
 publicado declara quantas amostras foram removidas, por qual
 regra, com valores bruto e cortado lado a lado.
+
+## Uncertainty calibration / Calibração da incerteza reportada
+
+Premises (assumed, not measured): radial error is Rayleigh and the
+reported per-axis sigma is an assumed 10 m, so the nominal 80/95/99%
+circles have radii of about 17.94/24.48/30.35 m. If the true sigma
+is k times the reported one, the same circle actually covers
+1-(1-q)^(1/k^2). No value states any real reported or true sigma.
+
+Premissas (assumidas, não medidas): o erro radial é Rayleigh e o
+sigma reportado por eixo é de 10 m assumidos, logo os círculos
+nominais de 80/95/99% têm raios de cerca de 17,94/24,48/30,35 m.
+Se o sigma verdadeiro é k vezes o reportado, o mesmo círculo cobre
+de fato 1-(1-q)^(1/k^2). Nenhum valor afirma sigma reportado ou
+verdadeiro reais.
+
+| Assumed true/reported sigma / Sigma verdadeiro/reportado assumido | Nominal 80% actually covers / Nominal 80% cobre de fato | Nominal 95% actually covers / Nominal 95% cobre de fato | Nominal 99% actually covers / Nominal 99% cobre de fato | Radius for true 95% / Raio para 95% de fato |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.8 | 91.9% | 99.1% | 99.9% | 19.58 m |
+| 1.0 | 80.0% | 95.0% | 99.0% | 24.48 m |
+| 1.1 | 73.6% | 91.6% | 97.8% | 26.93 m |
+| 1.25 | 64.3% | 85.3% | 94.8% | 30.60 m |
+| 1.5 | 51.1% | 73.6% | 87.1% | 36.72 m |
+| 2.0 | 33.1% | 52.7% | 68.4% | 48.95 m |
+
+Coverage collapses faster than intuition because the ratio enters
+squared: a true sigma only an assumed 10% above the reported one
+already turns a nominal 95% circle into about 91.6%, an assumed
+1.5x into about 73.6% and an assumed 2x into about 52.7% -- a coin
+flip wearing a 95% label. Restoring nominal coverage requires
+multiplying the reported radius by k itself, and verifying a 95%
+coverage claim to within an assumed 2 percentage points at assumed
+95% confidence takes about 457 independent samples per stratum
+(about 1,825 for 1 point).
+
+A cobertura desaba mais rápido que a intuição porque a razão entra
+ao quadrado: sigma verdadeiro só 10% assumidos acima do reportado
+já transforma um círculo nominal de 95% em cerca de 91,6%, 1,5x
+assumido em cerca de 73,6% e 2x assumido em cerca de 52,7% -- cara
+ou coroa com rótulo de 95%. Restaurar a cobertura nominal exige
+multiplicar o raio reportado pelo próprio k, e verificar uma
+afirmação de cobertura de 95% dentro de 2 pontos percentuais
+assumidos com confiança assumida de 95% pede cerca de 457 amostras
+independentes por estrato (cerca de 1.825 para 1 ponto).
+
+Reading: an uncertainty radius without measured coverage is a
+label, not a guarantee. Consequences for the plan: every published
+uncertainty circle or ellipse declares nominal coverage and the
+measured coverage against independent ground truth per stratum,
+with the inflation factor applied when measured coverage falls
+short; a receiver that cannot show its coverage calibration does
+not publish a 95% radius.
+
+Leitura: raio de incerteza sem cobertura medida é rótulo, não
+garantia. Consequências para o plano: todo círculo ou elipse de
+incerteza publicado declara a cobertura nominal e a cobertura
+medida contra verdade de campo independente por estrato, com o
+fator de inflação aplicado quando a cobertura medida fica aquém;
+receptor que não mostra sua calibração de cobertura não publica
+raio de 95%.

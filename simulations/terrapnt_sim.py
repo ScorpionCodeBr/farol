@@ -7724,6 +7724,56 @@ def outlier_trimming_sensitivity(
     return {"assumed_sigma_m": assumed_sigma_m, "by_assumed_trim_fraction": rows}
 
 
+def uncertainty_calibration_sensitivity(
+    assumed_reported_sigma_m: float = 10.0,
+    assumed_sigma_ratios: tuple[float, ...] = (0.8, 1.0, 1.1, 1.25, 1.5, 2.0),
+    assumed_nominal_coverages: tuple[float, ...] = (0.80, 0.95, 0.99),
+) -> dict[str, object]:
+    """Uncertainty calibration: a nominal circle is only as honest as sigma.
+
+    Exact arithmetic under stated premises, not a claim about any
+    real receiver: radial error is Rayleigh. A reported radius for
+    nominal coverage q is sigma_reported*sqrt(-2 ln(1-q)). If the
+    true per-axis sigma is k times the reported one, the same
+    circle actually contains the true position with probability
+    1-(1-q)**(1/k**2) -- coverage collapses faster than intuition
+    because the exponent is squared. Restoring nominal coverage
+    requires multiplying the reported radius by k itself. No value
+    states any real reported or true sigma.
+    """
+    if assumed_reported_sigma_m <= 0:
+        raise ValueError("reported sigma must be positive")
+    rows = {}
+    for k in assumed_sigma_ratios:
+        if k <= 0:
+            raise ValueError("sigma ratio must be positive")
+        by_coverage = {}
+        for q in assumed_nominal_coverages:
+            if not 0 < q < 1:
+                raise ValueError("nominal coverage must be in (0, 1)")
+            radius = assumed_reported_sigma_m * math.sqrt(-2 * math.log(1 - q))
+            by_coverage[str(q)] = {
+                "reported_radius_m": round(radius, 6),
+                "actual_coverage": round(1 - (1 - q) ** (1 / k ** 2), 6),
+                "radius_needed_for_nominal_m": round(radius * k, 6),
+            }
+        rows[str(k)] = {
+            "assumed_true_sigma_m": round(assumed_reported_sigma_m * k, 6),
+            "by_nominal_coverage": by_coverage,
+        }
+    # Independent samples to estimate a coverage near an assumed
+    # 95% within an assumed margin at assumed 95% confidence
+    # (normal approximation): n = 1.96^2 p(1-p)/margin^2.
+    verification = {
+        str(margin): math.ceil(1.96 ** 2 * 0.95 * 0.05 / margin ** 2)
+        for margin in (0.02, 0.01)
+    }
+    return {
+        "assumed_reported_sigma_m": assumed_reported_sigma_m,
+        "by_assumed_sigma_ratio_true_over_reported": rows,
+        "independent_samples_to_verify_95pct_coverage": verification,
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -7854,6 +7904,8 @@ def run_all() -> dict[str, object]:
         "empirical_percentile_uncertainty_sensitivity":
             empirical_percentile_uncertainty_sensitivity(),
         "outlier_trimming_sensitivity": outlier_trimming_sensitivity(),
+        "uncertainty_calibration_sensitivity":
+            uncertainty_calibration_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
