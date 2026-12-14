@@ -94,6 +94,7 @@ from terrapnt_sim import (
     first_time_fix_sensitivity,
     repair_time_variability_sensitivity,
     inspection_detection_delay_sensitivity,
+    preventive_replacement_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4400,6 +4401,56 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspection_detection_delay_sensitivity(
                 assumed_inspection_intervals_days=(0.0,))
+
+    def test_preventive_replacement_only_pays_under_wearout(self):
+        result = preventive_replacement_sensitivity()
+        rows = result["preventive_replacement_by_assumed_shape"]
+        # Assumed memoryless shape 1: replacement every
+        # assumed 90 days barely moves failures (about
+        # 0.97/year vs about 0.98/year with none) while
+        # adding about 3.48 planned replacements/year and
+        # cutting availability from about 98.12% to 97.18%.
+        memoryless = rows["weibull_shape_1"]
+        self.assertAlmostEqual(
+            memoryless["no_preventive_availability"], 0.9812,
+            places=3)
+        self.assertAlmostEqual(
+            memoryless["by_replacement_age"]["age_90_days"][
+                "availability"], 0.9718, places=3)
+        self.assertAlmostEqual(
+            memoryless["by_replacement_age"]["age_90_days"][
+                "failures_per_year"], 0.972, places=2)
+        self.assertAlmostEqual(
+            memoryless["by_replacement_age"]["age_90_days"][
+                "planned_replacements_per_year"], 3.475, places=2)
+        # Assumed shape 0.5 is worse still; assumed shape 3
+        # (strong wear-out) at assumed 180 days cuts failures
+        # from about 1.10/year to about 0.23/year and raises
+        # availability to about 99.05%, while assumed 90 days
+        # is already too often.
+        self.assertLess(
+            rows["weibull_shape_0.5"]["by_replacement_age"][
+                "age_90_days"]["availability"],
+            rows["weibull_shape_0.5"][
+                "no_preventive_availability"])
+        wearout = rows["weibull_shape_3"]
+        self.assertAlmostEqual(
+            wearout["by_replacement_age"]["age_180_days"][
+                "availability"], 0.9905, places=3)
+        self.assertAlmostEqual(
+            wearout["by_replacement_age"]["age_180_days"][
+                "failures_per_year"], 0.234, places=2)
+        self.assertLess(
+            wearout["by_replacement_age"]["age_90_days"][
+                "availability"],
+            wearout["by_replacement_age"]["age_180_days"][
+                "availability"])
+        with self.assertRaises(ValueError):
+            preventive_replacement_sensitivity(
+                assumed_weibull_shapes=(0.0,))
+        with self.assertRaises(ValueError):
+            preventive_replacement_sensitivity(
+                assumed_replacement_ages_days=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

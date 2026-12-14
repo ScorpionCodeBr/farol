@@ -3784,3 +3784,78 @@ contínua ou por inspeção, o intervalo, a probabilidade de
 detecção medida por inspeção e o atraso médio resultante
 separado de fila, deslocamento e conserto; MTTR que
 começa só quando alguém percebe é manchete, não serviço.
+
+## Preventive replacement / Substituição preventiva
+
+Deterministic numerical integration (Simpson) under stated
+premises, not a claim about any real component. Lifetime is
+assumed Weibull with scale 365 days and shape beta; a part
+is replaced at assumed age T or on failure, whichever comes
+first, with assumed planned downtime of 1 day and assumed
+unplanned repair of 7 days. Scale is held fixed, so mean
+life differs by shape and each shape is compared only with
+its own no-preventive baseline. Real hazard may mix infant
+mortality, random faults and wear-out by component, and
+replacement can introduce installation faults, so this is
+a screening rule, not a maintenance promise. No value
+states any real lifetime, shape, interval or requirement.
+
+Integração numérica determinística (Simpson) sob premissas
+declaradas, não afirmação sobre componente real. A vida é
+Weibull assumida com escala de 365 dias e forma beta; a
+peça é substituída na idade assumida T ou na falha, o que
+vier primeiro, com indisponibilidade programada assumida
+de 1 dia e reparo não programado assumido de 7 dias. A
+escala é fixa, logo a vida média difere por forma e cada
+forma é comparada só com sua própria base sem preventiva.
+O risco real pode misturar mortalidade infantil, falhas
+aleatórias e desgaste por componente, e a substituição
+pode introduzir falhas de instalação, logo isto é regra
+de triagem, não promessa de manutenção. Nenhum valor
+afirma vida, forma, intervalo ou exigência reais.
+
+| Assumed Weibull shape / Forma de Weibull assumida | No preventive: availability / failures per year / Sem preventiva: disponibilidade / falhas por ano | Replace at assumed 90 / 180 / 365 days: availability / Substituir aos 90 / 180 / 365 dias assumidos: disponibilidade | Failures per year at assumed 90 / 180 / 365 days / Falhas por ano aos 90 / 180 / 365 dias assumidos |
+| --- | ---: | ---: | ---: |
+| 0.5 | about 99.05% / 0.50 / cerca de 99,05% / 0,50 | about 95.11% / 96.60% / 97.58% / cerca de 95,11% / 96,60% / 97,58% | about 2.09 / 1.56 / 1.17 / cerca de 2,09 / 1,56 / 1,17 |
+| 1 (memoryless / sem memória) | about 98.12% / 0.98 / cerca de 98,12% / 0,98 | about 97.18% / 97.71% / 97.97% / cerca de 97,18% / 97,71% / 97,97% | about 0.97 / 0.98 / 0.98 / cerca de 0,97 / 0,98 / 0,98 |
+| 2 | about 97.88% / 1.10 / cerca de 97,88% / 1,10 | about 98.49% / 98.64% / 98.27% / cerca de 98,49% / 98,64% / 98,27% | about 0.24 / 0.47 / 0.83 / cerca de 0,24 / 0,47 / 0,83 |
+| 3 | about 97.90% / 1.10 / cerca de 97,90% / 1,10 | about 98.80% / 99.05% / 98.40% / cerca de 98,80% / 99,05% / 98,40% | about 0.06 / 0.23 / 0.77 / cerca de 0,06 / 0,23 / 0,77 |
+
+At assumed shape 1, replacement every assumed 90 days
+leaves failures at about 0.97/year against about 0.98/year
+with none, while adding about 3.48 planned
+replacements/year and cutting availability from about
+98.12% to about 97.18%: a memoryless part is not made
+younger by replacement. At assumed shape 3, replacement
+at assumed 180 days cuts failures from about 1.10/year to
+about 0.23/year and raises availability to about 99.05%,
+but assumed 90 days is already too often (about 98.80%).
+
+Com forma assumida 1, substituir a cada 90 dias assumidos
+deixa as falhas em cerca de 0,97/ano contra cerca de
+0,98/ano sem preventiva, somando cerca de 3,48
+substituições programadas/ano e cortando a disponibilidade
+de cerca de 98,12% para cerca de 97,18%: peça sem memória
+não fica mais jovem ao ser substituída. Com forma
+assumida 3, substituir aos 180 dias assumidos corta as
+falhas de cerca de 1,10/ano para cerca de 0,23/ano e
+eleva a disponibilidade a cerca de 99,05%, mas 90 dias
+assumidos já é frequente demais (cerca de 98,80%).
+
+Reading: preventive replacement is a wear-out tool, not a
+general reliability ritual. Consequences for the plan:
+every preventive-replacement interval declares the measured
+hazard shape by component class, the planned downtime it
+spends and the failure rate it is expected to remove
+against its own no-preventive baseline; where hazard is
+flat or falling, the budget goes to monitoring, spares and
+repair instead.
+
+Leitura: substituição preventiva é ferramenta contra
+desgaste, não ritual geral de confiabilidade.
+Consequências para o plano: todo intervalo de substituição
+preventiva declara a forma do risco medida por classe de
+componente, a indisponibilidade programada que gasta e a
+taxa de falha que deve remover contra sua própria base sem
+preventiva; onde o risco é plano ou decrescente, o
+orçamento vai para monitoramento, sobressalentes e reparo.

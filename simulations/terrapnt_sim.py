@@ -9043,6 +9043,97 @@ def inspection_detection_delay_sensitivity(
         }
     return {"detection_delay_by_assumed_probability": rows}
 
+def preventive_replacement_sensitivity(
+    assumed_weibull_shapes: tuple[float, ...] = (0.5, 1.0, 2.0, 3.0),
+    assumed_replacement_ages_days: tuple[float, ...] = (
+        90.0, 180.0, 365.0),
+    assumed_weibull_scale_days: float = 365.0,
+    assumed_planned_downtime_days: float = 1.0,
+    assumed_unplanned_repair_days: float = 7.0,
+) -> dict[str, object]:
+    """Preventive replacement only pays under wear-out.
+
+    Deterministic numerical integration (Simpson) under stated
+    premises, not a claim about any real component. Lifetime is
+    assumed Weibull with scale 365 days and shape beta; a part
+    is replaced at assumed age T or on failure, whichever comes
+    first, with assumed planned downtime of 1 day and assumed
+    unplanned repair of 7 days. Expected uptime per cycle is
+    the integral of survival to T. At assumed beta = 1
+    (memoryless), replacement every assumed 90 days leaves
+    failures at about 0.97/year against about 0.98/year with
+    no preventive replacement, while adding about 3.48 planned
+    replacements/year and cutting availability from about
+    98.12% to about 97.18%; at assumed beta = 0.5 it is worse
+    still. At assumed beta = 3 (strong wear-out), replacement
+    at assumed 180 days cuts failures from about 1.10/year to
+    about 0.23/year and raises availability from about 97.90%
+    to about 99.05%, but assumed 90 days is already too often
+    (about 98.80%). Scale is held fixed, so mean life differs
+    by shape and each shape is compared only with its own
+    no-preventive baseline. Real hazard may mix infant
+    mortality, random faults and wear-out by component, and
+    replacement can introduce installation faults, so this is
+    a screening rule, not a maintenance promise. No value
+    states any real lifetime, shape, interval or requirement.
+    """
+    for shape in assumed_weibull_shapes:
+        if shape <= 0.0:
+            raise ValueError("Weibull shape must be positive")
+    for age in assumed_replacement_ages_days:
+        if age <= 0.0:
+            raise ValueError("replacement age must be positive")
+    if assumed_weibull_scale_days <= 0.0:
+        raise ValueError("Weibull scale must be positive")
+    if assumed_planned_downtime_days < 0.0:
+        raise ValueError("planned downtime must be non-negative")
+    if assumed_unplanned_repair_days < 0.0:
+        raise ValueError("unplanned repair must be non-negative")
+    rows = {}
+    for shape in assumed_weibull_shapes:
+        def survival(t: float, shape: float = shape) -> float:
+            return math.exp(-(t / assumed_weibull_scale_days) ** shape)
+        mean_life = assumed_weibull_scale_days * math.gamma(
+            1.0 + 1.0 / shape)
+        by_age = {}
+        for age in assumed_replacement_ages_days:
+            steps = 4000
+            step = age / steps
+            total = 0.0
+            for index in range(steps + 1):
+                weight = 1.0 if index in (0, steps) else (
+                    4.0 if index % 2 else 2.0)
+                total += weight * survival(index * step)
+            uptime = total * step / 3.0
+            failure_probability = 1.0 - survival(age)
+            downtime = (failure_probability
+                        * assumed_unplanned_repair_days
+                        + (1.0 - failure_probability)
+                        * assumed_planned_downtime_days)
+            cycle = uptime + downtime
+            by_age[f"age_{age:g}_days"] = {
+                "failure_probability_before_age": round(
+                    failure_probability, 6),
+                "availability": round(uptime / cycle, 6),
+                "failures_per_year": round(
+                    365.0 * failure_probability / cycle, 6),
+                "planned_replacements_per_year": round(
+                    365.0 * (1.0 - failure_probability) / cycle, 6),
+                "downtime_days_per_year": round(
+                    365.0 * downtime / cycle, 6),
+            }
+        rows[f"weibull_shape_{shape:g}"] = {
+            "mean_life_days": round(mean_life, 6),
+            "no_preventive_availability": round(
+                mean_life / (mean_life
+                             + assumed_unplanned_repair_days), 6),
+            "no_preventive_failures_per_year": round(
+                365.0 / (mean_life
+                         + assumed_unplanned_repair_days), 6),
+            "by_replacement_age": by_age,
+        }
+    return {"preventive_replacement_by_assumed_shape": rows}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -9206,6 +9297,8 @@ def run_all() -> dict[str, object]:
             repair_time_variability_sensitivity(),
         "inspection_detection_delay_sensitivity":
             inspection_detection_delay_sensitivity(),
+        "preventive_replacement_sensitivity":
+            preventive_replacement_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
