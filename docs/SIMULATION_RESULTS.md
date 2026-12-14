@@ -7302,7 +7302,7 @@ leaves 99/95/90/80 percent of the nominal bond.
 With assumed exponential defect latency of mean
 2 years, bond terms of an assumed 0.5/1/2/5/10
 years expire before discovery with chance about
-77.88/60.653/36.788/8.208/0.674 percent. One
+77.88/60.653/36.788/8.209/0.674 percent. One
 surety behind an assumed 10/25/50/100 contracts
 (default assumed 0.05 each, capacity an assumed
 10 percent in full) is exceeded with chance about
@@ -7328,7 +7328,7 @@ garantia nominal. Com latência de defeito
 exponencial assumida de média de 2 anos, prazos
 de garantia assumidos de 0,5/1/2/5/10 anos vencem
 antes da descoberta com chance de cerca de 77,88/
-60,653/36,788/8,208/0,674%. Um só garantidor atrás
+60,653/36,788/8,209/0,674%. Um só garantidor atrás
 de 10/25/50/100 contratos assumidos (inadimplência
 assumida de 0,05 cada, capacidade assumida de 10%
 integral) é superado com chance de cerca de 8,614/
@@ -7693,3 +7693,102 @@ plausível, faixa morta, sigma de medição com
 dedução falsa esperada, janela de média, dedução
 como fração da margem e tetos empilhados contra
 compartilhados, tudo declarado.
+
+## Retention holdback: held cash is not coverage / Retenção contratual: caixa retido não é cobertura
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, defect or release rule.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, defeito ou regra de
+liberação real.
+
+| Assumed retention, % of contract / Retenção assumida, % do contrato | Financing, assumed 1 year / Financiamento, 1 ano assumido | Financing, assumed 2 years / Financiamento, 2 anos assumidos | Defect exceeds it, assumed mean 3% / Defeito supera, média assumida de 3% | Expected uncovered / Descoberto esperado |
+|---:|---:|---:|---:|---:|
+| 2.5 | 0.25% | 0.525% | 43.460% | 1.304% |
+| 5 | 0.5% | 1.05% | 18.888% | 0.567% |
+| 10 | 1.0% | 2.1% | 3.567% | 0.107% |
+
+The cap is reached at progress cap/rate when the
+assumed cap does not exceed the assumed rate, and
+never when it does: an assumed rate of 5 with an
+assumed cap of 5 reaches the cap only at
+100 percent progress, an assumed rate of 10 with an
+assumed cap of 5 at 50 percent, and an assumed rate
+of 2.5 with an assumed cap of 5 never holds more
+than 2.5 percent. Financing at an assumed cost of
+capital of 10 percent a year is in the table; with
+assumed uniform payments over an assumed 2-year
+build at the assumed reference rate and cap, the
+balance integral is about 10/15 percent-years for
+full release after an assumed defect period of
+1/2 years and about 7.5/10 with half released at
+completion. Timing thins coverage further: with
+assumed exponential discovery latency of mean
+2 years, about 60.653/36.788/8.209 percent of
+defects are discovered only after an assumed
+release at 1/2/5 years, so expected covered defect
+cost at the assumed reference values is only about
+0.957/1.538/2.234 percent against an assumed mean
+defect cost of 3 percent. Against an assumed
+margin of 10 percent, an assumed retention of
+2.5/5/10 percent holds 25/50/100 percent of the
+whole margin, and an assumed extra 1/3/6/12 months
+of release delay on an assumed retained 5 percent
+costs about 0.040/0.121/0.244/0.5 percent of the
+contract.
+
+O teto é alcançado no avanço teto/taxa quando o
+teto assumido não supera a taxa assumida, e nunca
+quando supera: taxa assumida de 5 com teto
+assumido de 5 só alcança o teto com 100% de
+avanço, taxa assumida de 10 com teto assumido de
+5 aos 50%, e taxa assumida de 2,5 com teto
+assumido de 5 nunca retém mais de 2,5%. O
+financiamento a custo de capital assumido de 10%
+ao ano está na tabela; com pagamentos uniformes
+assumidos em obra assumida de 2 anos à taxa e ao
+teto de referência assumidos, a integral do saldo
+é cerca de 10/15 por cento-anos com liberação
+total após período de defeitos assumido de 1/2
+anos e cerca de 7,5/10 com metade liberada na
+conclusão. O tempo afina a cobertura ainda mais:
+com latência de descoberta exponencial assumida
+de média de 2 anos, cerca de 60,653/36,788/8,209%
+dos defeitos só são descobertos após liberação
+assumida em 1/2/5 anos, logo o custo de defeito
+coberto esperado nos valores de referência
+assumidos é só cerca de 0,957/1,538/2,234% contra
+custo médio de defeito assumido de 3%. Contra
+margem assumida de 10%, retenção assumida de
+2,5/5/10% retém 25/50/100% da margem inteira, e
+1/3/6/12 meses extras assumidos de atraso de
+liberação sobre 5% retidos assumidos custam cerca
+de 0,040/0,121/0,244/0,5% do contrato.
+
+Reading: the headline cap may never be held, the
+held balance is financed back into the bid, defect
+cost can exceed the retention, and a short defect
+period releases the money before the defects it
+was held for are discovered. Consequences for the
+plan: rate, cap and progress at which the cap is
+reached, balance integral and financing cost,
+half against full release, defect mean with
+exceedance and expected uncovered cost, discovery
+latency against release date with effective
+covered cost, retention as a share of margin, and
+a release deadline with delay cost, all declared.
+
+Leitura: o teto anunciado pode nunca ser retido, o
+saldo retido é financiado de volta na proposta, o
+custo de defeito pode superar a retenção e
+período de defeitos curto libera o dinheiro antes
+de os defeitos para os quais ele foi retido serem
+descobertos. Consequências para o plano: taxa,
+teto e avanço em que o teto é alcançado, integral
+do saldo e custo de financiamento, metade contra
+liberação total, média de defeito com superação e
+custo descoberto esperado, latência de descoberta
+contra data de liberação com custo coberto
+efetivo, retenção como fração da margem e prazo
+de liberação com custo do atraso, tudo declarado.

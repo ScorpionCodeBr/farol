@@ -140,6 +140,7 @@ from terrapnt_sim import (
     advance_payment_exposure_sensitivity,
     price_indexation_mismatch_sensitivity,
     performance_payment_deduction_sensitivity,
+    retention_holdback_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6972,6 +6973,75 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             performance_payment_deduction_sensitivity(
                 assumed_shortfalls_pp=(-1.0,))
+
+    def test_retention_held_cash_is_not_coverage(self):
+        block = retention_holdback_sensitivity()[
+            "retention_holdback"]
+        reach = block["cap_reached_at_progress_percent"]
+        self.assertAlmostEqual(reach["rate_5"]["cap_5"],
+                               100.0, places=6)
+        self.assertAlmostEqual(reach["rate_10"]["cap_5"],
+                               50.0, places=6)
+        # cap above the rate is never reached
+        self.assertIsNone(reach["rate_2.5"]["cap_5"])
+        self.assertAlmostEqual(
+            block["max_retained_percent_of_contract"]
+            ["rate_2.5"]["cap_5"], 2.5, places=6)
+        fin = block["financing_cost_percent_of_contract"]
+        self.assertAlmostEqual(fin["retained_5"]["years_1"],
+                               0.5, places=6)
+        self.assertAlmostEqual(fin["retained_5"]["years_2"],
+                               1.05, places=6)
+        self.assertAlmostEqual(fin["retained_10"]["years_2"],
+                               2.1, places=6)
+        full = block["balance_percent_years_full_release"]
+        half = block["balance_percent_years_half_release"]
+        self.assertAlmostEqual(full["defect_years_1"], 10.0,
+                               places=6)
+        self.assertAlmostEqual(full["defect_years_2"], 15.0,
+                               places=6)
+        self.assertAlmostEqual(half["defect_years_2"], 10.0,
+                               places=6)
+        exceed = block["defect_exceeds_retention_percent"]
+        self.assertAlmostEqual(
+            exceed["mean_3"]["retained_5"], 18.888, places=3)
+        uncovered = block["expected_uncovered_defect_percent"]
+        self.assertAlmostEqual(
+            uncovered["mean_3"]["retained_5"], 0.567, places=3)
+        self.assertLess(uncovered["mean_3"]["retained_10"],
+                        uncovered["mean_3"]["retained_2.5"])
+        after = block["discovered_after_release_percent"]
+        self.assertAlmostEqual(
+            after["latency_mean_2"]["release_years_1"],
+            60.653, places=3)
+        self.assertAlmostEqual(
+            after["latency_mean_2"]["release_years_5"],
+            8.209, places=3)
+        eff = block[
+            "effective_expected_covered_defect_percent"]
+        self.assertAlmostEqual(eff["release_years_1"],
+                               0.957, places=3)
+        self.assertAlmostEqual(eff["release_years_5"],
+                               2.234, places=3)
+        self.assertLess(eff["release_years_5"], 3.0)
+        margin = block["retention_as_percent_of_margin"]
+        self.assertAlmostEqual(margin["retained_5"], 50.0,
+                               places=6)
+        self.assertAlmostEqual(margin["retained_10"], 100.0,
+                               places=6)
+        delay = block[
+            "release_delay_cost_percent_of_contract"]
+        self.assertAlmostEqual(delay["months_12"], 0.5,
+                               places=6)
+        with self.assertRaises(ValueError):
+            retention_holdback_sensitivity(
+                assumed_retention_rates_percent=(0.0,))
+        with self.assertRaises(ValueError):
+            retention_holdback_sensitivity(
+                assumed_caps_percent=(0.0,))
+        with self.assertRaises(ValueError):
+            retention_holdback_sensitivity(
+                assumed_defect_cost_means_percent=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

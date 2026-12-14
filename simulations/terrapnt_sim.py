@@ -13575,7 +13575,7 @@ def performance_bond_sensitivity(
     defect latency of mean 2 years, a bond term of
     an assumed 0.5/1/2/5/10 years expires before
     discovery with chance about 77.88/60.653/
-    36.788/8.208/0.674 percent. Concentration is a
+    36.788/8.209/0.674 percent. Concentration is a
     third: one surety behind an assumed 10/25/50/100
     contracts, each defaulting independently with
     assumed probability 0.05 and capacity to pay an
@@ -14290,6 +14290,185 @@ def performance_payment_deduction_sensitivity(
 
 
 
+def retention_holdback_sensitivity(
+    assumed_retention_rates_percent: tuple[float, ...] = (
+        2.5, 5.0, 10.0),
+    assumed_caps_percent: tuple[float, ...] = (
+        2.5, 5.0, 10.0),
+    assumed_reference_rate_percent: float = 5.0,
+    assumed_reference_cap_percent: float = 5.0,
+    assumed_construction_years: float = 2.0,
+    assumed_defect_period_years: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0),
+    assumed_cost_of_capital_percent: float = 10.0,
+    assumed_defect_cost_means_percent: tuple[float, ...] = (
+        1.0, 3.0, 5.0),
+    assumed_reference_defect_mean_percent: float = 3.0,
+    assumed_discovery_latency_means_years: tuple[float, ...] = (
+        1.0, 2.0, 5.0),
+    assumed_reference_latency_mean_years: float = 2.0,
+    assumed_margin_percent: float = 10.0,
+    assumed_release_delay_months: tuple[float, ...] = (
+        1.0, 3.0, 6.0, 12.0),
+) -> dict[str, object]:
+    """Retention holdback: held cash is not coverage.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, defect or release rule.
+    Retention withholds an assumed rate percent of
+    each payment up to an assumed cap percent of the
+    contract. The cap is reached at progress cap/rate
+    when cap <= rate, and never when cap > rate: an
+    assumed rate of 5 with an assumed cap of 5 reaches
+    the cap only at 100 percent progress, an assumed
+    rate of 10 with an assumed cap of 5 at 50 percent,
+    and an assumed rate of 2.5 with an assumed cap of
+    5 never holds more than 2.5 percent. Financing
+    the held balance is priced in: an assumed retained
+    5 percent held an assumed 1/2/5 years beyond
+    completion at an assumed cost of capital of
+    10 percent a year costs about 0.5/1.05/3.053
+    percent of the contract, and an assumed 10 percent
+    held an assumed 2 years about 2.1 percent. With
+    assumed uniform payments over an assumed 2-year
+    build at the assumed reference rate and cap, the
+    balance integral is about 10/15 percent-years for
+    full release after an assumed defect period of
+    1/2 years (about 7.5/10 with half released at
+    completion), a simple financing cost of about
+    1.0/1.5 percent of the contract at the assumed
+    cost of capital. Coverage is thinner than the
+    balance: with assumed exponential defect cost of
+    mean 3 percent of the contract, an assumed
+    retention of 2.5/5/10 percent is exceeded with
+    probability about 43.460/18.888/3.567 percent and
+    leaves expected uncovered defect cost of about
+    1.304/0.567/0.107 percent. Timing thins it
+    further: with assumed exponential discovery
+    latency of mean 2 years, about 60.653/36.788/
+    8.209 percent of defects are discovered only
+    after an assumed release at 1/2/5 years, so the
+    expected covered defect cost at the assumed
+    reference values is only about 0.957/1.538/2.234
+    percent against an assumed mean defect cost of
+    3 percent. Against an assumed margin of
+    10 percent, an assumed retention of 2.5/5/10
+    percent holds 25/50/100 percent of the whole
+    margin. Administrative release delay is not free:
+    an assumed extra 1/3/6/12 months on an assumed
+    retained 5 percent costs about 0.040/0.121/0.244/
+    0.5 percent of the contract at the assumed cost
+    of capital. No value states any real rate, cap,
+    defect cost, latency, margin or release practice.
+    """
+    import math as _math
+    for r in assumed_retention_rates_percent + (
+            assumed_reference_rate_percent,):
+        if not 0.0 < r <= 100.0:
+            raise ValueError("rate must be in (0, 100]")
+    for c in assumed_caps_percent + (
+            assumed_reference_cap_percent,):
+        if not 0.0 < c <= 100.0:
+            raise ValueError("cap must be in (0, 100]")
+    if assumed_construction_years <= 0.0:
+        raise ValueError("construction must be > 0")
+    for d in assumed_defect_period_years:
+        if d < 0.0:
+            raise ValueError("defect period must be >= 0")
+    if assumed_cost_of_capital_percent < 0.0:
+        raise ValueError("cost of capital must be >= 0")
+    for m in assumed_defect_cost_means_percent + (
+            assumed_reference_defect_mean_percent,):
+        if m <= 0.0:
+            raise ValueError("defect mean must be > 0")
+    for lat in assumed_discovery_latency_means_years + (
+            assumed_reference_latency_mean_years,):
+        if lat <= 0.0:
+            raise ValueError("latency mean must be > 0")
+    if assumed_margin_percent <= 0.0:
+        raise ValueError("margin must be > 0")
+    for mo in assumed_release_delay_months:
+        if mo < 0.0:
+            raise ValueError("delay must be >= 0")
+
+    rate = assumed_reference_rate_percent
+    cap = assumed_reference_cap_percent
+    i = assumed_cost_of_capital_percent / 100.0
+    final_balance = min(rate, cap)
+    if cap <= rate:
+        reach = cap / rate
+        build_integral = assumed_construction_years * (
+            0.5 * cap * reach + cap * (1.0 - reach))
+    else:
+        build_integral = (
+            assumed_construction_years * rate / 2.0)
+    mean = assumed_reference_defect_mean_percent
+    covered = mean * (1.0 - _math.exp(-final_balance / mean))
+
+    return {"retention_holdback": {
+        "cap_reached_at_progress_percent": {
+            f"rate_{r:g}": {
+                f"cap_{c:g}": (
+                    round(100.0 * c / r, 6) if c <= r
+                    else None)
+                for c in assumed_caps_percent}
+            for r in assumed_retention_rates_percent},
+        "max_retained_percent_of_contract": {
+            f"rate_{r:g}": {
+                f"cap_{c:g}": round(min(r, c), 6)
+                for c in assumed_caps_percent}
+            for r in assumed_retention_rates_percent},
+        "financing_cost_percent_of_contract": {
+            f"retained_{c:g}": {
+                f"years_{d:g}": round(
+                    c * ((1.0 + i) ** d - 1.0), 6)
+                for d in assumed_defect_period_years}
+            for c in assumed_caps_percent},
+        "balance_percent_years_full_release": {
+            f"defect_years_{d:g}": round(
+                build_integral + final_balance * d, 6)
+            for d in assumed_defect_period_years},
+        "balance_percent_years_half_release": {
+            f"defect_years_{d:g}": round(
+                build_integral + final_balance * d / 2.0, 6)
+            for d in assumed_defect_period_years},
+        "defect_exceeds_retention_percent": {
+            f"mean_{m:g}": {
+                f"retained_{c:g}": round(
+                    100.0 * _math.exp(-c / m), 6)
+                for c in assumed_caps_percent}
+            for m in assumed_defect_cost_means_percent},
+        "expected_uncovered_defect_percent": {
+            f"mean_{m:g}": {
+                f"retained_{c:g}": round(
+                    m * _math.exp(-c / m), 6)
+                for c in assumed_caps_percent}
+            for m in assumed_defect_cost_means_percent},
+        "discovered_after_release_percent": {
+            f"latency_mean_{lat:g}": {
+                f"release_years_{d:g}": round(
+                    100.0 * _math.exp(-d / lat), 6)
+                for d in assumed_defect_period_years}
+            for lat in assumed_discovery_latency_means_years},
+        "effective_expected_covered_defect_percent": {
+            f"release_years_{d:g}": round(covered * (
+                1.0 - _math.exp(
+                    -d
+                    / assumed_reference_latency_mean_years)),
+                6)
+            for d in assumed_defect_period_years},
+        "retention_as_percent_of_margin": {
+            f"retained_{c:g}": round(
+                100.0 * c / assumed_margin_percent, 6)
+            for c in assumed_caps_percent},
+        "release_delay_cost_percent_of_contract": {
+            f"months_{mo:g}": round(final_balance * (
+                (1.0 + i) ** (mo / 12.0) - 1.0), 6)
+            for mo in assumed_release_delay_months},
+    }}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -14540,6 +14719,8 @@ def run_all() -> dict[str, object]:
             price_indexation_mismatch_sensitivity(),
         "performance_payment_deduction_sensitivity":
             performance_payment_deduction_sensitivity(),
+        "retention_holdback_sensitivity":
+            retention_holdback_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
