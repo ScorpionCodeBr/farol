@@ -95,6 +95,7 @@ from terrapnt_sim import (
     repair_time_variability_sensitivity,
     inspection_detection_delay_sensitivity,
     preventive_replacement_sensitivity,
+    spare_pooling_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4451,6 +4452,49 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             preventive_replacement_sensitivity(
                 assumed_replacement_ages_days=(0.0,))
+
+    def test_spare_pooling_saving_vanishes_with_correlation(self):
+        result = spare_pooling_sensitivity()
+        rows = result["spare_pooling_by_assumed_site_count"]
+        # Assumed mean lead-time demand 4/site, assumed
+        # z ~ 1.645: about 3.29 units/site held separately,
+        # about 29.61 for assumed 9 sites.
+        nine = rows["sites_9"]
+        self.assertAlmostEqual(
+            nine["separate_safety_stock_units"], 29.61, places=2)
+        # Independent demand: pooling 9 sites cuts safety
+        # stock to about 9.87 units (ratio 1/3); 25 sites
+        # keep a ratio of 0.2.
+        independent = nine["by_assumed_correlation"][
+            "correlation_0"]
+        self.assertAlmostEqual(
+            independent["pooled_safety_stock_units"], 9.87,
+            places=2)
+        self.assertAlmostEqual(
+            independent["ratio_vs_separate"], 1.0 / 3.0, places=6)
+        self.assertAlmostEqual(
+            rows["sites_25"]["by_assumed_correlation"][
+                "correlation_0"]["ratio_vs_separate"], 0.2,
+            places=6)
+        # Assumed correlation 0.5 leaves only about a 25.5%
+        # saving at 9 sites; correlation 1 saves exactly zero.
+        self.assertAlmostEqual(
+            nine["by_assumed_correlation"]["correlation_0.5"][
+                "saving_fraction"], 0.2546, places=3)
+        self.assertAlmostEqual(
+            nine["by_assumed_correlation"]["correlation_1"][
+                "saving_fraction"], 0.0, places=9)
+        # A pooled lead time 4x the local one leaves ratio
+        # sqrt(4/9) = 2/3 at 9 sites; break-even is m = n.
+        self.assertAlmostEqual(
+            nine["ratio_if_lead_time_x4_independent"], 2.0 / 3.0,
+            places=6)
+        self.assertEqual(nine["lead_time_multiplier_break_even"], 9)
+        with self.assertRaises(ValueError):
+            spare_pooling_sensitivity(
+                assumed_demand_correlations=(1.5,))
+        with self.assertRaises(ValueError):
+            spare_pooling_sensitivity(assumed_site_counts=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

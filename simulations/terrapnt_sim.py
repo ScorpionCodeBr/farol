@@ -9135,6 +9135,75 @@ def preventive_replacement_sensitivity(
     return {"preventive_replacement_by_assumed_shape": rows}
 
 
+def spare_pooling_sensitivity(
+    assumed_site_counts: tuple[int, ...] = (1, 4, 9, 25),
+    assumed_demand_correlations: tuple[float, ...] = (
+        0.0, 0.2, 0.5, 1.0),
+    assumed_mean_lead_time_demand_per_site: float = 4.0,
+    assumed_service_z: float = 1.644854,
+) -> dict[str, object]:
+    """Spare pooling saves only what correlation allows.
+
+    Exact square-root arithmetic under stated premises, not a
+    claim about any real stock. Lead-time demand per site is
+    assumed Poisson-like with assumed mean 4 units, so its
+    standard deviation is 2, and safety stock is the assumed
+    normal-approximation z of about 1.645 (about 95% cycle
+    service) times that deviation: about 3.29 units per site
+    held separately. Pooling n sites with assumed pairwise
+    demand correlation rho gives pooled safety stock of
+    z * 2 * sqrt(n * (1 + (n - 1) * rho)), a ratio of
+    sqrt((1 + (n - 1) * rho) / n) against separate stock. At
+    assumed rho = 0, pooling assumed 9 sites cuts safety
+    stock from about 29.61 to about 9.87 units (about 66.7%
+    less) and assumed 25 sites by about 80.0%; at assumed
+    rho = 0.5 the assumed 9-site saving falls to about
+    25.5%, and at assumed rho = 1 (every site needs the part
+    at once, as in a common-cause event) it is exactly zero.
+    Pooling also lengthens the trip from stock to site: if
+    the pooled lead time is an assumed m times the local one,
+    the independent-demand ratio becomes sqrt(m / n), so
+    assumed 9 sites with assumed m = 4 keep only about a
+    33.3% saving and break even at m = 9. Units are
+    continuous; integer rounding, repair pipelines, obsolescence
+    and transport cost are excluded. No value states any real
+    demand, correlation, service level or requirement.
+    """
+    for count in assumed_site_counts:
+        if count < 1:
+            raise ValueError("site count must be at least 1")
+    for correlation in assumed_demand_correlations:
+        if not 0.0 <= correlation <= 1.0:
+            raise ValueError("correlation must be within [0, 1]")
+    if assumed_mean_lead_time_demand_per_site <= 0.0:
+        raise ValueError("mean lead-time demand must be positive")
+    if assumed_service_z <= 0.0:
+        raise ValueError("service z must be positive")
+    deviation = math.sqrt(assumed_mean_lead_time_demand_per_site)
+    rows = {}
+    for count in assumed_site_counts:
+        separate = count * assumed_service_z * deviation
+        by_correlation = {}
+        for correlation in assumed_demand_correlations:
+            pooled = (assumed_service_z * deviation
+                      * math.sqrt(count
+                                  * (1.0 + (count - 1)
+                                     * correlation)))
+            by_correlation[f"correlation_{correlation:g}"] = {
+                "pooled_safety_stock_units": round(pooled, 6),
+                "ratio_vs_separate": round(pooled / separate, 6),
+                "saving_fraction": round(1.0 - pooled / separate, 6),
+            }
+        rows[f"sites_{count}"] = {
+            "separate_safety_stock_units": round(separate, 6),
+            "by_assumed_correlation": by_correlation,
+            "lead_time_multiplier_break_even": count,
+            "ratio_if_lead_time_x4_independent": round(
+                math.sqrt(4.0 / count), 6),
+        }
+    return {"spare_pooling_by_assumed_site_count": rows}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -9299,6 +9368,7 @@ def run_all() -> dict[str, object]:
             inspection_detection_delay_sensitivity(),
         "preventive_replacement_sensitivity":
             preventive_replacement_sensitivity(),
+        "spare_pooling_sensitivity": spare_pooling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

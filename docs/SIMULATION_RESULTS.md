@@ -3859,3 +3859,86 @@ componente, a indisponibilidade programada que gasta e a
 taxa de falha que deve remover contra sua própria base sem
 preventiva; onde o risco é plano ou decrescente, o
 orçamento vai para monitoramento, sobressalentes e reparo.
+
+## Spare pooling / Agrupamento de sobressalentes
+
+Exact square-root arithmetic under stated premises, not a
+claim about any real stock. Lead-time demand per site is
+assumed Poisson-like with assumed mean 4 units, so its
+standard deviation is 2, and safety stock is the assumed
+normal-approximation z of about 1.645 (about 95% cycle
+service) times that deviation: about 3.29 units per site
+held separately. Pooling n sites with assumed pairwise
+demand correlation rho gives pooled safety stock of
+z * 2 * sqrt(n * (1 + (n - 1) * rho)). Units are
+continuous; integer rounding, repair pipelines,
+obsolescence and transport cost are excluded. No value
+states any real demand, correlation, service level or
+requirement.
+
+Aritmética exata de raiz quadrada sob premissas
+declaradas, não afirmação sobre estoque real. A demanda
+no prazo de reposição por sítio é assumida tipo Poisson
+com média assumida de 4 unidades, logo desvio-padrão 2, e
+o estoque de segurança é o z assumido de aproximação
+normal de cerca de 1,645 (cerca de 95% de serviço por
+ciclo) vezes esse desvio: cerca de 3,29 unidades por
+sítio em estoque separado. Agrupar n sítios com
+correlação assumida rho entre demandas dá estoque
+agrupado de z * 2 * sqrt(n * (1 + (n - 1) * rho)).
+Unidades são contínuas; arredondamento inteiro, pipeline
+de reparo, obsolescência e custo de transporte ficam
+fora. Nenhum valor afirma demanda, correlação, nível de
+serviço ou exigência reais.
+
+| Assumed sites / Sítios assumidos | Separate safety stock / Estoque de segurança separado | Pooled at assumed correlation 0 / 0.2 / 0.5 / 1 / Agrupado com correlação assumida 0 / 0,2 / 0,5 / 1 | Saving at assumed correlation 0 / 0.5 / 1 / Economia com correlação assumida 0 / 0,5 / 1 |
+| ---: | ---: | ---: | ---: |
+| 1 | about 3.29 / cerca de 3,29 | about 3.29 / 3.29 / 3.29 / 3.29 / cerca de 3,29 / 3,29 / 3,29 / 3,29 | about 0.0% / 0.0% / 0.0% / cerca de 0,0% / 0,0% / 0,0% |
+| 4 | about 13.16 / cerca de 13,16 | about 6.58 / 8.32 / 10.40 / 13.16 / cerca de 6,58 / 8,32 / 10,40 / 13,16 | about 50.0% / 20.9% / 0.0% / cerca de 50,0% / 20,9% / 0,0% |
+| 9 | about 29.61 / cerca de 29,61 | about 9.87 / 15.91 / 22.07 / 29.61 / cerca de 9,87 / 15,91 / 22,07 / 29,61 | about 66.7% / 25.5% / 0.0% / cerca de 66,7% / 25,5% / 0,0% |
+| 25 | about 82.24 / cerca de 82,24 | about 16.45 / 39.61 / 59.31 / 82.24 / cerca de 16,45 / 39,61 / 59,31 / 82,24 | about 80.0% / 27.9% / 0.0% / cerca de 80,0% / 27,9% / 0,0% |
+
+At assumed correlation 0, pooling assumed 9 sites cuts
+safety stock from about 29.61 to about 9.87 units; at
+assumed correlation 0.5 the saving falls to about 25.5%,
+and at assumed correlation 1 -- every site needs the part
+at once, as in a common-cause event -- it is exactly
+zero. Pooling also lengthens the trip from stock to site:
+with independent demand and an assumed pooled lead time
+4 times the local one, assumed 9 sites keep only about a
+33.3% saving (ratio sqrt(4/9) = 2/3) and break even when
+the multiplier reaches 9.
+
+Com correlação assumida 0, agrupar 9 sítios assumidos
+corta o estoque de segurança de cerca de 29,61 para
+cerca de 9,87 unidades; com correlação assumida 0,5 a
+economia cai para cerca de 25,5%, e com correlação
+assumida 1 -- todos os sítios precisam da peça ao mesmo
+tempo, como num evento de causa comum -- ela é
+exatamente zero. Agrupar também alonga o trajeto do
+estoque ao sítio: com demanda independente e prazo
+agrupado assumido 4 vezes o local, 9 sítios assumidos
+mantêm só cerca de 33,3% de economia (razão
+sqrt(4/9) = 2/3) e empatam quando o multiplicador
+chega a 9.
+
+Reading: pooling is a bet on independence, and the events
+that stress a resilient network are exactly the correlated
+ones. Consequences for the plan: every pooled-stock claim
+declares the measured demand correlation between sites
+(including common-cause and seasonal co-movement), the
+pooled lead time from stock to site against the local one
+and the service level held fixed in the comparison; stock
+for correlated failure modes stays local or is sized at
+the correlated figure, never at the independent one.
+
+Leitura: agrupar é apostar na independência, e os
+eventos que estressam uma rede resiliente são justamente
+os correlacionados. Consequências para o plano: toda
+afirmação de estoque agrupado declara a correlação de
+demanda medida entre sítios (incluindo causa comum e
+comovimento sazonal), o prazo agrupado do estoque ao
+sítio contra o local e o nível de serviço mantido fixo
+na comparação; estoque para modos de falha
+correlacionados fica local ou é dimensionado pelo número
+correlacionado, nunca pelo independente.
