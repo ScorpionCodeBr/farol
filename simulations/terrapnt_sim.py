@@ -12012,6 +12012,118 @@ def credential_expiry_sensitivity(
             by_probability}}
 
 
+def revocation_propagation_sensitivity(
+    assumed_fleet_size: int = 100,
+    assumed_poll_intervals_hours: tuple[float, ...] = (
+        1.0, 6.0, 24.0, 168.0),
+    assumed_unreachable_fractions: tuple[float, ...] = (
+        0.01, 0.05, 0.10, 0.20),
+    assumed_revocation_list_entries: tuple[int, ...] = (
+        100, 1000, 10000, 100000),
+    assumed_bytes_per_entry: float = 32.0,
+    assumed_link_kbit_per_second: float = 10.0,
+    assumed_credential_lifetimes_days: tuple[float, ...] = (
+        1.0, 7.0, 30.0, 90.0),
+) -> dict[str, object]:
+    """Revocation propagation: revoked is not yet distrusted.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real credential, site or distribution
+    channel. Expiry bounds a credential that nobody
+    renews; revocation must instead reach every site
+    that still trusts a compromised one, and until it
+    arrives the revoked credential works. If sites
+    poll for revocations every assumed T hours and a
+    revocation is equally likely at any point in the
+    interval, the mean delay is T/2 and the worst case
+    is T: assumed intervals of 1/6/24/168 hours mean
+    about 0.5/3/12/84 assumed hours on average and
+    1/6/24/168 at worst, so a weekly assumed poll
+    accepts up to an assumed week of trust in a
+    credential already known to be bad. Sites that
+    never receive the update are worse than slow: at
+    assumed unreachable fraction f in an assumed fleet
+    of 100, an expected 100f assumed sites keep
+    trusting -- 1/5/10/20 at assumed f of
+    0.01/0.05/0.10/0.20 -- and at least one does with
+    probability 1-(1-f)^100, about 63.4%/99.4%/
+    99.997%/about 100%, so even an assumed 1%
+    unreachable fraction usually leaves a trusting
+    site somewhere. The list itself is not free: at an
+    assumed 32 bytes per entry, assumed lists of
+    100/1,000/10,000/100,000 entries are about
+    3.2/32/320/3,200 assumed kB, taking about
+    2.56/25.6/256/2,560 assumed seconds over an
+    assumed 10 kbit/s link -- a full-list download on
+    a slow assumed link can rival the poll interval,
+    which is why deltas, not whole lists, are the
+    unit to budget. Short lifetimes cap what
+    revocation misses: worst-case exposure is
+    min(poll interval, remaining lifetime), so against
+    an assumed weekly poll an assumed 1-day lifetime
+    caps exposure at 24 assumed hours while assumed
+    7/30/90-day lifetimes leave the full 168 assumed
+    hours -- expiry and revocation are complements,
+    neither replaces the other. No value states any
+    real interval, fraction, size or lifetime.
+    """
+    if assumed_fleet_size <= 0:
+        raise ValueError("fleet size must be positive")
+    if assumed_bytes_per_entry <= 0:
+        raise ValueError("bytes per entry must be positive")
+    if assumed_link_kbit_per_second <= 0:
+        raise ValueError("link rate must be positive")
+    by_poll = {}
+    for interval in assumed_poll_intervals_hours:
+        if interval <= 0:
+            raise ValueError("poll interval must be positive")
+        by_poll[f"poll_{interval:g}h"] = {
+            "mean_delay_hours": round(interval / 2.0, 6),
+            "worst_delay_hours": round(interval, 6),
+        }
+    by_unreachable = {}
+    for fraction in assumed_unreachable_fractions:
+        if not 0.0 <= fraction < 1.0:
+            raise ValueError(
+                "unreachable fraction must be in [0, 1)")
+        by_unreachable[f"f_{fraction:g}"] = {
+            "expected_sites_still_trusting": round(
+                assumed_fleet_size * fraction, 6),
+            "at_least_one_trusting_percent": round(
+                100.0 * (1.0 - (1.0 - fraction)
+                         ** assumed_fleet_size), 6),
+        }
+    by_list = {}
+    for entries in assumed_revocation_list_entries:
+        if entries <= 0:
+            raise ValueError("entries must be positive")
+        size_bytes = entries * assumed_bytes_per_entry
+        by_list[f"entries_{entries:g}"] = {
+            "size_kilobytes": round(size_bytes / 1000.0, 6),
+            "download_seconds": round(
+                size_bytes * 8.0
+                / (assumed_link_kbit_per_second * 1000.0), 6),
+        }
+    weekly_poll = max(assumed_poll_intervals_hours)
+    by_lifetime = {}
+    for lifetime in assumed_credential_lifetimes_days:
+        if lifetime <= 0:
+            raise ValueError("lifetime must be positive")
+        by_lifetime[f"lifetime_{lifetime:g}d"] = {
+            "worst_exposure_vs_slowest_poll_hours": round(
+                min(weekly_poll, lifetime * 24.0), 6),
+        }
+    return {"revocation_propagation": {
+        "assumed_fleet_size": assumed_fleet_size,
+        "assumed_bytes_per_entry": assumed_bytes_per_entry,
+        "assumed_link_kbit_per_second":
+            assumed_link_kbit_per_second,
+        "by_assumed_poll_interval": by_poll,
+        "by_assumed_unreachable_fraction": by_unreachable,
+        "by_assumed_revocation_list_size": by_list,
+        "by_assumed_credential_lifetime": by_lifetime}}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -12227,6 +12339,8 @@ def run_all() -> dict[str, object]:
             backup_restore_sensitivity(),
         "credential_expiry_sensitivity":
             credential_expiry_sensitivity(),
+        "revocation_propagation_sensitivity":
+            revocation_propagation_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

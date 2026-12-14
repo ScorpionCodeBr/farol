@@ -122,6 +122,7 @@ from terrapnt_sim import (
     rollback_sensitivity,
     backup_restore_sensitivity,
     credential_expiry_sensitivity,
+    revocation_propagation_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6033,6 +6034,71 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             credential_expiry_sensitivity(
                 assumed_renewal_success_probabilities=(1.0,))
+
+    def test_revoked_is_not_yet_distrusted(self):
+        block = revocation_propagation_sensitivity()[
+            "revocation_propagation"]
+        # Polling delay: mean T/2, worst T.
+        by_poll = block["by_assumed_poll_interval"]
+        for key, mean, worst in (
+                ("poll_1h", 0.5, 1.0),
+                ("poll_6h", 3.0, 6.0),
+                ("poll_24h", 12.0, 24.0),
+                ("poll_168h", 84.0, 168.0)):
+            self.assertAlmostEqual(
+                by_poll[key]["mean_delay_hours"],
+                mean, places=6)
+            self.assertAlmostEqual(
+                by_poll[key]["worst_delay_hours"],
+                worst, places=6)
+        # Unreachable sites keep trusting; at least one
+        # is the rule, not the exception.
+        by_f = block["by_assumed_unreachable_fraction"]
+        for key, expected, pct in (
+                ("f_0.01", 1.0, 63.396766),
+                ("f_0.05", 5.0, 99.407947),
+                ("f_0.1", 10.0, 99.997344),
+                ("f_0.2", 20.0, 100.0)):
+            self.assertAlmostEqual(
+                by_f[key]["expected_sites_still_trusting"],
+                expected, places=6)
+            self.assertAlmostEqual(
+                by_f[key]["at_least_one_trusting_percent"],
+                pct, places=6)
+        # A full list on a slow link rivals the poll.
+        by_list = block["by_assumed_revocation_list_size"]
+        for key, kb, seconds in (
+                ("entries_100", 3.2, 2.56),
+                ("entries_1000", 32.0, 25.6),
+                ("entries_10000", 320.0, 256.0),
+                ("entries_100000", 3200.0, 2560.0)):
+            self.assertAlmostEqual(
+                by_list[key]["size_kilobytes"],
+                kb, places=6)
+            self.assertAlmostEqual(
+                by_list[key]["download_seconds"],
+                seconds, places=6)
+        # Short lifetimes cap what revocation misses.
+        by_life = block["by_assumed_credential_lifetime"]
+        self.assertAlmostEqual(
+            by_life["lifetime_1d"][
+                "worst_exposure_vs_slowest_poll_hours"],
+            24.0, places=6)
+        for key in ("lifetime_7d", "lifetime_30d",
+                    "lifetime_90d"):
+            self.assertAlmostEqual(
+                by_life[key][
+                    "worst_exposure_vs_slowest_poll_hours"],
+                168.0, places=6)
+        with self.assertRaises(ValueError):
+            revocation_propagation_sensitivity(
+                assumed_poll_intervals_hours=(0.0,))
+        with self.assertRaises(ValueError):
+            revocation_propagation_sensitivity(
+                assumed_unreachable_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            revocation_propagation_sensitivity(
+                assumed_revocation_list_entries=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

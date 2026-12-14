@@ -6289,3 +6289,94 @@ formato de emissão (lote ou escalonado),
 capacidade de renovação e antecedência, janela e
 probabilidade de sucesso medidas, e redundância
 do canal.
+
+## Revocation propagation: revoked is not yet distrusted / Propagação de revogação: revogado ainda não é desacreditado
+
+Exact arithmetic on assumed premises, not a claim
+about any real credential, site or distribution
+channel. Expiry bounds a credential nobody renews;
+revocation must reach every site that still trusts
+a compromised one.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre credencial, sítio ou canal de
+distribuição reais. A expiração limita uma
+credencial que ninguém renova; a revogação precisa
+chegar a todo sítio que ainda confia numa
+comprometida.
+
+| Assumed poll interval (h) / Intervalo assumido de consulta (h) | Mean delay (h) / Atraso médio (h) | Worst delay (h) / Pior atraso (h) |
+|---:|---:|---:|
+| 1 | 0.5 | 1 |
+| 6 | 3 | 6 |
+| 24 | 12 | 24 |
+| 168 | 84 | 168 |
+
+| Assumed unreachable fraction / Fração assumida inalcançável | Expected sites still trusting (of assumed 100) / Sítios esperados ainda confiando (de 100 assumidos) | At least one trusting / Pelo menos um confiando |
+|---:|---:|---:|
+| 0.01 | 1 | about 63.4% |
+| 0.05 | 5 | about 99.4% |
+| 0.10 | 10 | about 99.997% |
+| 0.20 | 20 | about 100% |
+
+If sites poll every assumed T hours and a
+revocation is equally likely at any point in the
+interval, mean delay is T/2 and worst case T, so a
+weekly assumed poll accepts up to an assumed week
+of trust in a credential already known to be bad.
+The list itself is not free: at an assumed 32
+bytes per entry, assumed lists of
+100/1,000/10,000/100,000 entries are about
+3.2/32/320/3,200 assumed kB, taking about
+2.56/25.6/256/2,560 assumed seconds over an
+assumed 10 kbit/s link, so deltas, not whole
+lists, are the unit to budget on a slow assumed
+link. Short lifetimes cap what revocation misses:
+worst-case exposure is min(poll interval,
+remaining lifetime), so against an assumed weekly
+poll an assumed 1-day lifetime caps exposure at
+24 assumed hours while assumed 7/30/90-day
+lifetimes leave the full 168 assumed hours.
+
+Se os sítios consultam a cada T horas assumidas e
+uma revogação é igualmente provável em qualquer
+ponto do intervalo, o atraso médio é T/2 e o pior
+caso é T, logo uma consulta assumida semanal
+aceita até uma semana assumida de confiança numa
+credencial já sabidamente ruim. A própria lista
+não é grátis: com 32 bytes assumidos por entrada,
+listas assumidas de 100/1.000/10.000/100.000
+entradas têm cerca de 3,2/32/320/3.200 kB
+assumidos, levando cerca de 2,56/25,6/256/2.560
+segundos assumidos num enlace assumido de
+10 kbit/s, logo deltas, não listas inteiras, são
+a unidade a orçar num enlace assumido lento.
+Validades curtas limitam o que a revogação perde:
+a exposição no pior caso é min(intervalo de
+consulta, validade restante), de modo que, contra
+uma consulta assumida semanal, uma validade
+assumida de 1 dia limita a exposição a 24 horas
+assumidas, enquanto validades assumidas de
+7/30/90 dias deixam as 168 horas assumidas
+inteiras.
+
+Reading: revocation is a distribution operation
+with a delay, an unreachable tail and a payload,
+not an entry in a list. Consequences for the plan:
+every revocation claim states poll or push
+interval with mean and worst delay, measured
+unreachable fraction and expected sites still
+trusting, list/delta size against link rate, and
+the lifetime cap behind it; expiry and revocation
+are complements, neither replaces the other.
+
+Leitura: revogação é uma operação de distribuição
+com atraso, cauda inalcançável e carga, não uma
+entrada numa lista. Consequências para o plano:
+toda afirmação de revogação declara intervalo de
+consulta ou empurrão com atraso médio e pior caso,
+fração inalcançável medida e sítios esperados
+ainda confiando, tamanho de lista/delta contra a
+taxa do enlace, e o teto de validade atrás dela;
+expiração e revogação são complementos, nenhuma
+substitui a outra.
