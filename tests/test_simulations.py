@@ -67,6 +67,7 @@ from terrapnt_sim import (
     correlated_fusion_sensitivity,
     antenna_lever_arm_sensitivity,
     radial_error_metric_sensitivity,
+    conditional_accuracy_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3373,6 +3374,36 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             radial_error_metric_sensitivity(assumed_headline_m=0.0)
 
+
+    def test_conditional_accuracy_hides_no_fix_attempts(self):
+        result = conditional_accuracy_sensitivity()
+        rows = {r["assumed_fix_probability"]: r
+                for r in result["rows"]}
+        # Conditional P80 never moves as the fix rate falls.
+        for row in rows.values():
+            self.assertAlmostEqual(row["conditional_p80_m"],
+                                   17.941226, places=5)
+        # Unconditional P80 inflates, then stops existing.
+        self.assertAlmostEqual(rows[0.99]["unconditional_p80_m"],
+                               18.1696, places=3)
+        self.assertAlmostEqual(rows[0.90]["unconditional_p80_m"],
+                               20.9629, places=3)
+        self.assertAlmostEqual(rows[0.85]["unconditional_p80_m"],
+                               23.8043, places=3)
+        self.assertIsNone(rows[0.80]["unconditional_p80_m"])
+        self.assertIsNone(rows[0.70]["unconditional_p80_m"])
+        # Joint service figure at the assumed 30 m target.
+        self.assertAlmostEqual(
+            rows[0.90]["probability_fix_within_target"],
+            0.890002, places=5)
+        self.assertAlmostEqual(rows[0.90]["no_fix_hours_per_year"],
+                               876.0, places=6)
+        self.assertAlmostEqual(
+            result["minimum_fix_probability_for_unconditional_"
+                   "p80_within_target"], 0.808987, places=5)
+        with self.assertRaises(ValueError):
+            conditional_accuracy_sensitivity(
+                assumed_fix_probabilities=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

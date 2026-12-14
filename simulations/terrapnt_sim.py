@@ -7201,6 +7201,62 @@ def radial_error_metric_sensitivity(
         "p95_over_p80": round(factors["p95"] / factors["p80"], 6),
     }
 
+def conditional_accuracy_sensitivity(
+    assumed_per_axis_sigma_m: float = 10.0,
+    assumed_fix_probabilities: tuple[float, ...] = (
+        1.0, 0.99, 0.95, 0.90, 0.85, 0.80, 0.70),
+    assumed_target_radius_m: float = 30.0,
+) -> dict[str, object]:
+    """Conditional accuracy: percentiles over successful fixes only.
+
+    Exact arithmetic under stated premises, not a claim about any
+    real layer: radial error given a fix is Rayleigh with assumed
+    per-axis sigma, and an assumed fraction p of attempts produce
+    no fix at all. A percentile computed only over successful
+    fixes is conditional and does not move as p falls; the
+    unconditional percentile over all attempts needs the
+    conditional CDF to reach q/p, so it inflates as p falls and
+    does not exist at any finite radius once p <= q -- at assumed
+    fix probability 0.80 there is no unconditional P80, however
+    good the successful fixes look. The service figure is the
+    joint probability of a fix within the assumed target radius,
+    p * F(target). No value states any real fix rate or sigma.
+    """
+    if assumed_per_axis_sigma_m <= 0 or assumed_target_radius_m <= 0:
+        raise ValueError("sigma and target radius must be positive")
+    sigma = assumed_per_axis_sigma_m
+
+    def rayleigh_quantile(q: float) -> float:
+        return sigma * math.sqrt(-2 * math.log(1 - q))
+
+    def rayleigh_cdf(r: float) -> float:
+        return 1 - math.exp(-r * r / (2 * sigma * sigma))
+
+    rows = []
+    for prob in assumed_fix_probabilities:
+        if not 0 < prob <= 1:
+            raise ValueError("fix probability must be in (0, 1]")
+        rows.append({
+            "assumed_fix_probability": prob,
+            "conditional_median_m": round(rayleigh_quantile(0.5), 6),
+            "conditional_p80_m": round(rayleigh_quantile(0.8), 6),
+            "unconditional_median_m": (
+                round(rayleigh_quantile(0.5 / prob), 6)
+                if prob > 0.5 else None),
+            "unconditional_p80_m": (
+                round(rayleigh_quantile(0.8 / prob), 6)
+                if prob > 0.8 else None),
+            "probability_fix_within_target": round(
+                prob * rayleigh_cdf(assumed_target_radius_m), 6),
+            "no_fix_hours_per_year": round((1 - prob) * 8760, 6),
+        })
+    return {
+        "assumed_per_axis_sigma_m": sigma,
+        "assumed_target_radius_m": assumed_target_radius_m,
+        "rows": rows,
+        "minimum_fix_probability_for_unconditional_p80_within_target":
+            round(0.8 / rayleigh_cdf(assumed_target_radius_m), 6),
+    }
 
 
 def run_all() -> dict[str, object]:
@@ -7319,6 +7375,8 @@ def run_all() -> dict[str, object]:
             antenna_lever_arm_sensitivity(),
         "radial_error_metric_sensitivity":
             radial_error_metric_sensitivity(),
+        "conditional_accuracy_sensitivity":
+            conditional_accuracy_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
