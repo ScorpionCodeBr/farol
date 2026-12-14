@@ -6683,6 +6683,86 @@ def delayed_orders_scenario(
         raise ValueError("productivity loss must be between 0 and 1")
     return annual_orders / 365.0 * productivity_loss_fraction * outage_days
 
+def eloran_differential_correction_age_sensitivity(
+    assumed_stationary_sigmas_ns: tuple[float, ...] = (25.0, 50.0, 100.0),
+    assumed_correlation_times_hours: tuple[float, ...] = (1.0, 6.0, 24.0),
+    assumed_ages_minutes: tuple[float, ...] = (1.0, 5.0, 15.0, 60.0, 360.0),
+    assumed_residual_budget_ns: float = 20.0,
+    assumed_reference_sigma_ns: float = 50.0,
+) -> dict[str, object]:
+    """A differential correction ages: update cadence is an error term.
+
+    Exact Ornstein-Uhlenbeck arithmetic under assumed premises, not a
+    measurement of any Brazilian path: the time-varying part of the
+    ground-propagation delay left after the static correction grid is
+    modelled with assumed stationary sigma and assumed correlation
+    time tau. A receiver that holds the last broadcast correction
+    unchanged carries residual sigma * sqrt(2 * (1 - exp(-age/tau))),
+    which passes the uncorrected sigma once age exceeds tau * ln(2):
+    an old correction held at full weight is worse than none. The
+    optimal decay predictor, shrinking the correction toward its mean
+    by exp(-age/tau), carries sigma * sqrt(1 - exp(-2*age/tau)) and
+    never exceeds the uncorrected sigma. Inverting both against an
+    assumed residual budget gives the maximum correction age -- hence
+    the broadcast interval plus latency the protocol must guarantee --
+    as a function of premises the pilot must measure per path class,
+    biome and season. No value states any real delay, correlation
+    time or update rate.
+    """
+    if any(s <= 0 for s in assumed_stationary_sigmas_ns):
+        raise ValueError("stationary sigmas must be positive")
+    if any(t <= 0 for t in assumed_correlation_times_hours):
+        raise ValueError("correlation times must be positive")
+    if any(a < 0 for a in assumed_ages_minutes):
+        raise ValueError("ages must be non-negative")
+    if assumed_residual_budget_ns <= 0 or assumed_reference_sigma_ns <= 0:
+        raise ValueError("budget and reference sigma must be positive")
+
+    def hold_sigma(sigma: float, tau_h: float, age_min: float) -> float:
+        x = (age_min / 60.0) / tau_h
+        return sigma * math.sqrt(2.0 * (1.0 - math.exp(-x)))
+
+    def decay_sigma(sigma: float, tau_h: float, age_min: float) -> float:
+        x = (age_min / 60.0) / tau_h
+        return sigma * math.sqrt(1.0 - math.exp(-2.0 * x))
+
+    rows = []
+    for tau in assumed_correlation_times_hours:
+        for age in assumed_ages_minutes:
+            rows.append({
+                "assumed_correlation_time_hours": tau,
+                "assumed_age_minutes": age,
+                "hold_residual_sigma_ns": round(
+                    hold_sigma(assumed_reference_sigma_ns, tau, age), 4),
+                "decay_residual_sigma_ns": round(
+                    decay_sigma(assumed_reference_sigma_ns, tau, age), 4),
+            })
+    max_age_rows = []
+    budget = assumed_residual_budget_ns
+    for sigma in assumed_stationary_sigmas_ns:
+        for tau in assumed_correlation_times_hours:
+            ratio = budget / sigma
+            hold_max = (None if ratio >= math.sqrt(2.0) else
+                        -tau * math.log(1.0 - ratio * ratio / 2.0) * 60.0)
+            decay_max = (None if ratio >= 1.0 else
+                         -0.5 * tau * math.log(1.0 - ratio * ratio) * 60.0)
+            max_age_rows.append({
+                "assumed_stationary_sigma_ns": sigma,
+                "assumed_correlation_time_hours": tau,
+                "max_age_hold_minutes": (None if hold_max is None
+                                         else round(hold_max, 4)),
+                "max_age_decay_minutes": (None if decay_max is None
+                                          else round(decay_max, 4)),
+            })
+    return {
+        "assumed_reference_sigma_ns": assumed_reference_sigma_ns,
+        "assumed_residual_budget_ns": budget,
+        "hold_worse_than_uncorrected_after_tau_fraction": round(
+            math.log(2.0), 6),
+        "rows": rows,
+        "max_age_rows": max_age_rows,
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -6786,6 +6866,8 @@ def run_all() -> dict[str, object]:
             seasonal_remeasurement_sensitivity(),
         "brazilian_pricing_uncertainty_sensitivity":
             brazilian_pricing_uncertainty_sensitivity(),
+        "eloran_differential_correction_age_sensitivity":
+            eloran_differential_correction_age_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

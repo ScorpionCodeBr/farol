@@ -60,6 +60,7 @@ from terrapnt_sim import (
     eloran_antenna_efficiency_sensitivity,
     seasonal_remeasurement_sensitivity,
     brazilian_pricing_uncertainty_sensitivity,
+    eloran_differential_correction_age_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3084,6 +3085,48 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             brazilian_pricing_uncertainty_sensitivity(
                 assumed_included_tax_fractions=(1.0,))
+
+    def test_differential_correction_ages_past_its_budget(self):
+        result = eloran_differential_correction_age_sensitivity()
+        rows = {(r["assumed_correlation_time_hours"],
+                 r["assumed_age_minutes"]): r for r in result["rows"]}
+        # Reference sigma 50 ns, tau 6 h: residual grows with age.
+        self.assertAlmostEqual(rows[(6.0, 5.0)]["hold_residual_sigma_ns"],
+                               8.3045, places=4)
+        self.assertAlmostEqual(rows[(6.0, 60.0)]["hold_residual_sigma_ns"],
+                               27.7054, places=4)
+        self.assertAlmostEqual(
+            rows[(6.0, 60.0)]["decay_residual_sigma_ns"], 26.6209,
+            places=4)
+        # Holding past tau*ln(2) is worse than no correction at all;
+        # the decay predictor never exceeds the uncorrected sigma.
+        self.assertGreater(rows[(6.0, 360.0)]["hold_residual_sigma_ns"],
+                           50.0)
+        self.assertLessEqual(
+            rows[(6.0, 360.0)]["decay_residual_sigma_ns"], 50.0)
+        self.assertAlmostEqual(
+            result["hold_worse_than_uncorrected_after_tau_fraction"],
+            0.693147, places=6)
+        max_age = {(r["assumed_stationary_sigma_ns"],
+                    r["assumed_correlation_time_hours"]): r
+                   for r in result["max_age_rows"]}
+        # A 20 ns budget at sigma 50 ns, tau 6 h allows ~30 min of age.
+        self.assertAlmostEqual(max_age[(50.0, 6.0)]["max_age_hold_minutes"],
+                               30.02, places=2)
+        self.assertAlmostEqual(
+            max_age[(50.0, 6.0)]["max_age_decay_minutes"], 31.38,
+            places=2)
+        # Faster decorrelation or larger sigma shrinks the allowance.
+        self.assertLess(max_age[(50.0, 1.0)]["max_age_hold_minutes"],
+                        max_age[(50.0, 6.0)]["max_age_hold_minutes"])
+        self.assertLess(max_age[(100.0, 6.0)]["max_age_hold_minutes"],
+                        max_age[(50.0, 6.0)]["max_age_hold_minutes"])
+        with self.assertRaises(ValueError):
+            eloran_differential_correction_age_sensitivity(
+                assumed_correlation_times_hours=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_differential_correction_age_sensitivity(
+                assumed_ages_minutes=(-1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
