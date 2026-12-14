@@ -101,6 +101,7 @@ from terrapnt_sim import (
     lead_time_variability_sensitivity,
     rotable_repair_pipeline_sensitivity,
     repair_condemnation_sensitivity,
+    no_fault_found_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4762,6 +4763,49 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             repair_condemnation_sensitivity(
                 assumed_new_unit_lead_days=0.0)
+
+    def test_no_fault_found_removal_spends_shelf_and_bench(self):
+        result = no_fault_found_sensitivity()
+        block = result["no_fault_found"]
+        by_f = block["by_assumed_no_fault_found_fraction"]
+        # Stock sized for assumed f = 0 is 8 units; fast assumed
+        # 10-day bench clearing holds the assumed 95% target up
+        # to assumed f ~0.30.
+        self.assertEqual(block["reference_stock_units"], 8)
+        self.assertAlmostEqual(
+            block["max_no_fault_found_fraction_for_reference_stock"],
+            0.299, places=3)
+        half = by_f["no_fault_found_fraction_0.5"]
+        # At assumed f of 0.50 removals double to 100 a year,
+        # half of them no-fault-found.
+        self.assertAlmostEqual(half["removals_per_year"], 100.0)
+        self.assertAlmostEqual(
+            half["no_fault_found_removals_per_year"], 50.0)
+        self.assertAlmostEqual(
+            half["mean_units_in_pipeline"], 5.479, places=3)
+        self.assertEqual(half["stock_for_target"], 10)
+        # Queueing the full assumed repair turnaround instead
+        # would need 13 spares for the same assumed target.
+        self.assertEqual(
+            half["stock_if_nff_queues_full_repair_turnaround"], 13)
+        self.assertAlmostEqual(
+            half["service_at_reference_stock"], 0.896, places=3)
+        self.assertAlmostEqual(
+            by_f["no_fault_found_fraction_0.7"]
+            ["service_at_reference_stock"], 0.688, places=3)
+        self.assertAlmostEqual(
+            by_f["no_fault_found_fraction_0.2"]
+            ["service_at_reference_stock"], 0.962, places=3)
+        # Bench load and apparent-MTBF corruption scale with
+        # removals, not with true failures.
+        self.assertAlmostEqual(half["bench_days_per_year"], 200.0)
+        self.assertAlmostEqual(half["apparent_mtbf_factor"], 0.5)
+        with self.assertRaises(ValueError):
+            no_fault_found_sensitivity(
+                assumed_no_fault_found_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            no_fault_found_sensitivity(
+                assumed_no_fault_found_turnaround_days=0.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

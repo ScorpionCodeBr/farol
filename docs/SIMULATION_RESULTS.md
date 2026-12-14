@@ -4363,3 +4363,104 @@ contra o de reparo, o fluxo anual de compra financiado no
 horizonte, os ciclos médios de falha por unidade e o estoque
 no p medido -- contrato de reparo que reporta prazo mas não
 condenação esconde as duas contas.
+
+## No-fault-found removals / Remoções sem defeito encontrado
+
+Exact Poisson arithmetic under stated premises, not a claim
+about any real part, bench or fleet. True failures are
+assumed Poisson at an assumed fleet rate; an assumed
+fraction f of all removals is no-fault-found (NFF): the unit
+is pulled, a spare is fitted, the bench finds nothing and
+the unit returns after an assumed shorter turnaround.
+Removals per year are rate/(1-f), of which rate x f/(1-f)
+are NFF, and units off the shelf are Poisson with assumed
+mean mu = (rate x repair days + rate x f/(1-f) x NFF
+days)/365. No value states any real NFF rate, turnaround,
+bench load or requirement.
+
+Aritmética exata de Poisson sob premissas declaradas, não
+afirmação sobre peça, bancada ou frota reais. Falhas
+verdadeiras são assumidas Poisson a uma taxa assumida da
+frota; uma fração assumida f de todas as remoções é sem
+defeito encontrado (NFF): a unidade é retirada, um
+sobressalente é instalado, a bancada não encontra nada e a
+unidade volta após prazo assumido mais curto. Remoções por
+ano são taxa/(1-f), das quais taxa x f/(1-f) são NFF, e as
+unidades fora da prateleira são Poisson com média assumida
+mu = (taxa x dias de reparo + taxa x f/(1-f) x dias de
+NFF)/365. Nenhum valor afirma taxa de NFF, prazo, carga de
+bancada ou exigência reais.
+
+| Assumed NFF fraction f / Fração assumida de NFF f | Removals per year / Remoções por ano | NFF removals per year / Remoções NFF por ano | Mean units in pipeline / Unidades médias no pipeline | Stock for assumed 95% / Estoque para 95% assumidos | Stock if NFF queues full repair turnaround / Estoque se NFF espera o prazo inteiro de reparo | Service of stock sized at assumed f = 0 / Serviço do estoque dimensionado a f assumido = 0 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 / 0 | 50 / 50 | 0 / 0 | about 4.11 / cerca de 4,11 | 8 units / 8 unidades | 8 units / 8 unidades | about 97.5% / cerca de 97,5% |
+| 0.10 / 0,10 | about 55.6 / cerca de 55,6 | about 5.6 / cerca de 5,6 | about 4.26 / cerca de 4,26 | 8 units / 8 unidades | 8 units / 8 unidades | about 97.0% / cerca de 97,0% |
+| 0.20 / 0,20 | 62.5 / 62,5 | 12.5 / 12,5 | about 4.45 / cerca de 4,45 | 8 units / 8 unidades | 9 units / 9 unidades | about 96.2% / cerca de 96,2% |
+| 0.30 / 0,30 | about 71.4 / cerca de 71,4 | about 21.4 / cerca de 21,4 | about 4.70 / cerca de 4,70 | 9 units / 9 unidades | 10 units / 10 unidades | about 95.0% / cerca de 95,0% |
+| 0.50 / 0,50 | 100 / 100 | 50 / 50 | about 5.48 / cerca de 5,48 | 10 units / 10 unidades | 13 units / 13 unidades | about 89.6% / cerca de 89,6% |
+| 0.70 / 0,70 | about 166.7 / cerca de 166,7 | about 116.7 / cerca de 116,7 | about 7.31 / cerca de 7,31 | 12 units / 12 unidades | 20 units / 20 unidades | about 68.8% / cerca de 68,8% |
+
+Assumed premises behind the table: 50 true failures a year,
+30-day mean repair turnaround, 10-day NFF return. Fast
+bench clearing softens the shelf -- stock frozen at the 8
+units sized for assumed f = 0 holds the assumed 95% target
+up to assumed f of about 0.30, with about 0.20 and 0.77
+expected backorders at assumed f of 0.50/0.70 against about
+0.04 at design -- but only if NFF units really return in
+the assumed 10 days instead of queueing behind real
+repairs, which at assumed f of 0.50 would need 13 spares,
+not 10.
+
+Premissas assumidas por trás da tabela: 50 falhas
+verdadeiras por ano, prazo médio de reparo de 30 dias,
+retorno de NFF em 10 dias. Liberação rápida na bancada
+amortece a prateleira -- estoque congelado nas 8 unidades
+dimensionadas para f assumido = 0 segura a meta assumida
+de 95% até f assumido de cerca de 0,30, com cerca de 0,20
+e 0,77 faltas esperadas com f assumido de 0,50/0,70 contra
+cerca de 0,04 no projeto -- mas só se unidades NFF voltam
+mesmo nos 10 dias assumidos em vez de esperar atrás dos
+reparos reais, o que com f assumido de 0,50 pediria 13
+sobressalentes, não 10.
+
+The bench bill is not softened at all: at an assumed 2
+bench-days per removal, load rises from 100 bench-days a
+year at f = 0 to 125 at assumed f of 0.20, 200 at 0.50 and
+about 333 at 0.70, spent mostly proving healthy units
+healthy. Removals also masquerade as failures: apparent
+MTBF estimated from removal logs is understated by the
+factor (1-f) -- halved at assumed f of 0.50 -- so every
+rate, stock and crew number downstream of a removal log
+inherits the error.
+
+A conta da bancada não é amortecida: com 2 dias de
+bancada assumidos por remoção, a carga sobe de 100
+dias de bancada por ano com f = 0 para 125 com f assumido
+de 0,20, 200 com 0,50 e cerca de 333 com 0,70, gastos em
+grande parte provando que unidade saudável é saudável.
+Remoção também se disfarça de falha: o MTBF aparente
+estimado de registros de remoção é subestimado pelo fator
+(1-f) -- metade com f assumido de 0,50 --, logo toda taxa,
+estoque e equipe a jusante de um registro de remoção
+herda o erro.
+
+Reading: a healthy unit pulled is not free -- it rents a
+spare, occupies the bench and falsifies the failure rate.
+Consequences for the plan: every repairable-spare and
+repair-capacity claim states removals separately from true
+failures, the measured no-fault-found fraction per part
+class, the NFF return turnaround against the repair
+turnaround, bench-days per removal and whether NFF units
+queue behind real repairs; failure rates are estimated
+from confirmed failures, never from removal counts alone.
+
+Leitura: unidade saudável retirada não é grátis -- ela
+aluga um sobressalente, ocupa a bancada e falsifica a taxa
+de falha. Consequências para o plano: toda afirmação de
+sobressalente reparável e de capacidade de reparo declara
+remoções separadas de falhas verdadeiras, a fração medida
+sem defeito encontrado por classe de peça, o prazo de
+retorno de NFF contra o de reparo, dias de bancada por
+remoção e se unidades NFF esperam atrás de reparos reais;
+taxas de falha são estimadas de falhas confirmadas, nunca
+só de contagens de remoção.

@@ -9726,6 +9726,145 @@ def repair_condemnation_sensitivity(
         }
     }
 
+def no_fault_found_sensitivity(
+    assumed_true_failure_rate_per_year: float = 50.0,
+    assumed_no_fault_found_fractions: tuple[float, ...] = (
+        0.0, 0.10, 0.20, 0.30, 0.50, 0.70),
+    assumed_repair_turnaround_days: float = 30.0,
+    assumed_no_fault_found_turnaround_days: float = 10.0,
+    assumed_bench_days_per_removal: float = 2.0,
+    assumed_service_target: float = 0.95,
+) -> dict[str, object]:
+    """A removal that tests healthy still spends shelf and bench.
+
+    Exact Poisson arithmetic under stated premises, not a claim
+    about any real part, bench or fleet. True failures are
+    assumed Poisson at an assumed fleet rate; an assumed
+    fraction f of all removals is no-fault-found (NFF): the
+    unit is pulled, a spare is fitted, the bench finds nothing
+    and the unit returns after an assumed shorter turnaround.
+    Removals per year are therefore rate/(1-f), of which
+    rate*f/(1-f) are NFF, and units off the shelf are Poisson
+    with assumed mean mu = (rate*repair_days
+    + rate*f/(1-f)*nff_days)/365. At an assumed 50 true
+    failures a year, assumed 30-day repair and assumed 10-day
+    NFF return, f of 0/0.10/0.20/0.30/0.50/0.70 means about
+    50/55.6/62.5/71.4/100/166.7 removals a year (0/5.6/12.5/
+    21.4/50/116.7 of them NFF), mean pipeline about 4.11/4.26/
+    4.45/4.70/5.48/7.31 and stock for the assumed 95%
+    no-backorder target of 8/8/8/9/10/12: fast bench clearing
+    softens the shelf, so stock frozen at the 8 units sized
+    for f = 0 still delivers about 96.2% at assumed f of 0.20
+    and holds the target up to assumed f of about 0.30, but
+    only about 89.6% at 0.50 and about 68.8% at 0.70, with
+    about 0.20 and 0.77 expected backorders against about
+    0.04 at design. If NFF units instead queue the full
+    assumed repair turnaround, the same f of 0.50 needs 13
+    spares, not 10. The bench bill is not softened at all:
+    at an assumed 2 bench-days per removal, load rises from
+    100 bench-days a year at f = 0 to 125 at assumed f of
+    0.20, 200 at 0.50 and about 333 at 0.70, spent mostly
+    proving healthy units healthy; and removals masquerade as
+    failures, so apparent MTBF is understated by the factor
+    (1-f) -- halved at assumed f of 0.50 -- corrupting every
+    rate estimated from removal logs. No value states any
+    real NFF rate, turnaround, bench load or requirement.
+    """
+    if assumed_true_failure_rate_per_year <= 0.0:
+        raise ValueError("true failure rate must be positive")
+    if assumed_repair_turnaround_days <= 0.0:
+        raise ValueError("repair turnaround must be positive")
+    if assumed_no_fault_found_turnaround_days <= 0.0:
+        raise ValueError("no-fault-found turnaround must be positive")
+    if assumed_bench_days_per_removal <= 0.0:
+        raise ValueError("bench days per removal must be positive")
+    if not 0.0 < assumed_service_target < 1.0:
+        raise ValueError(
+            "service target must lie strictly between 0 and 1")
+
+    def pmf(k: int, mean: float) -> float:
+        return math.exp(-mean + k * math.log(mean)
+                        - math.lgamma(k + 1))
+
+    def service(units: int, mean: float) -> float:
+        return sum(pmf(k, mean) for k in range(units + 1))
+
+    def expected_backorders(units: int, mean: float) -> float:
+        return sum((k - units) * pmf(k, mean)
+                   for k in range(units + 1, 400))
+
+    def stock_for(mean: float, target: float) -> int:
+        units = 0
+        while service(units, mean) < target:
+            units += 1
+        return units
+
+    def mean_pipeline(fraction: float, nff_days: float) -> float:
+        nff_rate = (assumed_true_failure_rate_per_year * fraction
+                    / (1.0 - fraction))
+        return (assumed_true_failure_rate_per_year
+                * assumed_repair_turnaround_days
+                + nff_rate * nff_days) / 365.0
+
+    reference_stock = stock_for(
+        mean_pipeline(0.0, assumed_no_fault_found_turnaround_days),
+        assumed_service_target)
+    # Largest mean pipeline the reference stock still serves at
+    # target, by bisection; converted back to an NFF fraction.
+    low, high = 0.0, mean_pipeline(
+        0.99, assumed_no_fault_found_turnaround_days) + 10.0
+    for _ in range(80):
+        mid = (low + high) / 2.0
+        if service(reference_stock, mid) >= assumed_service_target:
+            low = mid
+        else:
+            high = mid
+    nff_rate_at_limit = (
+        (low * 365.0 - assumed_true_failure_rate_per_year
+         * assumed_repair_turnaround_days)
+        / assumed_no_fault_found_turnaround_days)
+    max_fraction = (
+        nff_rate_at_limit
+        / (assumed_true_failure_rate_per_year + nff_rate_at_limit)
+        if nff_rate_at_limit > 0.0 else 0.0)
+
+    rows = {}
+    for fraction in assumed_no_fault_found_fractions:
+        if not 0.0 <= fraction < 1.0:
+            raise ValueError(
+                "no-fault-found fraction must lie in [0, 1)")
+        removals = (assumed_true_failure_rate_per_year
+                    / (1.0 - fraction))
+        mean = mean_pipeline(
+            fraction, assumed_no_fault_found_turnaround_days)
+        mean_full_queue = mean_pipeline(
+            fraction, assumed_repair_turnaround_days)
+        rows[f"no_fault_found_fraction_{fraction:g}"] = {
+            "removals_per_year": round(removals, 6),
+            "no_fault_found_removals_per_year": round(
+                removals - assumed_true_failure_rate_per_year, 6),
+            "mean_units_in_pipeline": round(mean, 6),
+            "stock_for_target": stock_for(
+                mean, assumed_service_target),
+            "stock_if_nff_queues_full_repair_turnaround":
+                stock_for(mean_full_queue, assumed_service_target),
+            "service_at_reference_stock": round(
+                service(reference_stock, mean), 6),
+            "expected_backorders_at_reference_stock": round(
+                expected_backorders(reference_stock, mean), 6),
+            "bench_days_per_year": round(
+                removals * assumed_bench_days_per_removal, 6),
+            "apparent_mtbf_factor": round(1.0 - fraction, 6),
+        }
+    return {
+        "no_fault_found": {
+            "reference_stock_units": reference_stock,
+            "max_no_fault_found_fraction_for_reference_stock":
+                round(max_fraction, 6),
+            "by_assumed_no_fault_found_fraction": rows,
+        }
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -9902,6 +10041,7 @@ def run_all() -> dict[str, object]:
             rotable_repair_pipeline_sensitivity(),
         "repair_condemnation_sensitivity":
             repair_condemnation_sensitivity(),
+        "no_fault_found_sensitivity": no_fault_found_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
