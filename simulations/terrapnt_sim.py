@@ -10965,6 +10965,111 @@ def shift_fatigue_sensitivity(
         "longest_assumed_shift_by_assumed_doubling_hours":
             by_doubling}}
 
+def rest_recovery_sensitivity(
+    assumed_shift_length_hours: float = 12.0,
+    assumed_rest_lengths_hours: tuple[float, ...] = (
+        8.0, 12.0, 16.0, 24.0, 48.0),
+    assumed_baseline_error_rate_per_hour: float = 0.01,
+    assumed_fatigue_doubling_hours: float = 8.0,
+    assumed_recovery_half_life_hours: float = 8.0,
+    assumed_half_life_options_hours: tuple[float, ...] = (
+        4.0, 8.0, 12.0, 24.0),
+    assumed_reference_rest_hours: float = 12.0,
+    assumed_penalty_targets: tuple[float, ...] = (
+        1.05, 1.10, 1.25, 1.50, 2.00),
+) -> dict[str, object]:
+    """Rest between shifts does not reset the fatigue clock.
+
+    Exact steady state of an assumed fatigue-age account,
+    not a claim about any real operator, roster or error
+    rate. Fatigue is an assumed effective age a, in hours
+    of continuous-duty equivalent: an assumed shift of
+    length L adds L to the age, and assumed rest of length
+    R decays it by the assumed factor 2^(-R/Hr), with Hr
+    the assumed recovery half-life. Repeated shift/rest
+    cycles settle at the exact steady starting age
+    a* = L x d/(1-d), d = 2^(-R/Hr) -- never zero for any
+    finite assumed rest. The assumed error hazard of the
+    fatigue section, lambda0 x 2^(t/H), then starts the
+    shift already multiplied by 2^(a*/H), so expected
+    errors per shift are exactly the fresh-shift value
+    times that multiplier. At assumed L = 12 hours,
+    assumed lambda0 = 0.01 per hour, assumed H = 8 hours
+    and assumed Hr = 8 hours, assumed rest of 8/12/16/
+    24/48 hours settles at a starting age of about 12.0/
+    6.56/4.0/1.71/0.19 hours, a hazard multiplier of
+    about 2.83/1.77/1.41/1.16/1.02 and about 0.597/
+    0.373/0.298/0.245/0.215 expected errors per shift
+    against about 0.211 fresh: the assumed 12-on/12-off
+    rotation never starts fresh, and holding the penalty
+    to an assumed 10% needs about 28.6 assumed hours of
+    rest, to an assumed 25% about 20.0. The assumed
+    recovery half-life dominates: at assumed 12 hours of
+    rest, assumed Hr of 4/8/12/24 hours gives multipliers
+    of about 1.16/1.77/2.83/12.3, so Hr is a quantity to
+    measure, never a constant to borrow. No value states
+    any real error rate, recovery curve or safe roster.
+    """
+    if assumed_shift_length_hours <= 0.0:
+        raise ValueError("shift length must be positive")
+    if assumed_baseline_error_rate_per_hour < 0.0:
+        raise ValueError("baseline error rate must be non-negative")
+    if assumed_fatigue_doubling_hours <= 0.0:
+        raise ValueError("fatigue doubling time must be positive")
+    if assumed_recovery_half_life_hours <= 0.0:
+        raise ValueError("recovery half-life must be positive")
+    lam0 = assumed_baseline_error_rate_per_hour
+    shift = assumed_shift_length_hours
+    doubling = assumed_fatigue_doubling_hours
+    fresh = (lam0 * (doubling / math.log(2.0))
+             * (2.0 ** (shift / doubling) - 1.0))
+
+    def row(rest: float, half_life: float) -> dict:
+        if rest < 0.0:
+            raise ValueError("rest length must be non-negative")
+        if half_life <= 0.0:
+            raise ValueError(
+                "recovery half-life must be positive")
+        decay = 2.0 ** (-rest / half_life)
+        if decay >= 1.0:
+            raise ValueError(
+                "zero rest has no steady state")
+        age = shift * decay / (1.0 - decay)
+        multiplier = 2.0 ** (age / doubling)
+        errors = fresh * multiplier
+        return {
+            "steady_starting_age_hours": round(age, 6),
+            "hazard_multiplier_vs_fresh": round(multiplier, 6),
+            "expected_errors_per_shift": round(errors, 6),
+            "prob_at_least_one_error_per_shift": round(
+                1.0 - math.exp(-errors), 6),
+        }
+
+    by_rest = {
+        f"rest_{length:g}_hours": row(
+            length, assumed_recovery_half_life_hours)
+        for length in assumed_rest_lengths_hours}
+    by_half_life = {
+        f"half_life_{h:g}_hours": row(
+            assumed_reference_rest_hours, h)
+        for h in assumed_half_life_options_hours}
+    rest_for_target = {}
+    for target in assumed_penalty_targets:
+        if target <= 1.0:
+            raise ValueError("penalty target must exceed 1")
+        max_age = doubling * math.log2(target)
+        decay = max_age / (shift + max_age)
+        rest_for_target[f"penalty_at_most_{target:g}"] = round(
+            -assumed_recovery_half_life_hours
+            * math.log2(decay), 6)
+    return {"rest_recovery": {
+        "fresh_shift_expected_errors": round(fresh, 6),
+        "by_assumed_rest_hours": by_rest,
+        "reference_rest_by_assumed_half_life_hours":
+            by_half_life,
+        "assumed_rest_hours_for_penalty_target":
+            rest_for_target}}
+
 
 
 def run_all() -> dict[str, object]:
@@ -11166,6 +11271,8 @@ def run_all() -> dict[str, object]:
             shift_handover_sensitivity(),
         "shift_fatigue_sensitivity":
             shift_fatigue_sensitivity(),
+        "rest_recovery_sensitivity":
+            rest_recovery_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

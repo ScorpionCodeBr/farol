@@ -113,6 +113,7 @@ from terrapnt_sim import (
     preemption_restart_cost_sensitivity,
     shift_handover_sensitivity,
     shift_fatigue_sensitivity,
+    rest_recovery_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5409,6 +5410,73 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             shift_fatigue_sensitivity(
                 assumed_shift_lengths_hours=(0.0,))
+
+    def test_rest_recovery_never_resets_the_clock(self):
+        block = rest_recovery_sensitivity()["rest_recovery"]
+        # Assumed 12 h shift, lambda0 0.01/h, fatigue
+        # doubling H 8 h, recovery half-life Hr 8 h. Fresh
+        # shift expects about 0.211 errors; assumed rest of
+        # 8/12/16/24/48 h settles at starting age about
+        # 12.0/6.56/4.0/1.71/0.19 h -- never zero -- so the
+        # assumed 12-on/12-off rotation runs at about 1.77x
+        # the fresh hazard forever.
+        self.assertAlmostEqual(
+            block["fresh_shift_expected_errors"], 0.211029,
+            places=5)
+        by_rest = block["by_assumed_rest_hours"]
+        for key, age, mult, errors, prob in (
+                ("rest_8_hours", 12.0, 2.828427, 0.596880,
+                 0.449474),
+                ("rest_12_hours", 6.563018, 1.765868, 0.372649,
+                 0.311093),
+                ("rest_16_hours", 4.0, 1.414214, 0.298440,
+                 0.258025),
+                ("rest_24_hours", 1.714286, 1.160129, 0.244821,
+                 0.217155),
+                ("rest_48_hours", 0.190476, 1.016640, 0.214541,
+                 0.193088)):
+            row = by_rest[key]
+            self.assertAlmostEqual(
+                row["steady_starting_age_hours"], age, places=5)
+            self.assertAlmostEqual(
+                row["hazard_multiplier_vs_fresh"], mult,
+                places=5)
+            self.assertAlmostEqual(
+                row["expected_errors_per_shift"], errors,
+                places=5)
+            self.assertAlmostEqual(
+                row["prob_at_least_one_error_per_shift"], prob,
+                places=5)
+        # Holding the penalty down is expensive in rest:
+        # assumed targets 5/10/25/50/100% need about
+        # 35.8/28.6/20.0/14.7/10.6 assumed hours.
+        targets = block["assumed_rest_hours_for_penalty_target"]
+        for key, rest in (
+                ("penalty_at_most_1.05", 35.837),
+                ("penalty_at_most_1.1", 28.592),
+                ("penalty_at_most_1.25", 20.005),
+                ("penalty_at_most_1.5", 14.669),
+                ("penalty_at_most_2", 10.575)):
+            self.assertAlmostEqual(targets[key], rest, places=2)
+        # The assumed recovery half-life dominates: at
+        # assumed 12 h rest, Hr 4/8/12/24 h multiplies the
+        # hazard by about 1.16/1.77/2.83/12.3.
+        by_half = block[
+            "reference_rest_by_assumed_half_life_hours"]
+        for key, mult in (
+                ("half_life_4_hours", 1.160129),
+                ("half_life_8_hours", 1.765868),
+                ("half_life_12_hours", 2.828427),
+                ("half_life_24_hours", 12.306259)):
+            self.assertAlmostEqual(
+                by_half[key]["hazard_multiplier_vs_fresh"],
+                mult, places=3)
+        with self.assertRaises(ValueError):
+            rest_recovery_sensitivity(
+                assumed_rest_lengths_hours=(0.0,))
+        with self.assertRaises(ValueError):
+            rest_recovery_sensitivity(
+                assumed_recovery_half_life_hours=0.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

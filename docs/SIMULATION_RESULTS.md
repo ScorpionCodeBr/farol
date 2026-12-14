@@ -5509,3 +5509,98 @@ passagens evitadas e erros de fadiga acrescentados;
 turno longo justificado só por menos passagens é
 declarado economia pela metade, nunca como
 continuidade.
+
+## Rest and recovery: rest between shifts does not reset the fatigue clock / Descanso e recuperação: o descanso entre turnos não zera o relógio de fadiga
+
+Exact steady state of an assumed fatigue-age account,
+with no claim about any real operator, roster or error
+rate. Fatigue is an assumed effective age a, in hours
+of continuous-duty equivalent: an assumed shift of
+length L adds L to the age, and assumed rest of length
+R decays it by the assumed factor 2^(-R/Hr), Hr the
+assumed recovery half-life. Repeated cycles settle at
+the exact steady starting age a* = L x d/(1-d) with
+d = 2^(-R/Hr) -- never zero for any finite assumed
+rest. The assumed hazard lambda0 x 2^(t/H) then starts
+each shift already multiplied by 2^(a*/H), so expected
+errors per shift are exactly the fresh-shift value
+times that multiplier. The table uses assumed L = 12
+hours, assumed lambda0 = 0.01 per hour, assumed H = 8
+hours and assumed Hr = 8 hours; a fresh assumed shift
+expects about 0.211 errors.
+
+Regime estacionário exato de conta assumida de idade de
+fadiga, sem afirmar nada sobre operador, escala ou
+taxa de erro reais. A fadiga é idade efetiva assumida
+a, em horas equivalentes de serviço contínuo: turno
+assumido de comprimento L soma L à idade, e descanso
+assumido de comprimento R a decai pelo fator assumido
+2^(-R/Hr), Hr a meia-vida assumida de recuperação.
+Ciclos repetidos estacionam na idade inicial exata
+a* = L x d/(1-d), com d = 2^(-R/Hr) -- nunca zero para
+qualquer descanso assumido finito. O risco assumido
+lambda0 x 2^(t/H) então começa cada turno já
+multiplicado por 2^(a*/H), logo os erros esperados por
+turno são exatamente o valor do turno descansado vezes
+esse multiplicador. A tabela usa L assumido de 12
+horas, lambda0 assumido de 0,01 por hora, H assumido
+de 8 horas e Hr assumido de 8 horas; turno assumido
+descansado espera cerca de 0,211 erros.
+
+| Assumed rest (h) / Descanso assumido (h) | Steady starting age (h) / Idade inicial estacionária (h) | Hazard x fresh / Risco x descansado | Expected errors per shift / Erros esperados por turno | P(at least one per shift) / P(pelo menos um por turno) |
+|---:|---:|---:|---:|---:|
+| 8 | 12.00 | 2.83 | 0.597 | 44.9% |
+| 12 | 6.56 | 1.77 | 0.373 | 31.1% |
+| 16 | 4.00 | 1.41 | 0.298 | 25.8% |
+| 24 | 1.71 | 1.16 | 0.245 | 21.7% |
+| 48 | 0.19 | 1.02 | 0.215 | 19.3% |
+
+The assumed 12-on/12-off rotation never starts fresh:
+it settles at a starting age of about 6.56 assumed
+hours and runs at about 1.77 times the fresh hazard
+indefinitely, and even an assumed full day off leaves
+about a 16% penalty. Holding the penalty to an assumed
+10% needs about 28.6 assumed hours of rest, to an
+assumed 25% about 20.0 and to an assumed 5% about
+35.8. The assumed recovery half-life dominates the
+answer: at assumed 12 hours of rest, assumed Hr of
+4/8/12/24 hours multiplies the hazard by about
+1.16/1.77/2.83/12.3, so Hr is a quantity to measure
+in the real operation, never a constant to borrow
+from this table.
+
+A escala assumida de 12 por 12 nunca começa
+descansada: estaciona em idade inicial de cerca de
+6,56 horas assumidas e roda a cerca de 1,77 vez o
+risco descansado indefinidamente, e mesmo um dia
+inteiro assumido de folga deixa penalidade de cerca
+de 16%. Segurar a penalidade em 10% assumidos pede
+cerca de 28,6 horas assumidas de descanso, em 25%
+assumidos cerca de 20,0 e em 5% assumidos cerca de
+35,8. A meia-vida assumida de recuperação domina a
+resposta: com descanso assumido de 12 horas, Hr
+assumido de 4/8/12/24 horas multiplica o risco por
+cerca de 1,16/1,77/2,83/12,3, logo Hr é quantidade a
+medir na operação real, nunca constante emprestada
+desta tabela.
+
+Reading: shift length, handover loss and rest are one
+roster account, and rest treated as a full reset
+understates the hazard of every shift after the first.
+Consequences for the plan: every operations plan
+states shift length and rest length together, the
+assumed or measured recovery half-life, the steady
+starting age and hazard multiplier of the roster,
+consecutive shifts before a long rest, and the
+penalty target the rest is sized to meet.
+
+Leitura: comprimento de turno, perda por passagem e
+descanso são uma só conta de escala, e descanso
+tratado como zeragem completa subestima o risco de
+todo turno depois do primeiro. Consequências para o
+plano: todo plano de operação declara comprimento de
+turno e de descanso juntos, meia-vida de recuperação
+assumida ou medida, idade inicial estacionária e
+multiplicador de risco da escala, turnos consecutivos
+antes de descanso longo e a meta de penalidade que o
+descanso é dimensionado para cumprir.
