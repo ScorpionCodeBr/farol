@@ -145,6 +145,7 @@ from terrapnt_sim import (
     escrow_deposit_sensitivity,
     step_in_rights_sensitivity,
     liability_cap_sensitivity,
+    force_majeure_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7294,6 +7295,75 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             liability_cap_sensitivity(
                 assumed_carveout_shares_percent=(101.0,))
+
+    def test_force_majeure_excused_outage_is_still_outage(self):
+        block = force_majeure_sensitivity()["force_majeure"]
+        counted = block["counted_downtime_days"]["duration_30"]
+        self.assertAlmostEqual(
+            counted["excused_share_0"], 30.0, places=6)
+        self.assertAlmostEqual(
+            counted["excused_share_50"], 15.0, places=6)
+        self.assertAlmostEqual(
+            counted["excused_share_100"], 0.0, places=6)
+        avail = block["measured_availability_percent"]
+        self.assertAlmostEqual(
+            avail["duration_30"]["excused_share_0"],
+            91.781, places=3)
+        self.assertAlmostEqual(
+            avail["duration_30"]["excused_share_100"],
+            100.0, places=6)
+        notice = block["notice_within_deadline_percent"]
+        self.assertAlmostEqual(
+            notice["notice_mean_7"]["deadline_days_5"],
+            51.046, places=3)
+        self.assertAlmostEqual(
+            notice["notice_mean_7"]["deadline_days_2"],
+            24.852, places=3)
+        expected = block["expected_excused_days_if_late_forfeits"]
+        self.assertAlmostEqual(
+            expected["duration_30"]["deadline_days_5"],
+            15.314, places=3)
+        residual = block["residual_loss_percent"]["loss_50"]
+        self.assertAlmostEqual(
+            residual["mitigation_50"], 25.0, places=6)
+        self.assertAlmostEqual(
+            residual["mitigation_75"], 12.5, places=6)
+        exceeds = block["duration_exceeds_threshold_percent"]
+        self.assertAlmostEqual(
+            exceeds["duration_mean_30"]["threshold_days_90"],
+            4.979, places=3)
+        excess = block["expected_excess_beyond_threshold_days"]
+        self.assertAlmostEqual(
+            excess["duration_mean_30"]["threshold_days_30"],
+            11.036, places=3)
+        paid = block["paid_for_no_service_percent_of_contract"]
+        self.assertAlmostEqual(
+            paid["duration_90"]["payment_share_100"],
+            4.932, places=3)
+        equiv = block["equivalent_full_outage_days"]
+        self.assertAlmostEqual(
+            equiv["duration_90"]["retained_capacity_50"],
+            45.0, places=6)
+        self.assertAlmostEqual(
+            block["at_least_one_event_percent"]["rate_1"],
+            63.212, places=3)
+        cumulative = block["cumulative_event_days"]
+        self.assertAlmostEqual(
+            cumulative["each_days_20"]["events_6"],
+            120.0, places=6)
+        effective = block["effective_relief_percent"]
+        self.assertAlmostEqual(
+            effective["scope_80"]["excused_share_100"],
+            40.837, places=3)
+        with self.assertRaises(ValueError):
+            force_majeure_sensitivity(
+                assumed_durations_days=(0.0,))
+        with self.assertRaises(ValueError):
+            force_majeure_sensitivity(
+                assumed_excused_shares_percent=(101.0,))
+        with self.assertRaises(ValueError):
+            force_majeure_sensitivity(
+                assumed_notice_means_days=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

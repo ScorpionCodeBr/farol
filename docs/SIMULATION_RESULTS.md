@@ -8121,3 +8121,92 @@ de exclusão, faixa de vão do seguro, probabilidade
 de o teto vincular, teto em anos de remuneração e
 de margem, sobrevivência contra latência e
 cobertura efetiva, tudo declarado.
+
+## Force majeure: an excused outage is still an outage / Força maior: interrupção escusada continua sendo interrupção
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, event or relief rule.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, evento ou regra de
+escusa real.
+
+| Assumed excused share / Fração escusada assumida | Counted downtime, assumed 30-day event / Indisponibilidade contada, evento assumido de 30 dias | Measured availability / Disponibilidade medida | Experienced downtime / Indisponibilidade vivida |
+|---:|---:|---:|---:|
+| 0% | 30 days / dias | 91.781% | 30 days / dias |
+| 50% | 15 days / dias | 95.890% | 30 days / dias |
+| 100% | 0 days / dias | 100% | 30 days / dias |
+
+An assumed exponential notice delay of mean 7 days
+lands within an assumed 2/5/10/30-day deadline only
+about 24.852/51.046/76.035/98.624 percent of the
+time; if late notice forfeits relief entirely, an
+assumed 30-day event yields only about 7.456/15.314/
+22.810/29.587 expected excused days. Residual loss
+is (1 - mitigation) times loss: an assumed loss of
+50 percent reads 50/37.5/25/12.5 percent at assumed
+mitigation of 0/25/50/75 percent. An assumed
+exponential duration of mean 30 days exceeds an
+assumed 30/60/90/180-day threshold about 36.788/
+13.534/4.979/0.248 percent of the time, with
+expected excess of about 11.036/4.060/1.494/0.074
+days. At assumed annual fees of 20 percent, paying
+in full through an assumed 30/90/180-day event pays
+about 1.644/4.932/9.863 percent of the contract for
+no service. An assumed 90-day event at assumed
+retained capacity of 0/25/50/75 percent is 90/67.5/
+45/22.5 equivalent full-outage days. Assumed
+repeated events of 20 days each reach 60/120
+cumulative days at an assumed 3/6 events while no
+single event crosses an assumed 30-day continuous
+threshold, and nominal 100 percent relief reads
+about 40.837 percent effective after assumed notice
+capture and scope.
+
+Atraso exponencial assumido de notificação com
+média de 7 dias chega dentro de prazo assumido de
+2/5/10/30 dias só cerca de 24,852/51,046/76,035/
+98,624% das vezes; se notificação tardia faz
+caducar toda a escusa, evento assumido de 30 dias
+rende só cerca de 7,456/15,314/22,810/29,587 dias
+escusados esperados. Perda residual é
+(1 - mitigação) vezes a perda: perda assumida de
+50% lê 50/37,5/25/12,5% com mitigação assumida de
+0/25/50/75%. Duração exponencial assumida de média
+de 30 dias supera limiar assumido de 30/60/90/180
+dias cerca de 36,788/13,534/4,979/0,248% das vezes,
+com excesso esperado de cerca de 11,036/4,060/
+1,494/0,074 dias. Com remuneração anual assumida de
+20%, pagar integralmente durante evento assumido de
+30/90/180 dias paga cerca de 1,644/4,932/9,863% do
+contrato por nenhum serviço. Evento assumido de
+90 dias com capacidade retida assumida de
+0/25/50/75% é 90/67,5/45/22,5 dias equivalentes de
+interrupção total. Eventos repetidos assumidos de
+20 dias cada chegam a 60/120 dias acumulados com
+3/6 eventos assumidos sem nenhum evento isolado
+cruzar limiar contínuo assumido de 30 dias, e
+escusa nominal de 100% lê cerca de 40,837% efetivo
+após captura assumida de notificação e escopo.
+
+Reading: relief changes the score, not the outage;
+notice deadlines, mitigation, payment during the
+event and cumulative against continuous thresholds
+decide what the clause means.
+Consequences for the plan: excused share with counted
+and experienced downtime, notice deadline against
+delay distribution, mitigation with residual loss,
+threshold as tail probability, paid-for absence,
+equivalent full-outage days, recurrence, and
+effective relief, all declared.
+
+Leitura: a escusa muda a nota, não a interrupção;
+prazo de notificação, mitigação, pagamento durante
+o evento e limiar acumulado contra contínuo decidem
+o que a cláusula significa. Consequências para o
+plano: fração escusada com indisponibilidade contada
+e vivida, prazo de notificação contra distribuição
+do atraso, mitigação com perda residual, limiar como
+probabilidade de cauda, ausência paga, dias
+equivalentes de interrupção total, recorrência e
+escusa efetiva, tudo declarado.

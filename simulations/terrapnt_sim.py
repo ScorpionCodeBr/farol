@@ -15162,6 +15162,214 @@ def liability_cap_sensitivity(
 
 
 
+def force_majeure_sensitivity(
+    assumed_durations_days: tuple[float, ...] = (
+        7.0, 30.0, 90.0, 180.0),
+    assumed_excused_shares_percent: tuple[float, ...] = (
+        0.0, 25.0, 50.0, 75.0, 100.0),
+    assumed_notice_means_days: tuple[float, ...] = (
+        3.0, 7.0, 14.0),
+    assumed_notice_deadlines_days: tuple[float, ...] = (
+        2.0, 5.0, 10.0, 30.0),
+    assumed_losses_percent: tuple[float, ...] = (
+        25.0, 50.0, 100.0),
+    assumed_mitigation_shares_percent: tuple[float, ...] = (
+        0.0, 25.0, 50.0, 75.0),
+    assumed_duration_means_days: tuple[float, ...] = (
+        15.0, 30.0, 60.0),
+    assumed_thresholds_days: tuple[float, ...] = (
+        30.0, 60.0, 90.0, 180.0),
+    assumed_payment_continue_shares_percent: tuple[float, ...] = (
+        0.0, 50.0, 100.0),
+    assumed_retained_capacity_percent: tuple[float, ...] = (
+        0.0, 25.0, 50.0, 75.0),
+    assumed_event_rates_per_year: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0),
+    assumed_event_counts: tuple[float, ...] = (
+        3.0, 6.0, 12.0),
+    assumed_each_event_days: tuple[float, ...] = (
+        10.0, 20.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Force majeure: an excused outage is still an outage.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, event or relief rule.
+    Excusing downtime does not restore it: an assumed
+    30-day event with an assumed excused share of
+    0/50/100 percent leaves 30/15/0 counted downtime
+    days and reads about 91.781/95.890/100 percent
+    measured availability over an assumed 365-day
+    year, while users saw 30 days without service in
+    every case. Notice deadlines forfeit relief
+    probabilistically: an assumed exponential notice
+    delay of mean 7 days lands within an assumed
+    2/5/10/30-day deadline only about 24.852/51.046/
+    76.035/98.624 percent of the time, so if late
+    notice forfeits relief entirely an assumed 30-day
+    event yields only about 7.456/15.314/22.810/29.587
+    expected excused days. Mitigation is the only term
+    that shrinks the loss itself: residual loss is
+    (1 - mitigation) times loss, so an assumed loss
+    of 50 percent reads 50/37.5/25/12.5 percent at an
+    assumed mitigation share of 0/25/50/75 percent.
+    A prolonged-event termination threshold is a tail
+    probability: an assumed exponential duration of
+    mean 30 days exceeds an assumed 30/60/90/180-day
+    threshold about 36.788/13.534/4.979/0.248 percent
+    of the time, with expected excess beyond it of
+    about 11.036/4.060/1.494/0.074 days. Payment during
+    the event is paid-for absence: at assumed annual
+    fees of 20 percent of the contract, paying in full
+    through an assumed 30/90/180-day event pays about
+    1.644/4.932/9.863 percent of the contract for no
+    service. Partial performance converts to equivalent
+    full outage: an assumed 90-day event at assumed
+    retained capacity of 0/25/50/75 percent is
+    90/67.5/45/22.5 equivalent full-outage days.
+    Recurrence compounds: an assumed Poisson rate of
+    0.1/0.5/1/2 events a year means at least one event
+    about 9.516/39.347/63.212/86.466 percent of years,
+    and assumed repeated events of 20 days each reach
+    60/120 cumulative days at an assumed 3/6 events
+    while no single event crosses an assumed 30-day
+    continuous threshold -- cumulative and continuous
+    thresholds are different rights. Effective relief
+    multiplies down: an assumed 100 percent excused
+    share times assumed notice capture of about
+    51.046 percent (mean 7 days, deadline 5 days)
+    times assumed scope of 80 percent reads about
+    40.837 percent effective. No value states any real
+    event, duration, notice, mitigation or threshold.
+    """
+    import math as _math
+    for d in assumed_durations_days:
+        if d <= 0.0:
+            raise ValueError("duration must be > 0")
+    for s in assumed_excused_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("excused share in [0, 100]")
+    for mean in assumed_notice_means_days:
+        if mean <= 0.0:
+            raise ValueError("notice mean must be > 0")
+    for d in assumed_notice_deadlines_days:
+        if d < 0.0:
+            raise ValueError("notice deadline must be >= 0")
+    for loss in assumed_losses_percent:
+        if loss <= 0.0:
+            raise ValueError("loss must be > 0")
+    for m in assumed_mitigation_shares_percent:
+        if not 0.0 <= m <= 100.0:
+            raise ValueError("mitigation in [0, 100]")
+    for mean in assumed_duration_means_days:
+        if mean <= 0.0:
+            raise ValueError("duration mean must be > 0")
+    for t in assumed_thresholds_days:
+        if t < 0.0:
+            raise ValueError("threshold must be >= 0")
+    for p in assumed_payment_continue_shares_percent:
+        if not 0.0 <= p <= 100.0:
+            raise ValueError("payment share in [0, 100]")
+    for r in assumed_retained_capacity_percent:
+        if not 0.0 <= r <= 100.0:
+            raise ValueError("retained capacity in [0, 100]")
+    for rate in assumed_event_rates_per_year:
+        if rate < 0.0:
+            raise ValueError("event rate must be >= 0")
+    for n in assumed_event_counts:
+        if n <= 0.0:
+            raise ValueError("event count must be > 0")
+    for d in assumed_each_event_days:
+        if d <= 0.0:
+            raise ValueError("each-event days must be > 0")
+    for s in assumed_scope_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    reference_notice_capture = 1.0 - _math.exp(-5.0 / 7.0)
+    return {"force_majeure": {
+        "excused_days": {
+            f"duration_{d:g}": {
+                f"excused_share_{s:g}": round(
+                    d * s / 100.0, 6)
+                for s in assumed_excused_shares_percent}
+            for d in assumed_durations_days},
+        "counted_downtime_days": {
+            f"duration_{d:g}": {
+                f"excused_share_{s:g}": round(
+                    d * (1.0 - s / 100.0), 6)
+                for s in assumed_excused_shares_percent}
+            for d in assumed_durations_days},
+        "measured_availability_percent": {
+            f"duration_{d:g}": {
+                f"excused_share_{s:g}": round(
+                    100.0 * (1.0 - d * (1.0 - s / 100.0)
+                             / 365.0), 6)
+                for s in assumed_excused_shares_percent}
+            for d in assumed_durations_days},
+        "notice_within_deadline_percent": {
+            f"notice_mean_{mean:g}": {
+                f"deadline_days_{d:g}": round(
+                    100.0 * (1.0 - _math.exp(-d / mean)), 6)
+                for d in assumed_notice_deadlines_days}
+            for mean in assumed_notice_means_days},
+        "expected_excused_days_if_late_forfeits": {
+            f"duration_{d:g}": {
+                f"deadline_days_{dl:g}": round(
+                    d * (1.0 - _math.exp(-dl / 7.0)), 6)
+                for dl in assumed_notice_deadlines_days}
+            for d in assumed_durations_days},
+        "residual_loss_percent": {
+            f"loss_{loss:g}": {
+                f"mitigation_{m:g}": round(
+                    loss * (1.0 - m / 100.0), 6)
+                for m in assumed_mitigation_shares_percent}
+            for loss in assumed_losses_percent},
+        "duration_exceeds_threshold_percent": {
+            f"duration_mean_{mean:g}": {
+                f"threshold_days_{t:g}": round(
+                    100.0 * _math.exp(-t / mean), 6)
+                for t in assumed_thresholds_days}
+            for mean in assumed_duration_means_days},
+        "expected_excess_beyond_threshold_days": {
+            f"duration_mean_{mean:g}": {
+                f"threshold_days_{t:g}": round(
+                    mean * _math.exp(-t / mean), 6)
+                for t in assumed_thresholds_days}
+            for mean in assumed_duration_means_days},
+        "paid_for_no_service_percent_of_contract": {
+            f"duration_{d:g}": {
+                f"payment_share_{p:g}": round(
+                    20.0 * d / 365.0 * p / 100.0, 6)
+                for p in
+                assumed_payment_continue_shares_percent}
+            for d in assumed_durations_days},
+        "equivalent_full_outage_days": {
+            f"duration_{d:g}": {
+                f"retained_capacity_{r:g}": round(
+                    d * (1.0 - r / 100.0), 6)
+                for r in assumed_retained_capacity_percent}
+            for d in assumed_durations_days},
+        "at_least_one_event_percent": {
+            f"rate_{rate:g}": round(
+                100.0 * (1.0 - _math.exp(-rate)), 6)
+            for rate in assumed_event_rates_per_year},
+        "cumulative_event_days": {
+            f"each_days_{d:g}": {
+                f"events_{n:g}": round(n * d, 6)
+                for n in assumed_event_counts}
+            for d in assumed_each_event_days},
+        "effective_relief_percent": {
+            f"scope_{scope:g}": {
+                f"excused_share_{s:g}": round(
+                    s * reference_notice_capture
+                    * scope / 100.0, 6)
+                for s in assumed_excused_shares_percent}
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -15422,6 +15630,8 @@ def run_all() -> dict[str, object]:
             step_in_rights_sensitivity(),
         "liability_cap_sensitivity":
             liability_cap_sensitivity(),
+        "force_majeure_sensitivity":
+            force_majeure_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
