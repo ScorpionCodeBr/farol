@@ -12958,6 +12958,155 @@ def mandatory_leave_rotation_sensitivity(
     }}
 
 
+def anonymous_reporting_sensitivity(
+    assumed_knower_counts: tuple[int, ...] = (2, 3, 5, 10, 20, 50),
+    assumed_detail_counts: tuple[int, ...] = (0, 1, 2, 3, 4, 5),
+    assumed_reference_knowers: int = 20,
+    assumed_subset_fractions: tuple[float, ...] = (1.0, 0.5, 0.25, 0.1),
+    assumed_intersection_knowers: int = 50,
+    assumed_intersection_fraction: float = 0.5,
+    assumed_report_counts: tuple[int, ...] = (1, 2, 3, 4),
+    assumed_unit_knowers: int = 5,
+    assumed_batch_units: tuple[int, ...] = (1, 2, 4, 10, 20),
+    assumed_pooled_reports_per_month: float = 2.0,
+    assumed_guess_ceilings_percent: tuple[float, ...] = (
+        10.0, 5.0, 2.0, 1.0),
+) -> dict[str, object]:
+    """Anonymous reporting: the anonymity set is the claim.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real workplace or channel. A report about
+    a fact known to an assumed k people can only hide
+    its author among those k, so a random guess names
+    the author with probability 1/k: about 50/33.333/
+    20/10/5/2 percent at assumed k = 2/3/5/10/20/50,
+    an anonymity entropy of about 1/1.585/2.322/3.322/
+    4.322/5.644 bits. Content spends that set: each
+    assumed independent binary distinguishing detail
+    (shift, site, role, timing, vocabulary) halves the
+    expected set, so an assumed 20 knowers fall to
+    20/10/5/2.5/1.25 at 0/1/2/3/4 assumed details and
+    the guess rises to about 5/10/20/40/80 percent,
+    identifying in this model at 5 assumed details; an
+    assumed 50 knowers afford only 2 such details
+    before the expected set drops below 10. A subset
+    is a detail too: a report that could only come
+    from an assumed half/quarter/tenth of 20 knowers
+    leaves 10/5/2 candidates, about 10/20/50 percent
+    to guess. Reports intersect: from an assumed 50
+    knowers, 1/2/3/4 reports each narrowing to an
+    assumed half leave 25/12.5/6.25/3.125 candidates,
+    about 4/8/16/32 percent to guess, so a repeat
+    reporter is easier to name than a first one.
+    Pooling buys set back: batching reports across an
+    assumed 1/2/4/10/20 similar units of an assumed
+    5 knowers each gives sets of 5/10/20/50/100 and
+    guesses of about 20/10/5/2/1 percent, but at an
+    assumed pooled arrival of 2 reports a month the
+    first reporter waits an expected 0/2/4.5/9.5
+    months for a batch of 1/5/10/20, so anonymity
+    bought by delay is unavailable to an urgent
+    safety report. Holding a guess at or below an
+    assumed 10/5/2/1 percent needs at least an
+    assumed 10/20/50/100 knowers before any detail
+    is spent. Metadata voids all of it: a channel
+    that logs who authenticated, from where or when
+    has an anonymity set of one whatever the content
+    says. A small site therefore cannot honestly
+    promise anonymity, only confidentiality, external
+    handling, redaction and anti-retaliation
+    protection; promising more deters exactly the
+    reports the channel exists for once it is
+    disbelieved. No value states any real team,
+    report rate or channel.
+    """
+    import math
+    for k in assumed_knower_counts:
+        if k < 1:
+            raise ValueError("knowers must be at least 1")
+    for d in assumed_detail_counts:
+        if d < 0:
+            raise ValueError("details must be non-negative")
+    if assumed_reference_knowers < 1:
+        raise ValueError("reference knowers must be at least 1")
+    if assumed_intersection_knowers < 1:
+        raise ValueError("intersection knowers must be at least 1")
+    if assumed_unit_knowers < 1:
+        raise ValueError("unit knowers must be at least 1")
+    for f in assumed_subset_fractions:
+        if not 0.0 < f <= 1.0:
+            raise ValueError("subset fraction must be in (0, 1]")
+    if not 0.0 < assumed_intersection_fraction <= 1.0:
+        raise ValueError("intersection fraction must be in (0, 1]")
+    for r in assumed_report_counts:
+        if r < 1:
+            raise ValueError("report count must be at least 1")
+    for m in assumed_batch_units:
+        if m < 1:
+            raise ValueError("batch units must be at least 1")
+    if assumed_pooled_reports_per_month <= 0:
+        raise ValueError("report rate must be positive")
+    for c in assumed_guess_ceilings_percent:
+        if not 0.0 < c <= 100.0:
+            raise ValueError("guess ceiling must be in (0, 100]")
+
+    def guess_percent(anonymity_set: float) -> float:
+        return round(100.0 / max(1.0, anonymity_set), 6)
+
+    return {"anonymous_reporting": {
+        "random_guess_percent_by_knowers": {
+            f"knowers_{k}": guess_percent(k)
+            for k in assumed_knower_counts},
+        "anonymity_entropy_bits_by_knowers": {
+            f"knowers_{k}": round(math.log2(k), 6)
+            for k in assumed_knower_counts},
+        "expected_set_by_details_reference_knowers": {
+            f"details_{d}": round(max(
+                1.0, assumed_reference_knowers / 2 ** d), 6)
+            for d in assumed_detail_counts},
+        "guess_percent_by_details_reference_knowers": {
+            f"details_{d}": guess_percent(
+                assumed_reference_knowers / 2 ** d)
+            for d in assumed_detail_counts},
+        "expected_set_by_subset_fraction": {
+            f"{f:g}": round(max(
+                1.0, assumed_reference_knowers * f), 6)
+            for f in assumed_subset_fractions},
+        "guess_percent_by_subset_fraction": {
+            f"{f:g}": guess_percent(
+                assumed_reference_knowers * f)
+            for f in assumed_subset_fractions},
+        "expected_set_by_intersecting_reports": {
+            f"reports_{r}": round(max(
+                1.0, assumed_intersection_knowers
+                * assumed_intersection_fraction ** r), 6)
+            for r in assumed_report_counts},
+        "guess_percent_by_intersecting_reports": {
+            f"reports_{r}": guess_percent(
+                assumed_intersection_knowers
+                * assumed_intersection_fraction ** r)
+            for r in assumed_report_counts},
+        "pooled_set_by_batch_units": {
+            f"units_{m}": assumed_unit_knowers * m
+            for m in assumed_batch_units},
+        "pooled_guess_percent_by_batch_units": {
+            f"units_{m}": guess_percent(
+                assumed_unit_knowers * m)
+            for m in assumed_batch_units},
+        "expected_first_reporter_wait_months_by_batch": {
+            f"batch_{m}": round(
+                (m - 1) / assumed_pooled_reports_per_month, 6)
+            for m in (1, 5, 10, 20)},
+        "minimum_knowers_for_guess_ceiling": {
+            f"{c:g}_percent": math.ceil(100.0 / c)
+            for c in assumed_guess_ceilings_percent},
+        "detail_budget_keeping_set_at_least_10": {
+            f"knowers_{k}": (
+                math.floor(math.log2(k / 10)) if k >= 10 else -1)
+            for k in (10, 20, 50, 100)},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -13190,6 +13339,8 @@ def run_all() -> dict[str, object]:
             segregation_of_duties_sensitivity(),
         "mandatory_leave_rotation_sensitivity":
             mandatory_leave_rotation_sensitivity(),
+        "anonymous_reporting_sensitivity":
+            anonymous_reporting_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

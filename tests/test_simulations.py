@@ -131,6 +131,7 @@ from terrapnt_sim import (
     audit_sampling_sensitivity,
     segregation_of_duties_sensitivity,
     mandatory_leave_rotation_sensitivity,
+    anonymous_reporting_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6532,6 +6533,45 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mandatory_leave_rotation_sensitivity(
                 assumed_rotation_months=(-6,))
+
+
+    def test_anonymous_reporting_set_is_the_claim(self):
+        block = anonymous_reporting_sensitivity()[
+            "anonymous_reporting"]
+        guess = block["random_guess_percent_by_knowers"]
+        self.assertAlmostEqual(guess["knowers_3"], 33.333, places=3)
+        self.assertAlmostEqual(guess["knowers_20"], 5.0, places=6)
+        self.assertAlmostEqual(
+            block["anonymity_entropy_bits_by_knowers"]["knowers_20"],
+            4.322, places=3)
+        details = block["guess_percent_by_details_reference_knowers"]
+        self.assertAlmostEqual(details["details_0"], 5.0, places=6)
+        self.assertAlmostEqual(details["details_3"], 40.0, places=6)
+        self.assertAlmostEqual(details["details_5"], 100.0, places=6)
+        self.assertAlmostEqual(
+            block["guess_percent_by_subset_fraction"]["0.1"], 50.0,
+            places=6)
+        self.assertAlmostEqual(
+            block["guess_percent_by_intersecting_reports"]["reports_3"],
+            16.0, places=6)
+        pooled = block["pooled_guess_percent_by_batch_units"]
+        self.assertAlmostEqual(pooled["units_1"], 20.0, places=6)
+        self.assertAlmostEqual(pooled["units_20"], 1.0, places=6)
+        self.assertAlmostEqual(
+            block["expected_first_reporter_wait_months_by_batch"][
+                "batch_10"], 4.5, places=6)
+        self.assertEqual(block["minimum_knowers_for_guess_ceiling"][
+            "5_percent"], 20)
+        self.assertEqual(block["detail_budget_keeping_set_at_least_10"][
+            "knowers_50"], 2)
+        with self.assertRaises(ValueError):
+            anonymous_reporting_sensitivity(assumed_knower_counts=(0,))
+        with self.assertRaises(ValueError):
+            anonymous_reporting_sensitivity(
+                assumed_subset_fractions=(0.0,))
+        with self.assertRaises(ValueError):
+            anonymous_reporting_sensitivity(
+                assumed_pooled_reports_per_month=0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

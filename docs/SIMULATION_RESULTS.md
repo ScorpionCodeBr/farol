@@ -6943,3 +6943,75 @@ para o plano: bloco contínuo, intervalo
 dimensionado, substituto competente fazendo o
 trabalho, acesso suspenso, período de rotação
 declarado.
+
+## Anonymous reporting: the anonymity set / Denúncia anônima: o conjunto de anonimato
+
+Exact arithmetic on assumed premises, not a claim
+about any real workplace. A report about a fact
+known to an assumed k people hides its author only
+among those k: a random guess succeeds with
+probability 1/k.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre local de trabalho real. Relato
+sobre fato conhecido por k pessoas assumidas só
+esconde o autor entre essas k: um chute aleatório
+acerta com probabilidade 1/k.
+
+| Assumed knowers / Conhecedores assumidos | Random guess / Chute aleatório | Entropy bits / Entropia em bits |
+|---:|---:|---:|
+| 2 | about 50% | about 1 |
+| 3 | about 33.333% | about 1.585 |
+| 5 | about 20% | about 2.322 |
+| 10 | about 10% | about 3.322 |
+| 20 | about 5% | about 4.322 |
+| 50 | about 2% | about 5.644 |
+
+Each assumed binary distinguishing detail halves
+the expected set: an assumed 20 knowers fall to
+20/10/5/2.5/1.25 at 0/1/2/3/4 assumed details,
+guess about 5/10/20/40/80 percent. A subset of an
+assumed half/quarter/tenth leaves 10/5/2
+candidates. Intersecting reports from an assumed
+50 knowers leave 25/12.5/6.25/3.125 candidates at
+1/2/3/4 reports. Pooling an assumed 1/2/4/10/20
+units of 5 knowers gives sets of 5/10/20/50/100,
+guess about 20/10/5/2/1 percent, at an expected
+first-reporter wait of 0/2/4.5/9.5 months for a
+batch of 1/5/10/20 at an assumed 2 pooled reports
+a month.
+
+Cada detalhe binário distintivo assumido corta o
+conjunto esperado pela metade: 20 conhecedores
+assumidos caem para 20/10/5/2,5/1,25 com
+0/1/2/3/4 detalhes assumidos, chute de cerca de
+5/10/20/40/80%. Subconjunto de metade/quarto/
+décimo assumidos deixa 10/5/2 candidatos. Relatos
+que se intersectam, de 50 conhecedores assumidos,
+deixam 25/12,5/6,25/3,125 candidatos com 1/2/3/4
+relatos. Agrupar 1/2/4/10/20 unidades assumidas
+de 5 conhecedores dá conjuntos de 5/10/20/50/100,
+chute de cerca de 20/10/5/2/1%, com espera média
+de quem relata primeiro de 0/2/4,5/9,5 meses por
+lote de 1/5/10/20, a 2 relatos agrupados
+assumidos por mês.
+
+Reading: anonymity is a set size minus details,
+subsets, intersections and metadata; a small site
+can promise confidentiality and anti-retaliation
+protection, not anonymity. Consequences for the
+plan: declared knowers, detail budget with
+redaction/paraphrase, subset handling, repeat-
+report handling, pooling delay, no identity
+metadata, and a promise the arithmetic supports.
+
+Leitura: anonimato é tamanho de conjunto menos
+detalhes, subconjuntos, interseções e metadado;
+sítio pequeno pode prometer confidencialidade e
+proteção contra retaliação, não anonimato.
+Consequências para o plano: conhecedores
+declarados, orçamento de detalhes com
+redação/paráfrase, tratamento de subconjuntos e
+de relatos repetidos, atraso do agrupamento, sem
+metadado de identidade e promessa que a
+aritmética sustenta.
