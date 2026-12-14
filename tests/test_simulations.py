@@ -107,6 +107,7 @@ from terrapnt_sim import (
     deferred_maintenance_backlog_sensitivity,
     crew_turnover_training_sensitivity,
     shift_coverage_sensitivity,
+    oncall_escalation_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5071,6 +5072,57 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_unavailable_fractions=(1.0,))
         with self.assertRaises(ValueError):
             shift_coverage_sensitivity(assumed_roster_sizes=(0,))
+
+    def test_oncall_escalation_name_is_not_acknowledgement(self):
+        block = oncall_escalation_sensitivity()["oncall_escalation"]
+        by_ack = block["by_assumed_ack_probability"]
+        # One assumed responder at assumed p of 0.8 leaves
+        # about 20% of incidents unacknowledged -- about 10
+        # a year at an assumed 50 incidents.
+        mid = by_ack["ack_0.8"]
+        self.assertAlmostEqual(
+            mid["chain_1"]["no_acknowledgement_probability"], 0.2)
+        self.assertAlmostEqual(
+            mid["chain_1"]
+            ["expected_unacknowledged_incidents_year"], 10.0)
+        self.assertAlmostEqual(
+            mid["chain_3"]["no_acknowledgement_probability"],
+            0.008)
+        self.assertAlmostEqual(
+            mid["chain_4"]["expected_unacknowledged_incidents_year"],
+            0.08)
+        # Depth is bought with time: four assumed 15-minute
+        # windows exhaust only after 60 assumed minutes.
+        self.assertAlmostEqual(
+            mid["chain_4"]
+            ["worst_case_minutes_to_exhaust_chain"], 60.0)
+        self.assertAlmostEqual(
+            mid["chain_4"]["expected_attempts"], 1.248)
+        # Assumed 0.1% no-acknowledgement needs 6/5/3
+        # assumed responders at assumed p of 0.7/0.8/0.9.
+        self.assertEqual(
+            by_ack["ack_0.7"]["chain_for_no_ack_at_most_0.001"], 6)
+        self.assertEqual(mid["chain_for_no_ack_at_most_0.001"], 5)
+        self.assertEqual(
+            by_ack["ack_0.9"]["chain_for_no_ack_at_most_0.001"], 3)
+        # A common unavailable fraction is a floor no chain
+        # length crosses: assumed 5% keeps even four assumed
+        # responders above 5% unacknowledged.
+        common = block["common_unavailability_floor_at_ack_0.8"]
+        self.assertAlmostEqual(
+            common["common_0.05"]["chain_2_no_ack_at_ack_0.8"],
+            0.088)
+        self.assertAlmostEqual(
+            common["common_0.05"]["chain_4_no_ack_at_ack_0.8"],
+            0.05152)
+        self.assertGreater(
+            common["common_0.1"]["chain_4_no_ack_at_ack_0.8"], 0.1)
+        with self.assertRaises(ValueError):
+            oncall_escalation_sensitivity(
+                assumed_ack_probabilities=(1.0,))
+        with self.assertRaises(ValueError):
+            oncall_escalation_sensitivity(
+                assumed_chain_lengths=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

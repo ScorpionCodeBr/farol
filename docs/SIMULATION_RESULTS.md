@@ -4962,3 +4962,92 @@ abaixo da exigência é declarado como horas descobertas,
 nunca como cobertura integral; e nenhuma afirmação de
 disponibilidade é aceita de plano que ocupa posto
 contínuo com quadro que não cobre as horas dele.
+
+## On-call escalation / Escalação de plantão
+
+Exact arithmetic under stated premises, not a claim about
+any real roster or person: if each assumed responder
+acknowledges within an assumed window with assumed
+probability p, independently, a sequential chain of k
+assumed responders leaves nobody acknowledging with
+probability (1-p)^k.
+
+Aritmética exata sob premissas assumidas, sem afirmar
+nada sobre quadro ou pessoa reais: se cada pessoa
+assumida de plantão confirma recebimento dentro de
+janela assumida com probabilidade assumida p, de forma
+independente, cadeia sequencial de k pessoas assumidas
+deixa ninguém confirmando com probabilidade (1-p)^k.
+
+| Assumed ack probability / Probabilidade assumida de confirmação | Chain of 1 / Cadeia de 1 | Chain of 2 / Cadeia de 2 | Chain of 3 / Cadeia de 3 | Chain of 4 / Cadeia de 4 |
+|---:|---:|---:|---:|---:|
+| 0.7 | about 30% / cerca de 30% | about 9% / cerca de 9% | about 2.7% / cerca de 2,7% | about 0.81% / cerca de 0,81% |
+| 0.8 | about 20% / cerca de 20% | about 4% / cerca de 4% | about 0.8% / cerca de 0,8% | about 0.16% / cerca de 0,16% |
+| 0.9 | about 10% / cerca de 10% | about 1% / cerca de 1% | about 0.1% / cerca de 0,1% | about 0.01% / cerca de 0,01% |
+
+Against an assumed 50 incidents a year, one assumed
+responder at assumed p of 0.8 means about 10 incidents a
+year nobody acknowledges, three mean about 0.4.
+Reaching an assumed no-acknowledgement probability of
+0.1% needs an assumed chain of 6/5/3 responders at
+assumed p of 0.7/0.8/0.9. Depth is bought with time:
+with an assumed 15-minute window per step, the worst
+case before the chain is exhausted is 15/30/45/60
+assumed minutes for a chain of 1/2/3/4, so a deadline
+shorter than the chain's windows cannot use the whole
+chain. Independence is the fragile premise: if an
+assumed common fraction c of incidents makes every
+responder unavailable at once (same night, same dead
+coverage, same event), the no-acknowledgement
+probability is c + (1-c)(1-p)^k and never falls below
+c -- at assumed p of 0.8 and assumed c of 5%,
+lengthening the chain from two to six assumed
+responders moves it only from about 8.8% to about
+5.01%, against about 0.0064% under independence.
+
+Contra 50 incidentes assumidos por ano, uma pessoa
+assumida de plantão com p assumido de 0,8 significa
+cerca de 10 incidentes por ano que ninguém confirma,
+três significam cerca de 0,4. Chegar a probabilidade
+assumida de não confirmação de 0,1% pede cadeia
+assumida de 6/5/3 pessoas com p assumido de
+0,7/0,8/0,9. Profundidade se compra com tempo: com
+janela assumida de 15 minutos por passo, o pior caso
+antes de esgotar a cadeia é de 15/30/45/60 minutos
+assumidos para cadeia de 1/2/3/4, logo prazo menor
+que as janelas da cadeia não usa a cadeia inteira.
+Independência é a premissa frágil: se fração comum
+assumida c dos incidentes torna todas as pessoas
+indisponíveis ao mesmo tempo (mesma noite, mesma
+cobertura morta, mesmo evento), a probabilidade de
+não confirmação é c + (1-c)(1-p)^k e nunca cai abaixo
+de c -- com p assumido de 0,8 e c assumido de 5%,
+alongar a cadeia de duas para seis pessoas assumidas
+move só de cerca de 8,8% para cerca de 5,01%, contra
+cerca de 0,0064% sob independência.
+
+Reading: an on-call name is not an acknowledgement.
+Consequences for the plan: every operations plan
+states acknowledgement probability per responder class
+and time of day, chain length and order, window per
+step, worst-case time to exhaust the chain,
+no-acknowledgement probability and expected
+unacknowledged incidents a year, and the common
+unavailability fraction with its floor; a single named
+responder is declared with its unacknowledged share,
+never as coverage; and no availability claim is
+accepted from an escalation chain whose common-mode
+floor already exceeds its target.
+
+Leitura: nome de plantão não é confirmação.
+Consequências para o plano: todo plano de operação
+declara probabilidade de confirmação por classe de
+pessoa e horário, tamanho e ordem da cadeia, janela
+por passo, pior tempo para esgotar a cadeia,
+probabilidade de não confirmação e incidentes não
+confirmados esperados por ano, e a fração comum de
+indisponibilidade com seu piso; pessoa única nomeada
+é declarada com sua parcela não confirmada, nunca
+como cobertura; e nenhuma afirmação de
+disponibilidade é aceita de cadeia de escalação cujo
+piso de causa comum já passa da meta.

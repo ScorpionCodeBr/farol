@@ -10440,6 +10440,92 @@ def shift_coverage_sensitivity(
     }
 
 
+def oncall_escalation_sensitivity(
+    assumed_ack_probabilities: tuple[float, ...] = (0.7, 0.8, 0.9),
+    assumed_chain_lengths: tuple[int, ...] = (1, 2, 3, 4),
+    assumed_ack_window_minutes: float = 15.0,
+    assumed_incidents_per_year: float = 50.0,
+    assumed_common_unavailable_fractions: tuple[float, ...] = (
+        0.0, 0.01, 0.05, 0.10),
+) -> dict[str, object]:
+    """An on-call name is not an acknowledgement.
+
+    Exact arithmetic under stated premises, not a claim about
+    any real roster or person. If each assumed responder
+    acknowledges within an assumed window with assumed
+    probability p, independently, a sequential chain of k
+    assumed responders leaves nobody acknowledging with
+    probability (1-p)^k: at assumed p of 0.8 that is about
+    20/4/0.8/0.16% for k of 1/2/3/4, and at assumed p of
+    0.7 even four assumed responders leave about 0.81%.
+    Against an assumed 50 incidents a year, one assumed
+    responder at assumed p of 0.8 means about 10 incidents
+    a year nobody acknowledges, three mean about 0.4.
+    Reaching an assumed no-acknowledgement probability of
+    0.1% needs an assumed chain of 6/5/3 responders at
+    assumed p of 0.7/0.8/0.9. Depth is bought with time:
+    with an assumed 15-minute window per step, the worst
+    case before the chain is exhausted is 15/30/45/60
+    assumed minutes for k of 1/2/3/4, so a deadline shorter
+    than k windows cannot use the whole chain. Independence
+    is the fragile premise: if an assumed common fraction c
+    of incidents makes every responder unavailable at once
+    (same night, same dead coverage, same event), the
+    no-acknowledgement probability is c + (1-c)(1-p)^k and
+    never falls below c -- at assumed p of 0.8 and assumed
+    c of 5%, lengthening the chain from two to six assumed
+    responders moves it only from about 8.8% to about
+    5.01%, against 0.0064% under independence. No value
+    states any real acknowledgement rate or roster.
+    """
+    if assumed_ack_window_minutes <= 0.0:
+        raise ValueError("ack window must be positive")
+    if assumed_incidents_per_year < 0.0:
+        raise ValueError("incidents per year must be non-negative")
+    for length in assumed_chain_lengths:
+        if length <= 0:
+            raise ValueError("chain length must be positive")
+    rows = {}
+    for probability in assumed_ack_probabilities:
+        if not 0.0 < probability < 1.0:
+            raise ValueError("ack probability must be in (0, 1)")
+        miss = 1.0 - probability
+        row = {}
+        for length in assumed_chain_lengths:
+            no_ack = miss ** length
+            row[f"chain_{length}"] = {
+                "no_acknowledgement_probability": round(no_ack, 6),
+                "expected_unacknowledged_incidents_year": round(
+                    assumed_incidents_per_year * no_ack, 6),
+                "expected_attempts": round(
+                    sum(miss ** i for i in range(length)), 6),
+                "worst_case_minutes_to_exhaust_chain": round(
+                    length * assumed_ack_window_minutes, 6),
+            }
+        for target in (0.001, 0.0001):
+            needed = 1
+            while miss ** needed > target:
+                needed += 1
+            row[f"chain_for_no_ack_at_most_{target:g}"] = needed
+        rows[f"ack_{probability:g}"] = row
+    common = {}
+    for fraction in assumed_common_unavailable_fractions:
+        if not 0.0 <= fraction < 1.0:
+            raise ValueError(
+                "common unavailable fraction must be in [0, 1)")
+        entry = {}
+        for length in assumed_chain_lengths:
+            entry[f"chain_{length}_no_ack_at_ack_0.8"] = round(
+                fraction + (1.0 - fraction) * 0.2 ** length, 6)
+        common[f"common_{fraction:g}"] = entry
+    return {
+        "oncall_escalation": {
+            "by_assumed_ack_probability": rows,
+            "common_unavailability_floor_at_ack_0.8": common,
+        }
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10627,6 +10713,8 @@ def run_all() -> dict[str, object]:
         "crew_turnover_training_sensitivity":
             crew_turnover_training_sensitivity(),
         "shift_coverage_sensitivity": shift_coverage_sensitivity(),
+        "oncall_escalation_sensitivity":
+            oncall_escalation_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
