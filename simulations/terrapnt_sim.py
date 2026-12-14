@@ -7144,6 +7144,65 @@ def antenna_lever_arm_sensitivity(
     }
 
 
+def radial_error_metric_sensitivity(
+    assumed_headline_m: float = 30.0,
+) -> dict[str, object]:
+    """Radial error metrics: "30 m accuracy" is not a number.
+
+    Exact Rayleigh arithmetic under stated premises, not a claim
+    about any real layer: if the two horizontal error components
+    are independent Gaussians with the same assumed per-axis
+    sigma, the radial error is Rayleigh distributed and every
+    common headline metric is a fixed multiple of that sigma --
+    mean sqrt(pi/2), median (CEP50) sqrt(2 ln 2), RMS (DRMS)
+    sqrt(2), P80 sqrt(-2 ln 0.2), P95 sqrt(-2 ln 0.05), 2DRMS
+    2 sqrt(2). The same assumed headline therefore describes
+    very different services depending on which metric it names,
+    and a radius of one per-axis sigma contains only about
+    39.35% of fixes, not 68%. These conversions hold only under
+    the isotropic Gaussian premise: anisotropic geometry (a
+    narrow sector) or heavy tails break every factor, so the
+    pilot must publish empirical percentiles per stratum and
+    never convert a vendor headline by table alone. No value
+    states any real accuracy.
+    """
+    if assumed_headline_m <= 0:
+        raise ValueError("headline must be positive")
+    factors = {
+        "per_axis_sigma": 1.0,
+        "mean_radial": math.sqrt(math.pi / 2),
+        "median_cep50": math.sqrt(2 * math.log(2)),
+        "rms_drms": math.sqrt(2),
+        "p80": math.sqrt(-2 * math.log(0.2)),
+        "p95": math.sqrt(-2 * math.log(0.05)),
+        "2drms": 2 * math.sqrt(2),
+    }
+    rows = []
+    for name, factor in factors.items():
+        sigma = assumed_headline_m / factor
+        rows.append({
+            "headline_metric": name,
+            "factor_over_per_axis_sigma": round(factor, 6),
+            "implied_per_axis_sigma_m": round(sigma, 6),
+            "implied_median_m": round(
+                sigma * factors["median_cep50"], 6),
+            "implied_p80_m": round(sigma * factors["p80"], 6),
+            "implied_p95_m": round(sigma * factors["p95"], 6),
+        })
+    containment = {
+        str(r): round(1 - math.exp(-r * r / 2), 6)
+        for r in (1.0, 2.0, 3.0)}
+    return {
+        "assumed_headline_m": assumed_headline_m,
+        "rows": rows,
+        "containment_probability_at_radius_over_sigma": containment,
+        "p80_over_median": round(
+            factors["p80"] / factors["median_cep50"], 6),
+        "p95_over_p80": round(factors["p95"] / factors["p80"], 6),
+    }
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -7258,6 +7317,8 @@ def run_all() -> dict[str, object]:
             correlated_fusion_sensitivity(),
         "antenna_lever_arm_sensitivity":
             antenna_lever_arm_sensitivity(),
+        "radial_error_metric_sensitivity":
+            radial_error_metric_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

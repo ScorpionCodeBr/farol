@@ -66,6 +66,7 @@ from terrapnt_sim import (
     continuity_risk_sensitivity,
     correlated_fusion_sensitivity,
     antenna_lever_arm_sensitivity,
+    radial_error_metric_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3340,6 +3341,38 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             antenna_lever_arm_sensitivity(
                 assumed_rotations_deg=(270.0,))
+
+    def test_radial_error_metric_headline_needs_its_definition(self):
+        result = radial_error_metric_sensitivity()
+        rows = {r["headline_metric"]: r for r in result["rows"]}
+        # Same assumed 30 m headline, different services: read as
+        # per-axis sigma it implies P80 of about 53.82 m; read as
+        # the plan's P80 it implies median about 19.69 m.
+        self.assertAlmostEqual(
+            rows["per_axis_sigma"]["implied_p80_m"],
+            53.823677, places=5)
+        self.assertAlmostEqual(
+            rows["median_cep50"]["implied_p80_m"],
+            45.713623, places=5)
+        self.assertAlmostEqual(
+            rows["rms_drms"]["implied_p80_m"], 38.059087, places=5)
+        self.assertAlmostEqual(
+            rows["p80"]["implied_median_m"], 19.687786, places=5)
+        self.assertAlmostEqual(
+            rows["p80"]["implied_p95_m"], 40.929425, places=5)
+        self.assertAlmostEqual(
+            rows["2drms"]["implied_p80_m"], 19.029544, places=5)
+        # A radius of one per-axis sigma contains about 39.35%
+        # of fixes under the premise, not 68%.
+        containment = result[
+            "containment_probability_at_radius_over_sigma"]
+        self.assertAlmostEqual(containment["1.0"], 0.393469, places=6)
+        self.assertAlmostEqual(containment["2.0"], 0.864665, places=6)
+        self.assertAlmostEqual(result["p80_over_median"], 1.523787,
+                               places=6)
+        with self.assertRaises(ValueError):
+            radial_error_metric_sensitivity(assumed_headline_m=0.0)
+
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
