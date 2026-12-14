@@ -4566,3 +4566,84 @@ contagem e serviço calculado sobre o estoque utilizável;
 comprar unidades registradas nunca é apresentado como
 conserto da exatidão do registro, e contagem pequena e
 limpa nunca é apresentada como prova de registro limpo.
+
+## Cannibalization and donor holes / Canibalização e buracos doadores
+
+Exact arithmetic under stated premises, not a claim about
+any real fleet: a failed critical site waits an assumed
+30-day repair, or takes a working unit from an assumed
+donor site, returns in an assumed 1 transfer day, and the
+donor stays down the full assumed 30 days until the
+repaired unit comes back.
+
+Aritmética exata sob premissas assumidas, sem afirmar
+nada sobre frota real: um sítio crítico falhado espera um
+reparo assumido de 30 dias, ou toma uma unidade operante
+de um sítio doador assumido, volta em 1 dia assumido de
+transferência, e o doador fica parado os 30 dias assumidos
+inteiros até a unidade reparada voltar.
+
+| Assumed priority weight / Peso de prioridade assumido | Weighted site-days waiting / Sítio-dias ponderados esperando | Weighted site-days cannibalized / Sítio-dias ponderados canibalizando | Weighted reduction / Redução ponderada |
+|---:|---:|---:|---:|
+| 1 | 30 | 31 | about -3.3% / cerca de -3,3% |
+| 2 | 60 | 32 | about 46.7% / cerca de 46,7% |
+| 5 | 150 | 35 | about 76.7% / cerca de 76,7% |
+| 10 | 300 | 40 | about 86.7% / cerca de 86,7% |
+| 20 | 600 | 50 | about 91.7% / cerca de 91,7% |
+
+Unweighted, cannibalization loses 31 site-days against 30
+for waiting: the transfer day is paid twice, once by each
+site, so at equal priority it is about 3.3% worse than
+doing nothing. It pays only as priority weighting --
+break-even needs the critical site worth about 1.034
+donors at an assumed 1-day transfer, about 1.304 at 7
+days and 1.875 at 14 -- and every weighted gain is bought
+by moving the hole, not closing it. The hole stays
+exposed: with an assumed 20 sites failing an assumed 0.5
+times a site-year, at least one of the other 19 fails
+during the assumed 30-day donor hole with probability
+about 54.2% (about 32.3% at 0.25, 79.0% at 1.0), inviting
+a second donor and a chain. At an assumed 2.5
+cannibalizations a year the fleet carries a mean of about
+0.205 donor holes, runs at least one site short about
+18.6% of the time and books 75 donor site-days a year
+that critical-site availability never shows.
+
+Sem ponderação, canibalizar perde 31 sítio-dias contra 30
+esperando: o dia de transferência é pago duas vezes, uma
+por cada sítio, logo com prioridade igual é cerca de 3,3%
+pior que não fazer nada. Só paga como ponderação de
+prioridade -- o equilíbrio pede o sítio crítico valendo
+cerca de 1,034 doadores com transferência assumida de 1
+dia, cerca de 1,304 com 7 dias e 1,875 com 14 -- e todo
+ganho ponderado é comprado movendo o buraco, não
+fechando-o. O buraco segue exposto: com 20 sítios
+assumidos falhando 0,5 vez assumida por sítio-ano, pelo
+menos um dos outros 19 falha durante o buraco doador
+assumido de 30 dias com probabilidade de cerca de 54,2%
+(cerca de 32,3% com 0,25, 79,0% com 1,0), convidando um
+segundo doador e uma cadeia. Com 2,5 canibalizações
+assumidas por ano, a frota carrega média de cerca de
+0,205 buracos doadores, opera com pelo menos um sítio a
+menos cerca de 18,6% do tempo e registra 75 sítio-dias
+doadores por ano que a disponibilidade do sítio crítico
+nunca mostra.
+
+Reading: cannibalization is a priority instrument, not a
+spare. Consequences for the plan: every cannibalization
+declares the priority weights that justify it, transfer
+time, the donor hole with its restoration date and owner,
+donor site-days in fleet availability (never only
+critical-site availability), and a chain limit -- how many
+simultaneous donor holes are allowed before the practice
+stops and the shortage is declared as shortage.
+
+Leitura: canibalização é instrumento de prioridade, não
+sobressalente. Consequências para o plano: toda
+canibalização declara os pesos de prioridade que a
+justificam, tempo de transferência, o buraco doador com
+data e responsável pela restauração, sítio-dias doadores
+na disponibilidade da frota (nunca só na do sítio
+crítico) e um limite de cadeia -- quantos buracos
+doadores simultâneos são permitidos antes de a prática
+parar e a escassez ser declarada como escassez.

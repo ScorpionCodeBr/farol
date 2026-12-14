@@ -9992,6 +9992,97 @@ def phantom_inventory_sensitivity(
     }
 
 
+def cannibalization_sensitivity(
+    assumed_repair_turnaround_days: float = 30.0,
+    assumed_transfer_days: float = 1.0,
+    assumed_priority_weights: tuple[float, ...] = (
+        1.0, 2.0, 5.0, 10.0, 20.0),
+    assumed_fleet_sites: int = 20,
+    assumed_failure_rate_per_site_year: float = 0.5,
+    assumed_cannibalization_events_per_year: float = 2.5,
+) -> dict[str, object]:
+    """Cannibalization reallocates downtime; it creates none.
+
+    Exact arithmetic under stated premises, not a claim about
+    any real fleet. A failed critical site waits an assumed
+    30-day repair, or takes a working unit from an assumed
+    donor site and returns in an assumed 1 transfer day while
+    the donor stays down the full assumed 30 days until the
+    repaired unit comes back. Unweighted site-days lost rise
+    from 30 to 31: the transfer day is paid twice, once by
+    each site, so at equal priority cannibalization is about
+    3.3% worse than waiting. It pays only as priority
+    weighting: break-even needs the critical site to be worth
+    about 1.034 donors at an assumed 1-day transfer (about
+    1.304 at 7 days, 1.875 at 14), and weighted downtime
+    falls by about 46.7%/76.7%/86.7%/91.7% at assumed weights
+    of 2/5/10/20 -- a gain bought entirely by moving the hole,
+    not closing it. The hole is exposed meanwhile: with an
+    assumed 20 sites failing an assumed 0.5 times a site-year,
+    at least one of the other 19 fails during the assumed
+    30-day donor hole with probability about 54.2% (about
+    32.3% at 0.25, 79.0% at 1.0), inviting a second donor and
+    a chain. At an assumed 2.5 cannibalizations a year the
+    fleet carries a mean of about 0.205 donor holes, is
+    running at least one site short about 18.6% of the time
+    and books 75 donor site-days a year that critical-site
+    availability never shows. No value states any real
+    failure rate, priority or requirement.
+    """
+    if assumed_repair_turnaround_days <= 0.0:
+        raise ValueError("repair turnaround must be positive")
+    if not 0.0 <= assumed_transfer_days \
+            < assumed_repair_turnaround_days:
+        raise ValueError(
+            "transfer must be shorter than repair turnaround")
+    if assumed_fleet_sites < 2:
+        raise ValueError("fleet needs at least two sites")
+    if assumed_failure_rate_per_site_year < 0.0:
+        raise ValueError("failure rate must not be negative")
+    if assumed_cannibalization_events_per_year < 0.0:
+        raise ValueError("event rate must not be negative")
+    repair = assumed_repair_turnaround_days
+    transfer = assumed_transfer_days
+    rows = {}
+    for weight in assumed_priority_weights:
+        if weight <= 0.0:
+            raise ValueError("priority weight must be positive")
+        waiting = weight * repair
+        cannibalized = weight * transfer + repair
+        rows[f"priority_weight_{weight:g}"] = {
+            "weighted_site_days_waiting": round(waiting, 6),
+            "weighted_site_days_cannibalized": round(
+                cannibalized, 6),
+            "weighted_reduction_fraction": round(
+                (waiting - cannibalized) / waiting, 6),
+        }
+    mean_other = ((assumed_fleet_sites - 1)
+                  * assumed_failure_rate_per_site_year
+                  * repair / 365.0)
+    mean_holes = (assumed_cannibalization_events_per_year
+                  * repair / 365.0)
+    return {
+        "cannibalization": {
+            "unweighted_site_days_waiting": round(repair, 6),
+            "unweighted_site_days_cannibalized": round(
+                transfer + repair, 6),
+            "breakeven_priority_weight": round(
+                repair / (repair - transfer), 6),
+            "by_assumed_priority_weight": rows,
+            "expected_other_failures_during_donor_hole": round(
+                mean_other, 6),
+            "probability_another_failure_during_hole": round(
+                1.0 - math.exp(-mean_other), 6),
+            "mean_donor_holes": round(mean_holes, 6),
+            "probability_at_least_one_donor_hole": round(
+                1.0 - math.exp(-mean_holes), 6),
+            "donor_site_days_per_year": round(
+                assumed_cannibalization_events_per_year * repair,
+                6),
+        }
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10170,6 +10261,8 @@ def run_all() -> dict[str, object]:
         "no_fault_found_sensitivity": no_fault_found_sensitivity(),
         "phantom_inventory_sensitivity":
             phantom_inventory_sensitivity(),
+        "cannibalization_sensitivity":
+            cannibalization_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

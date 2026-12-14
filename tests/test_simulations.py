@@ -102,6 +102,7 @@ from terrapnt_sim import (
     rotable_repair_pipeline_sensitivity,
     repair_condemnation_sensitivity,
     no_fault_found_sensitivity,
+    cannibalization_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -4847,6 +4848,37 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             phantom_inventory_sensitivity(
                 assumed_recorded_stock_units=-1)
+
+    def test_cannibalization_moves_the_hole(self):
+        block = cannibalization_sensitivity()["cannibalization"]
+        # Equal priority: 31 site-days lost against 30 waiting.
+        self.assertAlmostEqual(
+            block["unweighted_site_days_waiting"], 30.0)
+        self.assertAlmostEqual(
+            block["unweighted_site_days_cannibalized"], 31.0)
+        self.assertAlmostEqual(
+            block["breakeven_priority_weight"], 1.034, places=3)
+        by_w = block["by_assumed_priority_weight"]
+        self.assertAlmostEqual(
+            by_w["priority_weight_1"]
+            ["weighted_reduction_fraction"], -0.033, places=3)
+        self.assertAlmostEqual(
+            by_w["priority_weight_5"]
+            ["weighted_reduction_fraction"], 0.767, places=3)
+        # The donor hole is exposed to the next failure.
+        self.assertAlmostEqual(
+            block["probability_another_failure_during_hole"],
+            0.542, places=3)
+        self.assertAlmostEqual(
+            block["probability_at_least_one_donor_hole"],
+            0.186, places=3)
+        self.assertAlmostEqual(
+            block["donor_site_days_per_year"], 75.0)
+        with self.assertRaises(ValueError):
+            cannibalization_sensitivity(
+                assumed_transfer_days=30.0)
+        with self.assertRaises(ValueError):
+            cannibalization_sensitivity(assumed_fleet_sites=1)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
