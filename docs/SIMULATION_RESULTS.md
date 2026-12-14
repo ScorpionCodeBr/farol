@@ -7435,3 +7435,78 @@ a taxa de economia em que atrasar compensa,
 probabilidade de cobrança e gatilhos de
 escalonamento, intervenção ou rescisão que
 substituem a dissuasão quando o teto vincula.
+
+## Advance payment: paid ahead of certified value / Pagamento adiantado: pago à frente do valor certificado
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, advance or default.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, adiantamento ou
+inadimplência real.
+
+| Assumed advance / Adiantamento assumido | Exposure at assumed 0% progress / Exposição com avanço assumido de 0% | Exposure at assumed 50% progress / Exposição com avanço assumido de 50% | Exposure at assumed 90% progress / Exposição com avanço assumido de 90% |
+|---:|---:|---:|---:|
+| 10% | about / cerca de 10% | about / cerca de 5% | about / cerca de 1% |
+| 20% | about / cerca de 20% | about / cerca de 10% | about / cerca de 2% |
+| 30% | about / cerca de 30% | about / cerca de 15% | about / cerca de 3% |
+
+Exposure is a(1-x) under proportional recovery,
+so the assumed 20 percent advance leaves
+20/15/10/5/2 percent of the contract ahead of
+certified value at assumed progress of
+0/25/50/75/90 percent. Accelerated recovery by
+assumed factor 1.5/2/3 clears it at about
+66.667/50/33.333 percent progress. At assumed
+recovery 0.25, default at assumed progress
+0/25/50/75 percent loses 15/11.25/7.5/3.75
+percent of the contract; at assumed default
+probability 0.05 expected loss is 0.375 percent
+with uniform default timing and 0.75 percent
+concentrated at the start. Financing value of
+the assumed 20 percent advance over an assumed
+2 years at an assumed 10 percent rate is
+2 percent of the contract. Net position with
+assumed retention of 5/10 percent crosses zero
+at 80/about 66.667 percent progress.
+
+A exposição é a(1-x) sob recuperação
+proporcional, então o adiantamento assumido de
+20% deixa 20/15/10/5/2% do contrato à frente do
+valor certificado com avanço assumido de
+0/25/50/75/90%. Recuperação acelerada por fator
+assumido de 1,5/2/3 o quita com cerca de
+66,667/50/33,333% de avanço. Com recuperação
+assumida de 0,25, inadimplir com avanço assumido
+de 0/25/50/75% perde 15/11,25/7,5/3,75% do
+contrato; com probabilidade de inadimplência
+assumida de 0,05 a perda esperada é 0,375% com
+momento uniforme e 0,75% concentrado no início.
+O valor de financiamento do adiantamento
+assumido de 20% por 2 anos assumidos a taxa
+assumida de 10% é 2% do contrato. A posição
+líquida com retenção assumida de 5/10% cruza
+zero com 80/cerca de 66,667% de avanço.
+
+Reading: proportional recovery keeps the buyer
+ahead of value for the whole contract, default
+timing doubles expected loss, and the financing
+value sets the discount the advance must earn.
+Consequences for the plan: exposure curve,
+recovery factor and clearing progress, loss by
+progress and recovery, financing value against
+claimed discount, retention net-zero progress,
+and guarantee covering positive exposure, all
+declared.
+
+Leitura: a recuperação proporcional mantém o
+comprador à frente do valor durante todo o
+contrato, o momento da inadimplência dobra a
+perda esperada e o valor de financiamento fixa o
+desconto que o adiantamento precisa render.
+Consequências para o plano: curva de exposição,
+fator de recuperação e avanço de quitação, perda
+por avanço e recuperação, valor de financiamento
+contra desconto alegado, avanço de posição
+líquida zero da retenção e garantia cobrindo a
+exposição positiva, tudo declarado.

@@ -13819,6 +13819,155 @@ def liquidated_damages_sensitivity(
     }}
 
 
+def advance_payment_exposure_sensitivity(
+    assumed_advance_fractions: tuple[float, ...] = (
+        0.10, 0.20, 0.30),
+    assumed_progress_fractions: tuple[float, ...] = (
+        0.0, 0.25, 0.50, 0.75, 0.90, 1.0),
+    assumed_recovery_factors: tuple[float, ...] = (
+        1.0, 1.5, 2.0, 3.0),
+    assumed_recovery_on_default: tuple[float, ...] = (
+        0.0, 0.25, 0.50, 0.90),
+    assumed_default_probabilities: tuple[float, ...] = (
+        0.01, 0.05, 0.10),
+    assumed_financing_rates: tuple[float, ...] = (
+        0.05, 0.10, 0.15),
+    assumed_durations_years: tuple[float, ...] = (
+        1.0, 2.0, 3.0),
+    assumed_retention_fractions: tuple[float, ...] = (
+        0.05, 0.10),
+    assumed_reference_advance: float = 0.20,
+) -> dict[str, object]:
+    """Advance payment: paid ahead of certified value.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, advance or default. With
+    an assumed advance fraction a recovered in
+    proportion to certified progress x, exposure --
+    paid minus certified value -- is a(1-x): an
+    assumed 20 percent advance still leaves exposure
+    of 20/15/10/5/2 percent of the contract at
+    assumed progress of 0/25/50/75/90 percent, and
+    reaches zero only at completion. Accelerated
+    recovery by an assumed factor k gives
+    a*max(1-kx, 0), fully recovered at progress
+    1/k: assumed k of 1.5/2/3 clears the assumed
+    20 percent advance at 66.667/50/33.333 percent
+    progress and halves exposure at assumed 25
+    percent progress from 15 to 10 percent at k=2.
+    Default converts exposure to loss times one
+    minus recovery: at assumed recovery 0.25 the
+    assumed 20 percent advance loses 15/11.25/7.5/
+    3.75 percent of the contract on default at
+    assumed progress 0/25/50/75 percent, and at
+    assumed default probability 0.05 expected loss
+    is 0.375 percent if default timing is uniform
+    over progress but 0.75 percent if it concentrates
+    at the start -- timing doubles it. The advance
+    is also financing: average outstanding a/2 over
+    assumed duration T at assumed rate i is worth
+    a*i*T/2, so the assumed 20 percent advance over
+    an assumed 2 years at an assumed 10 percent is
+    worth 2 percent of the contract, and a bid
+    discount smaller than that is a subsidy, not a
+    saving. Retention is the mirror: assumed
+    retention of 5/10 percent withheld from progress
+    payments peaks at 5/10 percent at completion,
+    and net position a(1-x)-r*x crosses zero at
+    progress a/(a+r) -- assumed advance 20 percent
+    with assumed retention 5 percent stays ahead
+    until 80 percent progress, with 10 percent
+    retention until 66.667 percent. Front-loaded
+    milestones are the same exposure without the
+    name: paid fraction minus certified fraction.
+    No value states any real advance, recovery,
+    default chance, rate, duration or retention.
+    """
+    for a in assumed_advance_fractions + (
+            assumed_reference_advance,):
+        if not 0.0 < a <= 1.0:
+            raise ValueError("advance must be in (0, 1]")
+    for x in assumed_progress_fractions:
+        if not 0.0 <= x <= 1.0:
+            raise ValueError("progress must be in [0, 1]")
+    for k in assumed_recovery_factors:
+        if k <= 0.0:
+            raise ValueError("recovery factor must be positive")
+    for u in assumed_recovery_on_default:
+        if not 0.0 <= u <= 1.0:
+            raise ValueError("recovery must be in [0, 1]")
+    for p in assumed_default_probabilities:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("probability must be in [0, 1]")
+    for i in assumed_financing_rates:
+        if i < 0.0:
+            raise ValueError("rate must be >= 0")
+    for t in assumed_durations_years:
+        if t <= 0.0:
+            raise ValueError("duration must be positive")
+    for r in assumed_retention_fractions:
+        if not 0.0 <= r <= 1.0:
+            raise ValueError("retention must be in [0, 1]")
+
+    a = assumed_reference_advance
+    return {"advance_payment_exposure": {
+        "exposure_percent_of_contract": {
+            f"advance_{av:g}": {
+                f"progress_{x:g}": round(
+                    100.0 * av * (1.0 - x), 6)
+                for x in assumed_progress_fractions}
+            for av in assumed_advance_fractions},
+        "exposure_with_recovery_factor_percent": {
+            f"k_{k:g}": {
+                f"progress_{x:g}": round(
+                    100.0 * a * max(1.0 - k * x, 0.0), 6)
+                for x in assumed_progress_fractions}
+            for k in assumed_recovery_factors},
+        "fully_recovered_at_progress_percent": {
+            f"k_{k:g}": round(100.0 / k, 6)
+            for k in assumed_recovery_factors},
+        "loss_on_default_percent_of_contract": {
+            f"recovery_{u:g}": {
+                f"progress_{x:g}": round(
+                    100.0 * a * (1.0 - x) * (1.0 - u), 6)
+                for x in assumed_progress_fractions}
+            for u in assumed_recovery_on_default},
+        "expected_loss_percent_uniform_timing": {
+            f"p_{p:g}": {
+                f"recovery_{u:g}": round(
+                    100.0 * p * (a / 2.0) * (1.0 - u), 6)
+                for u in assumed_recovery_on_default}
+            for p in assumed_default_probabilities},
+        "expected_loss_percent_at_start": {
+            f"p_{p:g}": {
+                f"recovery_{u:g}": round(
+                    100.0 * p * a * (1.0 - u), 6)
+                for u in assumed_recovery_on_default}
+            for p in assumed_default_probabilities},
+        "financing_value_percent_of_contract": {
+            f"advance_{av:g}": {
+                f"rate_{i:g}": {
+                    f"years_{t:g}": round(
+                        100.0 * av * i * t / 2.0, 6)
+                    for t in assumed_durations_years}
+                for i in assumed_financing_rates}
+            for av in assumed_advance_fractions},
+        "retention_peak_percent_of_contract": {
+            f"retention_{r:g}": round(100.0 * r, 6)
+            for r in assumed_retention_fractions},
+        "net_position_percent_of_contract": {
+            f"retention_{r:g}": {
+                f"progress_{x:g}": round(
+                    100.0 * (a * (1.0 - x) - r * x), 6)
+                for x in assumed_progress_fractions}
+            for r in assumed_retention_fractions},
+        "net_zero_at_progress_percent": {
+            f"retention_{r:g}": round(
+                100.0 * a / (a + r), 6) if a + r > 0 else 0.0
+            for r in assumed_retention_fractions},
+    }}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -14064,6 +14213,8 @@ def run_all() -> dict[str, object]:
             performance_bond_sensitivity(),
         "liquidated_damages_sensitivity":
             liquidated_damages_sensitivity(),
+        "advance_payment_exposure_sensitivity":
+            advance_payment_exposure_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

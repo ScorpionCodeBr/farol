@@ -137,6 +137,7 @@ from terrapnt_sim import (
     contract_amendment_creep_sensitivity,
     performance_bond_sensitivity,
     liquidated_damages_sensitivity,
+    advance_payment_exposure_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6806,6 +6807,56 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             liquidated_damages_sensitivity(
                 assumed_enforcement_probabilities=(1.5,))
+
+    def test_advance_payment_paid_ahead_of_value(self):
+        block = advance_payment_exposure_sensitivity()[
+            "advance_payment_exposure"]
+        exp = block["exposure_percent_of_contract"][
+            "advance_0.2"]
+        self.assertAlmostEqual(exp["progress_0"], 20.0,
+                               places=6)
+        self.assertAlmostEqual(exp["progress_0.5"], 10.0,
+                               places=6)
+        self.assertAlmostEqual(exp["progress_0.9"], 2.0,
+                               places=6)
+        self.assertAlmostEqual(exp["progress_1"], 0.0,
+                               places=6)
+        self.assertAlmostEqual(
+            block["fully_recovered_at_progress_percent"][
+                "k_2"], 50.0, places=6)
+        self.assertAlmostEqual(
+            block["exposure_with_recovery_factor_percent"][
+                "k_2"]["progress_0.25"], 10.0, places=6)
+        self.assertAlmostEqual(
+            block["loss_on_default_percent_of_contract"][
+                "recovery_0.25"]["progress_0"], 15.0,
+            places=6)
+        self.assertAlmostEqual(
+            block["expected_loss_percent_uniform_timing"][
+                "p_0.05"]["recovery_0.25"], 0.375, places=6)
+        self.assertAlmostEqual(
+            block["expected_loss_percent_at_start"][
+                "p_0.05"]["recovery_0.25"], 0.75, places=6)
+        self.assertAlmostEqual(
+            block["financing_value_percent_of_contract"][
+                "advance_0.2"]["rate_0.1"]["years_2"], 2.0,
+            places=6)
+        self.assertAlmostEqual(
+            block["net_zero_at_progress_percent"][
+                "retention_0.05"], 80.0, places=6)
+        self.assertAlmostEqual(
+            block["net_position_percent_of_contract"][
+                "retention_0.1"]["progress_0.5"], 5.0,
+            places=6)
+        with self.assertRaises(ValueError):
+            advance_payment_exposure_sensitivity(
+                assumed_advance_fractions=(0.0,))
+        with self.assertRaises(ValueError):
+            advance_payment_exposure_sensitivity(
+                assumed_progress_fractions=(1.5,))
+        with self.assertRaises(ValueError):
+            advance_payment_exposure_sensitivity(
+                assumed_recovery_factors=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
