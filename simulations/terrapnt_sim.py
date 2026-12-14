@@ -7074,6 +7074,76 @@ def correlated_fusion_sensitivity(
     }
 
 
+def antenna_lever_arm_sensitivity(
+    assumed_lever_arms_m: tuple[float, ...] = (0.3, 1.5, 5.0, 15.0),
+    assumed_rotations_deg: tuple[float, ...] = (10.0, 30.0, 90.0, 180.0),
+    assumed_budget_m: float = 3.0,
+    assumed_baselines_m: tuple[float, ...] = (0.15, 1.0, 5.0, 20.0),
+    assumed_antenna_sigmas_m: tuple[float, ...] = (0.1, 1.0),
+) -> dict[str, object]:
+    """Antenna lever arm: the fix is where the antenna is.
+
+    Exact geometry under assumed premises, not a claim about any
+    real device or vehicle: a receiver reports the position of
+    its antenna, offset by an assumed lever arm L from the point
+    the user cares about (handset in a pocket, antenna on a roof,
+    reference point of a vessel). Uncorrected, that offset is a
+    bias of exactly L in whatever direction the body faces.
+    Rotating the body by an assumed angle moves the reported
+    point on a circle: the apparent displacement is
+    2 L sin(angle/2), reaching 2L on a half turn, with no radio
+    error at all. Correcting with a heading known only to an
+    assumed error leaves the same formula with that error in
+    place of the rotation, so correction quality is heading
+    quality times lever arm. The same geometry prices heading
+    from two antennas: differencing two positions of assumed
+    sigma over an assumed baseline B gives heading sigma
+    sqrt(2) sigma / B radians, so a handset-sized baseline
+    cannot supply heading at metre-class sigma. No value states
+    any real lever arm, heading or sigma; each layer must
+    declare its reference point, lever arm and heading source
+    before its accuracy describes the user's point.
+    """
+    if any(l <= 0 for l in assumed_lever_arms_m):
+        raise ValueError("lever arms must be positive")
+    if any(not 0 < a <= 180 for a in assumed_rotations_deg):
+        raise ValueError("rotations must lie in (0, 180]")
+    if assumed_budget_m <= 0:
+        raise ValueError("budget must be positive")
+    if any(b <= 0 for b in assumed_baselines_m):
+        raise ValueError("baselines must be positive")
+    if any(sg <= 0 for sg in assumed_antenna_sigmas_m):
+        raise ValueError("antenna sigmas must be positive")
+    rows = []
+    for lever in assumed_lever_arms_m:
+        rows.append({
+            "assumed_lever_arm_m": lever,
+            "uncorrected_bias_m": lever,
+            "apparent_displacement_m": {
+                str(int(a)): round(
+                    2 * lever * math.sin(math.radians(a) / 2), 6)
+                for a in assumed_rotations_deg},
+        })
+    max_lever = {
+        str(int(a)): round(
+            assumed_budget_m
+            / (2 * math.sin(math.radians(a) / 2)), 6)
+        for a in assumed_rotations_deg}
+    heading_rows = [{
+        "assumed_baseline_m": base,
+        "heading_sigma_deg": {
+            str(sg): round(math.degrees(
+                math.sqrt(2) * sg / base), 6)
+            for sg in assumed_antenna_sigmas_m},
+    } for base in assumed_baselines_m]
+    return {
+        "assumed_budget_m": assumed_budget_m,
+        "rows": rows,
+        "max_lever_arm_for_budget_m": max_lever,
+        "dual_antenna_heading_rows": heading_rows,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -7186,6 +7256,8 @@ def run_all() -> dict[str, object]:
             continuity_risk_sensitivity(),
         "correlated_fusion_sensitivity":
             correlated_fusion_sensitivity(),
+        "antenna_lever_arm_sensitivity":
+            antenna_lever_arm_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

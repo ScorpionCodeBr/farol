@@ -65,6 +65,7 @@ from terrapnt_sim import (
     protection_level_sensitivity,
     continuity_risk_sensitivity,
     correlated_fusion_sensitivity,
+    antenna_lever_arm_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3299,6 +3300,46 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             correlated_fusion_sensitivity(
                 assumed_correlations=(1.0,))
+
+    def test_antenna_lever_arm_rotation_is_apparent_motion(self):
+        result = antenna_lever_arm_sensitivity()
+        rows = {r["assumed_lever_arm_m"]: r for r in result["rows"]}
+        # Uncorrected bias is exactly the assumed lever arm; a
+        # half turn moves the reported point by twice it with no
+        # radio error at all.
+        self.assertAlmostEqual(rows[5.0]["uncorrected_bias_m"], 5.0)
+        self.assertAlmostEqual(
+            rows[5.0]["apparent_displacement_m"]["180"], 10.0)
+        self.assertAlmostEqual(
+            rows[15.0]["apparent_displacement_m"]["90"],
+            21.213203, places=6)
+        self.assertAlmostEqual(
+            rows[0.3]["apparent_displacement_m"]["30"],
+            0.155291, places=6)
+        # Assumed 3 m budget: a quarter turn allows only about
+        # 2.12 m of lever arm, a half turn 1.5 m.
+        self.assertAlmostEqual(
+            result["max_lever_arm_for_budget_m"]["90"],
+            2.12132, places=5)
+        self.assertAlmostEqual(
+            result["max_lever_arm_for_budget_m"]["180"], 1.5)
+        # Dual-antenna heading: handset baseline at assumed
+        # 0.1 m sigma still leaves about 54 degrees; an assumed
+        # 20 m baseline at assumed 1 m sigma leaves about 4.05.
+        heading = {r["assumed_baseline_m"]: r
+                   for r in result["dual_antenna_heading_rows"]}
+        self.assertAlmostEqual(
+            heading[0.15]["heading_sigma_deg"]["0.1"],
+            54.018979, places=6)
+        self.assertAlmostEqual(
+            heading[20.0]["heading_sigma_deg"]["1.0"],
+            4.051423, places=6)
+        with self.assertRaises(ValueError):
+            antenna_lever_arm_sensitivity(
+                assumed_lever_arms_m=(0.0,))
+        with self.assertRaises(ValueError):
+            antenna_lever_arm_sensitivity(
+                assumed_rotations_deg=(270.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
