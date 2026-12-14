@@ -64,6 +64,7 @@ from terrapnt_sim import (
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
+    correlated_fusion_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3256,6 +3257,48 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             continuity_risk_sensitivity(
                 assumed_continuity_risks=(1.5,))
+
+    def test_correlated_fusion_naive_weights_can_hurt(self):
+        result = correlated_fusion_sensitivity()
+        rows = {r["assumed_correlation"]: r for r in result["rows"]}
+        # Assumed sigmas 10 m and 20 m: inverse-variance weight
+        # 0.8 claims about 8.94 m, true only at zero correlation.
+        self.assertAlmostEqual(result["naive_weight_layer1"], 0.8,
+                               places=6)
+        self.assertAlmostEqual(result["naive_claimed_sigma_m"],
+                               8.944272, places=6)
+        self.assertAlmostEqual(rows[0.0]["naive_actual_sigma_m"],
+                               8.944272, places=6)
+        # Past assumed correlation 0.3125 naive fusion is worse
+        # than the assumed 10 m layer alone; at 0.5 it delivers
+        # about 10.58 m while still claiming 8.94 m.
+        self.assertAlmostEqual(
+            result["naive_break_even_correlation"], 0.3125, places=6)
+        self.assertAlmostEqual(rows[0.5]["naive_actual_sigma_m"],
+                               10.583005, places=6)
+        self.assertGreater(rows[0.5]["naive_actual_sigma_m"], 10.0)
+        # At assumed correlation 0.5 the optimum gives the worse
+        # layer weight zero; at 0.8 it demands a negative weight,
+        # a modelling bet on the shared error, not free accuracy.
+        self.assertAlmostEqual(rows[0.5]["optimal_weight_layer2"],
+                               0.0, places=6)
+        self.assertAlmostEqual(rows[0.5]["optimal_fused_sigma_m"],
+                               10.0, places=6)
+        self.assertAlmostEqual(rows[0.8]["optimal_weight_layer2"],
+                               -1 / 3, places=6)
+        # Equal assumed 10 m layers: correlation 0.9 leaves about
+        # 9.75 m, not the 7.07 m independence would promise.
+        equal = {r["assumed_correlation"]: r
+                 for r in result["equal_sigma_rows"]}
+        self.assertAlmostEqual(equal[0.0]["optimal_fused_sigma_m"],
+                               7.071068, places=6)
+        self.assertAlmostEqual(equal[0.9]["optimal_fused_sigma_m"],
+                               9.746794, places=6)
+        with self.assertRaises(ValueError):
+            correlated_fusion_sensitivity(assumed_sigma1_m=0.0)
+        with self.assertRaises(ValueError):
+            correlated_fusion_sensitivity(
+                assumed_correlations=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

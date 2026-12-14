@@ -6997,6 +6997,83 @@ def continuity_risk_sensitivity(
     }
 
 
+def correlated_fusion_sensitivity(
+    assumed_sigma1_m: float = 10.0,
+    assumed_sigma2_m: float = 20.0,
+    assumed_correlations: tuple[float, ...] = (0.0, 0.3, 0.5, 0.8, 0.9),
+    assumed_equal_sigma_m: float = 10.0,
+) -> dict[str, object]:
+    """Fusing correlated layers: naive weights can make it worse.
+
+    Exact two-estimator arithmetic under assumed premises, not a
+    claim about any real layer: two unbiased position estimates
+    with assumed sigmas and assumed error correlation rho (shared
+    transmitter coordinates, shared correction grid, same
+    reflection, same map) fuse optimally with weight
+    w1 = (sigma2^2 - rho sigma1 sigma2) /
+    (sigma1^2 + sigma2^2 - 2 rho sigma1 sigma2). The textbook
+    inverse-variance weight assumes rho = 0; under correlation it
+    both delivers a larger sigma than it claims and, past a
+    computable rho, a larger sigma than the better layer alone.
+    The true optimum can demand a negative weight on the worse
+    layer, which subtracts the shared error on paper but also
+    subtracts that layer's bias and model error, so it is a
+    modelling bet, not free accuracy. No value states any real
+    sigma or correlation; fusion must declare the measured
+    cross-correlation per stratum and the fused sigma it
+    actually delivers under it.
+    """
+    if assumed_sigma1_m <= 0 or assumed_sigma2_m <= 0:
+        raise ValueError("sigmas must be positive")
+    if assumed_equal_sigma_m <= 0:
+        raise ValueError("equal sigma must be positive")
+    if any(not -1 < r < 1 for r in assumed_correlations):
+        raise ValueError("correlations must lie in (-1, 1)")
+    s1, s2 = assumed_sigma1_m, assumed_sigma2_m
+    naive_w1 = s2 ** 2 / (s1 ** 2 + s2 ** 2)
+    naive_claimed_var = 1.0 / (1.0 / s1 ** 2 + 1.0 / s2 ** 2)
+    rows = []
+    for rho in assumed_correlations:
+        denom = s1 ** 2 + s2 ** 2 - 2 * rho * s1 * s2
+        optimal_w1 = (s2 ** 2 - rho * s1 * s2) / denom
+        optimal_var = (1 - rho ** 2) * s1 ** 2 * s2 ** 2 / denom
+        naive_actual_var = (
+            naive_w1 ** 2 * s1 ** 2
+            + (1 - naive_w1) ** 2 * s2 ** 2
+            + 2 * naive_w1 * (1 - naive_w1) * rho * s1 * s2)
+        rows.append({
+            "assumed_correlation": rho,
+            "optimal_weight_layer1": round(optimal_w1, 6),
+            "optimal_weight_layer2": round(1 - optimal_w1, 6),
+            "optimal_fused_sigma_m": round(math.sqrt(optimal_var), 6),
+            "naive_actual_sigma_m": round(
+                math.sqrt(naive_actual_var), 6),
+        })
+    # rho at which naive fusion stops beating the better layer:
+    # naive_actual_var(rho) = min(sigma)^2, linear in rho.
+    best_var = min(s1, s2) ** 2
+    slope = 2 * naive_w1 * (1 - naive_w1) * s1 * s2
+    naive_break_even_rho = (
+        (best_var - naive_claimed_var) / slope if slope else None)
+    equal_rows = [{
+        "assumed_correlation": rho,
+        "optimal_fused_sigma_m": round(
+            assumed_equal_sigma_m * math.sqrt((1 + rho) / 2), 6),
+    } for rho in assumed_correlations]
+    return {
+        "assumed_sigma1_m": s1,
+        "assumed_sigma2_m": s2,
+        "naive_weight_layer1": round(naive_w1, 6),
+        "naive_claimed_sigma_m": round(math.sqrt(naive_claimed_var), 6),
+        "naive_break_even_correlation": (
+            round(naive_break_even_rho, 6)
+            if naive_break_even_rho is not None else None),
+        "rows": rows,
+        "assumed_equal_sigma_m": assumed_equal_sigma_m,
+        "equal_sigma_rows": equal_rows,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -7107,6 +7184,8 @@ def run_all() -> dict[str, object]:
             protection_level_sensitivity(),
         "continuity_risk_sensitivity":
             continuity_risk_sensitivity(),
+        "correlated_fusion_sensitivity":
+            correlated_fusion_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
