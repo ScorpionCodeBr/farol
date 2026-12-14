@@ -8021,6 +8021,82 @@ def confidence_vs_prediction_interval_sensitivity(
     }
 
 
+def equivalence_testing_sensitivity(
+    assumed_sigma_m: float = 10.0,
+    assumed_margin_m: float = 5.0,
+    assumed_fixes_per_layer: tuple[int, ...] = (10, 25, 50, 100, 400),
+    assumed_z90: float = 1.644854,
+    assumed_z95: float = 1.959964,
+) -> dict[str, object]:
+    """'No significant difference' is not equivalence between layers.
+
+    Exact normal arithmetic under stated premises, not a claim about
+    any real layer or pilot: two layers are compared on per-axis
+    mean error, each fix assumed independent normal with assumed
+    sigma, n assumed fixes per layer, so the difference of means
+    has standard error sqrt(2)*sigma/sqrt(n). Equivalence within an
+    assumed margin is declared by the two-one-sided-tests rule --
+    the assumed 90% confidence interval for the difference must lie
+    wholly inside +/-margin -- which is impossible, even at an
+    observed difference of exactly zero, while the interval
+    half-width z90*SE exceeds the margin. Meanwhile the ordinary
+    two-sided significance test fails to reject far more often:
+    when the true difference equals the whole margin, a small pilot
+    still reports 'no significant difference' most of the time.
+    Absence of significance therefore certifies nothing; only a
+    pre-registered margin with the interval inside it does. No
+    value states any real sigma, margin or pilot.
+    """
+    if assumed_sigma_m <= 0:
+        raise ValueError("sigma must be positive")
+    if assumed_margin_m <= 0:
+        raise ValueError("margin must be positive")
+    if assumed_z90 <= 0 or assumed_z95 <= 0:
+        raise ValueError("z values must be positive")
+
+    def phi(x: float) -> float:
+        return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+    rows = {}
+    for n in assumed_fixes_per_layer:
+        if n < 1:
+            raise ValueError("fixes per layer must be at least 1")
+        se = math.sqrt(2) * assumed_sigma_m / math.sqrt(n)
+        half_width = assumed_z90 * se
+        slack = assumed_margin_m - half_width
+        # Power to declare equivalence when the true difference is
+        # zero: the observed difference must land within +/-slack.
+        power = math.erf(slack / (se * math.sqrt(2))) if slack > 0 else 0.0
+        # Probability the ordinary test is non-significant when the
+        # true difference equals the full assumed margin.
+        nonsig = phi(assumed_z95 - assumed_margin_m / se) - phi(
+            -assumed_z95 - assumed_margin_m / se
+        )
+        rows[f"n_{n}_per_layer"] = {
+            "assumed_fixes_per_layer": n,
+            "standard_error_of_difference_m": round(se, 6),
+            "equivalence_interval_half_width_m": round(half_width, 6),
+            "equivalence_possible_at_zero_observed_difference": slack > 0,
+            "power_to_declare_equivalence_at_true_zero": round(power, 6),
+            "nonsignificant_probability_at_true_difference_equals_margin":
+                round(nonsig, 6),
+        }
+    # Smallest n at which equivalence is arithmetically possible,
+    # and n for assumed 80% power at true zero (slack/SE must reach
+    # the assumed 90th-percentile multiplier 1.281552).
+    min_possible = math.floor(
+        (assumed_z90 * math.sqrt(2) * assumed_sigma_m / assumed_margin_m) ** 2
+    ) + 1
+    se_for_80 = assumed_margin_m / (assumed_z90 + 1.281552)
+    n_for_80 = math.ceil(2 * assumed_sigma_m**2 / se_for_80**2)
+    return {
+        "assumed_sigma_per_axis_m": assumed_sigma_m,
+        "assumed_equivalence_margin_m": assumed_margin_m,
+        "minimum_fixes_per_layer_for_equivalence_to_be_possible": min_possible,
+        "fixes_per_layer_for_80_percent_equivalence_power_at_true_zero": n_for_80,
+        "by_assumed_fixes_per_layer": rows,
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -8161,6 +8237,7 @@ def run_all() -> dict[str, object]:
             device_variance_components_sensitivity(),
         "confidence_vs_prediction_interval_sensitivity":
             confidence_vs_prediction_interval_sensitivity(),
+        "equivalence_testing_sensitivity": equivalence_testing_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

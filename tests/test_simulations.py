@@ -80,6 +80,7 @@ from terrapnt_sim import (
     systematic_bias_sensitivity,
     device_variance_components_sensitivity,
     confidence_vs_prediction_interval_sensitivity,
+    equivalence_testing_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3813,6 +3814,52 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_sample_sizes=(0,))
         with self.assertRaises(ValueError):
             confidence_vs_prediction_interval_sensitivity(assumed_sigma_m=0.0)
+
+
+    def test_no_significant_difference_is_not_equivalence(self):
+        result = equivalence_testing_sensitivity()
+        rows = result["by_assumed_fixes_per_layer"]
+        # Assumed sigma 10 m/axis, margin 5 m: at an assumed 10 fixes
+        # per layer the 90% interval half-width (~7.36 m) exceeds the
+        # margin, so equivalence is impossible even at zero observed
+        # difference -- yet a true difference equal to the whole
+        # margin still tests non-significant ~79.9% of the time.
+        self.assertFalse(
+            rows["n_10_per_layer"]
+            ["equivalence_possible_at_zero_observed_difference"])
+        self.assertAlmostEqual(
+            rows["n_10_per_layer"]["equivalence_interval_half_width_m"],
+            7.356, places=2)
+        self.assertAlmostEqual(
+            rows["n_10_per_layer"]
+            ["power_to_declare_equivalence_at_true_zero"], 0.0)
+        self.assertAlmostEqual(
+            rows["n_10_per_layer"]
+            ["nonsignificant_probability_at_true_difference_equals_margin"],
+            0.799, places=2)
+        # At an assumed 25 per layer equivalence power at true zero
+        # is only ~9.8%, while non-significance at the margin is
+        # ~57.6%; at 100 per layer power reaches ~94.1%.
+        self.assertAlmostEqual(
+            rows["n_25_per_layer"]
+            ["power_to_declare_equivalence_at_true_zero"], 0.0978, places=3)
+        self.assertAlmostEqual(
+            rows["n_25_per_layer"]
+            ["nonsignificant_probability_at_true_difference_equals_margin"],
+            0.576, places=2)
+        self.assertAlmostEqual(
+            rows["n_100_per_layer"]
+            ["power_to_declare_equivalence_at_true_zero"], 0.941, places=2)
+        self.assertEqual(
+            result["minimum_fixes_per_layer_for_equivalence_to_be_possible"],
+            22)
+        self.assertEqual(
+            result["fixes_per_layer_for_80_percent_equivalence_power_at_true_zero"],
+            69)
+        with self.assertRaises(ValueError):
+            equivalence_testing_sensitivity(assumed_margin_m=0.0)
+        with self.assertRaises(ValueError):
+            equivalence_testing_sensitivity(assumed_fixes_per_layer=(0,))
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

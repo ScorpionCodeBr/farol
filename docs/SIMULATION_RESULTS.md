@@ -2729,3 +2729,79 @@ percentil, ou intervalo de predição/tolerância para o próximo
 usuário, com n e sigma ao lado; afirmações de precisão para o
 usuário usam intervalos de predição ou percentis, nunca o
 erro-padrão da média de um piloto.
+
+## Equivalence testing / Teste de equivalência
+
+Assumptions (assumed, not measured): two layers are compared on
+per-axis mean error, each fix assumed independent normal with
+assumed sigma of 10 m, n assumed fixes per layer, so the
+difference of means has standard error sqrt(2)*sigma/sqrt(n).
+Equivalence within an assumed margin of 5 m is declared only
+when the assumed 90% confidence interval for the difference
+lies wholly inside +/-5 m (two one-sided tests). No value
+states any real sigma, margin, layer or pilot.
+
+Premissas (assumidas, não medidas): duas camadas são comparadas
+no erro médio por eixo, cada posição assumida normal
+independente com sigma assumido de 10 m, n posições assumidas
+por camada, logo a diferença de médias tem erro-padrão
+sqrt(2)*sigma/sqrt(n). Equivalência dentro de margem assumida
+de 5 m só é declarada quando o intervalo de confiança assumido
+de 90% para a diferença cabe inteiro em +/-5 m (dois testes
+unilaterais). Nenhum valor afirma sigma, margem, camada ou
+piloto reais.
+
+| Assumed fixes per layer / Posições assumidas por camada | 90% interval half-width / Semilargura do intervalo de 90% | Power to declare equivalence at true zero / Poder de declarar equivalência com diferença verdadeira zero | Non-significant when true difference equals the margin / Não significativo quando a diferença verdadeira iguala a margem |
+| ---: | ---: | ---: | ---: |
+| 10 | 7.36 m | 0.0% | 79.9% |
+| 25 | 4.65 m | 9.8% | 57.6% |
+| 50 | 3.29 m | 60.8% | 29.5% |
+| 100 | 2.33 m | 94.1% | 5.8% |
+| 400 | 1.16 m | ~100% | ~0% |
+
+At an assumed 10 fixes per layer the interval half-width of
+about 7.36 m exceeds the assumed 5 m margin, so equivalence is
+arithmetically impossible even if the observed difference is
+exactly zero -- yet if the true difference equals the whole
+margin, the ordinary significance test still reports "no
+significant difference" about 79.9% of the time. At an assumed
+25 per layer, equivalence power at true zero is only about
+9.8% while non-significance at the margin is about 57.6%.
+Equivalence first becomes possible at an assumed 22 fixes per
+layer and needs an assumed 69 per layer for 80% power at true
+zero; tightening the assumed margin to 2 m would need about
+429 per layer. A small pilot therefore manufactures "no
+significant difference" precisely when it can prove nothing.
+
+Com 10 posições assumidas por camada a semilargura do
+intervalo, cerca de 7,36 m, passa da margem assumida de 5 m,
+logo equivalência é aritmeticamente impossível mesmo com
+diferença observada exatamente zero — mas se a diferença
+verdadeira iguala a margem inteira, o teste de significância
+comum ainda reporta "sem diferença significativa" cerca de
+79,9% das vezes. Com 25 assumidas por camada, o poder de
+declarar equivalência com diferença verdadeira zero é só cerca
+de 9,8%, enquanto a não significância na margem é cerca de
+57,6%. Equivalência só se torna possível com 22 posições
+assumidas por camada e pede 69 assumidas por camada para 80%
+de poder com diferença verdadeira zero; apertar a margem
+assumida para 2 m pediria cerca de 429 por camada. Piloto
+pequeno, portanto, fabrica "sem diferença significativa"
+exatamente quando não prova nada.
+
+Reading: absence of significance certifies nothing.
+Consequences for the plan: every claim that a terrestrial
+layer matches, replaces or is no worse than another declares
+a pre-registered equivalence or non-inferiority margin, the
+confidence interval for the difference against that margin,
+and the power at true zero; "no significant difference" is
+banned as evidence of sameness in pilot reports.
+
+Leitura: ausência de significância não certifica nada.
+Consequências para o plano: toda afirmação de que uma camada
+terrestre iguala, substitui ou não é pior que outra declara
+margem pré-registrada de equivalência ou não inferioridade, o
+intervalo de confiança da diferença contra essa margem e o
+poder com diferença verdadeira zero; "sem diferença
+significativa" é proibido como evidência de igualdade em
+relatórios de piloto.
