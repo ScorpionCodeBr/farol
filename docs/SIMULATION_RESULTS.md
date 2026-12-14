@@ -6876,3 +6876,70 @@ e nunca escolhido por quem faz, monitoramento de
 frequência de pares e tamanho mínimo de equipe
 definido pela taxa tolerável de
 sem-conferente-elegível.
+
+## Mandatory leave and rotation: absence is a detector / Férias obrigatórias e rotação: ausência é detector
+
+Exact arithmetic on assumed premises, not a claim
+about any real person or scheme. A scheme needing
+intervention every assumed I days is exposed only
+if an intervention falls in a continuous absence
+block of assumed L days: probability min(1, L/I).
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre pessoa ou esquema reais.
+Esquema que precisa de intervenção a cada I dias
+assumidos só se expõe se uma intervenção cair num
+bloco contínuo de ausência de L dias assumidos:
+probabilidade min(1, L/I).
+
+| Assumed block / Bloco assumido | Interval 7 d / Intervalo 7 d | Interval 14 d / Intervalo 14 d | Interval 30 d / Intervalo 30 d | Interval 90 d / Intervalo 90 d |
+|---:|---:|---:|---:|---:|
+| 5 days / dias | about 71.429% | about 35.714% | about 16.667% | about 5.556% |
+| 10 days / dias | about 100% | about 71.429% | about 33.333% | about 11.111% |
+| 14 days / dias | about 100% | about 100% | about 46.667% | about 15.556% |
+| 21 days / dias | about 100% | about 100% | about 70% | about 23.333% |
+| 30 days / dias | about 100% | about 100% | about 100% | about 33.333% |
+
+Splitting an assumed 20 days against an assumed
+30-day interval: about 66.667 percent in one
+block, about 55.556/51.775/49.839/49.238 percent
+in 2/4/10/20 blocks, toward a 48.658 percent
+limit. Detection at assumed substitute rates
+0.5/0.8/0.95 (14-day block, 30-day interval):
+about 23.333/37.333/44.333 percent. Retained
+remote access a multiplies exposure by (1-a):
+assumed a = 0.9 cuts about 46.667 to about
+4.667 percent. Rotation every assumed 12/24/60
+months lets a scheme survive past an assumed
+12 months with about 0/50/80 percent probability.
+
+Fragmentar 20 dias assumidos contra intervalo
+assumido de 30 dias: cerca de 66,667% em um
+bloco, cerca de 55,556/51,775/49,839/49,238% em
+2/4/10/20 blocos, rumo ao limite de 48,658%.
+Detecção com taxas do substituto assumidas de
+0,5/0,8/0,95 (bloco de 14 dias, intervalo de
+30 dias): cerca de 23,333/37,333/44,333%.
+Acesso remoto mantido a multiplica a exposição
+por (1-a): a assumido de 0,9 corta cerca de
+46,667% para cerca de 4,667%. Rotação a cada
+12/24/60 meses assumidos deixa um esquema
+sobreviver além de 12 meses assumidos com cerca
+de 0/50/80% de probabilidade.
+
+Reading: block length against intervention
+interval is the claim; scattered days and live
+credentials void it, and pausable schemes escape
+at any length. Consequences for the plan:
+continuous block, sized interval, competent
+substitute doing the work, access suspended,
+declared rotation period.
+
+Leitura: comprimento do bloco contra intervalo
+de intervenção é a afirmação; dias espalhados e
+credenciais vivas a anulam, e esquemas pausáveis
+escapam com qualquer comprimento. Consequências
+para o plano: bloco contínuo, intervalo
+dimensionado, substituto competente fazendo o
+trabalho, acesso suspenso, período de rotação
+declarado.

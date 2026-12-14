@@ -12841,6 +12841,122 @@ def segregation_of_duties_sensitivity(
     }}
 
 
+def mandatory_leave_rotation_sensitivity(
+    assumed_leave_blocks_days: tuple[float, ...] = (
+        5, 10, 14, 21, 30),
+    assumed_intervention_intervals_days: tuple[float, ...] = (
+        1, 7, 14, 30, 90),
+    assumed_total_absence_days: float = 20,
+    assumed_split_counts: tuple[int, ...] = (1, 2, 4, 10, 20),
+    assumed_split_interval_days: float = 30,
+    assumed_detection_rates: tuple[float, ...] = (0.5, 0.8, 0.95),
+    assumed_remote_access_rates: tuple[float, ...] = (
+        0.0, 0.5, 0.9, 1.0),
+    assumed_rotation_months: tuple[float, ...] = (
+        3, 6, 12, 24, 60),
+) -> dict[str, object]:
+    """Mandatory leave and rotation: absence is a detector.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real person, scheme or workplace. A
+    concealed scheme that needs its holder to intervene
+    every assumed I days is exposed to a substitute
+    only if an intervention falls inside a continuous
+    absence block of assumed L days; with random phase
+    that probability is min(1, L/I). An assumed 14-day
+    block therefore catches about 100/100/46.667/
+    15.556 percent of schemes needing intervention
+    every assumed 7/14/30/90 days, and an assumed
+    5-day block only about 71.429/35.714/16.667/5.556
+    percent: block length against intervention
+    interval is the whole claim, and total days per
+    year say nothing by themselves. Splitting hurts:
+    an assumed 20 days against an assumed 30-day
+    interval hits with probability about 66.667
+    percent in one block, about 55.556/51.775/49.839/
+    49.238 percent split into 2/4/10/20 blocks of
+    independent phase, toward the 48.658 percent
+    limit of scattered single days. A hit is not a
+    detection: at assumed substitute detection rates
+    of 0.5/0.8/0.95 the assumed 14-day block against
+    the assumed 30-day interval detects about 23.333/
+    37.333/44.333 percent, and retained remote access
+    multiplies exposure by (1-a), so assumed a = 0.9
+    cuts about 46.667 percent to about 4.667 percent
+    and full retained access to zero -- leave with
+    credentials still live is not absence. A scheme
+    that can simply pause, or be pre-serviced before
+    announced leave, is not caught at any block length;
+    mandatory leave only detects schemes that cannot
+    stop. Rotation caps duration instead: rotating a
+    role every assumed R months bounds a scheme by R,
+    leaves expected remaining tenure R/2 for a scheme
+    starting at a uniform point in the tenure, and a
+    scheme survives past an assumed 12 months with
+    probability about 0/50/80 percent at assumed
+    R = 12/24/60 months. Coverage is the price:
+    an assumed 14 absence days a year is about 3.836
+    percent of one person's year, and the substitute
+    who makes detection possible must actually do the
+    work, with the holder's access suspended, or the
+    arithmetic above is void. No value states any real
+    scheme, interval or detection rate.
+    """
+    for days in assumed_leave_blocks_days:
+        if days <= 0:
+            raise ValueError("leave block must be positive")
+    for days in assumed_intervention_intervals_days:
+        if days <= 0:
+            raise ValueError("interval must be positive")
+    if assumed_total_absence_days <= 0:
+        raise ValueError("total absence must be positive")
+    if assumed_split_interval_days <= 0:
+        raise ValueError("split interval must be positive")
+    for k in assumed_split_counts:
+        if k < 1:
+            raise ValueError("split count must be at least 1")
+    for rate in assumed_detection_rates + assumed_remote_access_rates:
+        if not 0.0 <= rate <= 1.0:
+            raise ValueError("rate must be in [0, 1]")
+    for months in assumed_rotation_months:
+        if months <= 0:
+            raise ValueError("rotation must be positive")
+
+    def hit(block: float, interval: float) -> float:
+        return 100.0 * min(1.0, block / interval)
+
+    reference_hit = hit(14, 30)
+    return {"mandatory_leave_rotation": {
+        "intervention_falls_in_absence_percent": {
+            f"block_{block:g}_days": {
+                f"interval_{interval:g}_days": round(
+                    hit(block, interval), 6)
+                for interval in assumed_intervention_intervals_days}
+            for block in assumed_leave_blocks_days},
+        "split_absence_hit_percent": {
+            f"blocks_{k}": round(100.0 * (1.0 - (
+                1.0 - min(1.0, (assumed_total_absence_days / k)
+                          / assumed_split_interval_days)) ** k), 6)
+            for k in assumed_split_counts},
+        "detection_percent_reference_block_14_interval_30": {
+            f"{d:g}": round(reference_hit * d, 6)
+            for d in assumed_detection_rates},
+        "exposure_percent_by_retained_remote_access": {
+            f"{a:g}": round(reference_hit * (1.0 - a), 6)
+            for a in assumed_remote_access_rates},
+        "rotation_expected_remaining_months": {
+            f"rotation_{r:g}_months": r / 2.0
+            for r in assumed_rotation_months},
+        "scheme_survives_past_12_months_percent": {
+            f"rotation_{r:g}_months": round(
+                100.0 * max(0.0, 1.0 - 12.0 / r), 6)
+            for r in assumed_rotation_months},
+        "absence_share_of_year_percent": {
+            f"block_{block:g}_days": round(
+                100.0 * block / 365.0, 6)
+            for block in assumed_leave_blocks_days},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -13072,6 +13188,8 @@ def run_all() -> dict[str, object]:
             audit_sampling_sensitivity(),
         "segregation_of_duties_sensitivity":
             segregation_of_duties_sensitivity(),
+        "mandatory_leave_rotation_sensitivity":
+            mandatory_leave_rotation_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -130,6 +130,7 @@ from terrapnt_sim import (
     break_glass_exception_sensitivity,
     audit_sampling_sensitivity,
     segregation_of_duties_sensitivity,
+    mandatory_leave_rotation_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6483,6 +6484,54 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             segregation_of_duties_sensitivity(
                 assumed_unavailable_rate=-0.1)
+
+    def test_mandatory_leave_block_length_is_the_detector(self):
+        block = mandatory_leave_rotation_sensitivity()[
+            "mandatory_leave_rotation"]
+        hits = block["intervention_falls_in_absence_percent"]
+        self.assertAlmostEqual(
+            hits["block_14_days"]["interval_14_days"], 100.0,
+            places=6)
+        self.assertAlmostEqual(
+            hits["block_14_days"]["interval_30_days"], 46.667,
+            places=3)
+        self.assertAlmostEqual(
+            hits["block_14_days"]["interval_90_days"], 15.556,
+            places=3)
+        self.assertAlmostEqual(
+            hits["block_5_days"]["interval_7_days"], 71.429,
+            places=3)
+        split = block["split_absence_hit_percent"]
+        self.assertAlmostEqual(split["blocks_1"], 66.667,
+                               places=3)
+        self.assertAlmostEqual(split["blocks_4"], 51.775,
+                               places=3)
+        self.assertAlmostEqual(split["blocks_20"], 49.238,
+                               places=3)
+        detect = block[
+            "detection_percent_reference_block_14_interval_30"]
+        self.assertAlmostEqual(detect["0.8"], 37.333, places=3)
+        remote = block[
+            "exposure_percent_by_retained_remote_access"]
+        self.assertAlmostEqual(remote["0.9"], 4.667, places=3)
+        self.assertAlmostEqual(remote["1"], 0.0, places=6)
+        survive = block["scheme_survives_past_12_months_percent"]
+        self.assertAlmostEqual(
+            survive["rotation_12_months"], 0.0, places=6)
+        self.assertAlmostEqual(
+            survive["rotation_60_months"], 80.0, places=6)
+        self.assertAlmostEqual(
+            block["absence_share_of_year_percent"][
+                "block_14_days"], 3.836, places=3)
+        with self.assertRaises(ValueError):
+            mandatory_leave_rotation_sensitivity(
+                assumed_leave_blocks_days=(0,))
+        with self.assertRaises(ValueError):
+            mandatory_leave_rotation_sensitivity(
+                assumed_remote_access_rates=(1.5,))
+        with self.assertRaises(ValueError):
+            mandatory_leave_rotation_sensitivity(
+                assumed_rotation_months=(-6,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
