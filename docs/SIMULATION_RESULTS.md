@@ -3373,3 +3373,83 @@ demanda da frota, prazo de reposição (incluindo importação
 e alfândega quando aplicável), estoque na prateleira por
 região e probabilidade de falta resultante; MTTR calculado
 supondo peça sempre disponível é manchete, não serviço.
+
+## Repair crew queue / Fila de equipes de reparo
+
+Exact M/M/c (Erlang C) arithmetic under stated premises,
+not a claim about any real fleet, crew or region. Failures
+needing a crew arrive as an assumed Poisson stream at rate
+lambda per day; each of c assumed crews repairs in an
+assumed mean of d days (rate mu = 1/d per crew), so the
+offered load is a = lambda/mu and utilisation is
+rho = a/c. The exact probability that a failure must wait
+for a free crew is the Erlang C formula, and the mean
+queue wait before repair even starts is
+Pw / (c*mu - lambda) days, which diverges as rho
+approaches 1 and has no steady state at rho >= 1.
+Correlated failures break the Poisson premise and make
+waits worse, so this is a floor, not a promise. No value
+states any real failure rate, repair time, crew count or
+requirement.
+
+Aritmética exata M/M/c (Erlang C) sob premissas declaradas,
+não afirmação sobre frota, equipe ou região reais. Falhas
+que pedem equipe chegam como fluxo de Poisson assumido a
+taxa lambda por dia; cada uma das c equipes assumidas
+repara num tempo médio assumido de d dias (taxa mu = 1/d
+por equipe), logo a carga oferecida é a = lambda/mu e a
+utilização é rho = a/c. A probabilidade exata de uma falha
+precisar esperar equipe livre é a fórmula de Erlang C, e a
+espera média em fila antes de o reparo sequer começar é
+Pw / (c*mu - lambda) dias, que diverge quando rho se
+aproxima de 1 e não tem regime estacionário com rho >= 1.
+Falhas correlacionadas quebram a premissa de Poisson e
+pioram a espera, logo isto é piso, não promessa. Nenhum
+valor afirma taxa de falha, tempo de reparo, número de
+equipes ou exigência reais.
+
+| Assumed failures/year, mean repair / Falhas/ano, reparo médio assumidos | Crews / Equipes | Utilisation rho / Utilização rho | Mean queue wait / Espera média em fila |
+| --- | ---: | ---: | ---: |
+| 50/year, 7 d / 50/ano, 7 d | 1 | 0.959 / 0,959 | about 163 days / cerca de 163 dias |
+| 50/year, 7 d / 50/ano, 7 d | 2 | 0.479 / 0,479 | about 2.09 days / cerca de 2,09 dias |
+| 50/year, 7 d / 50/ano, 7 d | 3 | 0.320 / 0,320 | about 0.28 days / cerca de 0,28 dia |
+| 100/year, 7 d / 100/ano, 7 d | 2 | 0.959 / 0,959 | about 80 days / cerca de 80 dias |
+| 100/year, 7 d / 100/ano, 7 d | 3 | 0.639 / 0,639 | about 2.63 days / cerca de 2,63 dias |
+| 100/year, 7 d / 100/ano, 7 d | 5 | 0.384 / 0,384 | about 0.12 days / cerca de 0,12 dia |
+| 200/year, 3 d / 200/ano, 3 d | 2 | 0.822 / 0,822 | about 6.25 days / cerca de 6,25 dias |
+| 200/year, 3 d / 200/ano, 3 d | 3 | 0.548 / 0,548 | about 0.64 days / cerca de 0,64 dia |
+
+At an assumed 50 failures a year with an assumed 7-day
+mean repair, one assumed crew runs at rho about 0.959 and
+the mean wait is about 163 days -- the queue, not the
+repair, is the outage -- while 2 assumed crews wait about
+2.09 days and 3 about 0.28 days. At an assumed 100 a year
+and 7 days, 2 assumed crews again sit at rho about 0.959
+with about 80 days mean wait, and 5 assumed crews bring
+it to about 0.12 days.
+
+Com 50 falhas/ano assumidas e reparo médio assumido de
+7 dias, 1 equipe assumida roda a rho cerca de 0,959 e a
+espera média e de cerca de 163 dias -- a fila, não o
+reparo, é a interrupção --, enquanto 2 equipes assumidas
+esperam cerca de 2,09 dias e 3 cerca de 0,28 dia. Com
+100/ano assumidas e 7 dias, 2 equipes assumidas voltam a
+rho cerca de 0,959 com cerca de 80 dias de espera média,
+e 5 equipes assumidas reduzem para cerca de 0,12 dia.
+
+Reading: mean crew capacity equal to demand is not a
+repair service. Consequences for the plan: every
+repair-time/availability claim declares, per region,
+crews available, the resulting utilisation with explicit
+headroom, mean and tail queue wait separately from repair
+time itself, and a surge plan for simultaneous failures;
+a crew sized to the mean is a headline, not a service.
+
+Leitura: capacidade média de equipe igual a demanda não é
+serviço de reparo. Consequências para o plano: toda
+afirmação de tempo de reparo/disponibilidade declara, por
+região, equipes disponiveis, utilização resultante com
+folga explicita, espera média e de cauda em fila separada
+do tempo de reparo em si, e plano de surto para falhas
+simultâneas; equipe dimensionada pela média é manchete,
+não serviço.

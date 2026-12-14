@@ -89,6 +89,7 @@ from terrapnt_sim import (
     common_cause_redundancy_sensitivity,
     failover_gap_sensitivity,
     spare_stockout_sensitivity,
+    repair_crew_queue_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4196,6 +4197,44 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             spare_stockout_sensitivity(
                 assumed_spares_on_shelf=(-1,))
+
+    def test_repair_crew_queue_wait_explodes_near_full_use(self):
+        result = repair_crew_queue_sensitivity()
+        rows = result["queue_by_assumed_rate_repair_and_crews"]
+        # Assumed 50 failures/year, assumed 7-day mean repair:
+        # one assumed crew at utilisation about 0.959 waits
+        # about 163 days on average before repair starts;
+        # 2 assumed crews about 2.09 days, 3 about 0.28 days.
+        mid = rows["failures_50_per_year"]["repair_7d"]["by_crews"]
+        self.assertAlmostEqual(
+            mid["crews_1"]["utilisation"], 0.9589, places=3)
+        self.assertAlmostEqual(
+            mid["crews_1"]["mean_queue_wait_days"], 163.33,
+            delta=1.0)
+        self.assertAlmostEqual(
+            mid["crews_2"]["mean_queue_wait_days"], 2.089,
+            places=2)
+        self.assertAlmostEqual(
+            mid["crews_3"]["mean_queue_wait_days"], 0.281,
+            places=2)
+        # Assumed 100/year, 7 days: 2 crews again near full
+        # use (about 80 days mean wait); 5 crews about
+        # 0.12 days. At/above full use there is no steady
+        # state: wait is None, not a large finite number.
+        high = rows["failures_100_per_year"]["repair_7d"]["by_crews"]
+        self.assertAlmostEqual(
+            high["crews_2"]["mean_queue_wait_days"], 79.95,
+            delta=1.0)
+        self.assertAlmostEqual(
+            high["crews_5"]["mean_queue_wait_days"], 0.116,
+            places=2)
+        self.assertIsNone(high["crews_1"]["mean_queue_wait_days"])
+        with self.assertRaises(ValueError):
+            repair_crew_queue_sensitivity(assumed_crews=(0,))
+        with self.assertRaises(ValueError):
+            repair_crew_queue_sensitivity(
+                assumed_mean_repair_days=(0.0,))
+
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

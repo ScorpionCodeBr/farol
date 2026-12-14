@@ -8678,6 +8678,83 @@ def spare_stockout_sensitivity(
         "stockout_by_assumed_rate_lead_time_and_spares": rows,
     }
 
+def repair_crew_queue_sensitivity(
+    assumed_fleet_failures_per_year: tuple[float, ...] = (
+        10.0, 50.0, 100.0, 200.0),
+    assumed_mean_repair_days: tuple[float, ...] = (1.0, 3.0, 7.0),
+    assumed_crews: tuple[int, ...] = (1, 2, 3, 5),
+) -> dict[str, object]:
+    """Mean crew capacity equal to demand is not a repair service.
+
+    Exact M/M/c (Erlang C) arithmetic under stated premises,
+    not a claim about any real fleet, crew or region. Failures
+    needing a crew arrive as an assumed Poisson stream at rate
+    lambda per day; each of c assumed crews repairs in an
+    assumed mean of d days (rate mu = 1/d per crew), so the
+    offered load is a = lambda/mu and utilisation is
+    rho = a/c. The exact probability that a failure must wait
+    for a free crew is the Erlang C formula, and the mean
+    queue wait before repair even starts is
+    Pw / (c*mu - lambda) days, which diverges as rho
+    approaches 1 and has no steady state at rho >= 1. At an
+    assumed 50 failures a year with an assumed 7-day mean
+    repair, one assumed crew runs at rho about 0.959 and the
+    mean wait is about 163 days -- the queue, not the repair,
+    is the outage -- while 2 assumed crews wait about
+    2.09 days and 3 about 0.28 days. At an assumed
+    100 a year and 7 days, 2 assumed crews again sit at rho
+    about 0.959 with about 80 days mean wait, and 5 assumed
+    crews bring it to about 0.12 days. Correlated failures
+    (storm, flood, shared power) break the Poisson premise
+    and make waits worse, so this is a floor, not a promise.
+    No value states any real failure rate, repair time, crew
+    count or requirement.
+    """
+    for rate in assumed_fleet_failures_per_year:
+        if rate <= 0.0:
+            raise ValueError("fleet failure rate must be positive")
+    for days in assumed_mean_repair_days:
+        if days <= 0.0:
+            raise ValueError("mean repair days must be positive")
+    for crews in assumed_crews:
+        if crews < 1:
+            raise ValueError("crews must be at least 1")
+
+    def erlang_c(crews: int, load: float) -> float:
+        rho = load / crews
+        if rho >= 1.0:
+            return 1.0
+        head = sum(
+            load ** k / math.factorial(k) for k in range(crews))
+        tail = (load ** crews / math.factorial(crews)
+                / (1.0 - rho))
+        return tail / (head + tail)
+
+    rows = {}
+    for rate in assumed_fleet_failures_per_year:
+        rows[f"failures_{rate:.0f}_per_year"] = {}
+        for days in assumed_mean_repair_days:
+            lam = rate / 365.0
+            mu = 1.0 / days
+            load = lam / mu
+            by_crews = {}
+            for crews in assumed_crews:
+                rho = load / crews
+                pw = erlang_c(crews, load)
+                by_crews[f"crews_{crews}"] = {
+                    "utilisation": round(rho, 6),
+                    "probability_of_waiting": round(pw, 6),
+                    "mean_queue_wait_days": (
+                        None if rho >= 1.0 else round(
+                            pw / (crews * mu - lam), 6)),
+                }
+            rows[f"failures_{rate:.0f}_per_year"][
+                f"repair_{days:.0f}d"] = {
+                "offered_load_erlangs": round(load, 6),
+                "by_crews": by_crews,
+            }
+    return {"queue_by_assumed_rate_repair_and_crews": rows}
+
 
 
 def run_all() -> dict[str, object]:
@@ -8832,6 +8909,8 @@ def run_all() -> dict[str, object]:
             common_cause_redundancy_sensitivity(),
         "failover_gap_sensitivity": failover_gap_sensitivity(),
         "spare_stockout_sensitivity": spare_stockout_sensitivity(),
+        "repair_crew_queue_sensitivity":
+            repair_crew_queue_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
