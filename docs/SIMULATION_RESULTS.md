@@ -5604,3 +5604,90 @@ assumida ou medida, idade inicial estacionária e
 multiplicador de risco da escala, turnos consecutivos
 antes de descanso longo e a meta de penalidade que o
 descanso é dimensionado para cumprir.
+
+## Circadian night: the same shift is not the same shift at night / Noite circadiana: o mesmo turno não é o mesmo turno à noite
+
+Exact piecewise integral of an assumed hazard, not a
+claim about any real operator, roster or error rate.
+The assumed fatigue hazard lambda0 x 2^(t/H), at t
+hours into a fresh shift, is multiplied by an assumed
+factor k inside an assumed night window of the clock
+and by 1 outside it, so expected errors depend on
+where the shift sits on the clock, not only on its
+length. The table uses assumed lambda0 = 0.01 per
+hour, assumed H = 8 hours, an assumed night window
+of 00:00-06:00 and assumed k = 2.
+
+Integral exata por trechos de risco assumido, sem
+afirmar nada sobre operador, escala ou taxa de erro
+reais. O risco assumido de fadiga lambda0 x 2^(t/H),
+a t horas de turno descansado, é multiplicado por
+fator assumido k dentro de janela noturna assumida
+do relógio e por 1 fora dela, logo os erros
+esperados dependem de onde o turno cai no relógio,
+não só do comprimento. A tabela usa lambda0 assumido
+de 0,01 por hora, H assumido de 8 horas, janela
+noturna assumida de 00:00-06:00 e k assumido de 2.
+
+| Assumed shift start-length (h) / Início-comprimento assumidos do turno (h) | Night hours / Horas noturnas | Expected errors per shift / Erros esperados por turno | P(at least one per shift) / P(pelo menos um por turno) | x no night factor / x sem fator noturno | Share at night / Parcela à noite |
+|---|---:|---:|---:|---:|---:|
+| 06:00, 8 | 0 | 0.115 | 10.9% | 1.00 | 0.0% |
+| 14:00, 8 | 0 | 0.115 | 10.9% | 1.00 | 0.0% |
+| 22:00, 8 | 6 | 0.209 | 18.9% | 1.81 | 89.6% |
+| 07:00, 12 | 0 | 0.211 | 19.0% | 1.00 | 0.0% |
+| 19:00, 12 | 6 | 0.332 | 28.3% | 1.58 | 73.0% |
+
+The assumed 22:00-06:00 shift expects about 1.81
+times the same shift with no night factor, and about
+89.6% of its expected errors fall in the assumed
+night window, which is 75% of its hours but its
+last, most fatigued hours. Alignment alone moves the
+covered day: three assumed fresh 8-hour shifts
+covering 24 hours expect about 0.425/0.431/0.436/
+0.440 errors per day at assumed rotation offsets of
+0/2/4/6 hours, with the same assumed night hours
+covered, because the growing fatigue hazard weights
+night hours late in a shift more than night hours
+early in one. The assumed night multiplier dominates
+the reference assumed 22:00 shift: assumed k of
+1/1.5/2/3 gives about 0.115/0.162/0.209/0.303
+expected errors, so k and the night window are
+quantities to measure in the real operation, never
+constants to borrow from this table.
+
+O turno assumido de 22:00-06:00 espera cerca de 1,81
+vez o mesmo turno sem fator noturno, e cerca de
+89,6% dos erros esperados caem na janela noturna
+assumida, que é 75% das horas mas as últimas, mais
+fatigadas. Só o alinhamento move o dia coberto: três
+turnos assumidos descansados de 8 horas cobrindo 24
+horas esperam cerca de 0,425/0,431/0,436/0,440 erros
+por dia com deslocamentos assumidos de rotação de
+0/2/4/6 horas, com as mesmas horas noturnas
+assumidas cobertas, porque o risco crescente de
+fadiga pesa horas noturnas no fim do turno mais que
+no começo. O multiplicador noturno assumido domina o
+turno assumido de referência das 22:00: k assumido
+de 1/1,5/2/3 dá cerca de 0,115/0,162/0,209/0,303
+erros esperados, logo k e a janela noturna são
+quantidades a medir na operação real, nunca
+constantes emprestadas desta tabela.
+
+Reading: shift length, rest and clock position are
+one roster account, and a roster that treats every
+shift as identical hides its night hazard.
+Consequences for the plan: every operations plan
+states shift start times on the clock together with
+shift length and rest, the assumed or measured night
+window and multiplier, expected errors by shift
+position, and the rotation offset chosen.
+
+Leitura: comprimento de turno, descanso e posição
+no relógio são uma só conta de escala, e escala que
+trata todo turno como idêntico esconde o próprio
+risco noturno. Consequências para o plano: todo
+plano de operação declara horários de início no
+relógio junto com comprimento e descanso, janela e
+multiplicador noturnos assumidos ou medidos, erros
+esperados por posição do turno e o deslocamento de
+rotação escolhido.

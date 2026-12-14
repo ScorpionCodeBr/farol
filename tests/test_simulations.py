@@ -114,6 +114,7 @@ from terrapnt_sim import (
     shift_handover_sensitivity,
     shift_fatigue_sensitivity,
     rest_recovery_sensitivity,
+    circadian_night_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5477,6 +5478,80 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rest_recovery_sensitivity(
                 assumed_recovery_half_life_hours=0.0)
+
+    def test_circadian_night_same_shift_not_same_at_night(self):
+        block = circadian_night_sensitivity()["circadian_night"]
+        # Assumed lambda0 0.01/h, fatigue doubling H 8 h,
+        # assumed night window 00:00-06:00, assumed night
+        # multiplier k 2. The assumed 22:00-06:00 shift
+        # expects about 1.81x the same shift with no night
+        # factor, and about 89.6% of its expected errors
+        # fall in the assumed night window.
+        by_start = block["by_assumed_shift_start_and_length"]
+        for key, errors, prob, mult, share in (
+                ("start_6_length_8_hours", 0.115416, 0.109004,
+                 1.0, 0.0),
+                ("start_14_length_8_hours", 0.115416, 0.109004,
+                 1.0, 0.0),
+                ("start_22_length_8_hours", 0.208994, 0.188600,
+                 1.810793, 0.895511),
+                ("start_7_length_12_hours", 0.211029, 0.190249,
+                 1.0, 0.0),
+                ("start_19_length_12_hours", 0.332385, 0.282789,
+                 1.575067, 0.730213)):
+            row = by_start[key]
+            self.assertAlmostEqual(
+                row["expected_errors_per_shift"], errors,
+                places=5)
+            self.assertAlmostEqual(
+                row["prob_at_least_one_error_per_shift"], prob,
+                places=5)
+            self.assertAlmostEqual(
+                row["multiplier_vs_no_night_factor"], mult,
+                places=5)
+            self.assertAlmostEqual(
+                row["share_of_expected_errors_at_night"], share,
+                places=5)
+        # The assumed night multiplier dominates the
+        # reference assumed 22:00 shift.
+        by_k = block[
+            "reference_shift_by_assumed_night_multiplier"]
+        for key, errors in (
+                ("night_multiplier_1", 0.115416),
+                ("night_multiplier_1.5", 0.162205),
+                ("night_multiplier_2", 0.208994),
+                ("night_multiplier_3", 0.302572)):
+            self.assertAlmostEqual(
+                by_k[key]["expected_errors_per_shift"], errors,
+                places=5)
+        # Alignment alone moves the covered day: same
+        # assumed night hours, about 0.425 expected errors
+        # per day at assumed offset 0 against about 0.440
+        # at assumed offset 6.
+        by_offset = block["rotation_by_assumed_offset_hours"]
+        for key, total, prob in (
+                ("rotation_offset_0_hours", 0.424936, 0.346189),
+                ("rotation_offset_2_hours", 0.430780, 0.349998),
+                ("rotation_offset_4_hours", 0.435693, 0.353184),
+                ("rotation_offset_6_hours", 0.439825, 0.355851)):
+            self.assertAlmostEqual(
+                by_offset[key][
+                    "expected_errors_per_covered_day"], total,
+                places=5)
+            self.assertAlmostEqual(
+                by_offset[key][
+                    "prob_at_least_one_error_per_day"], prob,
+                places=5)
+        with self.assertRaises(ValueError):
+            circadian_night_sensitivity(
+                assumed_night_multiplier=0.0)
+        with self.assertRaises(ValueError):
+            circadian_night_sensitivity(
+                assumed_night_start_hour=6.0,
+                assumed_night_end_hour=0.0)
+        with self.assertRaises(ValueError):
+            circadian_night_sensitivity(
+                assumed_rotation_shift_length_hours=7.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

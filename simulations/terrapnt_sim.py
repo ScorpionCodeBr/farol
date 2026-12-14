@@ -11072,6 +11072,154 @@ def rest_recovery_sensitivity(
 
 
 
+def circadian_night_sensitivity(
+    assumed_baseline_error_rate_per_hour: float = 0.01,
+    assumed_fatigue_doubling_hours: float = 8.0,
+    assumed_night_start_hour: float = 0.0,
+    assumed_night_end_hour: float = 6.0,
+    assumed_night_multiplier: float = 2.0,
+    assumed_shift_starts_and_lengths: tuple[
+        tuple[float, float], ...] = (
+        (6.0, 8.0), (14.0, 8.0), (22.0, 8.0),
+        (7.0, 12.0), (19.0, 12.0)),
+    assumed_reference_start_and_length: tuple[
+        float, float] = (22.0, 8.0),
+    assumed_night_multiplier_options: tuple[float, ...] = (
+        1.0, 1.5, 2.0, 3.0),
+    assumed_rotation_offsets_hours: tuple[float, ...] = (
+        0.0, 2.0, 4.0, 6.0),
+    assumed_rotation_shift_length_hours: float = 8.0,
+) -> dict[str, object]:
+    """The same shift is not the same shift at night.
+
+    Exact piecewise integral of an assumed hazard, not a
+    claim about any real operator, roster or error rate.
+    The assumed hazard of the fatigue section,
+    lambda0 x 2^(t/H) at t hours into a fresh shift, is
+    multiplied by an assumed factor k inside an assumed
+    night window of the clock and by 1 outside it, so
+    expected errors depend on where the shift sits on
+    the clock, not only on its length. At assumed
+    lambda0 = 0.01 per hour, assumed H = 8 hours, an
+    assumed night window of 00:00-06:00 and assumed
+    k = 2, assumed 8-hour shifts starting at 06:00 and
+    14:00 expect about 0.115 errors each, while the
+    assumed 22:00-06:00 shift expects about 0.209 --
+    about 1.81 times the same shift without the night
+    factor, with about 89.6% of its expected errors in
+    the assumed night window, which is 75% of its hours
+    but its last, most fatigued hours. An assumed
+    12-hour shift starting at 19:00 expects about 0.332
+    against about 0.211 starting at 07:00. Alignment
+    alone moves the covered day: three assumed fresh
+    8-hour shifts covering 24 hours expect about 0.425
+    errors per day when the rotation starts at 00:00
+    and about 0.440 when it starts at 06:00, with the
+    same assumed night hours covered, because the
+    growing fatigue hazard weights night hours late in
+    a shift more than night hours early in one. The
+    assumed night multiplier dominates: for the assumed
+    22:00 shift, assumed k of 1/1.5/2/3 gives about
+    0.115/0.162/0.209/0.303 expected errors, so k and
+    the night window are quantities to measure, never
+    constants to borrow. No value states any real error
+    rate, circadian curve or safe roster.
+    """
+    if assumed_baseline_error_rate_per_hour < 0.0:
+        raise ValueError("baseline error rate must be non-negative")
+    if assumed_fatigue_doubling_hours <= 0.0:
+        raise ValueError("fatigue doubling time must be positive")
+    if not 0.0 <= assumed_night_start_hour < 24.0:
+        raise ValueError("night start must be a clock hour")
+    if not 0.0 < assumed_night_end_hour <= 24.0:
+        raise ValueError("night end must be a clock hour")
+    if assumed_night_end_hour <= assumed_night_start_hour:
+        raise ValueError("night window must not wrap midnight")
+    lam0 = assumed_baseline_error_rate_per_hour
+    doubling = assumed_fatigue_doubling_hours
+
+    def segment(a: float, b: float, factor: float) -> float:
+        return (lam0 * factor * (doubling / math.log(2.0))
+                * (2.0 ** (b / doubling)
+                   - 2.0 ** (a / doubling)))
+
+    def row(start: float, length: float,
+            multiplier: float) -> dict:
+        if not 0.0 <= start < 24.0:
+            raise ValueError("shift start must be a clock hour")
+        if length <= 0.0 or length > 24.0:
+            raise ValueError("shift length must be in (0, 24]")
+        if multiplier <= 0.0:
+            raise ValueError("night multiplier must be positive")
+        points = {0.0, length}
+        for boundary in (assumed_night_start_hour,
+                         assumed_night_end_hour):
+            elapsed = (boundary - start) % 24.0
+            while elapsed < length:
+                if elapsed > 0.0:
+                    points.add(elapsed)
+                elapsed += 24.0
+        ordered = sorted(points)
+        total = 0.0
+        night_errors = 0.0
+        night_hours = 0.0
+        for a, b in zip(ordered, ordered[1:]):
+            clock = (start + (a + b) / 2.0) % 24.0
+            is_night = (assumed_night_start_hour <= clock
+                        < assumed_night_end_hour)
+            value = segment(
+                a, b, multiplier if is_night else 1.0)
+            total += value
+            if is_night:
+                night_errors += value
+                night_hours += b - a
+        without_night = segment(0.0, length, 1.0)
+        return {
+            "night_hours_in_shift": round(night_hours, 6),
+            "expected_errors_per_shift": round(total, 6),
+            "prob_at_least_one_error_per_shift": round(
+                1.0 - math.exp(-total), 6),
+            "multiplier_vs_no_night_factor": round(
+                total / without_night, 6)
+            if without_night > 0.0 else 1.0,
+            "share_of_expected_errors_at_night": round(
+                night_errors / total, 6) if total > 0.0 else 0.0,
+        }
+
+    by_start = {
+        f"start_{start:g}_length_{length:g}_hours": row(
+            start, length, assumed_night_multiplier)
+        for start, length in assumed_shift_starts_and_lengths}
+    ref_start, ref_length = assumed_reference_start_and_length
+    by_multiplier = {
+        f"night_multiplier_{k:g}": row(ref_start, ref_length, k)
+        for k in assumed_night_multiplier_options}
+    if (assumed_rotation_shift_length_hours <= 0.0
+            or 24.0 % assumed_rotation_shift_length_hours != 0.0):
+        raise ValueError(
+            "rotation shift length must divide 24 hours")
+    shifts_per_day = int(
+        24.0 / assumed_rotation_shift_length_hours)
+    by_offset = {}
+    for offset in assumed_rotation_offsets_hours:
+        total = sum(
+            row((offset + i * assumed_rotation_shift_length_hours)
+                % 24.0, assumed_rotation_shift_length_hours,
+                assumed_night_multiplier
+                )["expected_errors_per_shift"]
+            for i in range(shifts_per_day))
+        by_offset[f"rotation_offset_{offset:g}_hours"] = {
+            "expected_errors_per_covered_day": round(total, 6),
+            "prob_at_least_one_error_per_day": round(
+                1.0 - math.exp(-total), 6),
+        }
+    return {"circadian_night": {
+        "by_assumed_shift_start_and_length": by_start,
+        "reference_shift_by_assumed_night_multiplier":
+            by_multiplier,
+        "rotation_by_assumed_offset_hours": by_offset}}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -11273,6 +11421,8 @@ def run_all() -> dict[str, object]:
             shift_fatigue_sensitivity(),
         "rest_recovery_sensitivity":
             rest_recovery_sensitivity(),
+        "circadian_night_sensitivity":
+            circadian_night_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
