@@ -11901,6 +11901,117 @@ def backup_restore_sensitivity(
         "by_assumed_unusable_probability": by_copies}}
 
 
+def credential_expiry_sensitivity(
+    assumed_fleet_size: int = 100,
+    assumed_lifetimes_days: tuple[float, ...] = (
+        30.0, 90.0, 365.0, 730.0),
+    assumed_renewal_capacities_per_day: tuple[float, ...] = (
+        1.0, 5.0, 20.0),
+    assumed_renewal_success_probabilities: tuple[float, ...] = (
+        0.5, 0.8, 0.9, 0.99),
+    assumed_renewal_windows_days: tuple[float, ...] = (
+        1.0, 3.0, 7.0, 14.0),
+    assumed_channel_outage_fraction: float = 0.01,
+) -> dict[str, object]:
+    """Credential expiry: issued together, expired together.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real credential, site or renewal system.
+    Suppose an assumed fleet of 100 sites holds
+    credentials of assumed lifetime L days. Keeping
+    the fleet credentialed takes 100 x 365 / L assumed
+    renewals a year -- about 1,217/406/100/50 at
+    assumed L of 30/90/365/730 days -- so shortening
+    lifetime multiplies renewal traffic exactly, it
+    does not merely add vigilance. Issuance shape
+    decides the cliff: credentials issued on one
+    assumed day all expire on one assumed day (100
+    assumed sites at once), while uniform staggering
+    spreads expiry to 100 / L assumed sites a day,
+    about 3.33/1.11/0.27/0.14. Renewal capacity then
+    sets the minimum lead time: renewing the whole
+    assumed fleet takes 100/20/5 assumed days at
+    assumed capacities of 1/5/20 renewals a day, so a
+    same-day batch renewed at an assumed 5 a day must
+    start at least an assumed 20 days before expiry
+    or the tail expires in the queue. Retries help
+    only inside the window: with assumed success
+    probability p per assumed daily attempt and an
+    assumed window of W days, a credential is still
+    unrenewed at expiry with probability (1-p)^W --
+    assumed p = 0.5 reads about 50%/12.5%/0.78%/
+    0.0061% at assumed W of 1/3/7/14 days, assumed
+    p = 0.9 about 10%/0.1%/0.00001% -- and because
+    the assumed fleet is 100, those percents are
+    also the expected numbers of assumed sites
+    expired. An assumed renewal-channel outage
+    fraction c = 0.01 covering the whole window
+    floors that at c + (1-c)(1-p)^W, about 1.099%
+    already at assumed p = 0.9 and W = 3, so extra
+    retries buy almost nothing until the channel
+    itself is redundant. Expiry is therefore a
+    scheduled fleet operation with a cliff, a queue
+    and a channel, not a date in a spreadsheet. No
+    value states any real lifetime, capacity or
+    probability.
+    """
+    if assumed_fleet_size <= 0:
+        raise ValueError("fleet size must be positive")
+    if not 0.0 <= assumed_channel_outage_fraction < 1.0:
+        raise ValueError(
+            "channel outage fraction must be in [0, 1)")
+    by_lifetime = {}
+    for lifetime in assumed_lifetimes_days:
+        if lifetime <= 0:
+            raise ValueError("lifetime must be positive")
+        by_lifetime[f"lifetime_{lifetime:g}d"] = {
+            "renewals_per_year": round(
+                assumed_fleet_size * 365.0 / lifetime, 6),
+            "staggered_expiries_per_day": round(
+                assumed_fleet_size / lifetime, 6),
+            "same_day_batch_expiries": assumed_fleet_size,
+        }
+    by_capacity = {}
+    for capacity in assumed_renewal_capacities_per_day:
+        if capacity <= 0:
+            raise ValueError("capacity must be positive")
+        by_capacity[f"capacity_{capacity:g}_per_day"] = {
+            "days_to_renew_fleet": round(
+                assumed_fleet_size / capacity, 6),
+        }
+    by_probability = {}
+    for p in assumed_renewal_success_probabilities:
+        if not 0.0 < p < 1.0:
+            raise ValueError(
+                "success probability must be in (0, 1)")
+        entry = {}
+        for window in assumed_renewal_windows_days:
+            if window <= 0:
+                raise ValueError("window must be positive")
+            failure = (1.0 - p) ** window
+            entry[f"window_{window:g}d"] = {
+                "unrenewed_at_expiry_percent": round(
+                    100.0 * failure, 6),
+                "expected_sites_expired": round(
+                    assumed_fleet_size * failure, 6),
+                "with_channel_outage_percent": round(
+                    100.0 * (
+                        assumed_channel_outage_fraction
+                        + (1.0
+                           - assumed_channel_outage_fraction)
+                        * failure), 6),
+            }
+        by_probability[f"p_{p:g}"] = entry
+    return {"credential_expiry": {
+        "assumed_fleet_size": assumed_fleet_size,
+        "assumed_channel_outage_fraction":
+            assumed_channel_outage_fraction,
+        "by_assumed_lifetime": by_lifetime,
+        "by_assumed_renewal_capacity": by_capacity,
+        "by_assumed_renewal_success_probability":
+            by_probability}}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -12114,6 +12225,8 @@ def run_all() -> dict[str, object]:
         "rollback_sensitivity": rollback_sensitivity(),
         "backup_restore_sensitivity":
             backup_restore_sensitivity(),
+        "credential_expiry_sensitivity":
+            credential_expiry_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

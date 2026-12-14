@@ -121,6 +121,7 @@ from terrapnt_sim import (
     canary_rollout_sensitivity,
     rollback_sensitivity,
     backup_restore_sensitivity,
+    credential_expiry_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5964,6 +5965,74 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             backup_restore_sensitivity(
                 assumed_unusable_probabilities=(1.0,))
+
+    def test_issued_together_expires_together(self):
+        block = credential_expiry_sensitivity()[
+            "credential_expiry"]
+        # Renewal traffic scales as fleet x 365 / L;
+        # staggering spreads the same-day cliff.
+        by_lifetime = block["by_assumed_lifetime"]
+        for key, per_year, per_day in (
+                ("lifetime_30d", 1216.666667, 3.333333),
+                ("lifetime_90d", 405.555556, 1.111111),
+                ("lifetime_365d", 100.0, 0.273973),
+                ("lifetime_730d", 50.0, 0.136986)):
+            self.assertAlmostEqual(
+                by_lifetime[key]["renewals_per_year"],
+                per_year, places=6)
+            self.assertAlmostEqual(
+                by_lifetime[key][
+                    "staggered_expiries_per_day"],
+                per_day, places=6)
+            self.assertEqual(
+                by_lifetime[key]["same_day_batch_expiries"],
+                100)
+        # Capacity sets the minimum renewal lead time.
+        by_capacity = block["by_assumed_renewal_capacity"]
+        for key, days in (
+                ("capacity_1_per_day", 100.0),
+                ("capacity_5_per_day", 20.0),
+                ("capacity_20_per_day", 5.0)):
+            self.assertAlmostEqual(
+                by_capacity[key]["days_to_renew_fleet"],
+                days, places=6)
+        # Retries help only inside the window, and the
+        # assumed channel outage floors the gain.
+        by_p = block[
+            "by_assumed_renewal_success_probability"]
+        for window, pct in (
+                ("window_1d", 50.0), ("window_3d", 12.5),
+                ("window_7d", 0.78125),
+                ("window_14d", 0.006104)):
+            self.assertAlmostEqual(
+                by_p["p_0.5"][window][
+                    "unrenewed_at_expiry_percent"],
+                pct, places=6)
+            self.assertAlmostEqual(
+                by_p["p_0.5"][window][
+                    "expected_sites_expired"],
+                pct, places=6)
+        self.assertAlmostEqual(
+            by_p["p_0.9"]["window_3d"][
+                "unrenewed_at_expiry_percent"],
+            0.1, places=6)
+        self.assertAlmostEqual(
+            by_p["p_0.9"]["window_3d"][
+                "with_channel_outage_percent"],
+            1.099, places=6)
+        self.assertAlmostEqual(
+            by_p["p_0.9"]["window_7d"][
+                "with_channel_outage_percent"],
+            1.00001, places=5)
+        with self.assertRaises(ValueError):
+            credential_expiry_sensitivity(
+                assumed_lifetimes_days=(0.0,))
+        with self.assertRaises(ValueError):
+            credential_expiry_sensitivity(
+                assumed_renewal_capacities_per_day=(0.0,))
+        with self.assertRaises(ValueError):
+            credential_expiry_sensitivity(
+                assumed_renewal_success_probabilities=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

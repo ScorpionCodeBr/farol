@@ -6201,3 +6201,91 @@ de restore medido, o intervalo e a perda máxima
 aceita, o número de cópias e a causa comum entre
 elas, e quando um restore foi ensaiado pela
 última vez.
+
+## Credential expiry: issued together, expired together / Expiração de credenciais: emitido junto, vencido junto
+
+Exact arithmetic on assumed premises, not a claim
+about any real credential, site or renewal system.
+Suppose an assumed fleet of 100 sites holds
+credentials of assumed lifetime L days.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre credencial, sítio ou sistema de
+renovação reais. Supondo uma frota assumida de 100
+sítios com credenciais de validade assumida L dias.
+
+| Assumed lifetime (days) / Validade assumida (dias) | Renewals per year / Renovações por ano | Staggered expiries per day / Vencimentos escalonados por dia | Same-day batch expiries / Vencimentos em lote de mesmo dia |
+|---:|---:|---:|---:|
+| 30 | 1,216.67 | 3.33 | 100 |
+| 90 | 405.56 | 1.11 | 100 |
+| 365 | 100 | 0.27 | 100 |
+| 730 | 50 | 0.14 | 100 |
+
+Keeping the assumed fleet credentialed takes
+100 x 365 / L assumed renewals a year, so
+shortening lifetime multiplies renewal traffic
+exactly. Renewal capacity sets the minimum lead
+time: renewing the whole assumed fleet takes
+100/20/5 assumed days at assumed capacities of
+1/5/20 renewals a day, so a same-day batch renewed
+at an assumed 5 a day must start at least an
+assumed 20 days before expiry or the tail expires
+in the queue. Retries help only inside the window:
+with assumed success probability p per assumed
+daily attempt and an assumed window of W days, a
+credential is still unrenewed at expiry with
+probability (1-p)^W -- assumed p = 0.5 reads about
+50%/12.5%/0.78%/0.0061% at assumed W of 1/3/7/14
+days, assumed p = 0.9 about 10%/0.1%/0.00001% --
+and because the assumed fleet is 100, those
+percents are also the expected numbers of assumed
+sites expired. An assumed renewal-channel outage
+fraction c = 0.01 covering the whole window floors
+that at c + (1-c)(1-p)^W, about 1.099% already at
+assumed p = 0.9 and W = 3, so extra retries buy
+almost nothing until the channel itself is
+redundant.
+
+Manter a frota assumida credenciada pede
+100 × 365 / L renovações assumidas por ano, logo
+encurtar a validade multiplica o tráfego de
+renovação exatamente. A capacidade de renovação
+fixa a antecedência mínima: renovar a frota
+assumida inteira leva 100/20/5 dias assumidos com
+capacidades assumidas de 1/5/20 renovações por
+dia, de modo que um lote de mesmo dia renovado a
+5 assumidas por dia precisa começar pelo menos
+20 dias assumidos antes do vencimento ou a cauda
+vence na fila. Repetições só ajudam dentro da
+janela: com probabilidade assumida p de sucesso
+por tentativa diária assumida e janela assumida
+de W dias, uma credencial continua sem renovar no
+vencimento com probabilidade (1-p)^W -- p assumido
+de 0,5 lê cerca de 50%/12,5%/0,78%/0,0061% com W
+assumido de 1/3/7/14 dias, p assumido de 0,9 cerca
+de 10%/0,1%/0,00001% -- e, como a frota assumida
+é 100, esses percentuais são também os números
+esperados de sítios assumidos vencidos. Uma fração
+assumida c = 0,01 de indisponibilidade do canal
+de renovação cobrindo a janela inteira impõe piso
+c + (1-c)(1-p)^W, cerca de 1,099% já com p
+assumido de 0,9 e W de 3, de modo que repetições
+extras quase nada compram até o próprio canal ser
+redundante.
+
+Reading: expiry is a scheduled fleet operation
+with a cliff, a queue and a channel, not a date
+in a spreadsheet. Consequences for the plan:
+every credential claim states lifetime, issuance
+shape (batch or staggered), renewal capacity and
+lead time, measured window and success
+probability, and channel redundancy.
+
+Leitura: expiração é uma operação de frota
+agendada, com precipício, fila e canal, não uma
+data numa planilha. Consequências para o plano:
+toda afirmação de credencial declara validade,
+formato de emissão (lote ou escalonado),
+capacidade de renovação e antecedência, janela e
+probabilidade de sucesso medidas, e redundância
+do canal.
