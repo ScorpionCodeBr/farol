@@ -9579,6 +9579,153 @@ def rotable_repair_pipeline_sensitivity(
         }
     return {"rotable_pipeline_by_assumed_failure_rate": rows}
 
+def repair_condemnation_sensitivity(
+    assumed_failure_rate_per_year: float = 50.0,
+    assumed_condemnation_fractions: tuple[float, ...] = (
+        0.0, 0.05, 0.10, 0.20, 0.40),
+    assumed_repair_turnaround_days: float = 30.0,
+    assumed_new_unit_lead_days: float = 180.0,
+    assumed_reference_condemnation_fraction: float = 0.05,
+    assumed_new_to_repair_cost_ratio: float = 10.0,
+    assumed_horizon_years: float = 20.0,
+    assumed_service_target: float = 0.95,
+) -> dict[str, object]:
+    """A condemned unit leaves the repairable loop for good.
+
+    Exact Poisson arithmetic under stated premises, not a claim
+    about any real part or repair shop. Failures are assumed
+    Poisson at an assumed fleet rate; an assumed fraction p of
+    failed units is condemned (beyond repair) and must be
+    replaced by a new unit after an assumed procurement lead,
+    while the rest return after an assumed mean repair
+    turnaround. Thinning a Poisson stream keeps both streams
+    Poisson, so units absent from the shelf are Poisson with
+    assumed mean mu = rate/365 * ((1-p)*repair_days
+    + p*new_days): condemnation swaps the short repair loop
+    for the long procurement loop. At an assumed 50 failures a
+    year, assumed 30-day repair and assumed 180-day new-unit
+    lead, p of 0/0.05/0.10/0.20/0.40 puts about
+    4.11/5.14/6.16/8.22/12.33 units in the pipeline and needs
+    8/9/10/13/18 spares for the assumed 95% no-backorder
+    target. Condemnation is also a permanent purchase stream:
+    assumed new units per year are rate*p -- 2.5/5/10/20 at
+    those p, or 50/100/200/400 over an assumed 20-year horizon
+    -- and a unit survives on average 1/p failure cycles
+    (20/10/5/2.5). At an assumed new-to-repair cost ratio of
+    10, annual cost in repair-cost units rises from 50 at
+    p = 0 to about 72.5/95/140/230, so the purchase stream,
+    not the repair bill, owns the budget once p grows. Stock
+    frozen at the 9 units sized for assumed p of 0.05 delivers
+    only about 90.4% no-backorder service at assumed p of 0.10,
+    about 68.9% at 0.20 and about 21.5% at 0.40, with about
+    0.80 and 3.60 expected backorders at 0.20/0.40 against
+    about 0.06 at design; it holds the assumed 95% target only
+    up to assumed p of about 0.064. Without a funded purchase
+    stream the pool itself drains: losing an assumed 8 spare
+    units takes on average about 3.2/1.6/0.8 years at assumed
+    p of 0.05/0.10/0.20. No value states any real condemnation
+    rate, lead time, cost or requirement.
+    """
+    if assumed_failure_rate_per_year <= 0.0:
+        raise ValueError("failure rate must be positive")
+    if assumed_repair_turnaround_days <= 0.0:
+        raise ValueError("repair turnaround must be positive")
+    if assumed_new_unit_lead_days <= 0.0:
+        raise ValueError("new-unit lead must be positive")
+    if not 0.0 <= assumed_reference_condemnation_fraction < 1.0:
+        raise ValueError(
+            "reference condemnation fraction must lie in [0, 1)")
+    if assumed_new_to_repair_cost_ratio <= 0.0:
+        raise ValueError("cost ratio must be positive")
+    if assumed_horizon_years <= 0.0:
+        raise ValueError("horizon must be positive")
+    if not 0.0 < assumed_service_target < 1.0:
+        raise ValueError(
+            "service target must lie strictly between 0 and 1")
+
+    def pmf(k: int, mean: float) -> float:
+        return math.exp(-mean + k * math.log(mean)
+                        - math.lgamma(k + 1))
+
+    def service(units: int, mean: float) -> float:
+        return sum(pmf(k, mean) for k in range(units + 1))
+
+    def expected_backorders(units: int, mean: float) -> float:
+        return sum((k - units) * pmf(k, mean)
+                   for k in range(units + 1, 400))
+
+    def stock_for(mean: float, target: float) -> int:
+        units = 0
+        while service(units, mean) < target:
+            units += 1
+        return units
+
+    def mean_pipeline(fraction: float) -> float:
+        return (assumed_failure_rate_per_year / 365.0
+                * ((1.0 - fraction)
+                   * assumed_repair_turnaround_days
+                   + fraction * assumed_new_unit_lead_days))
+
+    reference_stock = stock_for(
+        mean_pipeline(assumed_reference_condemnation_fraction),
+        assumed_service_target)
+    # Largest mean pipeline the reference stock still serves at
+    # target, by bisection; converted back to a fraction.
+    low, high = 0.0, mean_pipeline(1.0) * 2.0 + 10.0
+    for _ in range(80):
+        mid = (low + high) / 2.0
+        if service(reference_stock, mid) >= assumed_service_target:
+            low = mid
+        else:
+            high = mid
+    span = (assumed_new_unit_lead_days
+            - assumed_repair_turnaround_days)
+    max_fraction = (
+        (low * 365.0 / assumed_failure_rate_per_year
+         - assumed_repair_turnaround_days) / span
+        if span > 0.0 else None)
+
+    rows = {}
+    for fraction in assumed_condemnation_fractions:
+        if not 0.0 <= fraction < 1.0:
+            raise ValueError(
+                "condemnation fraction must lie in [0, 1)")
+        mean = mean_pipeline(fraction)
+        stock = stock_for(mean, assumed_service_target)
+        new_per_year = assumed_failure_rate_per_year * fraction
+        rows[f"condemnation_fraction_{fraction:g}"] = {
+            "mean_units_in_pipeline": round(mean, 6),
+            "stock_for_target": stock,
+            "stock_for_99_percent": stock_for(mean, 0.99),
+            "service_at_reference_stock": round(
+                service(reference_stock, mean), 6),
+            "expected_backorders_at_reference_stock": round(
+                expected_backorders(reference_stock, mean), 6),
+            "new_units_per_year": round(new_per_year, 6),
+            "new_units_over_horizon": round(
+                new_per_year * assumed_horizon_years, 6),
+            "mean_failure_cycles_per_unit": (
+                round(1.0 / fraction, 6) if fraction > 0.0
+                else None),
+            "annual_cost_in_repair_units": round(
+                assumed_failure_rate_per_year
+                * ((1.0 - fraction)
+                   + fraction
+                   * assumed_new_to_repair_cost_ratio), 6),
+            "years_to_drain_8_spares_without_purchases": (
+                round(8.0 / new_per_year, 6)
+                if new_per_year > 0.0 else None),
+        }
+    return {
+        "repair_condemnation": {
+            "reference_stock_units": reference_stock,
+            "max_condemnation_fraction_for_reference_stock": (
+                round(max_fraction, 6)
+                if max_fraction is not None else None),
+            "by_assumed_condemnation_fraction": rows,
+        }
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -9753,6 +9900,8 @@ def run_all() -> dict[str, object]:
             lead_time_variability_sensitivity(),
         "rotable_repair_pipeline_sensitivity":
             rotable_repair_pipeline_sensitivity(),
+        "repair_condemnation_sensitivity":
+            repair_condemnation_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

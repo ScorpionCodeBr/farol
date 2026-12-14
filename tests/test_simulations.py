@@ -100,6 +100,7 @@ from terrapnt_sim import (
     integer_spare_stock_sensitivity,
     lead_time_variability_sensitivity,
     rotable_repair_pipeline_sensitivity,
+    repair_condemnation_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4701,6 +4702,66 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rotable_repair_pipeline_sensitivity(
                 assumed_service_target=1.0)
+
+    def test_repair_condemnation_swaps_loops(self):
+        result = repair_condemnation_sensitivity()
+        block = result["repair_condemnation"]
+        by_p = block["by_assumed_condemnation_fraction"]
+        # Stock sized for assumed p of 0.05 is 9 units; it holds
+        # the assumed 95% target only up to assumed p ~0.064.
+        self.assertEqual(block["reference_stock_units"], 9)
+        self.assertAlmostEqual(
+            block["max_condemnation_fraction_for_reference_stock"],
+            0.064, places=3)
+        self.assertAlmostEqual(
+            by_p["condemnation_fraction_0.2"]
+            ["mean_units_in_pipeline"], 8.219, places=3)
+        self.assertEqual(
+            by_p["condemnation_fraction_0"]["stock_for_target"], 8)
+        self.assertEqual(
+            by_p["condemnation_fraction_0.2"]["stock_for_target"],
+            13)
+        self.assertEqual(
+            by_p["condemnation_fraction_0.4"]["stock_for_target"],
+            18)
+        # Frozen 9-unit stock: service falls to about 68.9% at
+        # assumed p of 0.20 and about 21.5% at 0.40.
+        self.assertAlmostEqual(
+            by_p["condemnation_fraction_0.2"]
+            ["service_at_reference_stock"], 0.689, places=3)
+        self.assertAlmostEqual(
+            by_p["condemnation_fraction_0.4"]
+            ["service_at_reference_stock"], 0.215, places=3)
+        self.assertAlmostEqual(
+            by_p["condemnation_fraction_0.4"]
+            ["expected_backorders_at_reference_stock"],
+            3.602, places=3)
+        # Permanent purchase stream and cost ownership.
+        self.assertAlmostEqual(
+            by_p["condemnation_fraction_0.2"]["new_units_per_year"],
+            10.0, places=6)
+        self.assertAlmostEqual(
+            by_p["condemnation_fraction_0.2"]
+            ["new_units_over_horizon"], 200.0, places=6)
+        self.assertAlmostEqual(
+            by_p["condemnation_fraction_0.2"]
+            ["mean_failure_cycles_per_unit"], 5.0, places=6)
+        self.assertAlmostEqual(
+            by_p["condemnation_fraction_0.2"]
+            ["annual_cost_in_repair_units"], 140.0, places=6)
+        self.assertAlmostEqual(
+            by_p["condemnation_fraction_0.2"]
+            ["years_to_drain_8_spares_without_purchases"],
+            0.8, places=6)
+        self.assertIsNone(
+            by_p["condemnation_fraction_0"]
+            ["mean_failure_cycles_per_unit"])
+        with self.assertRaises(ValueError):
+            repair_condemnation_sensitivity(
+                assumed_condemnation_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            repair_condemnation_sensitivity(
+                assumed_new_unit_lead_days=0.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

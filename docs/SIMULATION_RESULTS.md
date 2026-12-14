@@ -4270,3 +4270,96 @@ esperadas, e contrato de reparo sem orçamento de prazo
 gasta a prateleira em silêncio -- prazo é precificado como
 estoque, e capacidade finita de reparo, que quebra o
 resultado de só a média importar, é declarada à parte.
+
+## Repair condemnation / Condenação no reparo
+
+Exact Poisson arithmetic under stated premises, not a claim
+about any real part or repair shop. Failures are assumed
+Poisson at an assumed fleet rate; an assumed fraction p of
+failed units is condemned beyond repair and replaced by a
+new unit after an assumed procurement lead, while the rest
+return after an assumed mean repair turnaround. Thinning a
+Poisson stream keeps both streams Poisson, so units absent
+from the shelf are Poisson with assumed mean
+mu = rate/365 x ((1-p) x repair days + p x new-unit days):
+condemnation swaps the short repair loop for the long
+procurement loop. No value states any real condemnation
+rate, lead time, cost or requirement.
+
+Aritmética exata de Poisson sob premissas declaradas, não
+afirmação sobre peça ou oficina reais. As falhas são
+assumidas Poisson a uma taxa assumida da frota; uma fração
+assumida p das unidades falhas é condenada além do reparo e
+substituída por unidade nova após prazo assumido de compra,
+enquanto o restante retorna após prazo médio assumido de
+reparo. Afinar um fluxo de Poisson mantém os dois fluxos
+Poisson, logo as unidades fora da prateleira são Poisson com
+média assumida mu = taxa/365 x ((1-p) x dias de reparo
++ p x dias de compra): a condenação troca o laço curto do
+reparo pelo laço longo da compra. Nenhum valor afirma taxa
+de condenação, prazo, custo ou exigência reais.
+
+| Assumed condemned fraction p / Fração assumida condenada p | Mean units in pipeline / Unidades médias no pipeline | Stock for assumed 95% / Estoque para 95% assumidos | New units per year / Unidades novas por ano | New units in assumed 20 years / Unidades novas em 20 anos assumidos | Service of stock sized at assumed p = 0.05 / Serviço do estoque dimensionado a p assumido = 0,05 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 / 0 | about 4.11 / cerca de 4,11 | 8 units / 8 unidades | 0 / 0 | 0 / 0 | about 99.0% / cerca de 99,0% |
+| 0.05 / 0,05 | about 5.14 / cerca de 5,14 | 9 units / 9 unidades | 2.5 / 2,5 | 50 / 50 | about 96.3% / cerca de 96,3% |
+| 0.10 / 0,10 | about 6.16 / cerca de 6,16 | 10 units / 10 unidades | 5 / 5 | 100 / 100 | about 90.4% / cerca de 90,4% |
+| 0.20 / 0,20 | about 8.22 / cerca de 8,22 | 13 units / 13 unidades | 10 / 10 | 200 / 200 | about 68.9% / cerca de 68,9% |
+| 0.40 / 0,40 | about 12.33 / cerca de 12,33 | 18 units / 18 unidades | 20 / 20 | 400 / 400 | about 21.5% / cerca de 21,5% |
+
+Assumed premises behind the table: 50 failures a year,
+30-day mean repair turnaround, 180-day new-unit lead.
+A unit survives on average 1/p failure cycles -- 20/10/5/2.5
+at assumed p of 0.05/0.10/0.20/0.40 -- and at an assumed
+new-to-repair cost ratio of 10, annual cost in repair-cost
+units rises from 50 at p = 0 to about 72.5/95/140/230:
+the purchase stream, not the repair bill, owns the budget
+once p grows.
+
+Premissas assumidas por trás da tabela: 50 falhas por ano,
+prazo médio de reparo de 30 dias, prazo de compra de unidade
+nova de 180 dias. Uma unidade sobrevive em média 1/p ciclos
+de falha -- 20/10/5/2,5 com p assumido de
+0,05/0,10/0,20/0,40 -- e, com razão assumida de custo
+novo/reparo de 10, o custo anual em unidades de custo de
+reparo sobe de 50 com p = 0 para cerca de 72,5/95/140/230:
+o fluxo de compra, não a conta de reparo, passa a mandar no
+orçamento quando p cresce.
+
+Stock frozen at the 9 units sized for assumed p of 0.05
+holds the assumed 95% target only up to assumed p of about
+0.064, with about 0.80 and 3.60 expected backorders at
+assumed p of 0.20/0.40 against about 0.06 at design.
+Without a funded purchase stream the pool itself drains:
+losing an assumed 8 spares takes on average about
+3.2/1.6/0.8 years at assumed p of 0.05/0.10/0.20 -- a
+repairable fleet with no replacement budget is a countdown,
+not a stock.
+
+Estoque congelado nas 9 unidades dimensionadas para p
+assumido de 0,05 segura a meta assumida de 95% só até p
+assumido de cerca de 0,064, com cerca de 0,80 e 3,60 faltas
+esperadas com p assumido de 0,20/0,40 contra cerca de 0,06
+no projeto. Sem fluxo de compra financiado, o próprio
+estoque drena: perder 8 sobressalentes assumidos leva em
+média cerca de 3,2/1,6/0,8 anos com p assumido de
+0,05/0,10/0,20 -- frota reparável sem orçamento de reposição
+é contagem regressiva, não estoque.
+
+Reading: condemnation is priced twice, in shelf and in
+purchases. Consequences for the plan: every repairable-spare
+claim states the measured condemnation fraction per part
+class, the new-unit procurement lead against the repair
+turnaround, the funded annual purchase stream over the
+horizon, mean failure cycles per unit and the stock at the
+measured p -- a repair contract that reports turnaround but
+not condemnation hides both bills.
+
+Leitura: a condenação é cobrada duas vezes, na prateleira e
+nas compras. Consequências para o plano: toda afirmação de
+sobressalente reparável declara a fração de condenação
+medida por classe de peça, o prazo de compra da unidade nova
+contra o de reparo, o fluxo anual de compra financiado no
+horizonte, os ciclos médios de falha por unidade e o estoque
+no p medido -- contrato de reparo que reporta prazo mas não
+condenação esconde as duas contas.
