@@ -7972,6 +7972,55 @@ def device_variance_components_sensitivity(
     }
 
 
+def confidence_vs_prediction_interval_sensitivity(
+    assumed_sigma_m: float = 10.0,
+    assumed_sample_sizes: tuple[int, ...] = (10, 25, 100, 1000, 10000),
+    assumed_z: float = 1.959964,
+) -> dict[str, object]:
+    """Confidence interval for the mean is not the next user's error.
+
+    Exact normal arithmetic under stated premises, not a claim about
+    any real system: per-axis errors are assumed independent normal
+    with assumed sigma. The assumed 95% confidence interval for the
+    mean error has half-width z*sigma/sqrt(n) and shrinks without
+    bound as a pilot logs more fixes, but the prediction interval
+    for the next single fix has half-width
+    z*sigma*sqrt(1 + 1/n), which never falls below z*sigma: more
+    pilot data locates the average ever more precisely while the
+    spread the next user actually experiences stays put. Quoting
+    the confidence half-width as if it bounded an individual fix
+    therefore covers only a small fraction of fixes, falling
+    towards zero as n grows. No value states any real sigma,
+    accuracy or pilot.
+    """
+    if assumed_sigma_m <= 0:
+        raise ValueError("sigma must be positive")
+    if assumed_z <= 0:
+        raise ValueError("z must be positive")
+    rows = {}
+    for n in assumed_sample_sizes:
+        if n < 1:
+            raise ValueError("sample sizes must be at least 1")
+        ci = assumed_z * assumed_sigma_m / math.sqrt(n)
+        pi = assumed_z * assumed_sigma_m * math.sqrt(1 + 1 / n)
+        # Fraction of individual fixes inside +/- ci: the assumed
+        # normal CDF at ci/sigma, via erf.
+        coverage = math.erf(ci / assumed_sigma_m / math.sqrt(2))
+        rows[f"n_{n}"] = {
+            "assumed_sample_size": n,
+            "confidence_half_width_for_mean_m": round(ci, 6),
+            "prediction_half_width_for_next_fix_m": round(pi, 6),
+            "prediction_to_confidence_ratio": round(pi / ci, 6),
+            "individual_fix_coverage_of_confidence_interval": round(coverage, 6),
+        }
+    return {
+        "assumed_sigma_per_axis_m": assumed_sigma_m,
+        "assumed_z": assumed_z,
+        "prediction_half_width_floor_m": round(assumed_z * assumed_sigma_m, 6),
+        "by_assumed_sample_size": rows,
+    }
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -8110,6 +8159,8 @@ def run_all() -> dict[str, object]:
             systematic_bias_sensitivity(),
         "device_variance_components_sensitivity":
             device_variance_components_sensitivity(),
+        "confidence_vs_prediction_interval_sensitivity":
+            confidence_vs_prediction_interval_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

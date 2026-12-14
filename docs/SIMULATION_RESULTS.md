@@ -2668,3 +2668,64 @@ variância dentro/entre estimados e tamanho efetivo de amostra;
 orçamento de piloto compra aparelhos e sítios antes de repetições,
 e nenhuma afirmação sobre a população pode apoiar-se em contagem
 bruta de posições.
+
+## Confidence vs prediction interval / Intervalo de confiança versus predição
+
+Assumptions (assumed, not measured): per-axis errors are assumed
+independent normal with assumed sigma of 10 m, and the assumed
+95% multiplier is z = 1.959964. The confidence interval for the
+mean error has half-width z*sigma/sqrt(n); the prediction
+interval for the next single fix has half-width
+z*sigma*sqrt(1 + 1/n), which never falls below about 19.60 m.
+No value states any real sigma, accuracy or pilot.
+
+Premissas (assumidas, não medidas): erros por eixo assumidos
+normais independentes com sigma assumido de 10 m, e o
+multiplicador assumido de 95% é z = 1,959964. O intervalo de
+confiança para o erro médio tem semilargura z*sigma/sqrt(n); o
+intervalo de predição para a próxima posição individual tem
+semilargura z*sigma*sqrt(1 + 1/n), que nunca cai abaixo de
+cerca de 19,60 m. Nenhum valor afirma sigma, precisão ou
+piloto reais.
+
+| Assumed sample size / Tamanho de amostra assumido | Confidence half-width, mean / Semilargura de confiança, média | Prediction half-width, next fix / Semilargura de predição, próxima posição | Ratio / Razão | Individual fixes inside confidence interval / Posições individuais dentro do intervalo de confiança |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 6.20 m | 20.56 m | 3.32 | 46.5% |
+| 25 | 3.92 m | 19.99 m | 5.10 | 30.5% |
+| 100 | 1.96 m | 19.70 m | 10.05 | 15.5% |
+| 1000 | 0.62 m | 19.61 m | 31.64 | 4.9% |
+| 10000 | 0.20 m | 19.60 m | 100.01 | 1.6% |
+
+More pilot data locates the average ever more precisely while
+the spread the next user experiences stays put: at an assumed
+10,000 fixes the mean is known to about 0.20 m, yet the next
+fix still needs about 19.60 m. Quoting the confidence
+half-width as if it bounded an individual position covers only
+about 15.5% of fixes at an assumed n = 100 and about 1.6% at
+an assumed n = 10,000 -- the bigger the pilot, the more
+misleading that quotation becomes.
+
+Mais dados de piloto localizam a média cada vez melhor
+enquanto a dispersão que o próximo usuário vive não se move:
+com 10.000 posições assumidas a média é conhecida a cerca de
+0,20 m, mas a próxima posição ainda pede cerca de 19,60 m.
+Citar a semilargura de confiança como se limitasse uma
+posição individual cobre só cerca de 15,5% das posições com
+n assumido de 100 e cerca de 1,6% com n assumido de 10.000 —
+quanto maior o piloto, mais enganosa fica essa citação.
+
+Reading: precision of the estimate is not precision of the
+service. Consequences for the plan: every published interval
+declares whether it is a confidence interval for a mean or
+percentile estimate, or a prediction/tolerance interval for
+the next user, with n and sigma beside it; user-facing
+accuracy claims use prediction or percentile intervals, never
+the standard error of a pilot mean.
+
+Leitura: precisão da estimativa não é precisão do serviço.
+Consequências para o plano: todo intervalo publicado declara
+se é intervalo de confiança para média ou estimativa de
+percentil, ou intervalo de predição/tolerância para o próximo
+usuário, com n e sigma ao lado; afirmações de precisão para o
+usuário usam intervalos de predição ou percentis, nunca o
+erro-padrão da média de um piloto.

@@ -79,6 +79,7 @@ from terrapnt_sim import (
     anisotropic_ellipse_sensitivity,
     systematic_bias_sensitivity,
     device_variance_components_sensitivity,
+    confidence_vs_prediction_interval_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3782,6 +3783,36 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             device_variance_components_sensitivity(
                 assumed_within_device_sigma_m=0.0)
+
+
+    def test_confidence_interval_is_not_next_users_error(self):
+        result = confidence_vs_prediction_interval_sensitivity()
+        rows = result["by_assumed_sample_size"]
+        # Assumed sigma 10 m/axis, z~1.96: prediction floor ~19.60 m
+        # however large the assumed pilot grows.
+        self.assertAlmostEqual(
+            result["prediction_half_width_floor_m"], 19.59964, places=4)
+        self.assertAlmostEqual(
+            rows["n_100"]["confidence_half_width_for_mean_m"], 1.959964, places=5)
+        self.assertAlmostEqual(
+            rows["n_100"]["prediction_half_width_for_next_fix_m"], 19.697, places=2)
+        self.assertAlmostEqual(
+            rows["n_100"]["prediction_to_confidence_ratio"], 10.05, places=2)
+        # Quoted as an individual bound, the n=100 confidence
+        # interval covers only ~15.5% of fixes, ~4.9% at n=1000.
+        self.assertAlmostEqual(
+            rows["n_100"]["individual_fix_coverage_of_confidence_interval"],
+            0.1554, places=3)
+        self.assertAlmostEqual(
+            rows["n_1000"]["individual_fix_coverage_of_confidence_interval"],
+            0.0494, places=3)
+        pis = [r["prediction_half_width_for_next_fix_m"] for r in rows.values()]
+        self.assertTrue(all(p > 19.59964 for p in pis))
+        with self.assertRaises(ValueError):
+            confidence_vs_prediction_interval_sensitivity(
+                assumed_sample_sizes=(0,))
+        with self.assertRaises(ValueError):
+            confidence_vs_prediction_interval_sensitivity(assumed_sigma_m=0.0)
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):
