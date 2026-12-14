@@ -9204,6 +9204,96 @@ def spare_pooling_sensitivity(
     return {"spare_pooling_by_assumed_site_count": rows}
 
 
+def spare_obsolescence_sensitivity(
+    assumed_horizons_years: tuple[float, ...] = (5.0, 10.0, 20.0, 30.0),
+    assumed_demand_per_year: float = 1.0,
+    assumed_stock_units: int = 10,
+    assumed_sufficiency_target: float = 0.95,
+    assumed_storage_years: tuple[float, ...] = (0.0, 3.0, 7.0, 14.0),
+    assumed_mean_shelf_life_years: float = 7.0,
+    assumed_same_age_spares: int = 3,
+) -> dict[str, object]:
+    """A lifetime buy sized for mean demand runs out about half
+    the time, and a spare on the shelf is ageing too.
+
+    Exact Poisson and exponential arithmetic under stated
+    premises, not a claim about any real part. Demand for one
+    part is assumed Poisson at an assumed 1 unit per year, so
+    over an assumed horizon H the mean demand is H units and a
+    final (lifetime) buy of s units, with no replenishment
+    after production ends, suffices with probability
+    P(N <= s). Stocking the mean is a coin flip: an assumed
+    10 units over an assumed 10 years suffice only about
+    58.3% of the time (about 41.7% run out), and an assumed
+    20 over an assumed 20 years about 55.9%. Reaching an
+    assumed 95% sufficiency takes about 15 units for the
+    assumed 10 years, 28 for 20 and 39 for 30 -- the buffer
+    above the mean grows in units even as it shrinks as a
+    share. A fixed assumed stock of 10 units that looks ample
+    for an assumed 5 years (about 98.6% sufficient) is nearly
+    certain to run out over an assumed 20 years (about 98.9%
+    run-out). Separately, a stored spare is assumed to stay
+    usable with exponential survival of assumed mean shelf
+    life 7 years (batteries, capacitors, seals and firmware
+    compatibility all age on the shelf): one spare stored an
+    assumed 7 years still works with probability about
+    36.8%, and an assumed 14 years about 13.5%; even an
+    assumed 3 same-age spares, assumed independent, give at
+    least one usable only about 74.7% at 7 years and about
+    35.4% at 14. Shared storage conditions correlate that
+    ageing, so independence is a floor on the risk, not a
+    promise. No value states any real demand, horizon, shelf
+    life or requirement.
+    """
+    if assumed_demand_per_year <= 0.0:
+        raise ValueError("demand per year must be positive")
+    if assumed_stock_units < 0:
+        raise ValueError("stock units must be non-negative")
+    if not 0.0 < assumed_sufficiency_target < 1.0:
+        raise ValueError("sufficiency target must be within (0, 1)")
+    if assumed_mean_shelf_life_years <= 0.0:
+        raise ValueError("mean shelf life must be positive")
+    if assumed_same_age_spares < 1:
+        raise ValueError("same-age spares must be at least 1")
+
+    def poisson_cdf(units: int, mean: float) -> float:
+        return sum(math.exp(-mean) * mean ** k / math.factorial(k)
+                   for k in range(units + 1))
+
+    horizons = {}
+    for horizon in assumed_horizons_years:
+        if horizon <= 0.0:
+            raise ValueError("horizon must be positive")
+        mean = assumed_demand_per_year * horizon
+        target_stock = 0
+        while poisson_cdf(target_stock, mean) < assumed_sufficiency_target:
+            target_stock += 1
+        horizons[f"horizon_{horizon:g}_years"] = {
+            "mean_demand_units": round(mean, 6),
+            "sufficiency_at_assumed_stock": round(
+                poisson_cdf(assumed_stock_units, mean), 6),
+            "runout_at_assumed_stock": round(
+                1.0 - poisson_cdf(assumed_stock_units, mean), 6),
+            "stock_for_assumed_target_units": target_stock,
+            "sufficiency_at_target_stock": round(
+                poisson_cdf(target_stock, mean), 6),
+        }
+    shelf = {}
+    for years in assumed_storage_years:
+        if years < 0.0:
+            raise ValueError("storage years must be non-negative")
+        usable = math.exp(-years / assumed_mean_shelf_life_years)
+        shelf[f"stored_{years:g}_years"] = {
+            "one_spare_usable_probability": round(usable, 6),
+            "at_least_one_usable_probability": round(
+                1.0 - (1.0 - usable) ** assumed_same_age_spares, 6),
+        }
+    return {
+        "spare_obsolescence_by_assumed_horizon": horizons,
+        "spare_shelf_ageing_by_assumed_storage": shelf,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -9369,6 +9459,8 @@ def run_all() -> dict[str, object]:
         "preventive_replacement_sensitivity":
             preventive_replacement_sensitivity(),
         "spare_pooling_sensitivity": spare_pooling_sensitivity(),
+        "spare_obsolescence_sensitivity":
+            spare_obsolescence_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

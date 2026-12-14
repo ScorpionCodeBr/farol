@@ -96,6 +96,7 @@ from terrapnt_sim import (
     inspection_detection_delay_sensitivity,
     preventive_replacement_sensitivity,
     spare_pooling_sensitivity,
+    spare_obsolescence_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4495,6 +4496,53 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_demand_correlations=(1.5,))
         with self.assertRaises(ValueError):
             spare_pooling_sensitivity(assumed_site_counts=(0,))
+
+    def test_spare_obsolescence_mean_stock_is_a_coin_flip(self):
+        result = spare_obsolescence_sensitivity()
+        rows = result["spare_obsolescence_by_assumed_horizon"]
+        # Assumed demand 1/year, assumed stock 10: ample for
+        # an assumed 5 years, a coin flip at 10, nearly
+        # certain to run out by 20.
+        self.assertAlmostEqual(
+            rows["horizon_5_years"]["sufficiency_at_assumed_stock"],
+            0.9863, places=3)
+        self.assertAlmostEqual(
+            rows["horizon_10_years"]["runout_at_assumed_stock"],
+            0.4170, places=3)
+        self.assertAlmostEqual(
+            rows["horizon_20_years"]["runout_at_assumed_stock"],
+            0.9892, places=3)
+        # Assumed 95% sufficiency needs 15/28/39 units for
+        # assumed 10/20/30 years, well above the mean.
+        self.assertEqual(
+            rows["horizon_10_years"][
+                "stock_for_assumed_target_units"], 15)
+        self.assertEqual(
+            rows["horizon_20_years"][
+                "stock_for_assumed_target_units"], 28)
+        self.assertEqual(
+            rows["horizon_30_years"][
+                "stock_for_assumed_target_units"], 39)
+        # Shelf ageing: assumed mean shelf life 7 years, one
+        # spare stored 7 years works about 36.8% of the time;
+        # 3 same-age spares give at least one usable about
+        # 74.7% at 7 years and about 35.4% at 14.
+        shelf = result["spare_shelf_ageing_by_assumed_storage"]
+        self.assertAlmostEqual(
+            shelf["stored_7_years"][
+                "one_spare_usable_probability"], 0.3679, places=3)
+        self.assertAlmostEqual(
+            shelf["stored_7_years"][
+                "at_least_one_usable_probability"], 0.7474, places=3)
+        self.assertAlmostEqual(
+            shelf["stored_14_years"][
+                "at_least_one_usable_probability"], 0.3535, places=3)
+        with self.assertRaises(ValueError):
+            spare_obsolescence_sensitivity(
+                assumed_sufficiency_target=1.0)
+        with self.assertRaises(ValueError):
+            spare_obsolescence_sensitivity(
+                assumed_mean_shelf_life_years=0.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

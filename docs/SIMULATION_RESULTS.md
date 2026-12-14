@@ -3942,3 +3942,86 @@ sítio contra o local e o nível de serviço mantido fixo
 na comparação; estoque para modos de falha
 correlacionados fica local ou é dimensionado pelo número
 correlacionado, nunca pelo independente.
+
+## Spare obsolescence and shelf ageing / Obsolescência e envelhecimento de prateleira de sobressalentes
+
+Exact Poisson and exponential arithmetic under stated
+premises, not a claim about any real part. Demand for one
+part is assumed Poisson at an assumed 1 unit per year, so
+over an assumed horizon H the mean demand is H units and a
+final (lifetime) buy of s units, with no replenishment
+after production ends, suffices with probability P(N <= s).
+Separately, a stored spare is assumed to stay usable with
+exponential survival of assumed mean shelf life 7 years.
+No value states any real demand, horizon, shelf life or
+requirement.
+
+Aritmética exata de Poisson e exponencial sob premissas
+declaradas, não afirmação sobre peça real. A demanda de
+uma peça é assumida Poisson a 1 unidade assumida por ano,
+logo sobre um horizonte assumido H a demanda média é H
+unidades e uma compra final (para toda a vida) de s
+unidades, sem reposição após o fim da produção, basta com
+probabilidade P(N <= s). Separadamente, um sobressalente
+guardado é assumido utilizável com sobrevivência
+exponencial de vida de prateleira média assumida de 7
+anos. Nenhum valor afirma demanda, horizonte, vida de
+prateleira ou exigência reais.
+
+| Assumed horizon / Horizonte assumido | Mean demand / Demanda média | Sufficiency of assumed stock of 10 / Suficiência do estoque assumido de 10 | Stock for assumed 95% sufficiency / Estoque para suficiência assumida de 95% |
+| ---: | ---: | ---: | ---: |
+| 5 years / 5 anos | 5 units / 5 unidades | about 98.6% / cerca de 98,6% | 9 units / 9 unidades |
+| 10 years / 10 anos | 10 units / 10 unidades | about 58.3% / cerca de 58,3% | 15 units / 15 unidades |
+| 20 years / 20 anos | 20 units / 20 unidades | about 1.1% / cerca de 1,1% | 28 units / 28 unidades |
+| 30 years / 30 anos | 30 units / 30 unidades | about 0.0% / cerca de 0,0% | 39 units / 39 unidades |
+
+Stocking the mean is a coin flip: an assumed 10 units over
+an assumed 10 years run out about 41.7% of the time, and
+the buffer above the mean for assumed 95% sufficiency
+grows in units (5, 8 and 9 extra units at assumed 10, 20
+and 30 years) even as it shrinks as a share.
+
+Estocar a média é cara ou coroa: 10 unidades assumidas
+para 10 anos assumidos faltam cerca de 41,7% das vezes, e
+a margem acima da média para suficiência assumida de 95%
+cresce em unidades (5, 8 e 9 unidades extras a 10, 20 e
+30 anos assumidos) mesmo encolhendo como fração.
+
+| Assumed storage / Armazenamento assumido | One spare usable / Um sobressalente utilizável | At least one of assumed 3 same-age spares usable / Pelo menos um de 3 sobressalentes assumidos da mesma idade utilizável |
+| ---: | ---: | ---: |
+| 0 years / 0 anos | about 100.0% / cerca de 100,0% | about 100.0% / cerca de 100,0% |
+| 3 years / 3 anos | about 65.1% / cerca de 65,1% | about 95.8% / cerca de 95,8% |
+| 7 years / 7 anos | about 36.8% / cerca de 36,8% | about 74.7% / cerca de 74,7% |
+| 14 years / 14 anos | about 13.5% / cerca de 13,5% | about 35.4% / cerca de 35,4% |
+
+A spare also ages on the shelf -- batteries, capacitors,
+seals and firmware compatibility do not wait. Shared
+storage conditions correlate that ageing, so the assumed
+independence of same-age spares is a floor on the risk,
+not a promise.
+
+Um sobressalente também envelhece na prateleira --
+baterias, capacitores, vedações e compatibilidade de
+firmware não esperam. Condições de armazenamento
+compartilhadas correlacionam esse envelhecimento, logo a
+independência assumida de sobressalentes da mesma idade é
+piso de risco, não promessa.
+
+Reading: decades of availability are not bought once and
+forgotten on the shelf. Consequences for the plan: every
+long-term stock claim declares, per critical part, the
+support horizon and production end date, final-buy demand
+and sufficiency against that horizon, the age and shelf
+life of stored spares with rotation and periodic testing,
+and a redesign or substitution plan for when the part
+leaves production.
+
+Leitura: disponibilidade de décadas não se compra uma vez
+e se esquece na prateleira. Consequências para o plano:
+toda afirmação de estoque de longo prazo declara, por
+peça crítica, o horizonte de suporte e a data de fim de
+produção, a demanda e a suficiência da compra final
+contra esse horizonte, a idade e a vida de prateleira dos
+sobressalentes guardados com rotação e teste periódico, e
+um plano de redesenho ou substituição para quando a peça
+sair de linha.
