@@ -149,6 +149,7 @@ from terrapnt_sim import (
     insurance_coverage_sensitivity,
     dispute_resolution_sensitivity,
     subcontracting_chain_sensitivity,
+    warranty_defect_period_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7555,6 +7556,76 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             subcontracting_chain_sensitivity(
                 assumed_caps_percent=(0.0,))
+
+    def test_warranty_period_is_not_defect_free_life(self):
+        block = warranty_defect_period_sensitivity()[
+            "warranty_defect_period"]
+        caught = block["latent_defects_caught_percent"]
+        self.assertAlmostEqual(
+            caught["period_months_12"], 39.347, places=3)
+        self.assertAlmostEqual(
+            caught["period_months_24"], 63.212, places=3)
+        self.assertAlmostEqual(
+            caught["period_months_60"], 91.7915, places=3)
+        wear = block["wearout_failed_percent"]
+        self.assertAlmostEqual(
+            wear["months_24"], 14.786, places=3)
+        self.assertAlmostEqual(
+            wear["months_60"], 63.212, places=3)
+        remaining = block[
+            "period_remaining_after_start_lag_percent"]
+        self.assertAlmostEqual(
+            remaining["lag_months_6"], 75.0, places=6)
+        after = block["caught_after_start_lag_percent"]
+        self.assertAlmostEqual(
+            after["lag_months_6"], 52.763, places=3)
+        repair = block["repair_within_deadline_percent"]
+        self.assertAlmostEqual(
+            repair["deadline_days_7"], 39.347, places=3)
+        self.assertAlmostEqual(
+            repair["deadline_days_30"], 88.268, places=3)
+        expected = block["expected_repairs_per_defect"]
+        self.assertAlmostEqual(
+            expected["recurrence_0.2"], 1.25, places=6)
+        third = block["third_repair_percent"]
+        self.assertAlmostEqual(
+            third["recurrence_0.2"], 4.0, places=6)
+        fleet = block["fleet_expected_claims_100_units"]
+        self.assertAlmostEqual(
+            fleet["defect_probability_0.05"], 5.0, places=6)
+        any_claim = block[
+            "fleet_at_least_one_claim_percent"]
+        self.assertAlmostEqual(
+            any_claim["defect_probability_0.05"], 99.408,
+            places=3)
+        sd = block["fleet_claims_standard_deviation"]
+        self.assertAlmostEqual(
+            sd["defect_probability_0.05"], 2.179, places=3)
+        cap = block["claims_exceed_cap_percent"]
+        self.assertAlmostEqual(cap["cap_2"], 57.681, places=3)
+        self.assertAlmostEqual(cap["cap_5"], 8.392, places=3)
+        downtime = block["warranty_downtime_days_per_year"]
+        self.assertAlmostEqual(
+            downtime["failures_per_year_0.5"], 7.0, places=6)
+        avail = block[
+            "availability_during_warranty_percent"]
+        self.assertAlmostEqual(
+            avail["failures_per_year_2"], 92.329, places=3)
+        extension = block["extension_increment_percent"]
+        self.assertAlmostEqual(
+            extension["months_24_to_36"], 14.475, places=3)
+        effective = block["effective_cover_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 43.237, places=3)
+        with self.assertRaises(ValueError):
+            warranty_defect_period_sensitivity(
+                assumed_periods_months=(0.0,))
+        with self.assertRaises(ValueError):
+            warranty_defect_period_sensitivity(
+                assumed_recurrence_probabilities=(1.0,))
+        with self.assertRaises(ValueError):
+            warranty_defect_period_sensitivity(
+                assumed_start_lags_months=(24.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

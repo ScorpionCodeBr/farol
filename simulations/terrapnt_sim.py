@@ -15967,6 +15967,165 @@ def subcontracting_chain_sensitivity(
             for scope in assumed_scope_shares_percent},
     }}
 
+def warranty_defect_period_sensitivity(
+    assumed_periods_months: tuple[float, ...] = (
+        6.0, 12.0, 24.0, 36.0, 60.0),
+    assumed_start_lags_months: tuple[float, ...] = (
+        0.0, 3.0, 6.0, 12.0),
+    assumed_repair_deadlines_days: tuple[float, ...] = (
+        2.0, 7.0, 14.0, 30.0, 60.0),
+    assumed_recurrence_probabilities: tuple[float, ...] = (
+        0.05, 0.10, 0.20, 0.30),
+    assumed_defect_probabilities: tuple[float, ...] = (
+        0.02, 0.05, 0.10, 0.20),
+    assumed_claim_caps: tuple[int, ...] = (2, 5, 10),
+    assumed_failure_rates_per_year: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Warranty: a warranty period is not a defect-free
+    life, and a repaired defect is not an available
+    service.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real equipment or supplier. Latent
+    defects surface over time: at an assumed
+    exponential discovery mean of 24 months, an assumed
+    warranty of 6/12/24/36/60 months catches only about
+    22.120/39.347/63.212/77.687/91.792 percent of them,
+    so the rest surface after the period at the buyer's
+    cost. Wear-out is later still: an assumed Weibull
+    shape 2 and scale 60 months fails only about
+    3.921/14.786/30.232 percent by an assumed 12/24/36
+    months but about 63.212 percent by 60. The clock
+    start eats the period: an assumed start lag of
+    3/6/12 months before acceptance leaves 87.5/75/50
+    percent of an assumed 24-month period and catches
+    only about 58.314/52.763/39.347 percent of latent
+    defects. Acceptance multiplies down: nominal cover
+    times assumed within-period 63.212 percent times
+    assumed claim acceptance 0.80 times assumed
+    non-exclusion 0.90 times assumed supplier solvency
+    0.95 reads about 43.237 percent effective. Repair
+    races tolerance: an assumed exponential repair of
+    mean 14 days lands within an assumed 2/7/14/30/60
+    days only about 13.312/39.347/63.212/88.268/98.624
+    percent of the time. Recurrence compounds: at
+    assumed recurrence probability 0.20 a repair expects
+    1.25 repairs and needs a third about 4 percent of
+    the time. Fleet claims are near-certain: an assumed
+    100 units at assumed defect probability 0.05 expect
+    5 claims (standard deviation about 2.179) and see at
+    least one about 99.408 percent of the time. A claim
+    cap truncates the tail: at an assumed Poisson mean
+    of 3 claims, claims exceed an assumed cap of 2/5/10
+    about 57.681/8.392/0.029 percent of the time.
+    Warranty does not restore availability: an assumed
+    0.5 failures a year at assumed mean repair 14 days
+    still costs 7.0 downtime days a year, about 98.082
+    percent availability, and an assumed 2 a year costs
+    28.0 days, about 92.329 percent. Extension value is
+    the increment: extending an assumed 24 to 36 months
+    catches about 14.475 percent more latent defects,
+    and 36 to 60 about 14.105 percent more. No value
+    states any real defect rate, repair or supplier.
+    """
+    import math as _math
+    for w in assumed_periods_months:
+        if w <= 0.0:
+            raise ValueError("period must be > 0")
+    for lag in assumed_start_lags_months:
+        if not 0.0 <= lag < 24.0:
+            raise ValueError("start lag in [0, 24)")
+    for d in assumed_repair_deadlines_days:
+        if d < 0.0:
+            raise ValueError("repair deadline must be >= 0")
+    for p in assumed_recurrence_probabilities:
+        if not 0.0 <= p < 1.0:
+            raise ValueError("recurrence in [0, 1)")
+    for p in assumed_defect_probabilities:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("defect probability in [0, 1]")
+    for c in assumed_claim_caps:
+        if c < 0:
+            raise ValueError("claim cap must be >= 0")
+    for f in assumed_failure_rates_per_year:
+        if f < 0.0:
+            raise ValueError("failure rate must be >= 0")
+    for s in assumed_scope_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    return {"warranty_defect_period": {
+        "latent_defects_caught_percent": {
+            f"period_months_{w:g}": round(
+                100.0 * (1.0 - _math.exp(-w / 24.0)), 6)
+            for w in assumed_periods_months},
+        "wearout_failed_percent": {
+            f"months_{w:g}": round(
+                100.0 * (1.0 - _math.exp(-(w / 60.0) ** 2)), 6)
+            for w in assumed_periods_months},
+        "period_remaining_after_start_lag_percent": {
+            f"lag_months_{lag:g}": round(
+                100.0 * (24.0 - lag) / 24.0, 6)
+            for lag in assumed_start_lags_months},
+        "caught_after_start_lag_percent": {
+            f"lag_months_{lag:g}": round(
+                100.0 * (1.0 - _math.exp(
+                    -(24.0 - lag) / 24.0)), 6)
+            for lag in assumed_start_lags_months},
+        "repair_within_deadline_percent": {
+            f"deadline_days_{d:g}": round(
+                100.0 * (1.0 - _math.exp(-d / 14.0)), 6)
+            for d in assumed_repair_deadlines_days},
+        "expected_repairs_per_defect": {
+            f"recurrence_{p:g}": round(1.0 / (1.0 - p), 6)
+            for p in assumed_recurrence_probabilities},
+        "third_repair_percent": {
+            f"recurrence_{p:g}": round(100.0 * p * p, 6)
+            for p in assumed_recurrence_probabilities},
+        "fleet_expected_claims_100_units": {
+            f"defect_probability_{p:g}": round(100.0 * p, 6)
+            for p in assumed_defect_probabilities},
+        "fleet_at_least_one_claim_percent": {
+            f"defect_probability_{p:g}": round(
+                100.0 * (1.0 - (1.0 - p) ** 100), 6)
+            for p in assumed_defect_probabilities},
+        "fleet_claims_standard_deviation": {
+            f"defect_probability_{p:g}": round(
+                _math.sqrt(100.0 * p * (1.0 - p)), 6)
+            for p in assumed_defect_probabilities},
+        "claims_exceed_cap_percent": {
+            f"cap_{c}": round(100.0 * (1.0 - sum(
+                _math.exp(-3.0) * 3.0 ** k
+                / _math.factorial(k)
+                for k in range(c + 1))), 6)
+            for c in assumed_claim_caps},
+        "warranty_downtime_days_per_year": {
+            f"failures_per_year_{f:g}": round(f * 14.0, 6)
+            for f in assumed_failure_rates_per_year},
+        "availability_during_warranty_percent": {
+            f"failures_per_year_{f:g}": round(
+                100.0 * (1.0 - f * 14.0 / 365.0), 6)
+            for f in assumed_failure_rates_per_year},
+        "extension_increment_percent": {
+            "months_24_to_36": round(100.0 * (
+                _math.exp(-24.0 / 24.0)
+                - _math.exp(-36.0 / 24.0)), 6),
+            "months_36_to_60": round(100.0 * (
+                _math.exp(-36.0 / 24.0)
+                - _math.exp(-60.0 / 24.0)), 6),
+            "months_12_to_24": round(100.0 * (
+                _math.exp(-12.0 / 24.0)
+                - _math.exp(-24.0 / 24.0)), 6)},
+        "effective_cover_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * (1.0 - _math.exp(-1.0))
+                * 0.80 * 0.90 * 0.95 * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -16236,6 +16395,8 @@ def run_all() -> dict[str, object]:
             dispute_resolution_sensitivity(),
         "subcontracting_chain_sensitivity":
             subcontracting_chain_sensitivity(),
+        "warranty_defect_period_sensitivity":
+            warranty_defect_period_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

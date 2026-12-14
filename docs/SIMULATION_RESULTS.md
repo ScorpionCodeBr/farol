@@ -8500,3 +8500,94 @@ teto de fração e contagem mínima, corrida da
 substituição, consentimento de degraus não
 declarados, vão de responsabilidade na principal e
 controle efetivo, tudo declarado.
+
+## Warranty: a warranty period is not a defect-free life / Garantia: período de garantia não é vida sem defeitos
+
+Exact arithmetic on assumed premises, not a claim
+about any real equipment or supplier.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre equipamento ou fornecedor real.
+
+| Assumed period (months) / Período assumido (meses) | Latent defects caught, assumed discovery mean 24 months / Defeitos latentes capturados, descoberta média assumida de 24 meses | Wear-out failed, assumed Weibull shape 2 scale 60 months / Desgaste falhado, Weibull assumido forma 2 escala 60 meses |
+|---:|---:|---:|
+| 6 | 22.120% | 0.995% |
+| 12 | 39.347% | 3.921% |
+| 24 | 63.212% | 14.786% |
+| 36 | 77.687% | 30.232% |
+| 60 | 91.792% | 63.212% |
+
+An assumed start lag of 3/6/12 months before
+acceptance leaves 87.5/75/50 percent of an assumed
+24-month period and catches only about 58.314/
+52.763/39.347 percent of latent defects. Nominal
+cover times assumed within-period 63.212 percent
+times assumed claim acceptance 0.80 times assumed
+non-exclusion 0.90 times assumed supplier solvency
+0.95 reads about 43.237 percent effective. An
+assumed exponential repair of mean 14 days lands
+within an assumed 2/7/14/30/60 days only about
+13.312/39.347/63.212/88.268/98.624 percent of the
+time. At assumed recurrence probability 0.20, one
+defect expects 1.25 repairs and needs a third about
+4 percent of the time. An assumed 100 units at
+assumed defect probability 0.05 expect 5 claims
+(standard deviation about 2.179) and see at least
+one about 99.408 percent of the time. At an assumed
+Poisson mean of 3 claims, claims exceed an assumed
+cap of 2/5/10 about 57.681/8.392/0.029 percent of
+the time. An assumed 0.5 failures a year at assumed
+mean repair 14 days still costs 7.0 downtime days a
+year, about 98.082 percent availability, and an
+assumed 2 a year costs 28.0 days, about 92.329
+percent. Extending an assumed 24 to 36 months
+catches about 14.475 percent more latent defects,
+and 36 to 60 about 14.105 percent more.
+
+Defasagem assumida de início de 3/6/12 meses antes
+do aceite deixa 87,5/75/50% de um período assumido
+de 24 meses e captura só cerca de 58,314/52,763/
+39,347% dos defeitos latentes. Cobertura nominal
+vezes 63,212% assumidos dentro do período vezes
+aceitação assumida da reclamação de 0,80 vezes não
+exclusão assumida de 0,90 vezes solvência assumida
+do fornecedor de 0,95 lê cerca de 43,237% efetivo.
+Reparo exponencial assumido com média de 14 dias
+chega dentro de 2/7/14/30/60 dias assumidos só
+cerca de 13,312/39,347/63,212/88,268/98,624% das
+vezes. Com probabilidade assumida de recorrência de
+0,20, um defeito espera 1,25 reparos e pede um
+terceiro cerca de 4% das vezes. Cem unidades
+assumidas a probabilidade assumida de defeito de
+0,05 esperam 5 reclamações (desvio-padrão de cerca
+de 2,179) e veem pelo menos uma cerca de 99,408%
+das vezes. Com média Poisson assumida de 3
+reclamações, as reclamações excedem teto assumido
+de 2/5/10 cerca de 57,681/8,392/0,029% das vezes.
+Com 0,5 falhas assumidas por ano e reparo médio
+assumido de 14 dias, ainda custam 7,0 dias de
+indisponibilidade por ano, cerca de 98,082% de
+disponibilidade, e 2 assumidas por ano custam 28,0
+dias, cerca de 92,329%. Estender de 24 para 36
+meses assumidos captura cerca de 14,475% a mais de
+defeitos latentes, e de 36 para 60 cerca de 14,105%
+a mais.
+
+Reading: defects surface on their own clock, the
+period only catches a fraction, and repair time is
+still downtime. Consequences for the plan: period
+against discovery/wear-out, start at acceptance,
+effective cover, repair deadline with spare,
+recurrence replacement, fleet claims, claim cap,
+downtime in availability, and extension increment,
+all declared.
+
+Leitura: defeitos surgem no relógio deles, o período
+só captura uma fração e tempo de reparo continua
+indisponibilidade. Consequências para o plano:
+período contra descoberta/desgaste, início no
+aceite, cobertura efetiva, prazo de reparo com
+reserva, troca por recorrência, reclamações da
+frota, teto de reclamações, indisponibilidade na
+disponibilidade e incremento da extensão, tudo
+declarado.
