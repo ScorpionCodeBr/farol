@@ -12425,6 +12425,108 @@ def quorum_threshold_sensitivity(
 
 
 
+def delayed_action_timelock_sensitivity(
+    assumed_delays_hours: tuple[float, ...] = (
+        0.0, 1.0, 4.0, 12.0, 24.0, 72.0),
+    assumed_detection_mean_hours: float = 2.0,
+    assumed_veto_success_given_detection: float = 0.9,
+    assumed_emergency_deadline_mean_hours: float = 6.0,
+) -> dict[str, object]:
+    """Delayed action: a time-lock buys a veto window.
+
+    Exact exponential arithmetic on assumed premises,
+    not a claim about any real operation, alert or
+    authority. A sensitive action (changing signing
+    keys, assistance-data configuration, authority
+    itself) that only takes effect after an assumed
+    delay D gives defenders D hours to notice and
+    veto it, but legitimate emergency action pays the
+    same D. With assumed exponential detection of mean
+    2 hours, detection before the delay expires is
+    1-exp(-D/2): about 39.347/86.466/99.752 percent at
+    assumed delays of 1/4/12 hours, so 90 percent
+    detection needs about 4.605 assumed hours and 99
+    percent about 9.210. Detection is not blocking:
+    at assumed veto success 0.9 given detection, the
+    blocked share caps at 90 percent however long the
+    delay, about 77.820 percent at an assumed 4 hours
+    and about 89.777 at 12, leaving a floor near 10
+    percent that no delay removes. The legitimate
+    side pays in deadlines: with an assumed
+    exponential emergency deadline of mean 6 hours,
+    the chance the deadline still allows an assumed
+    delay is exp(-D/6), about 84.648/51.342/13.534/
+    1.832 percent at assumed 1/4/12/24 hours -- a
+    day-long lock is a near-certain miss for that
+    emergency class, so classes need different delays
+    or a separately governed break-glass path.
+    Detection speed dominates delay length: at an
+    assumed 24-hour delay, assumed detection means of
+    0.5/2/8/24 hours block about 90/90/85.519/56.891
+    percent. Serialisation is load-bearing: if only
+    one sensitive action can be pending at a time, an
+    attacker retrying after each veto faces expected
+    calendar time D/(1-blocked), about 18.034 assumed
+    hours at an assumed 4-hour delay and about
+    239.987 at 24; parallel pending actions defeat
+    that multiplication. A silent delay buys nothing:
+    the pending action must be visible, alerted and
+    vetoable, or the lock is only latency. No value
+    states any real detection, veto or deadline rate.
+    """
+    from math import exp, log
+
+    tau = assumed_detection_mean_hours
+    if tau <= 0:
+        raise ValueError("detection mean must be positive")
+    veto = assumed_veto_success_given_detection
+    if not 0.0 <= veto <= 1.0:
+        raise ValueError("veto success must be in [0, 1]")
+    deadline = assumed_emergency_deadline_mean_hours
+    if deadline <= 0:
+        raise ValueError("deadline mean must be positive")
+    by_delay = {}
+    for delay in assumed_delays_hours:
+        if delay < 0:
+            raise ValueError("delay must not be negative")
+        detected = 1.0 - exp(-delay / tau)
+        blocked = veto * detected
+        by_delay[f"{delay:g}_h"] = {
+            "detected_before_effect_percent": round(
+                100.0 * detected, 6),
+            "blocked_percent": round(100.0 * blocked, 6),
+            "attacker_succeeds_percent": round(
+                100.0 * (1.0 - blocked), 6),
+            "emergency_still_in_time_percent": round(
+                100.0 * exp(-delay / deadline), 6),
+            "expected_serial_attacker_calendar_hours":
+                round(delay / (1.0 - blocked), 6)
+                if blocked < 1.0 else None,
+        }
+    by_detection_mean = {}
+    for mean in (0.5, 2.0, 8.0, 24.0):
+        by_detection_mean[f"{mean:g}_h"] = round(
+            100.0 * veto * (1.0 - exp(-24.0 / mean)), 6)
+    by_deadline_mean = {}
+    for mean in (1.0, 6.0, 24.0, 72.0):
+        by_deadline_mean[f"{mean:g}_h"] = round(
+            100.0 * exp(-24.0 / mean), 6)
+    return {"delayed_action_timelock": {
+        "assumed_detection_mean_hours": tau,
+        "assumed_veto_success_given_detection": veto,
+        "assumed_emergency_deadline_mean_hours": deadline,
+        "by_assumed_delay": by_delay,
+        "delay_hours_for_90_percent_detection": round(
+            -tau * log(0.1), 6),
+        "delay_hours_for_99_percent_detection": round(
+            -tau * log(0.01), 6),
+        "blocked_percent_at_assumed_24h_by_detection_mean":
+            by_detection_mean,
+        "emergency_in_time_percent_at_assumed_24h_by_"
+        "deadline_mean": by_deadline_mean,
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -12647,6 +12749,8 @@ def run_all() -> dict[str, object]:
             audit_log_anchor_window_sensitivity(),
         "quorum_threshold_sensitivity":
             quorum_threshold_sensitivity(),
+        "delayed_action_timelock_sensitivity":
+            delayed_action_timelock_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

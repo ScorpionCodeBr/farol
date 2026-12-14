@@ -6600,3 +6600,68 @@ assumidas ou medidas, as duas caudas, tempo
 esperado de reunião e independência dos
 detentores; autoridade de emergência pede
 orçamento de tempo de resposta, não só limiar.
+
+## Delayed action: a time-lock buys a veto window / Ação atrasada: uma trava temporal compra uma janela de veto
+
+Exact exponential arithmetic on assumed premises,
+not a claim about any real operation, alert or
+authority. A sensitive action that only takes
+effect after an assumed delay D gives defenders D
+hours to notice and veto it, but legitimate
+emergency action pays the same D.
+
+Aritmética exponencial exata sobre premissas
+assumidas, sem afirmar nada sobre operação, alerta
+ou autoridade reais. Uma ação sensível que só
+produz efeito após um atraso assumido D dá aos
+defensores D horas para perceber e vetar, mas a
+ação legítima de emergência paga o mesmo D.
+
+| Assumed delay (h) / Atraso assumido (h) | Detected before effect (assumed detection mean 2 h) / Detectado antes do efeito (média de detecção assumida de 2 h) | Blocked (assumed veto success 0.9) / Bloqueado (sucesso de veto assumido de 0,9) | Emergency still in time (assumed deadline mean 6 h) / Emergência ainda dentro do prazo (média de prazo assumida de 6 h) | Expected serial attacker calendar (h) / Calendário serial esperado do atacante (h) |
+|---:|---:|---:|---:|---:|
+| 0 | about 0% | about 0% | about 100% | about 0 |
+| 1 | about 39.347% | about 35.412% | about 84.648% | about 1.55 |
+| 4 | about 86.466% | about 77.820% | about 51.342% | about 18.034 |
+| 12 | about 99.752% | about 89.777% | about 13.534% | about 117.38 |
+| 24 | about 99.999% | about 89.999% | about 1.832% | about 239.987 |
+| 72 | about 100% | about 90% | about 0.001% | about 720 |
+
+Detection is not blocking: the blocked share caps
+at the assumed veto success, leaving a floor near
+10 percent that no delay removes. A day-long lock
+is a near-certain miss for the assumed emergency
+class. At an assumed 24-hour delay, assumed
+detection means of 0.5/2/8/24 hours block about
+90/90/85.519/56.891 percent: alerting quality is
+bought before delay length.
+
+Detectar não é bloquear: a parcela bloqueada
+limita-se ao sucesso de veto assumido, deixando um
+piso perto de 10% que nenhum atraso remove. Uma
+trava de um dia é perda quase certa para a classe
+de emergência assumida. Com atraso assumido de 24
+horas, médias de detecção assumidas de 0,5/2/8/24
+horas bloqueiam cerca de 90/90/85,519/56,891%:
+compra-se qualidade de alerta antes de comprimento
+de atraso.
+
+Reading: a time-lock is a veto window, not a wall.
+Consequences for the plan: every delayed-action
+claim states delay by action class, assumed or
+measured detection mean and veto success, blocked
+share and its floor, emergency in-time share by
+class, pending-action serialisation, and the
+break-glass path; the pending action must be
+visible, alerted and vetoable, or the lock is only
+latency.
+
+Leitura: trava temporal é janela de veto, não
+muro. Consequências para o plano: toda afirmação
+de ação atrasada declara atraso por classe de
+ação, média de detecção e sucesso de veto
+assumidos ou medidos, parcela bloqueada e seu
+piso, parcela de emergência dentro do prazo por
+classe, serialização das ações pendentes e o
+caminho de emergência; a ação pendente precisa ser
+visível, alertada e vetável, ou a trava é só
+latência.

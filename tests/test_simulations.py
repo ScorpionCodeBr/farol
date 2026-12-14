@@ -126,6 +126,7 @@ from terrapnt_sim import (
     shared_key_blast_radius_sensitivity,
     audit_log_anchor_window_sensitivity,
     quorum_threshold_sensitivity,
+    delayed_action_timelock_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6276,6 +6277,70 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             quorum_threshold_sensitivity(
                 assumed_response_mean_hours=0.0)
+
+    def test_delayed_action_timelock_buys_veto_window(self):
+        block = delayed_action_timelock_sensitivity()[
+            "delayed_action_timelock"]
+        by_delay = block["by_assumed_delay"]
+        # Detection rises with delay; blocking caps at
+        # the assumed veto success; emergency in-time
+        # falls with the same delay.
+        for key, detected, blocked, in_time in (
+                ("0_h", 0.0, 0.0, 100.0),
+                ("1_h", 39.346934, 35.412241, 84.648172),
+                ("4_h", 86.466472, 77.819825, 51.341712),
+                ("12_h", 99.752125, 89.776912, 13.533528),
+                ("24_h", 99.999386, 89.999447, 1.831564)):
+            self.assertAlmostEqual(
+                by_delay[key][
+                    "detected_before_effect_percent"],
+                detected, places=6)
+            self.assertAlmostEqual(
+                by_delay[key]["blocked_percent"],
+                blocked, places=6)
+            self.assertAlmostEqual(
+                by_delay[key][
+                    "emergency_still_in_time_percent"],
+                in_time, places=6)
+        # No delay removes the veto-failure floor.
+        self.assertAlmostEqual(
+            by_delay["72_h"]["attacker_succeeds_percent"],
+            10.0, places=6)
+        self.assertAlmostEqual(
+            block["delay_hours_for_90_percent_detection"],
+            4.60517, places=6)
+        self.assertAlmostEqual(
+            block["delay_hours_for_99_percent_detection"],
+            9.21034, places=6)
+        # Serialised retries multiply calendar time.
+        self.assertAlmostEqual(
+            by_delay["4_h"][
+                "expected_serial_attacker_calendar_hours"],
+            18.034122, places=6)
+        self.assertAlmostEqual(
+            by_delay["24_h"][
+                "expected_serial_attacker_calendar_hours"],
+            239.986729, places=6)
+        # Detection speed dominates delay length.
+        by_mean = block[
+            "blocked_percent_at_assumed_24h_by_"
+            "detection_mean"]
+        self.assertAlmostEqual(by_mean["8_h"], 85.519164,
+                               places=6)
+        self.assertAlmostEqual(by_mean["24_h"], 56.89085,
+                               places=6)
+        with self.assertRaises(ValueError):
+            delayed_action_timelock_sensitivity(
+                assumed_delays_hours=(-1.0,))
+        with self.assertRaises(ValueError):
+            delayed_action_timelock_sensitivity(
+                assumed_detection_mean_hours=0.0)
+        with self.assertRaises(ValueError):
+            delayed_action_timelock_sensitivity(
+                assumed_veto_success_given_detection=1.1)
+        with self.assertRaises(ValueError):
+            delayed_action_timelock_sensitivity(
+                assumed_emergency_deadline_mean_hours=0.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
