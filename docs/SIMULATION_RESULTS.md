@@ -6810,3 +6810,69 @@ amostra contra a menor taxa de defeito que precisa
 pegar, probabilidade de detecção nessa taxa,
 limite superior do zero encontrado e como o
 sorteio foi mantido imprevisível.
+
+## Segregation of duties: maker-checker is a team-size claim / Segregação de funções: quem faz e quem confere é afirmação sobre tamanho de equipe
+
+Exact arithmetic on assumed premises, not a claim
+about any real team or dishonesty rate. Maker and
+checker drawn independently from an assumed team
+of N coincide with probability 1/N; enforced
+distinctness moves the risk to colluding pairs.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre equipe ou taxa de desonestidade
+reais. Quem faz e quem confere sorteados
+independentemente de equipe assumida de N coincidem
+com probabilidade 1/N; distinção imposta move o
+risco para pares em conluio.
+
+| Assumed team N / Equipe assumida N | Self-approval if drawn independently / Autoaprovação se sorteio independente | Pairs C(N, 2) / Pares C(N, 2) | At least two dishonest, assumed p = 1% / Pelo menos dois desonestos, p assumido de 1% | At least two dishonest, assumed p = 5% / Pelo menos dois desonestos, p assumido de 5% | No eligible checker, assumed 20% unavailable / Sem conferente elegível, 20% de indisponibilidade assumida |
+|---:|---:|---:|---:|---:|---:|
+| 2 | about 50% | 1 | about 0.010% | about 0.250% | about 20% |
+| 3 | about 33.333% | 3 | about 0.030% | about 0.725% | about 4% |
+| 5 | about 20% | 10 | about 0.098% | about 2.259% | about 0.16% |
+| 10 | about 10% | 45 | about 0.427% | about 8.614% | about 0.000051% |
+| 20 | about 5% | 190 | about 1.686% | about 26.416% | about 0% |
+| 50 | about 2% | 1,225 | about 8.944% | about 72.057% | about 0% |
+
+A checker the maker can choose is self-approval
+by proxy at 100 percent. Random assignment among
+the other N-1 members gives a specific colluding
+partner probability 1/(N-1) per action, expected
+wait N-1 actions; over an assumed 50 actions the
+pair meets with probability about 99.723 percent
+at assumed N = 10 and about 93.302 percent at
+assumed N = 20. Rotation makes pairing
+unchoosable, never impossible; fixed pairs hand
+a colluding pair every action.
+
+Conferente que quem faz pode escolher é
+autoaprovação por procuração a 100%. Atribuição
+aleatória entre os outros N-1 membros dá
+probabilidade 1/(N-1) por ação a um parceiro
+específico de conluio, espera esperada de N-1
+ações; em 50 ações assumidas o par se encontra
+com probabilidade de cerca de 99,723% com N
+assumido de 10 e cerca de 93,302% com N assumido
+de 20. Rotação torna o pareamento inescolhível,
+nunca impossível; pares fixos entregam toda ação
+a um par em conluio.
+
+Reading: team size trades self-approval and
+no-checker pressure against colluding-pair
+assembly; it is not a monotonic safety dial.
+Consequences for the plan: distinctness enforced
+by the system, checker assigned randomly and
+never chosen by the maker, pair-frequency
+monitoring, and minimum team size set by the
+tolerable no-eligible-checker rate.
+
+Leitura: tamanho de equipe troca autoaprovação e
+pressão de sem-conferente por montagem de par em
+conluio; não é botão de segurança monotônico.
+Consequências para o plano: distinção imposta
+pelo sistema, conferente atribuído aleatoriamente
+e nunca escolhido por quem faz, monitoramento de
+frequência de pares e tamanho mínimo de equipe
+definido pela taxa tolerável de
+sem-conferente-elegível.

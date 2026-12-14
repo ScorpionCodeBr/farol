@@ -129,6 +129,7 @@ from terrapnt_sim import (
     delayed_action_timelock_sensitivity,
     break_glass_exception_sensitivity,
     audit_sampling_sensitivity,
+    segregation_of_duties_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6438,6 +6439,50 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit_sampling_sensitivity(
                 assumed_detection_target=1.0)
+
+    def test_segregation_of_duties_is_team_size_claim(self):
+        block = segregation_of_duties_sensitivity()[
+            "segregation_of_duties"]
+        self_appr = block[
+            "self_approval_percent_if_drawn_independently"]
+        self.assertAlmostEqual(self_appr["team_2"], 50.0,
+                               places=6)
+        self.assertAlmostEqual(self_appr["team_5"], 20.0,
+                               places=6)
+        self.assertAlmostEqual(self_appr["team_20"], 5.0,
+                               places=6)
+        pairs = block["pair_count_by_assumed_team_size"]
+        self.assertEqual(pairs["team_10"], 45)
+        self.assertEqual(pairs["team_50"], 1225)
+        two = block["at_least_two_dishonest_percent"]
+        self.assertAlmostEqual(two["0.01"]["team_20"], 1.686,
+                               places=3)
+        self.assertAlmostEqual(two["0.05"]["team_50"], 72.057,
+                               places=3)
+        self.assertAlmostEqual(two["0.01"]["team_2"], 0.010,
+                               places=3)
+        meets = block["colluding_partner_meets_percent"]
+        self.assertAlmostEqual(meets["team_10"]["actions_50"],
+                               99.723, places=3)
+        self.assertAlmostEqual(meets["team_20"]["actions_50"],
+                               93.302, places=3)
+        self.assertEqual(block[
+            "expected_actions_to_colluding_pairing"]["team_10"],
+            9)
+        none_left = block["no_eligible_checker_percent"]
+        self.assertAlmostEqual(none_left["team_2"], 20.0,
+                               places=6)
+        self.assertAlmostEqual(none_left["team_5"], 0.16,
+                               places=6)
+        with self.assertRaises(ValueError):
+            segregation_of_duties_sensitivity(
+                assumed_team_sizes=(1,))
+        with self.assertRaises(ValueError):
+            segregation_of_duties_sensitivity(
+                assumed_dishonest_rates=(1.5,))
+        with self.assertRaises(ValueError):
+            segregation_of_duties_sensitivity(
+                assumed_unavailable_rate=-0.1)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

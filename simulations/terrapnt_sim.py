@@ -12750,6 +12750,96 @@ def audit_sampling_sensitivity(
             ceil(assumed_detection_target * n_pop),
     }}
 
+def segregation_of_duties_sensitivity(
+    assumed_team_sizes: tuple[int, ...] = (2, 3, 5, 10, 20, 50),
+    assumed_dishonest_rates: tuple[float, ...] = (
+        0.005, 0.01, 0.02, 0.05),
+    assumed_action_counts: tuple[int, ...] = (10, 50, 100),
+    assumed_unavailable_rate: float = 0.20,
+) -> dict[str, object]:
+    """Segregation of duties: maker-checker is a team-size claim.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real team or dishonesty rate. If maker
+    and checker were drawn independently from an
+    assumed team of N, they coincide with probability
+    1/N -- about 50/33.333/20/10/5/2 percent at
+    assumed N = 2/3/5/10/20/50 -- so a rule written
+    on paper but not enforced by the system fails at
+    that rate whenever assignment is careless, and a
+    checker the maker can choose is self-approval by
+    proxy at 100 percent. Enforced distinctness moves
+    the risk to collusion: the assumed team holds
+    C(N, 2) pairs, 1/3/10/45/190/1,225 at the same
+    sizes, and if each member were independently
+    dishonest at assumed rate p, the chance the team
+    contains at least two is 1 - (1-p)^N - Np(1-p)^(N-1):
+    at assumed p = 1 percent about 0.010/0.030/0.098/
+    0.427/1.686/8.944 percent, at assumed p = 5
+    percent about 0.250/0.725/2.259/8.614/26.416/
+    72.057 percent -- the larger team that dilutes
+    self-approval also assembles a colluding pair
+    more surely. Random checker assignment among the
+    other N-1 members gives a specific colluding
+    partner probability 1/(N-1) per action and an
+    expected wait of N-1 actions, so over an assumed
+    50 actions the pair meets with probability about
+    100/93.302 percent at assumed N = 5/20 and about
+    99.723 percent at assumed N = 10: rotation makes
+    pairing unchoosable, never impossible, and fixed
+    pairs hand a colluding pair every action.
+    Smallness charges availability: with assumed
+    unavailable rate 20 percent per member, no
+    eligible checker exists with probability
+    0.20^(N-1), about 20/4/0.16 percent at assumed
+    N = 2/3/5, which is exactly the pressure that
+    invents break-glass exceptions. No value states
+    any real team, rate or incident.
+    """
+    from math import comb
+    if not 0.0 <= assumed_unavailable_rate <= 1.0:
+        raise ValueError("unavailable rate must be in [0, 1]")
+    for n_team in assumed_team_sizes:
+        if n_team < 2:
+            raise ValueError("team size must be at least 2")
+    for p in assumed_dishonest_rates:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("dishonest rate must be in [0, 1]")
+    for m in assumed_action_counts:
+        if m < 0:
+            raise ValueError("action count must be nonnegative")
+
+    def at_least_two(n_team: int, p: float) -> float:
+        return 100.0 * (1.0 - (1.0 - p) ** n_team
+                        - n_team * p * (1.0 - p) ** (n_team - 1))
+
+    return {"segregation_of_duties": {
+        "self_approval_percent_if_drawn_independently": {
+            f"team_{n}": round(100.0 / n, 6)
+            for n in assumed_team_sizes},
+        "pair_count_by_assumed_team_size": {
+            f"team_{n}": comb(n, 2)
+            for n in assumed_team_sizes},
+        "at_least_two_dishonest_percent": {
+            f"{p:g}": {
+                f"team_{n}": round(at_least_two(n, p), 6)
+                for n in assumed_team_sizes}
+            for p in assumed_dishonest_rates},
+        "colluding_partner_meets_percent": {
+            f"team_{n}": {
+                f"actions_{m}": round(100.0 * (
+                    1.0 - (1.0 - 1.0 / (n - 1)) ** m), 6)
+                for m in assumed_action_counts}
+            for n in assumed_team_sizes if n > 2},
+        "expected_actions_to_colluding_pairing": {
+            f"team_{n}": n - 1
+            for n in assumed_team_sizes if n > 2},
+        "no_eligible_checker_percent": {
+            f"team_{n}": round(100.0
+                               * assumed_unavailable_rate ** (n - 1), 6)
+            for n in assumed_team_sizes},
+    }}
+
 
 
 def run_all() -> dict[str, object]:
@@ -12980,6 +13070,8 @@ def run_all() -> dict[str, object]:
             break_glass_exception_sensitivity(),
         "audit_sampling_sensitivity":
             audit_sampling_sensitivity(),
+        "segregation_of_duties_sensitivity":
+            segregation_of_duties_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
