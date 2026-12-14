@@ -7258,6 +7258,93 @@ def conditional_accuracy_sensitivity(
             round(0.8 / rayleigh_cdf(assumed_target_radius_m), 6),
     }
 
+def stratified_aggregation_sensitivity(
+    assumed_rates: dict[str, dict[str, float]] | None = None,
+    assumed_counts: dict[str, dict[str, int]] | None = None,
+    assumed_mean_errors_m: dict[str, dict[str, float]] | None = None,
+    assumed_standard_weights: dict[str, float] | None = None,
+) -> dict[str, object]:
+    """Stratified aggregation: pooling can reverse the winner.
+
+    Exact arithmetic under stated premises, not a claim about any
+    real layer (Simpson reversal): layer A beats layer B in every
+    assumed stratum -- assumed success within target of 0.95 vs
+    0.90 in the easy stratum and 0.60 vs 0.50 in the hard one --
+    yet loses pooled, because its assumed sample is mostly hard
+    (100 easy / 900 hard attempts) while B's is mostly easy
+    (900 / 100). Pooled success is about 0.635 for A against
+    about 0.860 for B, and pooled assumed mean error about 37.0 m
+    against about 15.3 m, although A is better in each stratum.
+    Standardising both to the same assumed 50/50 stratum weights
+    restores A (about 0.775 vs 0.700); with any common mix A leads
+    by 0.05--0.10. A would need an assumed easy share above about
+    0.743 just to tie B's pooled figure. No value states any real
+    rate, count or error.
+    """
+    rates = assumed_rates or {
+        "layer_a": {"easy": 0.95, "hard": 0.60},
+        "layer_b": {"easy": 0.90, "hard": 0.50},
+    }
+    counts = assumed_counts or {
+        "layer_a": {"easy": 100, "hard": 900},
+        "layer_b": {"easy": 900, "hard": 100},
+    }
+    means = assumed_mean_errors_m or {
+        "layer_a": {"easy": 10.0, "hard": 40.0},
+        "layer_b": {"easy": 12.0, "hard": 45.0},
+    }
+    weights = assumed_standard_weights or {"easy": 0.5, "hard": 0.5}
+    if set(rates) != set(counts) or set(rates) != set(means):
+        raise ValueError("layers must match across inputs")
+    if abs(sum(weights.values()) - 1.0) > 1e-9 or any(
+            w < 0 for w in weights.values()):
+        raise ValueError("standard weights must sum to 1")
+    layers = {}
+    for layer, strata in rates.items():
+        if set(strata) != set(weights):
+            raise ValueError("strata must match standard weights")
+        total = sum(counts[layer].values())
+        if total <= 0 or any(n < 0 for n in counts[layer].values()):
+            raise ValueError("counts must be non-negative, total > 0")
+        if any(not 0 <= r <= 1 for r in strata.values()):
+            raise ValueError("rates must be in [0, 1]")
+        layers[layer] = {
+            "assumed_counts": dict(counts[layer]),
+            "assumed_rates": dict(strata),
+            "assumed_mean_errors_m": dict(means[layer]),
+            "pooled_success_rate": round(
+                sum(counts[layer][k] * strata[k] for k in strata)
+                / total, 6),
+            "pooled_mean_error_m": round(
+                sum(counts[layer][k] * means[layer][k]
+                    for k in strata) / total, 6),
+            "standardised_success_rate": round(
+                sum(weights[k] * strata[k] for k in strata), 6),
+            "standardised_mean_error_m": round(
+                sum(weights[k] * means[layer][k] for k in strata), 6),
+        }
+    a, b = layers["layer_a"], layers["layer_b"]
+    # Easy share layer A would need to tie B pooled, holding its
+    # assumed stratum rates: r_hard + w*(r_easy-r_hard) = pooled_b.
+    spread = rates["layer_a"]["easy"] - rates["layer_a"]["hard"]
+    tie_share = ((b["pooled_success_rate"]
+                  - rates["layer_a"]["hard"]) / spread
+                 if spread else None)
+    return {
+        "assumed_standard_weights": dict(weights),
+        "layers": layers,
+        "a_better_in_every_stratum": all(
+            rates["layer_a"][k] > rates["layer_b"][k]
+            for k in weights),
+        "a_worse_pooled": (
+            a["pooled_success_rate"] < b["pooled_success_rate"]),
+        "standardised_advantage_a": round(
+            a["standardised_success_rate"]
+            - b["standardised_success_rate"], 6),
+        "easy_share_a_needs_to_tie_pooled_b": (
+            round(tie_share, 6) if tie_share is not None else None),
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -7377,6 +7464,8 @@ def run_all() -> dict[str, object]:
             radial_error_metric_sensitivity(),
         "conditional_accuracy_sensitivity":
             conditional_accuracy_sensitivity(),
+        "stratified_aggregation_sensitivity":
+            stratified_aggregation_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

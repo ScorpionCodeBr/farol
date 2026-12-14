@@ -2047,3 +2047,26 @@ O P80 condicional nunca se move quando a taxa assumida de obtenção cai — cer
 Reading: accuracy and availability are one service figure, not two independent headlines, and the denominator decides which layer wins. Consequences for the plan: every percentile declares whether its denominator is all attempts or successful fixes only; fix rate per stratum is published beside each percentile; the plan target is read as unconditional over declared attempts; and the pilot keeps no-fix attempts in the sample with their stratum and cause, never discarding them before the percentile.
 
 Leitura: precisão e disponibilidade são um número de serviço só, não duas manchetes independentes, e o denominador decide qual camada vence. Consequências para o plano: todo percentil declara se o denominador é todas as tentativas ou só posições obtidas; a taxa de obtenção por estrato é publicada junto de cada percentil; a meta do plano é lida como incondicional sobre tentativas declaradas; e o piloto mantém tentativas sem posição na amostra, com estrato e causa, nunca as descartando antes do percentil.
+
+## Stratified aggregation / Agregação estratificada
+
+Exact arithmetic under stated premises, not a claim about any real layer: layer A beats layer B in every assumed stratum (success within target 95% vs 90% easy, 60% vs 50% hard; assumed mean error 10 m vs 12 m easy, 40 m vs 45 m hard), but the assumed samples have opposite mixes -- A: 100 easy / 900 hard attempts; B: 900 easy / 100 hard. No value states any real rate, count or error.
+
+Aritmética exata sob premissas declaradas, não afirmação sobre camada real alguma: a camada A vence a camada B em todo estrato assumido (sucesso dentro da meta de 95% contra 90% no fácil, 60% contra 50% no difícil; erro médio assumido de 10 m contra 12 m no fácil, 40 m contra 45 m no difícil), mas as amostras assumidas têm misturas opostas — A: 100 tentativas fáceis / 900 difíceis; B: 900 fáceis / 100 difíceis. Nenhum valor afirma taxa, contagem ou erro reais.
+
+| Figure / Número | Layer A / Camada A | Layer B / Camada B |
+|---|---:|---:|
+| Easy stratum success / Sucesso no estrato fácil | 95.0% / 95,0% | 90.0% / 90,0% |
+| Hard stratum success / Sucesso no estrato difícil | 60.0% / 60,0% | 50.0% / 50,0% |
+| Pooled success / Sucesso agrupado | 63.5% / 63,5% | 86.0% / 86,0% |
+| Pooled assumed mean error / Erro médio assumido agrupado | 37.0 m / 37,0 m | 15.3 m / 15,3 m |
+| Standardised success (assumed 50/50) / Sucesso padronizado (50/50 assumido) | 77.5% / 77,5% | 70.0% / 70,0% |
+| Standardised assumed mean error / Erro médio assumido padronizado | 25.0 m / 25,0 m | 28.5 m / 28,5 m |
+
+A wins every stratum yet loses pooled by about 22.5 percentage points, because pooling weights each stratum by how much of it each layer happened to measure. Under any common mix A leads by 5 to 10 percentage points, and at assumed 50/50 weights by about 7.5 points; A would need an assumed easy share above about 74.3% merely to tie B's pooled figure, without improving anywhere. A pilot that oversamples easy capitals for one layer and hard peripheries or rural areas for another manufactures its winner before any radio is switched on.
+
+A vence todo estrato e ainda assim perde o agrupado por cerca de 22,5 pontos percentuais, porque agrupar pesa cada estrato pelo quanto dele cada camada por acaso mediu. Sob qualquer mistura comum A lidera por 5 a 10 pontos percentuais, e a pesos assumidos de 50/50 por cerca de 7,5 pontos; A precisaria de participação assumida do estrato fácil acima de cerca de 74,3% só para empatar o agrupado de B, sem melhorar em lugar algum. Piloto que sobreamostra capitais fáceis para uma camada e periferias ou áreas rurais difíceis para outra fabrica o vencedor antes de qualquer rádio ser ligado.
+
+Reading: a pooled national figure is a statement about the sample mix as much as about the layer. Consequences for the plan: every pilot result publishes rate, count and percentiles per stratum; any pooled figure declares its weights; layers are compared under pre-registered common weights (population, territory or operations, declared); and changing the mix between rounds is reported as a mix change, never as performance change.
+
+Leitura: número nacional agrupado é afirmação sobre a mistura da amostra tanto quanto sobre a camada. Consequências para o plano: todo resultado de piloto publica taxa, contagem e percentis por estrato; todo número agrupado declara seus pesos; camadas são comparadas sob pesos comuns pré-registrados (população, território ou operação, declarados); e mudar a mistura entre rodadas é reportado como mudança de mistura, nunca como mudança de desempenho.

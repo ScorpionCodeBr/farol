@@ -68,6 +68,7 @@ from terrapnt_sim import (
     antenna_lever_arm_sensitivity,
     radial_error_metric_sensitivity,
     conditional_accuracy_sensitivity,
+    stratified_aggregation_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3404,6 +3405,34 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             conditional_accuracy_sensitivity(
                 assumed_fix_probabilities=(0.0,))
+
+
+    def test_stratified_aggregation_pooling_reverses_winner(self):
+        result = stratified_aggregation_sensitivity()
+        a = result["layers"]["layer_a"]
+        b = result["layers"]["layer_b"]
+        # A wins every assumed stratum, loses pooled: its sample
+        # is mostly the hard stratum, B's mostly the easy one.
+        self.assertTrue(result["a_better_in_every_stratum"])
+        self.assertTrue(result["a_worse_pooled"])
+        self.assertAlmostEqual(a["pooled_success_rate"], 0.635)
+        self.assertAlmostEqual(b["pooled_success_rate"], 0.86)
+        self.assertAlmostEqual(a["pooled_mean_error_m"], 37.0)
+        self.assertAlmostEqual(b["pooled_mean_error_m"], 15.3)
+        # Common assumed 50/50 weights restore A.
+        self.assertAlmostEqual(
+            a["standardised_success_rate"], 0.775)
+        self.assertAlmostEqual(
+            b["standardised_success_rate"], 0.70)
+        self.assertAlmostEqual(
+            result["standardised_advantage_a"], 0.075)
+        self.assertAlmostEqual(
+            result["easy_share_a_needs_to_tie_pooled_b"],
+            0.742857, places=6)
+        with self.assertRaises(ValueError):
+            stratified_aggregation_sensitivity(
+                assumed_standard_weights={"easy": 0.9,
+                                          "hard": 0.9})
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
