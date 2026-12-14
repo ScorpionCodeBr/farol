@@ -13968,6 +13968,181 @@ def advance_payment_exposure_sensitivity(
     }}
 
 
+def price_indexation_mismatch_sensitivity(
+    assumed_cost_shares: tuple[float, ...] = (
+        0.80, 0.90, 0.95),
+    assumed_cost_growth_rates: tuple[float, ...] = (
+        0.05, 0.06, 0.08, 0.10),
+    assumed_index_growth_rates: tuple[float, ...] = (
+        0.0, 0.05, 0.08),
+    assumed_years: tuple[float, ...] = (
+        0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 10.0),
+    assumed_lag_months: tuple[float, ...] = (
+        0.0, 3.0, 6.0, 12.0),
+    assumed_index_caps: tuple[float, ...] = (
+        0.03, 0.05),
+    assumed_uncapped_index_growth: float = 0.08,
+    assumed_imported_shares: tuple[float, ...] = (
+        0.20, 0.40),
+    assumed_fx_depreciations: tuple[float, ...] = (
+        0.10, 0.20, 0.30),
+    assumed_component_growths: tuple[float, ...] = (
+        0.10, 0.0, 0.15),
+    assumed_cost_weights: tuple[float, ...] = (
+        0.50, 0.30, 0.20),
+    assumed_index_weights: tuple[float, ...] = (
+        0.20, 0.60, 0.20),
+    assumed_reference_cost_share: float = 0.90,
+    assumed_reference_cost_growth: float = 0.08,
+    assumed_reference_index_growth: float = 0.05,
+) -> dict[str, object]:
+    """Price indexation: the index is not the cost.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, index or cost. With an
+    assumed initial cost share c of the price, assumed
+    cost growth gc and assumed index growth gi, margin
+    as a share of the current price at assumed year T
+    is 1 - c*((1+gc)/(1+gi))^T. At assumed c of 0.90,
+    gc of 8 percent and gi of 5 percent, margin falls
+    from 10 percent to about 7.429/4.784/2.063 percent
+    at assumed years 1/2/3 and turns negative by
+    assumed year 4 (about -0.735 percent). Margin
+    reaches zero at T = ln(1/c)/ln((1+gc)/(1+gi)):
+    about 3.740 assumed years for that pair, about
+    11.115 for assumed gc of 6 percent against gi of
+    5 percent, about 2.265 for assumed gc of 10
+    percent, and never when gc does not exceed gi.
+    A fixed price is gi of zero: assumed gc of 5/8
+    percent erases the assumed 10 percent margin in
+    about 2.159/1.369 assumed years. Index lag is a
+    silent cut: shortfall 1-(1+g)^(-lag/12) is about
+    1.906/3.775/7.407 percent at assumed g of
+    8 percent with assumed lag of 3/6/12 months. An
+    assumed cap of 5 percent against assumed index
+    growth of 8 percent leaves price about
+    8.104/13.138/24.551 percent below the uncapped
+    path at assumed years 3/5/10. Basket weights
+    create the gap: assumed component growth of
+    10/0/15 percent with assumed cost weights
+    0.5/0.3/0.2 grows cost 8 percent, while assumed
+    index weights 0.2/0.6/0.2 grow the index only
+    5 percent. An imported share s turns assumed
+    depreciation d into cost growth s*d at once:
+    assumed s of 0.40 and d of 20/30 percent cut the
+    assumed 10 percent margin to 2.8/-0.8 percent,
+    and break-even depreciation is (1/c-1)/s, about
+    27.778 percent. The mismatch is symmetric: assumed
+    gi of 8 percent against gc of 5 percent inflates
+    margin to about 21.825 percent of the current
+    price by assumed year 5, a windfall the buyer
+    funds. No value states any real cost, index,
+    weight, cap, lag or exchange rate.
+    """
+    import math as _math
+    for c in assumed_cost_shares + (
+            assumed_reference_cost_share,):
+        if not 0.0 < c < 1.0:
+            raise ValueError("cost share must be in (0, 1)")
+    for g in (assumed_cost_growth_rates
+              + assumed_index_growth_rates
+              + assumed_index_caps
+              + assumed_component_growths
+              + (assumed_uncapped_index_growth,
+                 assumed_reference_cost_growth,
+                 assumed_reference_index_growth)):
+        if g <= -1.0:
+            raise ValueError("growth must exceed -1")
+    for t in assumed_years:
+        if t < 0.0:
+            raise ValueError("years must be >= 0")
+    for lag in assumed_lag_months:
+        if lag < 0.0:
+            raise ValueError("lag must be >= 0")
+    for s in assumed_imported_shares:
+        if not 0.0 < s <= 1.0:
+            raise ValueError("imported share in (0, 1]")
+    for d in assumed_fx_depreciations:
+        if d < 0.0:
+            raise ValueError("depreciation must be >= 0")
+    if not (len(assumed_component_growths)
+            == len(assumed_cost_weights)
+            == len(assumed_index_weights)):
+        raise ValueError("basket lengths must match")
+    for weights in (assumed_cost_weights,
+                    assumed_index_weights):
+        if any(w < 0.0 for w in weights) or abs(
+                sum(weights) - 1.0) > 1e-9:
+            raise ValueError("weights must sum to 1")
+
+    c = assumed_reference_cost_share
+    gc = assumed_reference_cost_growth
+    gi = assumed_reference_index_growth
+
+    def margin_percent(cost_growth, index_growth, t):
+        price = (1.0 + index_growth) ** t
+        cost = c * (1.0 + cost_growth) ** t
+        return round(100.0 * (price - cost) / price, 6)
+
+    def break_even(cost_share, cost_growth, index_growth):
+        if cost_growth <= index_growth:
+            return None
+        return round(
+            _math.log(1.0 / cost_share)
+            / _math.log((1.0 + cost_growth)
+                        / (1.0 + index_growth)), 6)
+
+    return {"price_indexation_mismatch": {
+        "margin_percent_of_current_price": {
+            f"years_{t:g}": margin_percent(gc, gi, t)
+            for t in assumed_years},
+        "windfall_margin_percent_of_current_price": {
+            f"years_{t:g}": margin_percent(gi, gc, t)
+            for t in assumed_years},
+        "break_even_years": {
+            f"cost_share_{cs:g}": {
+                f"cost_growth_{cg:g}": {
+                    f"index_growth_{ig:g}": break_even(
+                        cs, cg, ig)
+                    for ig in assumed_index_growth_rates}
+                for cg in assumed_cost_growth_rates}
+            for cs in assumed_cost_shares},
+        "lag_shortfall_percent": {
+            f"index_growth_{g:g}": {
+                f"lag_months_{lag:g}": round(
+                    100.0 * (1.0 - (1.0 + g)
+                             ** (-lag / 12.0)), 6)
+                for lag in assumed_lag_months}
+            for g in assumed_index_growth_rates},
+        "cap_shortfall_percent": {
+            f"cap_{cap:g}": {
+                f"years_{t:g}": round(
+                    100.0 * (1.0 - ((1.0 + cap) / (
+                        1.0 + assumed_uncapped_index_growth))
+                        ** t), 6) if cap
+                    < assumed_uncapped_index_growth else 0.0
+                for t in assumed_years}
+            for cap in assumed_index_caps},
+        "basket_cost_growth_percent": round(
+            100.0 * sum(w * g for w, g in zip(
+                assumed_cost_weights,
+                assumed_component_growths)), 6),
+        "basket_index_growth_percent": round(
+            100.0 * sum(w * g for w, g in zip(
+                assumed_index_weights,
+                assumed_component_growths)), 6),
+        "fx_shock_margin_percent_of_price": {
+            f"imported_share_{s:g}": {
+                f"depreciation_{d:g}": round(
+                    100.0 * (1.0 - c * (1.0 + s * d)), 6)
+                for d in assumed_fx_depreciations}
+            for s in assumed_imported_shares},
+        "fx_break_even_depreciation_percent": {
+            f"imported_share_{s:g}": round(
+                100.0 * (1.0 / c - 1.0) / s, 6)
+            for s in assumed_imported_shares},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -14215,6 +14390,8 @@ def run_all() -> dict[str, object]:
             liquidated_damages_sensitivity(),
         "advance_payment_exposure_sensitivity":
             advance_payment_exposure_sensitivity(),
+        "price_indexation_mismatch_sensitivity":
+            price_indexation_mismatch_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

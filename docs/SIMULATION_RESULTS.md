@@ -7510,3 +7510,87 @@ por avanço e recuperação, valor de financiamento
 contra desconto alegado, avanço de posição
 líquida zero da retenção e garantia cobrindo a
 exposição positiva, tudo declarado.
+
+## Price indexation: the index is not the cost / Reajuste de preço: o índice não é o custo
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, index or cost.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, índice ou custo real.
+
+| Assumed cost growth / Crescimento assumido do custo | Assumed index growth / Crescimento assumido do índice | Years until assumed 10% margin reaches zero / Anos até a margem assumida de 10% chegar a zero |
+|---:|---:|---:|
+| 5% | 0% | about / cerca de 2.159 |
+| 8% | 0% | about / cerca de 1.369 |
+| 6% | 5% | about / cerca de 11.115 |
+| 8% | 5% | about / cerca de 3.740 |
+| 10% | 5% | about / cerca de 2.265 |
+| 8% | 8% | never / nunca |
+
+Margin at assumed cost share 90 percent, assumed
+cost growth 8 percent and assumed index growth
+5 percent falls from 10 percent to about
+7.429/4.784/2.063 percent of the current price at
+assumed years 1/2/3 and turns negative by assumed
+year 4. Index lag of assumed 3/6/12 months at
+assumed growth 8 percent shortfalls about
+1.906/3.775/7.407 percent. An assumed cap of
+5 percent against assumed index growth of
+8 percent leaves price about 8.104/13.138/24.551
+percent below the uncapped path at assumed years
+3/5/10. Assumed component growth 10/0/15 percent
+with assumed cost weights 0.5/0.3/0.2 grows cost
+8 percent while assumed index weights 0.2/0.6/0.2
+grow the index 5 percent. Assumed imported share
+40 percent with assumed depreciation 20/30 percent
+cuts the assumed 10 percent margin to 2.8/-0.8
+percent; break-even depreciation is about
+27.778 percent. Reversed, assumed index growth
+8 percent against cost growth 5 percent inflates
+margin to about 21.825 percent by assumed year 5.
+
+A margem com participação assumida do custo de
+90%, crescimento assumido do custo de 8% e
+crescimento assumido do índice de 5% cai de 10%
+para cerca de 7,429/4,784/2,063% do preço vigente
+nos anos assumidos 1/2/3 e fica negativa no ano
+assumido 4. Defasagem assumida do índice de
+3/6/12 meses com crescimento assumido de 8% deixa
+falta de cerca de 1,906/3,775/7,407%. Teto assumido
+de 5% contra crescimento assumido do índice de 8%
+deixa o preço cerca de 8,104/13,138/24,551% abaixo
+da trajetória sem teto nos anos assumidos 3/5/10.
+Crescimento assumido dos componentes de 10/0/15%
+com pesos assumidos de custo 0,5/0,3/0,2 faz o
+custo crescer 8%, enquanto pesos assumidos do
+índice 0,2/0,6/0,2 fazem o índice crescer 5%.
+Participação importada assumida de 40% com
+desvalorização assumida de 20/30% corta a margem
+assumida de 10% para 2,8/-0,8%; a desvalorização
+de equilíbrio é cerca de 27,778%. Invertido,
+crescimento assumido do índice de 8% contra
+crescimento do custo de 5% infla a margem para
+cerca de 21,825% no ano assumido 5.
+
+Reading: a small annual gap between cost and index
+compounds to zero margin inside a normal contract
+duration, lag and caps are silent cuts, basket
+weights create the gap, and the windfall direction
+is symmetric. Consequences for the plan: cost
+share and basket weights against index weights,
+break-even years against duration, lag shortfall,
+cap shortfall path, imported share with break-even
+depreciation, and symmetric windfall, all declared.
+
+Leitura: uma diferença anual pequena entre custo e
+índice compõe até margem zero dentro de uma
+duração normal de contrato, defasagem e tetos são
+cortes silenciosos, os pesos da cesta criam a
+diferença e a direção do ganho extraordinário é
+simétrica. Consequências para o plano: participação
+do custo e pesos da cesta contra pesos do índice,
+anos até o equilíbrio contra a duração, falta da
+defasagem, trajetória de falta do teto,
+participação importada com desvalorização de
+equilíbrio e ganho simétrico, tudo declarado.

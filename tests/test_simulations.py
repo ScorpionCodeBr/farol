@@ -138,6 +138,7 @@ from terrapnt_sim import (
     performance_bond_sensitivity,
     liquidated_damages_sensitivity,
     advance_payment_exposure_sensitivity,
+    price_indexation_mismatch_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6857,6 +6858,59 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             advance_payment_exposure_sensitivity(
                 assumed_recovery_factors=(0.0,))
+
+    def test_price_indexation_index_is_not_cost(self):
+        block = price_indexation_mismatch_sensitivity()[
+            "price_indexation_mismatch"]
+        margin = block["margin_percent_of_current_price"]
+        self.assertAlmostEqual(margin["years_0"], 10.0,
+                               places=6)
+        self.assertAlmostEqual(margin["years_3"], 2.063207,
+                               places=5)
+        self.assertLess(margin["years_4"], 0.0)
+        be = block["break_even_years"]["cost_share_0.9"]
+        self.assertAlmostEqual(
+            be["cost_growth_0.08"]["index_growth_0.05"],
+            3.740051, places=5)
+        self.assertAlmostEqual(
+            be["cost_growth_0.05"]["index_growth_0"],
+            2.159462, places=5)
+        self.assertIsNone(
+            be["cost_growth_0.08"]["index_growth_0.08"])
+        self.assertAlmostEqual(
+            block["lag_shortfall_percent"][
+                "index_growth_0.08"]["lag_months_12"],
+            7.407407, places=5)
+        self.assertAlmostEqual(
+            block["cap_shortfall_percent"]["cap_0.05"][
+                "years_5"], 13.138421, places=5)
+        self.assertAlmostEqual(
+            block["basket_cost_growth_percent"], 8.0,
+            places=6)
+        self.assertAlmostEqual(
+            block["basket_index_growth_percent"], 5.0,
+            places=6)
+        fx = block["fx_shock_margin_percent_of_price"][
+            "imported_share_0.4"]
+        self.assertAlmostEqual(fx["depreciation_0.2"], 2.8,
+                               places=6)
+        self.assertAlmostEqual(fx["depreciation_0.3"], -0.8,
+                               places=6)
+        self.assertAlmostEqual(
+            block["fx_break_even_depreciation_percent"][
+                "imported_share_0.4"], 27.777778, places=5)
+        self.assertAlmostEqual(
+            block["windfall_margin_percent_of_current_price"][
+                "years_5"], 21.824579, places=5)
+        with self.assertRaises(ValueError):
+            price_indexation_mismatch_sensitivity(
+                assumed_cost_shares=(1.0,))
+        with self.assertRaises(ValueError):
+            price_indexation_mismatch_sensitivity(
+                assumed_cost_weights=(0.5, 0.3, 0.3))
+        with self.assertRaises(ValueError):
+            price_indexation_mismatch_sensitivity(
+                assumed_lag_months=(-1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
