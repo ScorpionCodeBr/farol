@@ -12334,6 +12334,97 @@ def audit_log_anchor_window_sensitivity(
         "by_assumed_witness_count": by_witness}}
 
 
+def quorum_threshold_sensitivity(
+    assumed_holder_counts: tuple[int, ...] = (3, 5, 7),
+    assumed_holder_availability: float = 0.9,
+    assumed_holder_compromise_probability: float = 0.05,
+    assumed_response_mean_hours: float = 1.0,
+    assumed_common_cause_compromise: float = 0.01,
+    assumed_common_outage: float = 0.01,
+) -> dict[str, object]:
+    """Threshold quorum: safety and availability trade off.
+
+    Exact binomial arithmetic on assumed premises, not
+    a claim about any real holder, ceremony or key.
+    Splitting authority m-of-n means an attacker must
+    compromise m holders, but legitimate action also
+    needs m holders reachable: raising m buys safety
+    with availability, exactly. At assumed holder
+    availability 0.9 and assumed compromise probability
+    0.05 each, an assumed 3-of-5 quorum is available
+    about 99.144 percent of the time and reached by an
+    attacker about 0.116 percent, while assumed 5-of-5
+    drops availability to about 59.049 percent for
+    about 0.00003 percent attacker reach and assumed
+    2-of-5 keeps about 99.954 percent availability at
+    about 2.259 percent reach. More holders at the same
+    fraction help both sides: assumed 4-of-7 reads
+    about 99.727 percent available and about 0.019
+    percent reached. Assembly also takes time: with
+    assumed exponential responses of mean 1 hour, the
+    expected wait for the m-th of n holders is the sum
+    of 1/(n-i), about 0.45/0.78/1.28/2.28 assumed hours
+    for assumed 2/3/4/5-of-5. Independence is the load-
+    bearing premise: an assumed common-cause compromise
+    of 0.01 floors attacker reach near 1 percent
+    whatever m is, and an assumed common outage of
+    0.01 caps availability near 99 percent. No value
+    states any real availability or compromise rate.
+    """
+    from math import comb
+
+    def tail(n: int, m: int, prob: float) -> float:
+        return sum(
+            comb(n, k) * prob ** k * (1.0 - prob) ** (n - k)
+            for k in range(m, n + 1))
+
+    a = assumed_holder_availability
+    if not 0.0 < a <= 1.0:
+        raise ValueError("availability must be in (0, 1]")
+    p = assumed_holder_compromise_probability
+    if not 0.0 <= p < 1.0:
+        raise ValueError("compromise probability must be in [0, 1)")
+    if assumed_response_mean_hours <= 0:
+        raise ValueError("response mean must be positive")
+    for c in (assumed_common_cause_compromise,
+              assumed_common_outage):
+        if not 0.0 <= c < 1.0:
+            raise ValueError(
+                "common-cause probability must be in [0, 1)")
+    by_quorum = {}
+    for n in assumed_holder_counts:
+        if n <= 0:
+            raise ValueError("holder count must be positive")
+        for m in range(1, n + 1):
+            by_quorum[f"{m}_of_{n}"] = {
+                "quorum_available_percent": round(
+                    100.0 * tail(n, m, a), 6),
+                "attacker_reaches_quorum_percent": round(
+                    100.0 * tail(n, m, p), 6),
+                "expected_hours_to_assemble": round(
+                    assumed_response_mean_hours * sum(
+                        1.0 / (n - i) for i in range(m)), 6),
+            }
+    ref_avail = tail(5, 3, a)
+    ref_comp = tail(5, 3, p)
+    return {"quorum_threshold": {
+        "assumed_holder_availability": a,
+        "assumed_holder_compromise_probability": p,
+        "assumed_response_mean_hours":
+            assumed_response_mean_hours,
+        "by_assumed_quorum": by_quorum,
+        "reference_3_of_5_with_common_cause": {
+            "available_percent_capped_by_common_outage":
+                round(100.0 * (1.0 - assumed_common_outage)
+                      * ref_avail, 6),
+            "attacker_percent_floored_by_common_cause":
+                round(100.0 * (assumed_common_cause_compromise
+                      + (1.0 - assumed_common_cause_compromise)
+                      * ref_comp), 6),
+        }}}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -12554,6 +12645,8 @@ def run_all() -> dict[str, object]:
             shared_key_blast_radius_sensitivity(),
         "audit_log_anchor_window_sensitivity":
             audit_log_anchor_window_sensitivity(),
+        "quorum_threshold_sensitivity":
+            quorum_threshold_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

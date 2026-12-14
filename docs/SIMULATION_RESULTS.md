@@ -6532,3 +6532,71 @@ ancoragem perdida, número e independência das
 testemunhas e cadência de verificação; sem
 ancoragem externa, "encadeado por hashes" é
 formato, não evidência.
+
+## Threshold quorum: safety and availability trade off / Quórum de limiar: segurança e disponibilidade se trocam
+
+Exact binomial arithmetic on assumed premises, not
+a claim about any real holder, ceremony or key.
+Splitting authority m-of-n means an attacker must
+compromise m holders, but legitimate action also
+needs m holders reachable: raising m buys safety
+with availability, exactly.
+
+Aritmética binomial exata sobre premissas
+assumidas, sem afirmar nada sobre detentor,
+cerimônia ou chave reais. Dividir autoridade m-de-n
+significa que um atacante precisa comprometer m
+detentores, mas a ação legítima também precisa de m
+detentores alcançáveis: subir m compra segurança
+com disponibilidade, exatamente.
+
+| Assumed quorum / Quórum assumido | Quorum available (assumed holder availability 0.9) / Quórum disponível (disponibilidade assumida de detentor 0,9) | Attacker reaches quorum (assumed compromise 0.05 each) / Atacante alcança o quórum (comprometimento assumido de 0,05 cada) | Expected hours to assemble (assumed mean response 1 h) / Horas esperadas para reunir (resposta média assumida de 1 h) |
+|---:|---:|---:|---:|
+| 2-of-3 / 2-de-3 | about 97.2% | about 0.725% | about 0.83 |
+| 2-of-5 / 2-de-5 | about 99.954% | about 2.259% | about 0.45 |
+| 3-of-5 / 3-de-5 | about 99.144% | about 0.116% | about 0.78 |
+| 4-of-5 / 4-de-5 | about 91.854% | about 0.003% | about 1.28 |
+| 5-of-5 / 5-de-5 | about 59.049% | about 0.00003% | about 2.28 |
+| 4-of-7 / 4-de-7 | about 99.727% | about 0.019% | about 0.76 |
+
+More holders at a similar fraction help both
+sides: assumed 4-of-7 beats assumed 3-of-5 on
+availability and attacker reach at once.
+Unanimity is a denial-of-service against oneself.
+
+Mais detentores em fração parecida ajudam os dois
+lados: 4-de-7 assumido vence 3-de-5 assumido em
+disponibilidade e alcance do atacante ao mesmo
+tempo. Unanimidade é negação de serviço contra si
+mesmo.
+
+Independence is the load-bearing premise: an
+assumed common-cause compromise of 0.01 floors
+attacker reach for assumed 3-of-5 near about
+1.115 percent whatever m is, and an assumed common
+outage of 0.01 caps its availability near about
+98.153 percent.
+
+Independência é a premissa que sustenta tudo:
+comprometimento de causa comum assumido de 0,01
+põe piso no alcance do atacante do 3-de-5 assumido
+perto de cerca de 1,115% qualquer que seja m, e
+indisponibilidade comum assumida de 0,01 limita
+sua disponibilidade perto de cerca de 98,153%.
+
+Reading: a threshold is two tails, not one.
+Consequences for the plan: every quorum claim
+states m and n, assumed or measured holder
+availability and compromise probability, both
+tails, expected assembly time, and holder
+independence; emergency authority needs a
+response-time budget, not only a threshold.
+
+Leitura: limiar são duas caudas, não uma.
+Consequências para o plano: toda afirmação de
+quórum declara m e n, disponibilidade e
+probabilidade de comprometimento de detentor
+assumidas ou medidas, as duas caudas, tempo
+esperado de reunião e independência dos
+detentores; autoridade de emergência pede
+orçamento de tempo de resposta, não só limiar.

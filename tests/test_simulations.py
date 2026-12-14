@@ -125,6 +125,7 @@ from terrapnt_sim import (
     revocation_propagation_sensitivity,
     shared_key_blast_radius_sensitivity,
     audit_log_anchor_window_sensitivity,
+    quorum_threshold_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6222,6 +6223,59 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit_log_anchor_window_sensitivity(
                 assumed_records_per_day=0.0)
+
+    def test_quorum_threshold_trades_safety_for_availability(self):
+        block = quorum_threshold_sensitivity()[
+            "quorum_threshold"]
+        by_quorum = block["by_assumed_quorum"]
+        # Raising m buys safety with availability, exactly.
+        for key, avail, reach, hours in (
+                ("2_of_5", 99.954, 2.25925, 0.45),
+                ("3_of_5", 99.144, 0.115813, 0.783333),
+                ("4_of_5", 91.854, 0.003, 1.283333),
+                ("5_of_5", 59.049, 0.000031, 2.283333),
+                ("2_of_3", 97.2, 0.725, 0.833333),
+                ("4_of_7", 99.7272, 0.019358, 0.759524)):
+            self.assertAlmostEqual(
+                by_quorum[key]["quorum_available_percent"],
+                avail, places=6)
+            self.assertAlmostEqual(
+                by_quorum[key][
+                    "attacker_reaches_quorum_percent"],
+                reach, places=6)
+            self.assertAlmostEqual(
+                by_quorum[key]["expected_hours_to_assemble"],
+                hours, places=6)
+        # More holders at a similar fraction help both
+        # sides: 4-of-7 beats 3-of-5 on both numbers.
+        self.assertGreater(
+            by_quorum["4_of_7"]["quorum_available_percent"],
+            by_quorum["3_of_5"]["quorum_available_percent"])
+        self.assertLess(
+            by_quorum["4_of_7"][
+                "attacker_reaches_quorum_percent"],
+            by_quorum["3_of_5"][
+                "attacker_reaches_quorum_percent"])
+        # Common cause floors/caps both sides.
+        ref = block["reference_3_of_5_with_common_cause"]
+        self.assertAlmostEqual(
+            ref["available_percent_capped_by_common_outage"],
+            98.15256, places=6)
+        self.assertAlmostEqual(
+            ref["attacker_percent_floored_by_common_cause"],
+            1.114654, places=6)
+        with self.assertRaises(ValueError):
+            quorum_threshold_sensitivity(
+                assumed_holder_counts=(0,))
+        with self.assertRaises(ValueError):
+            quorum_threshold_sensitivity(
+                assumed_holder_availability=0.0)
+        with self.assertRaises(ValueError):
+            quorum_threshold_sensitivity(
+                assumed_holder_compromise_probability=1.0)
+        with self.assertRaises(ValueError):
+            quorum_threshold_sensitivity(
+                assumed_response_mean_hours=0.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
