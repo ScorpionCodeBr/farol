@@ -148,6 +148,7 @@ from terrapnt_sim import (
     force_majeure_sensitivity,
     insurance_coverage_sensitivity,
     dispute_resolution_sensitivity,
+    subcontracting_chain_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7493,6 +7494,67 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dispute_resolution_sensitivity(
                 assumed_discount_rates_percent=(-1.0,))
+
+    def test_signed_contract_is_not_delivering_chain(self):
+        block = subcontracting_chain_sensitivity()[
+            "subcontracting_chain"]
+        bottom = block["value_reaching_bottom_percent"]
+        self.assertAlmostEqual(
+            bottom["margin_10"]["tiers_3"], 72.9, places=6)
+        self.assertAlmostEqual(
+            bottom["margin_20"]["tiers_3"], 51.2, places=6)
+        overhead = block["margin_overhead_percent"]
+        self.assertAlmostEqual(
+            overhead["margin_10"]["tiers_5"], 40.951,
+            places=3)
+        failure = block["any_subcontractor_failure_percent"]
+        self.assertAlmostEqual(
+            failure["failure_probability_0.05"]
+            ["subcontractors_10"], 40.126, places=3)
+        self.assertAlmostEqual(
+            failure["failure_probability_0.05"]
+            ["subcontractors_20"], 64.151, places=3)
+        flow = block["flow_down_reach_percent"]
+        self.assertAlmostEqual(
+            flow["flow_down_0.8"]["tiers_3"], 51.2, places=6)
+        delay = block["payment_delay_days"]
+        self.assertAlmostEqual(
+            delay["lag_days_30"]["tiers_4"], 120.0, places=6)
+        financing = block["payment_financing_cost_percent"]
+        self.assertAlmostEqual(
+            financing["lag_days_30"]["tiers_4"], 8.243,
+            places=3)
+        expected = block["concentration_expected_loss_percent"]
+        self.assertAlmostEqual(
+            expected["share_50"], 2.5, places=6)
+        worst = block["concentration_worst_case_percent"]
+        self.assertAlmostEqual(
+            worst["share_50"], 50.0, places=6)
+        minimum = block["minimum_subcontractors_for_cap"]
+        self.assertEqual(minimum["cap_25"], 4)
+        self.assertEqual(minimum["cap_10"], 10)
+        replacement = block[
+            "replacement_within_deadline_percent"]
+        self.assertAlmostEqual(
+            replacement["deadline_days_30"], 39.347, places=3)
+        undisclosed = block["undisclosed_at_least_one_percent"]
+        self.assertAlmostEqual(
+            undisclosed["undisclosed_probability_0.1"]
+            ["tiers_4"], 34.39, places=3)
+        gap = block["liability_gap_percent"]
+        self.assertAlmostEqual(gap["sub_cap_5"], 45.0, places=6)
+        effective = block["effective_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 58.32, places=3)
+        with self.assertRaises(ValueError):
+            subcontracting_chain_sensitivity(
+                assumed_margins_percent=(100.0,))
+        with self.assertRaises(ValueError):
+            subcontracting_chain_sensitivity(
+                assumed_failure_probabilities=(1.5,))
+        with self.assertRaises(ValueError):
+            subcontracting_chain_sensitivity(
+                assumed_caps_percent=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

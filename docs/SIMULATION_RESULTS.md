@@ -8409,3 +8409,94 @@ degraus, captura provisória, prescrição contra
 descoberta, acordo contra litígio esperado,
 retenção e continuidade e remédio efetivo, tudo
 declarado.
+
+## Subcontracting: the contract you signed is not the chain that delivers / Subcontratação: o contrato que você assinou não é a cadeia que entrega
+
+Exact arithmetic on assumed premises, not a claim
+about any real contractor or subcontractor.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contratada ou subcontratada real.
+
+| Assumed tiers / Degraus assumidos | Value reaching bottom at assumed 10%/tier margin / Valor que chega à base com margem assumida de 10%/degrau | At assumed 20%/tier / Com 20% assumidos/degrau | Flow-down reach at assumed 0.90/tier / Alcance do repasse com 0,90 assumido/degrau |
+|---:|---:|---:|---:|
+| 1 | 90% | 80% | 90% |
+| 2 | 81% | 64% | 81% |
+| 3 | 72.9% | 51.2% | 72.9% |
+| 4 | 65.61% | 40.96% | 65.61% |
+| 5 | 59.049% | 32.768% | -- |
+
+At assumed failure probability 0.05 each, at least
+one of an assumed 1/2/3/5/10/20 subcontractors
+fails about 5/9.75/14.263/22.622/40.126/64.151
+percent of the time. An assumed payment lag of 30
+days a tier over an assumed 1/2/3/4 tiers pays the
+bottom after 30/60/90/120 days, a financing cost
+at an assumed 2 percent a month of about 2/4.040/
+6.121/8.243 percent of the subcontract value. An
+assumed share of 10/25/50/80/100 percent with one
+subcontractor expects only 0.5/1.25/2.5/4/5
+percent loss at assumed failure probability 0.05
+but risks the whole share; an assumed cap of 10/
+20/25/50 percent forces at least 10/5/4/2
+subcontractors. An assumed exponential substitute
+mobilisation of mean 60 days lands within an
+assumed 7/14/30/60/90/180 days only about 11.012/
+20.811/39.347/63.212/77.687/95.021 percent of the
+time. At assumed undisclosed probability 0.10 a
+tier, at least one undisclosed link exists in an
+assumed 1/2/3/4 tiers about 10/19/27.1/34.39
+percent of the time. Against an assumed loss of 50
+percent, an assumed subcontractor cap of 0/5/10/25
+percent leaves a gap of 50/45/40/25 percent with
+the prime, and nominal 100 percent control reads
+58.32 percent effective after assumed flow-down,
+visibility and step-in reach.
+
+Com probabilidade assumida de falha de 0,05 cada,
+pelo menos um de 1/2/3/5/10/20 subcontratados
+assumidos falha cerca de 5/9,75/14,263/22,622/
+40,126/64,151% das vezes. Defasagem assumida de
+pagamento de 30 dias por degrau em 1/2/3/4 degraus
+assumidos paga a base após 30/60/90/120 dias,
+custo de financiamento a 2% assumidos ao mês de
+cerca de 2/4,040/6,121/8,243% do valor
+subcontratado. Fração assumida de 10/25/50/80/100%
+com um subcontratado espera só 0,5/1,25/2,5/4/5%
+de perda a probabilidade assumida de falha de 0,05
+mas arrisca a fração inteira; teto assumido de 10/
+20/25/50% força pelo menos 10/5/4/2
+subcontratados. Mobilização exponencial assumida
+de substituto com média de 60 dias chega dentro de
+7/14/30/60/90/180 dias assumidos só cerca de
+11,012/20,811/39,347/63,212/77,687/95,021% das
+vezes. Com probabilidade assumida de não declaração
+de 0,10 por degrau, pelo menos um elo não
+declarado existe em 1/2/3/4 degraus assumidos
+cerca de 10/19/27,1/34,39% das vezes. Contra perda
+assumida de 50%, teto assumido do subcontratado de
+0/5/10/25% deixa vão de 50/45/40/25% com a
+principal, e controle nominal de 100% lê 58,32%
+efetivo após repasse, visibilidade e alcance de
+intervenção assumidos.
+
+Reading: depth is paid for out of the work,
+clauses and payment attenuate down the chain, and
+concentration is the worst case. Consequences for
+the plan: tier depth and margin stacking, chain
+failure surface, flow-down verified at the bottom,
+payment lag and financing, share cap and minimum
+count, replacement race, undisclosed-tier consent,
+liability gap at the prime, and effective control,
+all declared.
+
+Leitura: a profundidade se paga do trabalho,
+cláusulas e pagamento atenuam cadeia abaixo e
+concentração é o pior caso. Consequências para o
+plano: profundidade e empilhamento de margens,
+superfície de falha da cadeia, repasse verificado
+na base, defasagem de pagamento e financiamento,
+teto de fração e contagem mínima, corrida da
+substituição, consentimento de degraus não
+declarados, vão de responsabilidade na principal e
+controle efetivo, tudo declarado.

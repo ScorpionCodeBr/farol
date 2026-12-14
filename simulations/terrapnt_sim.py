@@ -15783,6 +15783,191 @@ def dispute_resolution_sensitivity(
     }}
 
 
+def subcontracting_chain_sensitivity(
+    assumed_margins_percent: tuple[float, ...] = (
+        5.0, 10.0, 15.0, 20.0),
+    assumed_tiers: tuple[int, ...] = (1, 2, 3, 4, 5),
+    assumed_failure_probabilities: tuple[float, ...] = (
+        0.01, 0.05, 0.10),
+    assumed_subcontractor_counts: tuple[int, ...] = (
+        1, 2, 3, 5, 10, 20),
+    assumed_flow_down_probabilities: tuple[float, ...] = (
+        0.80, 0.90, 0.95, 0.99),
+    assumed_payment_lags_days: tuple[float, ...] = (
+        15.0, 30.0, 45.0, 60.0),
+    assumed_shares_percent: tuple[float, ...] = (
+        10.0, 25.0, 50.0, 80.0, 100.0),
+    assumed_caps_percent: tuple[float, ...] = (
+        10.0, 20.0, 25.0, 50.0),
+    assumed_replacement_deadlines_days: tuple[float, ...] = (
+        7.0, 14.0, 30.0, 60.0, 90.0, 180.0),
+    assumed_undisclosed_probabilities: tuple[float, ...] = (
+        0.05, 0.10, 0.20),
+    assumed_sub_caps_percent: tuple[float, ...] = (
+        0.0, 5.0, 10.0, 25.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Subcontracting: the contract you signed is not
+    the chain that delivers.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contractor or subcontractor. Each
+    tier keeps a margin, so value reaching the bottom
+    is (1-m)^tiers: at an assumed margin of 10
+    percent a tier, an assumed 1/2/3/4/5 tiers leave
+    90/81/72.9/65.61/59.049 percent for the work
+    itself (overhead 10/19/27.1/34.39/40.951
+    percent), and at an assumed 20 percent a tier
+    three tiers leave only 51.2 percent. Failure
+    compounds the other way: at assumed failure
+    probability 0.05 each, at least one of an assumed
+    1/2/3/5/10/20 subcontractors fails about 5/9.75/
+    14.263/22.622/40.126/64.151 percent of the time,
+    so a wide chain is a wide failure surface even
+    when each link looks sound. Clauses attenuate
+    like margins: if each tier passes a requirement
+    down with assumed probability 0.90, it reaches
+    the bottom of an assumed 1/2/3/4 tiers only
+    90/81/72.9/65.61 percent of the time (about
+    51.2 percent at assumed 0.80 over three tiers),
+    so flow-down is verified at the bottom, never
+    asserted at the top. Payment delay stacks: an
+    assumed lag of 30 days a tier over an assumed
+    1/2/3/4 tiers pays the bottom after 30/60/90/120
+    days, a financing cost at an assumed 2 percent a
+    month of about 2/4.040/6.121/8.243 percent of the
+    subcontract value, priced back into the bid or
+    into the weakest firm's survival. Concentration
+    is the worst case, not the average: an assumed
+    share of 10/25/50/80/100 percent with one
+    subcontractor at assumed failure probability
+    0.05 expects only 0.5/1.25/2.5/4/5 percent loss
+    but risks the whole share, and an assumed cap of
+    10/20/25/50 percent a subcontractor forces at
+    least 10/5/4/2 subcontractors. Replacement races
+    tolerance: an assumed exponential substitute
+    mobilisation of mean 60 days lands within an
+    assumed 7/14/30/60/90/180 days only about 11.012/
+    20.811/39.347/63.212/77.687/95.021 percent of the
+    time. Undisclosed tiers compound: at assumed
+    undisclosed probability 0.10 a tier, at least one
+    undisclosed link exists in an assumed 1/2/3/4
+    tiers about 10/19/27.1/34.39 percent of the time.
+    Liability does not flow up whole: against an
+    assumed loss of 50 percent caused in the chain,
+    an assumed subcontractor cap of 0/5/10/25 percent
+    recovers 0/5/10/25 percent and leaves a gap of
+    50/45/40/25 percent with the prime. Effective
+    control multiplies down: nominal 100 percent
+    times assumed flow-down reach of 81 percent (0.90
+    over two tiers) times assumed visibility of 80
+    percent times assumed direct step-in reach of 90
+    percent reads 58.32 percent effective. No value
+    states any real chain, margin or failure.
+    """
+    import math as _math
+    for m in assumed_margins_percent:
+        if not 0.0 <= m < 100.0:
+            raise ValueError("margin in [0, 100)")
+    for t in assumed_tiers:
+        if t < 1:
+            raise ValueError("tiers must be >= 1")
+    for p in assumed_failure_probabilities:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("failure probability in [0, 1]")
+    for n in assumed_subcontractor_counts:
+        if n < 1:
+            raise ValueError("count must be >= 1")
+    for q in assumed_flow_down_probabilities:
+        if not 0.0 <= q <= 1.0:
+            raise ValueError("flow-down probability in [0, 1]")
+    for lag in assumed_payment_lags_days:
+        if lag < 0.0:
+            raise ValueError("payment lag must be >= 0")
+    for s in assumed_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("share in [0, 100]")
+    for c in assumed_caps_percent:
+        if not 0.0 < c <= 100.0:
+            raise ValueError("cap in (0, 100]")
+    for d in assumed_replacement_deadlines_days:
+        if d < 0.0:
+            raise ValueError("deadline must be >= 0")
+    for u in assumed_undisclosed_probabilities:
+        if not 0.0 <= u <= 1.0:
+            raise ValueError("undisclosed probability in [0, 1]")
+    for c in assumed_sub_caps_percent:
+        if c < 0.0:
+            raise ValueError("sub cap must be >= 0")
+    for s in assumed_scope_shares_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    return {"subcontracting_chain": {
+        "value_reaching_bottom_percent": {
+            f"margin_{m:g}": {
+                f"tiers_{t}": round(
+                    100.0 * (1.0 - m / 100.0) ** t, 6)
+                for t in assumed_tiers}
+            for m in assumed_margins_percent},
+        "margin_overhead_percent": {
+            f"margin_{m:g}": {
+                f"tiers_{t}": round(
+                    100.0 * (1.0 - (1.0 - m / 100.0) ** t), 6)
+                for t in assumed_tiers}
+            for m in assumed_margins_percent},
+        "any_subcontractor_failure_percent": {
+            f"failure_probability_{p:g}": {
+                f"subcontractors_{n}": round(
+                    100.0 * (1.0 - (1.0 - p) ** n), 6)
+                for n in assumed_subcontractor_counts}
+            for p in assumed_failure_probabilities},
+        "flow_down_reach_percent": {
+            f"flow_down_{q:g}": {
+                f"tiers_{t}": round(100.0 * q ** t, 6)
+                for t in assumed_tiers if t <= 4}
+            for q in assumed_flow_down_probabilities},
+        "payment_delay_days": {
+            f"lag_days_{lag:g}": {
+                f"tiers_{t}": round(lag * t, 6)
+                for t in assumed_tiers if t <= 4}
+            for lag in assumed_payment_lags_days},
+        "payment_financing_cost_percent": {
+            f"lag_days_{lag:g}": {
+                f"tiers_{t}": round(
+                    100.0 * (1.02 ** (lag * t / 30.0) - 1.0), 6)
+                for t in assumed_tiers if t <= 4}
+            for lag in assumed_payment_lags_days},
+        "concentration_expected_loss_percent": {
+            f"share_{s:g}": round(s * 0.05, 6)
+            for s in assumed_shares_percent},
+        "concentration_worst_case_percent": {
+            f"share_{s:g}": round(s, 6)
+            for s in assumed_shares_percent},
+        "minimum_subcontractors_for_cap": {
+            f"cap_{c:g}": int(_math.ceil(100.0 / c))
+            for c in assumed_caps_percent},
+        "replacement_within_deadline_percent": {
+            f"deadline_days_{d:g}": round(
+                100.0 * (1.0 - _math.exp(-d / 60.0)), 6)
+            for d in assumed_replacement_deadlines_days},
+        "undisclosed_at_least_one_percent": {
+            f"undisclosed_probability_{u:g}": {
+                f"tiers_{t}": round(
+                    100.0 * (1.0 - (1.0 - u) ** t), 6)
+                for t in assumed_tiers if t <= 4}
+            for u in assumed_undisclosed_probabilities},
+        "liability_gap_percent": {
+            f"sub_cap_{c:g}": round(50.0 - min(c, 50.0), 6)
+            for c in assumed_sub_caps_percent},
+        "effective_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.81 * 0.80 * 0.90 * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -16049,6 +16234,8 @@ def run_all() -> dict[str, object]:
             insurance_coverage_sensitivity(),
         "dispute_resolution_sensitivity":
             dispute_resolution_sensitivity(),
+        "subcontracting_chain_sensitivity":
+            subcontracting_chain_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
