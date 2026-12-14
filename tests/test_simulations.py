@@ -70,6 +70,7 @@ from terrapnt_sim import (
     conditional_accuracy_sensitivity,
     stratified_aggregation_sensitivity,
     winners_curse_selection_sensitivity,
+    regression_to_mean_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3465,6 +3466,51 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             winners_curse_selection_sensitivity(
                 assumed_candidate_counts=(0,))
+
+    def test_regression_to_mean_flagged_sites_improve_alone(self):
+        result = regression_to_mean_sensitivity()
+        rows = result["by_assumed_within_campaign_sigma_m"]
+        # A site observed at the assumed 35 m retests closer to the
+        # assumed 20 m mean the noisier the campaign is: the
+        # apparent gain needs no intervention at all.
+        self.assertAlmostEqual(rows["2.5"]["reliability"], 0.8)
+        self.assertAlmostEqual(rows["5.0"]["reliability"], 0.5)
+        self.assertAlmostEqual(rows["10.0"]["reliability"], 0.2)
+        self.assertAlmostEqual(
+            rows["2.5"]["expected_retest_of_flagged_observation_m"],
+            32.0)
+        self.assertAlmostEqual(
+            rows["5.0"]["expected_retest_of_flagged_observation_m"],
+            27.5)
+        self.assertAlmostEqual(
+            rows["10.0"]["expected_retest_of_flagged_observation_m"],
+            23.0)
+        self.assertAlmostEqual(
+            rows["10.0"]["apparent_gain_no_intervention_m"], 12.0)
+        # Flagged group at/above the assumed 30 m threshold.
+        self.assertAlmostEqual(
+            rows["5.0"]["fraction_flagged_at_or_above_threshold"],
+            0.078650, places=6)
+        self.assertAlmostEqual(
+            rows["5.0"]["mean_observed_flagged_m"], 33.1948, places=3)
+        self.assertAlmostEqual(
+            rows["5.0"]["mean_retest_flagged_m"], 26.5974, places=3)
+        self.assertAlmostEqual(
+            rows["5.0"]["apparent_mean_gain_no_intervention_m"],
+            6.5974, places=3)
+        # An assumed true 2 m gain is reported as about 8.60 m.
+        self.assertAlmostEqual(
+            rows["5.0"]["reported_gain_with_assumed_true_gain_m"],
+            8.5974, places=3)
+        self.assertAlmostEqual(
+            rows["5.0"]["overstatement_factor"], 4.2987, places=3)
+        with self.assertRaises(ValueError):
+            regression_to_mean_sensitivity(
+                assumed_within_campaign_sigmas_m=(0.0,))
+        with self.assertRaises(ValueError):
+            regression_to_mean_sensitivity(
+                assumed_flag_threshold_m=20.0)
+
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

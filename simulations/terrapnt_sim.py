@@ -7418,6 +7418,90 @@ def winners_curse_selection_sensitivity(
     }
 
 
+def regression_to_mean_sensitivity(
+    assumed_population_mean_m: float = 20.0,
+    assumed_between_site_sigma_m: float = 5.0,
+    assumed_within_campaign_sigmas_m: tuple[float, ...] = (
+        2.5, 5.0, 7.5, 10.0),
+    assumed_flag_threshold_m: float = 30.0,
+    assumed_flagged_observation_m: float = 35.0,
+    assumed_true_intervention_gain_m: float = 2.0,
+) -> dict[str, object]:
+    """Regression to the mean: flagged worst sites improve by themselves.
+
+    Exact normal-normal arithmetic under stated premises, not a claim
+    about any real site: true site mean errors vary around an assumed
+    20 m with assumed between-site sigma 5 m, and each measurement
+    campaign adds independent noise with an assumed within-campaign
+    sigma. A site observed at an assumed 35 m is expected on an
+    independent retest at 32.0 m when the assumed within sigma is
+    2.5 m, at 27.5 m when it is 5 m and at 23.0 m when it is 10 m --
+    an apparent gain of 3.0 to 12.0 m with no intervention at all,
+    because part of an extreme observation is campaign noise that
+    does not repeat. Sites flagged at or above an assumed 30 m
+    threshold average about 33.19 m observed and about 26.60 m on
+    retest at assumed within sigma 5 m (about 6.60 m, about 19.9%,
+    of free improvement); an assumed true intervention gain of 2 m
+    would then be reported as about 8.60 m, overstating it about
+    4.3-fold. The same arithmetic makes the best sites look worse on
+    retest. No value states any real error, sigma or threshold.
+    """
+    if assumed_between_site_sigma_m <= 0:
+        raise ValueError("between-site sigma must be positive")
+    if not assumed_within_campaign_sigmas_m or any(
+            sigma <= 0 for sigma in assumed_within_campaign_sigmas_m):
+        raise ValueError("within-campaign sigmas must be positive")
+    if assumed_flag_threshold_m <= assumed_population_mean_m:
+        raise ValueError("flag threshold must exceed population mean")
+
+    rows = {}
+    for within in assumed_within_campaign_sigmas_m:
+        between_var = assumed_between_site_sigma_m ** 2
+        reliability = between_var / (between_var + within ** 2)
+        total_sigma = math.sqrt(between_var + within ** 2)
+        z = ((assumed_flag_threshold_m - assumed_population_mean_m)
+             / total_sigma)
+        tail = 0.5 * math.erfc(z / math.sqrt(2.0))
+        phi = math.exp(-z * z / 2.0) / math.sqrt(2.0 * math.pi)
+        mean_flagged = (assumed_population_mean_m
+                        + total_sigma * phi / tail)
+        mean_flagged_retest = (assumed_population_mean_m + reliability
+                               * (mean_flagged
+                                  - assumed_population_mean_m))
+        flagged_retest = (assumed_population_mean_m + reliability
+                          * (assumed_flagged_observation_m
+                             - assumed_population_mean_m))
+        apparent = mean_flagged - mean_flagged_retest
+        rows[str(within)] = {
+            "reliability": round(reliability, 6),
+            "expected_retest_of_flagged_observation_m": round(
+                flagged_retest, 6),
+            "apparent_gain_no_intervention_m": round(
+                assumed_flagged_observation_m - flagged_retest, 6),
+            "fraction_flagged_at_or_above_threshold": round(tail, 6),
+            "mean_observed_flagged_m": round(mean_flagged, 6),
+            "mean_retest_flagged_m": round(mean_flagged_retest, 6),
+            "apparent_mean_gain_no_intervention_m": round(apparent, 6),
+            "apparent_mean_gain_fraction": round(
+                apparent / mean_flagged, 6),
+            "reported_gain_with_assumed_true_gain_m": round(
+                apparent + assumed_true_intervention_gain_m, 6),
+            "overstatement_factor": round(
+                (apparent + assumed_true_intervention_gain_m)
+                / assumed_true_intervention_gain_m, 6)
+            if assumed_true_intervention_gain_m > 0 else None,
+        }
+    return {
+        "assumed_population_mean_m": assumed_population_mean_m,
+        "assumed_between_site_sigma_m": assumed_between_site_sigma_m,
+        "assumed_flag_threshold_m": assumed_flag_threshold_m,
+        "assumed_flagged_observation_m": assumed_flagged_observation_m,
+        "assumed_true_intervention_gain_m":
+            assumed_true_intervention_gain_m,
+        "by_assumed_within_campaign_sigma_m": rows,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -7540,6 +7624,8 @@ def run_all() -> dict[str, object]:
             stratified_aggregation_sensitivity(),
         "winners_curse_selection_sensitivity":
             winners_curse_selection_sensitivity(),
+        "regression_to_mean_sensitivity":
+            regression_to_mean_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

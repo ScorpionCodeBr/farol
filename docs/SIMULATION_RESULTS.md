@@ -2123,3 +2123,65 @@ quantos candidatos, sítios e configurações foram tentados; o critério
 de seleção é pré-registrado; e o vencedor é confirmado em dados novos
 e independentes (sítios ou período não usados na seleção) antes de seu
 número ser anunciado ou orçado.
+
+## Regression to the mean / Regressão à média
+
+Premises (assumed, not measured): true site mean errors vary around
+an assumed population mean of 20 m with assumed between-site sigma
+5 m; each measurement campaign adds independent noise with an assumed
+within-campaign sigma; sites are flagged at or above an assumed
+30 m threshold; one flagged site is observed at an assumed 35 m;
+an assumed true intervention gain is 2 m. Exact normal-normal
+arithmetic. No value states any real error, sigma or threshold.
+
+Premissas (assumidas, não medidas): erros médios verdadeiros dos
+sítios variam em torno de média populacional assumida de 20 m, com
+sigma assumido entre sítios de 5 m; cada campanha de medição soma
+ruído independente com sigma assumido dentro da campanha; sítios são
+sinalizados a partir de limiar assumido de 30 m; um sítio sinalizado
+é observado a 35 m assumidos; ganho verdadeiro assumido de uma
+intervenção é de 2 m. Aritmética normal-normal exata. Nenhum valor
+afirma erro, sigma ou limiar reais.
+
+| Assumed within-campaign sigma / Sigma assumido da campanha (m) | Reliability / Confiabilidade | Expected retest of 35 m site / Reteste esperado do sítio a 35 m (m) | Flagged share / Fração sinalizada | Mean observed flagged / Média observada sinalizada (m) | Mean retest flagged / Média de reteste sinalizada (m) | Apparent gain, no intervention / Ganho aparente, sem intervenção (m) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2.5 | 0.800 | 32.00 | 3.68% | 32.23 | 29.78 | 2.45 |
+| 5.0 | 0.500 | 27.50 | 7.87% | 33.19 | 26.60 | 6.60 |
+| 7.5 | 0.308 | 24.62 | 13.36% | 34.54 | 24.47 | 10.07 |
+| 10.0 | 0.200 | 23.00 | 18.55% | 36.11 | 23.22 | 12.89 |
+
+Part of an extreme observation is campaign noise that does not
+repeat, so flagged worst sites improve on retest even if nothing is
+done, and best sites symmetrically look worse. At assumed
+within-campaign sigma 5 m the flagged group gains about 6.60 m
+(about 19.9%) for free; adding an assumed true intervention gain of
+2 m would be reported before/after as about 8.60 m, overstating the
+intervention about 4.3-fold -- and the noisier the campaign, the
+larger the free gain and the overstatement.
+
+Parte de uma observação extrema é ruído de campanha que não se
+repete, então os piores sítios sinalizados melhoram no reteste mesmo
+sem fazer nada, e os melhores simetricamente parecem piorar. Com
+sigma assumido de campanha de 5 m, o grupo sinalizado ganha cerca de
+6,60 m (cerca de 19,9%) de graça; somar ganho verdadeiro assumido de
+intervenção de 2 m seria reportado em antes/depois como cerca de
+8,60 m, superestimando a intervenção cerca de 4,3 vezes — e quanto
+mais ruidosa a campanha, maior o ganho grátis e a superestimação.
+
+Reading: a before/after comparison on sites selected for being
+extreme measures selection as much as intervention. Consequences for
+the plan: remediation of flagged sites is evaluated against a
+control group flagged by the same rule and remeasured in the same
+period without the intervention (or with delayed intervention), the
+reliability of the campaign (between-site vs within-campaign
+variance) is published, and expected regression is subtracted or
+designed out before any gain is announced or paid for.
+
+Leitura: comparação antes/depois em sítios selecionados por serem
+extremos mede a seleção tanto quanto a intervenção. Consequências
+para o plano: a remediação de sítios sinalizados é avaliada contra
+grupo de controle sinalizado pela mesma regra e remedido no mesmo
+período sem a intervenção (ou com intervenção atrasada), a
+confiabilidade da campanha (variância entre sítios × dentro da
+campanha) é publicada, e a regressão esperada é subtraída ou
+eliminada pelo desenho antes de qualquer ganho ser anunciado ou pago.
