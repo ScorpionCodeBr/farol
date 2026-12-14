@@ -9381,6 +9381,101 @@ def integer_spare_stock_sensitivity(
     return {"integer_stock_by_assumed_mean_demand": rows}
 
 
+def lead_time_variability_sensitivity(
+    assumed_mean_lead_demands: tuple[float, ...] = (1.0, 4.0, 12.0),
+    assumed_lead_time_cvs: tuple[float, ...] = (0.0, 0.25, 0.5, 1.0),
+    assumed_z: float = 1.645,
+    assumed_service_target: float = 0.95,
+) -> dict[str, object]:
+    """A variable lead time, not demand, can own the variance.
+
+    Exact compound-Poisson arithmetic under stated premises, not
+    a claim about any real part, site or supplier. Demand during
+    replenishment is assumed Poisson at a fixed rate over a lead
+    time assumed gamma-distributed with assumed coefficient of
+    variation CV, so demand in the lead time is negative-binomial
+    with assumed mean mu and variance mu + mu^2 * CV^2: the first
+    term is demand randomness, the second is lead-time randomness
+    and it grows with mu squared. The lead-time term passes the
+    demand term once mu exceeds 1 / CV^2 -- assumed mu above 16
+    at assumed CV of 0.25, above 4 at 0.5 and above 1 at 1.0.
+    At assumed mu of 12 the lead-time share of variance is about
+    42.9% at assumed CV of 0.25, 75.0% at 0.5 and 92.3% at 1.0,
+    and safety stock (assumed z of 1.645) must grow by factors of
+    about 1.32, 2.00 and 3.61 over the fixed-lead-time figure.
+    Stock sized for a fixed lead time (18 units at assumed mu of
+    12) then delivers only about 91.3%, 83.8% and 78.2% service
+    against the assumed 95% target, and the exact negative-
+    binomial stock for that target is 20, 25 and 37 units --
+    more than even the variance-corrected normal formula gives
+    at high CV (about 32.5 continuous, ceiling 33, delivering
+    only about 93.4%), because the skewed tail is not normal.
+    At assumed mu of 4 and assumed CV of 1.0 the fixed-lead-time
+    stock of 8 delivers about 86.6% and 13 units are needed.
+    Quoting a mean lead time without its spread therefore
+    under-stocks exactly the high-demand parts. No value states
+    any real demand, lead time, stock or requirement.
+    """
+    if assumed_z <= 0.0:
+        raise ValueError("z must be positive")
+    if not 0.0 < assumed_service_target < 1.0:
+        raise ValueError(
+            "service target must lie strictly between 0 and 1")
+
+    def service(units: int, mean: float, cv: float) -> float:
+        if cv == 0.0:
+            return sum(math.exp(-mean) * mean ** k
+                       / math.factorial(k)
+                       for k in range(units + 1))
+        shape = 1.0 / cv ** 2
+        p = shape / (shape + mean)
+        return sum(math.exp(
+            math.lgamma(k + shape) - math.lgamma(shape)
+            - math.lgamma(k + 1) + shape * math.log(p)
+            + k * math.log(1.0 - p))
+            for k in range(units + 1))
+
+    rows = {}
+    for mu in assumed_mean_lead_demands:
+        if mu <= 0.0:
+            raise ValueError("mean lead demand must be positive")
+        fixed_stock = math.ceil(mu + assumed_z * math.sqrt(mu))
+        by_cv = {}
+        for cv in assumed_lead_time_cvs:
+            if cv < 0.0:
+                raise ValueError("lead-time CV must not be negative")
+            variance = mu + mu ** 2 * cv ** 2
+            continuous = mu + assumed_z * math.sqrt(variance)
+            needed = 0
+            while service(needed, mu, cv) < assumed_service_target:
+                needed += 1
+            by_cv[f"lead_cv_{cv:g}"] = {
+                "demand_variance": round(variance, 6),
+                "lead_time_variance_share": round(
+                    mu ** 2 * cv ** 2 / variance, 6),
+                "safety_stock_factor_vs_fixed_lead": round(
+                    math.sqrt(variance / mu), 6),
+                "continuous_stock_units": round(continuous, 6),
+                "service_at_fixed_lead_stock": round(
+                    service(fixed_stock, mu, cv), 6),
+                "service_at_continuous_ceiling": round(
+                    service(math.ceil(continuous), mu, cv), 6),
+                "exact_stock_for_target": needed,
+                "service_at_exact_stock": round(
+                    service(needed, mu, cv), 6),
+            }
+        rows[f"mean_lead_demand_{mu:g}"] = {
+            "fixed_lead_stock_units": fixed_stock,
+            "variance_crossover_mean_demand": {
+                f"lead_cv_{cv:g}": (
+                    round(1.0 / cv ** 2, 6) if cv > 0.0 else None)
+                for cv in assumed_lead_time_cvs
+            },
+            "by_assumed_lead_time_cv": by_cv,
+        }
+    return {"lead_time_variability_by_assumed_demand": rows}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -9550,6 +9645,8 @@ def run_all() -> dict[str, object]:
             spare_obsolescence_sensitivity(),
         "integer_spare_stock_sensitivity":
             integer_spare_stock_sensitivity(),
+        "lead_time_variability_sensitivity":
+            lead_time_variability_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

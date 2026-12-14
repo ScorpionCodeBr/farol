@@ -98,6 +98,7 @@ from terrapnt_sim import (
     spare_pooling_sensitivity,
     spare_obsolescence_sensitivity,
     integer_spare_stock_sensitivity,
+    lead_time_variability_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4589,6 +4590,54 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             integer_spare_stock_sensitivity(
                 assumed_mean_lead_demand_per_site=(0.0,))
+
+
+    def test_lead_time_variability_owns_the_variance(self):
+        result = lead_time_variability_sensitivity()
+        rows = result["lead_time_variability_by_assumed_demand"]
+        # Assumed mu 12: lead-time share of variance is about
+        # 42.9%/75.0%/92.3% at assumed CV 0.25/0.5/1.0, and
+        # safety stock must grow about 1.32x/2.00x/3.61x.
+        big = rows["mean_lead_demand_12"]
+        self.assertEqual(big["fixed_lead_stock_units"], 18)
+        by_cv = big["by_assumed_lead_time_cv"]
+        self.assertAlmostEqual(
+            by_cv["lead_cv_0.5"]["lead_time_variance_share"],
+            0.75, places=3)
+        self.assertAlmostEqual(
+            by_cv["lead_cv_1"]["lead_time_variance_share"],
+            0.9231, places=3)
+        self.assertAlmostEqual(
+            by_cv["lead_cv_1"]
+            ["safety_stock_factor_vs_fixed_lead"],
+            3.606, places=3)
+        # Fixed-lead stock of 18 then delivers only about
+        # 91.3%/83.8%/78.2% against assumed 95% target; exact
+        # negative-binomial stock is 20/25/37 units, above the
+        # variance-corrected normal ceiling of 33 at CV 1.
+        self.assertAlmostEqual(
+            by_cv["lead_cv_0.25"]["service_at_fixed_lead_stock"],
+            0.9127, places=3)
+        self.assertAlmostEqual(
+            by_cv["lead_cv_1"]["service_at_fixed_lead_stock"],
+            0.7815, places=3)
+        self.assertEqual(
+            by_cv["lead_cv_0.5"]["exact_stock_for_target"], 25)
+        self.assertEqual(
+            by_cv["lead_cv_1"]["exact_stock_for_target"], 37)
+        self.assertAlmostEqual(
+            by_cv["lead_cv_1"]["service_at_continuous_ceiling"],
+            0.9342, places=3)
+        # Crossover: lead term passes demand term at mu 1/CV^2.
+        self.assertAlmostEqual(
+            big["variance_crossover_mean_demand"]["lead_cv_0.5"],
+            4.0, places=6)
+        with self.assertRaises(ValueError):
+            lead_time_variability_sensitivity(
+                assumed_lead_time_cvs=(-0.1,))
+        with self.assertRaises(ValueError):
+            lead_time_variability_sensitivity(
+                assumed_service_target=1.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

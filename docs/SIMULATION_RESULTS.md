@@ -4108,3 +4108,84 @@ regra de arredondamento e o serviço Poisson real que o
 estoque inteiro entrega contra a meta nominal -- nunca só
 o número contínuo -- e comparações agrupadas precificam a
 granularidade uma vez contra pagá-la em cada sítio.
+
+## Lead-time variability and spare stock / Variabilidade do prazo de reposição e estoque de sobressalentes
+
+Exact compound-Poisson arithmetic under stated premises, not a
+claim about any real part, site or supplier. Demand during
+replenishment is assumed Poisson at a fixed rate over a lead
+time assumed gamma-distributed with assumed coefficient of
+variation CV, so demand in the lead time is negative-binomial
+with assumed mean mu and variance mu + mu^2 * CV^2: the first
+term is demand randomness, the second is lead-time randomness
+and it grows with mu squared. No value states any real demand,
+lead time, stock or requirement.
+
+Aritmética exata de Poisson composto sob premissas declaradas,
+não afirmação sobre peça, sítio ou fornecedor reais. A demanda
+durante a reposição é assumida Poisson a taxa fixa sobre um
+prazo assumido com distribuição gama e coeficiente de variação
+CV assumido, logo a demanda no prazo é binomial negativa com
+média assumida mu e variância mu + mu^2 * CV^2: o primeiro
+termo é a aleatoriedade da demanda, o segundo é a do prazo e
+cresce com mu ao quadrado. Nenhum valor afirma demanda, prazo,
+estoque ou exigência reais.
+
+| Assumed mean lead demand / Demanda média assumida no prazo | Assumed lead-time CV / CV assumido do prazo | Lead-time share of variance / Parcela do prazo na variância | Safety-stock factor vs fixed lead / Fator do estoque de segurança vs prazo fixo | Service of fixed-lead stock / Serviço do estoque de prazo fixo | Exact stock for assumed 95% / Estoque exato para 95% assumidos |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 units / 4 unidades | 0.5 / 0,5 | about 50.0% / cerca de 50,0% | about 1.41x / cerca de 1,41x | about 92.7% / cerca de 92,7% | 9 units / 9 unidades |
+| 4 units / 4 unidades | 1.0 / 1,0 | about 80.0% / cerca de 80,0% | about 2.24x / cerca de 2,24x | about 86.6% / cerca de 86,6% | 13 units / 13 unidades |
+| 12 units / 12 unidades | 0.25 / 0,25 | about 42.9% / cerca de 42,9% | about 1.32x / cerca de 1,32x | about 91.3% / cerca de 91,3% | 20 units / 20 unidades |
+| 12 units / 12 unidades | 0.5 / 0,5 | about 75.0% / cerca de 75,0% | about 2.00x / cerca de 2,00x | about 83.8% / cerca de 83,8% | 25 units / 25 unidades |
+| 12 units / 12 unidades | 1.0 / 1,0 | about 92.3% / cerca de 92,3% | about 3.61x / cerca de 3,61x | about 78.2% / cerca de 78,2% | 37 units / 37 unidades |
+
+The lead-time term passes the demand term once assumed mu
+exceeds 1 / CV^2 -- above 16 at assumed CV of 0.25, above 4 at
+0.5 and above 1 at 1.0 -- so variability owns the variance
+exactly for the high-demand parts, not the slow ones. Stock
+sized for a fixed lead time (18 units at assumed mu of 12)
+delivers only about 91.3%, 83.8% and 78.2% service at assumed
+CV of 0.25, 0.5 and 1.0 against the assumed 95% target.
+
+O termo do prazo passa o termo da demanda quando mu assumido
+excede 1 / CV^2 -- acima de 16 a CV assumido de 0,25, acima
+de 4 a 0,5 e acima de 1 a 1,0 --, logo a variabilidade é dona
+da variância justamente nas peças de alta demanda, não nas
+lentas. Estoque dimensionado para prazo fixo (18 unidades a
+mu assumido de 12) entrega só cerca de 91,3%, 83,8% e 78,2%
+de serviço a CV assumido de 0,25, 0,5 e 1,0 contra a meta
+assumida de 95%.
+
+Even correcting the variance is not enough at high CV: at
+assumed mu of 12 and assumed CV of 1.0 the variance-corrected
+normal formula (assumed z of 1.645) gives about 32.5 continuous
+units, ceiling 33, delivering only about 93.4% -- the exact
+negative-binomial stock for the assumed 95% target is 37
+units, because the skewed tail is not normal.
+
+Nem corrigir a variância basta com CV alto: a mu assumido de
+12 e CV assumido de 1,0, a fórmula normal com variância
+corrigida (z assumido de 1,645) dá cerca de 32,5 unidades
+contínuas, teto de 33, entregando só cerca de 93,4% -- o
+estoque exato binomial negativo para a meta assumida de 95%
+é de 37 unidades, porque a cauda assimétrica não é normal.
+
+Reading: a mean lead time quoted without its spread
+under-stocks the parts that fail most. Consequences for the
+plan: every replenishment claim states the lead-time mean and
+its coefficient of variation (or percentiles) per part class,
+the variance split between demand and lead time, and stock
+from the exact compound distribution at high CV -- never the
+fixed-lead-time Poisson figure alone -- and supplier lead-time
+spread is priced as stock, since halving CV can free more
+shelf than halving mean lead time at high mu.
+
+Leitura: prazo médio cotado sem sua dispersão subestoca as
+peças que mais falham. Consequências para o plano: toda
+afirmação de reposição declara média e coeficiente de variação
+do prazo (ou percentis) por classe de peça, a divisão da
+variância entre demanda e prazo e o estoque da distribuição
+composta exata com CV alto -- nunca só o número Poisson de
+prazo fixo -- e a dispersão do prazo do fornecedor é precificada
+como estoque, pois reduzir o CV à metade pode liberar mais
+prateleira que reduzir o prazo médio à metade com mu alto.
