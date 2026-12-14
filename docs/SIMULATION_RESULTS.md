@@ -6380,3 +6380,88 @@ ainda confiando, tamanho de lista/delta contra a
 taxa do enlace, e o teto de validade atrás dela;
 expiração e revogação são complementos, nenhuma
 substitui a outra.
+
+## Shared-key blast radius: one site, whole group / Raio de impacto de chave compartilhada: um sítio, o grupo inteiro
+
+Exact arithmetic on assumed premises, not a claim
+about any real key, site or compromise rate.
+Expiry and revocation bound a credential in time;
+sharing decides how much of the fleet one
+compromise reaches in space.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre chave, sítio ou taxa de
+comprometimento reais. Expiração e revogação
+limitam uma credencial no tempo; o
+compartilhamento decide quanto da frota um
+comprometimento alcança no espaço.
+
+| Assumed group size sharing one key / Tamanho assumido do grupo que divide uma chave | Expected sites exposed (assumed fleet 100, assumed p = 0.01/site-year) / Sítios expostos esperados (frota assumida de 100, p assumido de 0,01/sítio-ano) | Conditional blast (sites) / Impacto condicional (sítios) | Rekey days at assumed 5 sites/day / Dias de troca a 5 sítios/dia assumidos |
+|---:|---:|---:|---:|
+| 1 | about 1.0 | 1 | 0.2 |
+| 5 | about 4.90 | 5 | 1 |
+| 10 | about 9.56 | 10 | 2 |
+| 25 | about 22.22 | 25 | 5 |
+| 100 | about 63.40 | 100 | 20 |
+
+| Assumed compromise probability per site-year / Probabilidade assumida de comprometimento por sítio-ano | Expected sites exposed at assumed group of 10 / Sítios expostos esperados em grupo assumido de 10 | At least one site compromised / Pelo menos um sítio comprometido |
+|---:|---:|---:|
+| 0.001 | about 1.00 | about 9.5% |
+| 0.01 | about 9.56 | about 63.4% |
+| 0.05 | about 40.13 | about 99.4% |
+
+If an assumed group of g sites shares one key and
+each site is compromised independently with
+assumed probability p per assumed year, a site is
+exposed whenever any member of its group is, with
+probability 1-(1-p)^g, so sharing multiplies the
+expected damage of the same compromise rate.
+Grouping does not change the chance that something
+happens -- at least one site is compromised with
+probability 1-(1-p)^100, about 63.4% at assumed
+p = 0.01, whatever the group size -- it only
+decides whether that event costs one site or the
+fleet. Recovery is work, not a switch: rekeying
+the group at an assumed capacity of 5 sites per
+day takes about 0.2/1/2/5/20 assumed days for
+assumed group sizes of 1/5/10/25/100, during which
+the old key must be treated as hostile.
+
+Se um grupo assumido de g sítios divide uma chave
+e cada sítio é comprometido independentemente com
+probabilidade assumida p por ano assumido, um
+sítio fica exposto quando qualquer membro do
+grupo é comprometido, com probabilidade
+1-(1-p)^g, logo compartilhar multiplica o dano
+esperado da mesma taxa de comprometimento.
+Agrupar não muda a chance de algo acontecer --
+pelo menos um sítio é comprometido com
+probabilidade 1-(1-p)^100, cerca de 63,4% com p
+assumido de 0,01, qualquer que seja o grupo --,
+só decide se o evento custa um sítio ou a frota.
+Recuperação é trabalho, não interruptor: trocar a
+chave do grupo a uma capacidade assumida de 5
+sítios por dia leva cerca de 0,2/1/2/5/20 dias
+assumidos para grupos assumidos de 1/5/10/25/100,
+período em que a chave antiga deve ser tratada
+como hostil.
+
+Reading: a shared key converts a per-site risk
+into a group risk and a fleet rekey. Consequences
+for the plan: every key claim states the size of
+the group sharing it, assumed or measured per-site
+compromise probability, expected exposed sites and
+conditional blast, and rekey capacity and time;
+per-site keys are the default, and sharing only
+with a declared blast budget.
+
+Leitura: uma chave compartilhada converte um
+risco por sítio em risco de grupo e troca de
+chave de frota. Consequências para o plano: toda
+afirmação de chave declara tamanho do grupo que a
+divide, probabilidade de comprometimento por sítio
+assumida ou medida, sítios expostos esperados e
+impacto condicional, e capacidade e prazo de troca
+de chave; chave por sítio é o padrão, e
+compartilhamento só com orçamento de impacto
+declarado.

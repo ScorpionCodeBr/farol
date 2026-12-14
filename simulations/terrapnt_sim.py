@@ -12125,6 +12125,104 @@ def revocation_propagation_sensitivity(
 
 
 
+def shared_key_blast_radius_sensitivity(
+    assumed_fleet_size: int = 100,
+    assumed_group_sizes: tuple[int, ...] = (1, 5, 10, 25, 100),
+    assumed_compromise_probability_per_site_year: float = 0.01,
+    assumed_compromise_probabilities: tuple[float, ...] = (
+        0.001, 0.01, 0.05),
+    assumed_reference_group_size: int = 10,
+    assumed_rekey_capacity_sites_per_day: float = 5.0,
+) -> dict[str, object]:
+    """Shared-key blast radius: one site, whole group.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real key, site or compromise rate.
+    Expiry and revocation bound a credential in time;
+    sharing decides how much of the fleet one
+    compromise reaches in space. If an assumed group
+    of g sites shares one key and each site is
+    compromised independently with assumed probability
+    p per assumed year, a site is exposed whenever
+    any member of its group is, with probability
+    1-(1-p)^g, so an assumed fleet of 100 at assumed
+    p = 0.01 expects about 1.0/4.90/9.56/22.22/63.40
+    exposed sites for assumed group sizes of
+    1/5/10/25/100 -- sharing multiplies the expected
+    damage of the same compromise rate, and the
+    conditional blast of one incident is the whole
+    group. Grouping does not change the chance that
+    something happens: at least one site is
+    compromised with probability 1-(1-p)^100, about
+    63.4% at assumed p = 0.01, whatever the group
+    size; it only decides whether that event costs
+    one site or the fleet. The rate matters as much
+    as the grouping: at an assumed group of 10,
+    assumed p of 0.001/0.01/0.05 expects about
+    1.00/9.56/40.13 exposed sites. Recovery is work,
+    not a switch: rekeying the group at an assumed
+    capacity of 5 sites per day takes about
+    0.2/1/2/5/20 assumed days for the same group
+    sizes, during which the old key must be treated
+    as hostile. No value states any real group size,
+    compromise probability or rekey capacity.
+    """
+    if assumed_fleet_size <= 0:
+        raise ValueError("fleet size must be positive")
+    p = assumed_compromise_probability_per_site_year
+    if not 0.0 <= p < 1.0:
+        raise ValueError(
+            "compromise probability must be in [0, 1)")
+    if assumed_rekey_capacity_sites_per_day <= 0:
+        raise ValueError("rekey capacity must be positive")
+    by_group = {}
+    for group in assumed_group_sizes:
+        if group <= 0 or group > assumed_fleet_size:
+            raise ValueError(
+                "group size must be in [1, fleet size]")
+        by_group[f"group_{group:g}"] = {
+            "expected_sites_exposed": round(
+                assumed_fleet_size
+                * (1.0 - (1.0 - p) ** group), 6),
+            "conditional_blast_sites": group,
+            "rekey_days": round(
+                group
+                / assumed_rekey_capacity_sites_per_day, 6),
+        }
+    if (assumed_reference_group_size <= 0
+            or assumed_reference_group_size
+            > assumed_fleet_size):
+        raise ValueError(
+            "reference group size must be in [1, fleet]")
+    by_probability = {}
+    for prob in assumed_compromise_probabilities:
+        if not 0.0 <= prob < 1.0:
+            raise ValueError(
+                "compromise probability must be in [0, 1)")
+        by_probability[f"p_{prob:g}"] = {
+            "expected_sites_exposed_reference_group":
+                round(assumed_fleet_size * (
+                    1.0 - (1.0 - prob)
+                    ** assumed_reference_group_size), 6),
+            "at_least_one_compromised_percent": round(
+                100.0 * (1.0 - (1.0 - prob)
+                         ** assumed_fleet_size), 6),
+        }
+    return {"shared_key_blast_radius": {
+        "assumed_fleet_size": assumed_fleet_size,
+        "assumed_compromise_probability_per_site_year": p,
+        "assumed_reference_group_size":
+            assumed_reference_group_size,
+        "assumed_rekey_capacity_sites_per_day":
+            assumed_rekey_capacity_sites_per_day,
+        "at_least_one_compromised_percent": round(
+            100.0 * (1.0 - (1.0 - p)
+                     ** assumed_fleet_size), 6),
+        "by_assumed_group_size": by_group,
+        "by_assumed_compromise_probability":
+            by_probability}}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -12341,6 +12439,8 @@ def run_all() -> dict[str, object]:
             credential_expiry_sensitivity(),
         "revocation_propagation_sensitivity":
             revocation_propagation_sensitivity(),
+        "shared_key_blast_radius_sensitivity":
+            shared_key_blast_radius_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

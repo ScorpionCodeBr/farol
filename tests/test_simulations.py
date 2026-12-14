@@ -123,6 +123,7 @@ from terrapnt_sim import (
     backup_restore_sensitivity,
     credential_expiry_sensitivity,
     revocation_propagation_sensitivity,
+    shared_key_blast_radius_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6099,6 +6100,58 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             revocation_propagation_sensitivity(
                 assumed_revocation_list_entries=(0,))
+
+    def test_one_site_compromise_reaches_whole_group(self):
+        block = shared_key_blast_radius_sensitivity()[
+            "shared_key_blast_radius"]
+        # Sharing multiplies expected damage at the
+        # same compromise rate; blast is the group.
+        by_group = block["by_assumed_group_size"]
+        for key, exposed, blast, days in (
+                ("group_1", 1.0, 1, 0.2),
+                ("group_5", 4.900995, 5, 1.0),
+                ("group_10", 9.561792, 10, 2.0),
+                ("group_25", 22.217864, 25, 5.0),
+                ("group_100", 63.396766, 100, 20.0)):
+            self.assertAlmostEqual(
+                by_group[key]["expected_sites_exposed"],
+                exposed, places=6)
+            self.assertEqual(
+                by_group[key]["conditional_blast_sites"],
+                blast)
+            self.assertAlmostEqual(
+                by_group[key]["rekey_days"],
+                days, places=6)
+        # Grouping does not change whether something
+        # happens, only what it costs.
+        self.assertAlmostEqual(
+            block["at_least_one_compromised_percent"],
+            63.396766, places=6)
+        by_p = block["by_assumed_compromise_probability"]
+        for key, exposed, pct in (
+                ("p_0.001", 0.995512, 9.520785),
+                ("p_0.01", 9.561792, 63.396766),
+                ("p_0.05", 40.126306, 99.407947)):
+            self.assertAlmostEqual(
+                by_p[key][
+                    "expected_sites_exposed_reference_group"],
+                exposed, places=6)
+            self.assertAlmostEqual(
+                by_p[key][
+                    "at_least_one_compromised_percent"],
+                pct, places=6)
+        with self.assertRaises(ValueError):
+            shared_key_blast_radius_sensitivity(
+                assumed_group_sizes=(0,))
+        with self.assertRaises(ValueError):
+            shared_key_blast_radius_sensitivity(
+                assumed_group_sizes=(101,))
+        with self.assertRaises(ValueError):
+            shared_key_blast_radius_sensitivity(
+                assumed_compromise_probability_per_site_year=1.0)
+        with self.assertRaises(ValueError):
+            shared_key_blast_radius_sensitivity(
+                assumed_rekey_capacity_sites_per_day=0.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
