@@ -7774,6 +7774,73 @@ def uncertainty_calibration_sensitivity(
         "independent_samples_to_verify_95pct_coverage": verification,
     }
 
+def anisotropic_ellipse_sensitivity(
+    assumed_radial_rms_m: float = math.sqrt(2) * 10.0,
+    assumed_axis_ratios: tuple[float, ...] = (1.0, 0.7, 0.5, 0.25, 0.1),
+) -> dict[str, object]:
+    """Anisotropic ellipse: the same radial RMS hides a weak axis.
+
+    Deterministic numerical integration under stated premises, not
+    a claim about any real layer: horizontal error is a zero-mean
+    2D Gaussian with major/minor axis sigmas, held at a fixed
+    assumed radial RMS (sqrt(sigma_major^2 + sigma_minor^2)) while
+    the assumed axis ratio sigma_minor/sigma_major varies. The
+    95% ellipse semi-axes are sigma*sqrt(-2 ln 0.05) per axis.
+    Coverage of a circle of radius R is the angular average of
+    1-exp(-R^2/(2 sigma(theta)^2)), integrated by the trapezoid
+    rule; the circular radius containing 95% is found by
+    bisection on that coverage. As the ellipse elongates at fixed
+    radial RMS the circular 95% radius shrinks -- most directions
+    improve -- while the major-axis semi-axis grows: a circle
+    reports the average direction and hides the weak one. No
+    value states any real geometry or accuracy.
+    """
+    if assumed_radial_rms_m <= 0:
+        raise ValueError("radial RMS must be positive")
+    k95 = math.sqrt(-2 * math.log(0.05))
+
+    def circle_coverage(radius, sigma_major, sigma_minor, steps=720):
+        total = 0.0
+        for i in range(steps):
+            theta = 2 * math.pi * (i + 0.5) / steps
+            inv_var = (math.cos(theta) ** 2 / sigma_major ** 2
+                       + math.sin(theta) ** 2 / sigma_minor ** 2)
+            total += 1 - math.exp(-radius ** 2 * inv_var / 2)
+        return total / steps
+
+    rows = {}
+    for ratio in assumed_axis_ratios:
+        if not 0 < ratio <= 1:
+            raise ValueError("axis ratio must be in (0, 1]")
+        sigma_major = assumed_radial_rms_m / math.sqrt(1 + ratio ** 2)
+        sigma_minor = ratio * sigma_major
+        lo, hi = 0.0, 10 * sigma_major
+        for _ in range(50):
+            mid = (lo + hi) / 2
+            if circle_coverage(mid, sigma_major, sigma_minor) < 0.95:
+                lo = mid
+            else:
+                hi = mid
+        rows[str(ratio)] = {
+            "sigma_major_m": round(sigma_major, 6),
+            "sigma_minor_m": round(sigma_minor, 6),
+            "ellipse95_semi_major_m": round(k95 * sigma_major, 6),
+            "ellipse95_semi_minor_m": round(k95 * sigma_minor, 6),
+            "circle_radius_containing_95pct_m": round((lo + hi) / 2, 6),
+            # P(|major-axis component| exceeds the isotropic
+            # nominal 95% radius k95*RMS/sqrt(2)): two-sided tail.
+            "prob_major_component_beyond_isotropic_radius": round(
+                math.erfc(k95 * assumed_radial_rms_m
+                          / (2 * sigma_major)), 6),
+        }
+    return {
+        "assumed_radial_rms_m": round(assumed_radial_rms_m, 6),
+        "isotropic_nominal_95pct_radius_m": round(
+            k95 * assumed_radial_rms_m / math.sqrt(2), 6),
+        "by_assumed_axis_ratio_minor_over_major": rows,
+    }
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -7906,6 +7973,8 @@ def run_all() -> dict[str, object]:
         "outlier_trimming_sensitivity": outlier_trimming_sensitivity(),
         "uncertainty_calibration_sensitivity":
             uncertainty_calibration_sensitivity(),
+        "anisotropic_ellipse_sensitivity":
+            anisotropic_ellipse_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

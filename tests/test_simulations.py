@@ -76,6 +76,7 @@ from terrapnt_sim import (
     empirical_percentile_uncertainty_sensitivity,
     outlier_trimming_sensitivity,
     uncertainty_calibration_sensitivity,
+    anisotropic_ellipse_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3690,6 +3691,39 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             uncertainty_calibration_sensitivity(
                 assumed_nominal_coverages=(1.0,))
+
+
+    def test_anisotropic_ellipse_same_rms_hides_weak_axis(self):
+        result = anisotropic_ellipse_sensitivity()
+        rows = result["by_assumed_axis_ratio_minor_over_major"]
+        # Isotropic (ratio 1): ellipse is the nominal circle.
+        self.assertAlmostEqual(
+            rows["1.0"]["ellipse95_semi_major_m"], 24.477468, places=5)
+        self.assertAlmostEqual(
+            rows["1.0"]["circle_radius_containing_95pct_m"],
+            24.477468, places=3)
+        # Same radial RMS, elongated: circular 95% radius shrinks
+        # while the major semi-axis grows past 34 m at ratio 0.1.
+        self.assertLess(
+            rows["0.1"]["circle_radius_containing_95pct_m"],
+            rows["1.0"]["circle_radius_containing_95pct_m"])
+        self.assertAlmostEqual(
+            rows["0.1"]["circle_radius_containing_95pct_m"],
+            13.915, places=2)
+        self.assertAlmostEqual(
+            rows["0.1"]["ellipse95_semi_major_m"], 34.44, places=2)
+        self.assertAlmostEqual(
+            rows["0.25"]["ellipse95_semi_major_m"], 33.58, places=2)
+        # Radial RMS is held fixed by construction.
+        for row in rows.values():
+            self.assertAlmostEqual(
+                math.hypot(row["sigma_major_m"], row["sigma_minor_m"]),
+                result["assumed_radial_rms_m"], places=5)
+        with self.assertRaises(ValueError):
+            anisotropic_ellipse_sensitivity(assumed_axis_ratios=(0.0,))
+        with self.assertRaises(ValueError):
+            anisotropic_ellipse_sensitivity(assumed_axis_ratios=(1.5,))
+
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

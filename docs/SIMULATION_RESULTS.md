@@ -2485,3 +2485,64 @@ medida contra verdade de campo independente por estrato, com o
 fator de inflação aplicado quando a cobertura medida fica aquém;
 receptor que não mostra sua calibração de cobertura não publica
 raio de 95%.
+
+## Anisotropic uncertainty ellipse / Elipse de incerteza anisotrópica
+
+Premises (assumed, not measured): horizontal error is a zero-mean
+two-dimensional Gaussian held at a fixed assumed radial RMS of
+about 14.14 m (the isotropic case is sigma 10 m per axis) while
+the assumed axis ratio sigma_minor/sigma_major varies. The 95%
+ellipse semi-axes are sigma*sqrt(-2 ln 0.05) per axis; coverage
+of a circle is the angular average of
+1-exp(-R^2/(2 sigma(theta)^2)), integrated deterministically,
+and the circular radius containing 95% is found by bisection.
+No value states any real geometry or accuracy.
+
+Premissas (assumidas, não medidas): o erro horizontal é gaussiano
+bidimensional de média zero, mantido em RMS radial assumido fixo
+de cerca de 14,14 m (o caso isotrópico é sigma de 10 m por eixo),
+enquanto a razão de eixos assumida sigma_menor/sigma_maior varia.
+Os semieixos da elipse de 95% são sigma*sqrt(-2 ln 0,05) por eixo;
+a cobertura de um círculo é a média angular de
+1-exp(-R^2/(2 sigma(theta)^2)), integrada deterministicamente, e
+o raio circular que contém 95% é achado por bisseção. Nenhum
+valor afirma geometria ou precisão reais.
+
+| Assumed axis ratio / Razão de eixos assumida | Sigma major / Sigma maior | Sigma minor / Sigma menor | Ellipse 95% semi-major / Semieixo maior 95% | Ellipse 95% semi-minor / Semieixo menor 95% | Circle radius containing 95% / Raio circular com 95% | P(major component beyond isotropic radius) / P(componente maior além do raio isotrópico) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.0 | 10.00 m | 10.00 m | 24.48 m | 24.48 m | 24.48 m | 1.44% |
+| 0.7 | 11.59 m | 8.11 m | 28.36 m | 19.85 m | 24.11 m | 3.46% |
+| 0.5 | 12.65 m | 6.32 m | 30.96 m | 15.48 m | 23.20 m | 5.30% |
+| 0.25 | 13.72 m | 3.43 m | 33.58 m | 8.40 m | 19.96 m | 7.44% |
+| 0.1 | 14.07 m | 1.41 m | 34.44 m | 3.44 m | 13.91 m | 8.20% |
+
+Elongating at fixed radial RMS makes the circular 95% radius
+shrink -- most directions improve -- while the weak direction
+gets worse: at an assumed ratio of 0.1 the published circle could
+honestly read about 13.91 m while the 95% semi-major axis is
+about 34.44 m, and the major-axis component alone exceeds the
+isotropic nominal radius of about 24.48 m about 8.20% of the
+time, against about 1.44% isotropically.
+
+Alongar com RMS radial fixo faz o raio circular de 95% encolher
+-- a maioria das direções melhora -- enquanto a direção fraca
+piora: a razão assumida de 0,1 o círculo publicado poderia ler
+honestamente cerca de 13,91 m enquanto o semieixo maior de 95%
+é cerca de 34,44 m, e só a componente no eixo maior passa do
+raio isotrópico nominal de cerca de 24,48 m cerca de 8,20% das
+vezes, contra cerca de 1,44% no caso isotrópico.
+
+Reading: a circular radius is the average of directions dressed
+as a guarantee for the worst one. Consequences for the plan:
+every published uncertainty declares semi-major and semi-minor
+axes, major-axis orientation and axis ratio per stratum, and a
+corridor, road or safety-margin criterion is evaluated in the
+direction that matters, inheriting the semi-major axis when
+aligned with the weak axis.
+
+Leitura: raio circular é a média das direções vestida de
+garantia para a pior. Consequências para o plano: toda incerteza
+publicada declara semieixos maior e menor, orientação do eixo
+maior e razão de eixos por estrato, e critério de corredor, via
+ou margem de segurança é avaliado na direção que importa,
+herdando o semieixo maior quando alinhado ao eixo fraco.
