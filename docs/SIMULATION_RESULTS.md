@@ -3536,3 +3536,88 @@ de deslocamento médios e de cauda separados de fila e
 conserto, sinuosidade e velocidade efetiva por estação, e
 fração de falhas resolvidas remotamente; MTTR sem mapa de
 bases é manchete, não serviço.
+
+
+## First-time fix and revisits / Conserto na primeira visita e revisitas
+
+Exact geometric arithmetic under stated premises, not a
+claim about any real crew, site or fault. Each assumed
+visit independently resolves the fault with assumed
+probability p and costs the same assumed mean work and
+travel as the first, so expected visits are 1/p, the
+chance of at least a second visit is 1-p and of at least
+a third is (1-p)^2, and crew utilisation sized for one
+visit per fault, rho0, becomes rho0/p. Real repeat visits
+are not independent -- the faults that survive a first
+visit are the hard ones, and a missing spare or wrong
+diagnosis repeats -- so this is a floor, not a promise.
+No value states any real fix rate, utilisation, travel
+time or requirement.
+
+Aritmética geométrica exata sob premissas declaradas, não
+afirmação sobre equipe, sítio ou falha reais. Cada visita
+assumida resolve a falha independentemente com
+probabilidade assumida p e custa o mesmo trabalho e
+deslocamento médios assumidos da primeira, logo as
+visitas esperadas são 1/p, a chance de pelo menos uma
+segunda visita é 1-p e de pelo menos uma terceira é
+(1-p)^2, e a utilização de equipe dimensionada para uma
+visita por falha, rho0, vira rho0/p. Revisitas reais não
+são independentes -- as falhas que sobrevivem à primeira
+visita são as difíceis, e sobressalente faltante ou
+diagnóstico errado se repete --, logo isto é piso, não
+promessa. Nenhum valor afirma taxa de conserto,
+utilização, deslocamento ou exigência reais.
+
+Assumed mean travel of 4 h per visit throughout. /
+Deslocamento médio assumido de 4 h por visita em toda a
+tabela.
+
+| Assumed first-time fix p / Conserto na 1ª visita p assumido | Expected visits / Visitas esperadas | At least 2nd / 3rd visit / Pelo menos 2ª / 3ª visita | Expected travel per fault / Deslocamento esperado por falha | Effective utilisation from assumed 0.60 / 0.80 / Utilização efetiva de 0,60 / 0,80 assumidos |
+| --- | ---: | ---: | ---: | ---: |
+| 0.95 / 0,95 | about 1.05 / cerca de 1,05 | about 5% / 0.25% / cerca de 5% / 0,25% | about 4.21 h / cerca de 4,21 h | about 0.63 / 0.84 / cerca de 0,63 / 0,84 |
+| 0.85 / 0,85 | about 1.18 / cerca de 1,18 | about 15% / 2.25% / cerca de 15% / 2,25% | about 4.71 h / cerca de 4,71 h | about 0.71 / 0.94 / cerca de 0,71 / 0,94 |
+| 0.70 / 0,70 | about 1.43 / cerca de 1,43 | about 30% / 9% / cerca de 30% / 9% | about 5.71 h / cerca de 5,71 h | about 0.86 / 1.14 / cerca de 0,86 / 1,14 |
+| 0.50 / 0,50 | about 2.00 / cerca de 2,00 | about 50% / 25% / cerca de 50% / 25% | about 8.00 h / cerca de 8,00 h | about 1.20 / 1.60 / cerca de 1,20 / 1,60 |
+
+At an assumed p of 0.70, expected visits are about 1.43
+(about 42.9% extra work) and assumed mean travel of 4 h
+per visit becomes about 5.71 h per fault; an assumed
+base utilisation of 0.80 becomes about 1.14, above 1, so
+the repair queue has no steady state at all, while
+assumed p of 0.85 already lifts it to about 0.94.
+Keeping effective utilisation at or below an assumed
+0.80 target needs p at least rho0/0.80, which at assumed
+rho0 of 0.80 means a perfect first-time fix.
+
+Com p assumido de 0,70, as visitas esperadas são cerca
+de 1,43 (cerca de 42,9% de trabalho extra) e o
+deslocamento médio assumido de 4 h por visita vira cerca
+de 5,71 h por falha; uma utilização base assumida de
+0,80 vira cerca de 1,14, acima de 1, logo a fila de
+reparo não tem regime estacionário algum, enquanto p
+assumido de 0,85 já a eleva a cerca de 0,94. Manter a
+utilização efetiva em no máximo uma meta assumida de
+0,80 exige p de pelo menos rho0/0,80, o que com rho0
+assumido de 0,80 significa conserto perfeito na primeira
+visita.
+
+Reading: a repair not fixed first time is charged again
+in full -- travel, queue and crew. Consequences for the
+plan: every repair-time/availability claim declares,
+per region and fault class, the measured first-time fix
+rate, revisit count distribution, causes of revisit
+(diagnosis, spare, access, weather), and crew sizing
+already divided by that rate; remote diagnosis and
+carrying the likely spare are capacity, not convenience.
+
+Leitura: conserto não resolvido na primeira visita é
+cobrado de novo por inteiro -- deslocamento, fila e
+equipe. Consequências para o plano: toda afirmação de
+tempo de reparo/disponibilidade declara, por região e
+classe de falha, a taxa medida de conserto na primeira
+visita, a distribuição do número de revisitas, as causas
+de revisita (diagnóstico, sobressalente, acesso, clima)
+e o dimensionamento de equipes já dividido por essa
+taxa; diagnóstico remoto e levar o sobressalente provável
+são capacidade, não conveniência.

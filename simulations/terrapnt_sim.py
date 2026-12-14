@@ -8839,6 +8839,76 @@ def depot_travel_time_sensitivity(
 
 
 
+def first_time_fix_sensitivity(
+    assumed_first_time_fix_rates: tuple[float, ...] = (
+        0.95, 0.85, 0.70, 0.50),
+    assumed_base_utilisations: tuple[float, ...] = (0.60, 0.80),
+    assumed_mean_travel_per_visit_h: float = 4.0,
+    assumed_effective_utilisation_target: float = 0.80,
+) -> dict[str, object]:
+    """A repair not fixed first time is charged again in full.
+
+    Exact geometric arithmetic under stated premises, not a
+    claim about any real crew, site or fault. Each assumed
+    visit independently resolves the fault with assumed
+    probability p and costs the same assumed mean work and
+    travel as the first, so expected visits are 1/p, the
+    chance of at least a second visit is 1-p and of at
+    least a third is (1-p)^2, and crew utilisation sized
+    for one visit per fault, rho0, becomes rho0/p. At an
+    assumed p of 0.70, expected visits are about 1.43
+    (about 42.9% extra work, 30% of faults revisited, 9%
+    visited at least three times) and assumed mean travel
+    of 4 h per visit becomes about 5.71 h per fault; an
+    assumed base utilisation of 0.80 becomes about 1.14,
+    above 1, so the repair queue has no steady state at
+    all, while assumed p of 0.85 already lifts it to about
+    0.94. Keeping effective utilisation at or below an
+    assumed 0.80 target needs p at least rho0/0.80, which
+    at assumed rho0 of 0.80 means a perfect first-time fix.
+    Real repeat visits are not independent -- the faults
+    that survive a first visit are the hard ones, and a
+    missing spare or wrong diagnosis repeats -- so this is
+    a floor, not a promise. No value states any real fix
+    rate, utilisation, travel time or requirement.
+    """
+    for rate in assumed_first_time_fix_rates:
+        if not 0.0 < rate <= 1.0:
+            raise ValueError("first-time fix rate must be in (0, 1]")
+    for utilisation in assumed_base_utilisations:
+        if not 0.0 < utilisation < 1.0:
+            raise ValueError("base utilisation must be in (0, 1)")
+    if assumed_mean_travel_per_visit_h <= 0.0:
+        raise ValueError("mean travel per visit must be positive")
+    if not 0.0 < assumed_effective_utilisation_target < 1.0:
+        raise ValueError("utilisation target must be in (0, 1)")
+
+    rows = {}
+    for rate in assumed_first_time_fix_rates:
+        by_utilisation = {}
+        for utilisation in assumed_base_utilisations:
+            effective = utilisation / rate
+            by_utilisation[f"base_utilisation_{utilisation:.2f}"] = {
+                "effective_utilisation": round(effective, 6),
+                "queue_has_steady_state": effective < 1.0,
+                "min_first_time_fix_for_target": round(
+                    utilisation
+                    / assumed_effective_utilisation_target, 6),
+            }
+        rows[f"first_time_fix_{rate:.2f}"] = {
+            "expected_visits_per_fault": round(1.0 / rate, 6),
+            "extra_work_fraction": round(1.0 / rate - 1.0, 6),
+            "probability_at_least_second_visit": round(
+                1.0 - rate, 6),
+            "probability_at_least_third_visit": round(
+                (1.0 - rate) ** 2, 6),
+            "expected_travel_h_per_fault": round(
+                assumed_mean_travel_per_visit_h / rate, 6),
+            "by_base_utilisation": by_utilisation,
+        }
+    return {"revisits_by_assumed_first_time_fix_rate": rows}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -8995,6 +9065,8 @@ def run_all() -> dict[str, object]:
             repair_crew_queue_sensitivity(),
         "depot_travel_time_sensitivity":
             depot_travel_time_sensitivity(),
+        "first_time_fix_sensitivity":
+            first_time_fix_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

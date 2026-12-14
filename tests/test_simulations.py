@@ -91,6 +91,7 @@ from terrapnt_sim import (
     spare_stockout_sensitivity,
     repair_crew_queue_sensitivity,
     depot_travel_time_sensitivity,
+    first_time_fix_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4274,6 +4275,53 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             depot_travel_time_sensitivity(assumed_road_circuity=0.5)
 
+
+    def test_first_time_fix_revisits_can_unstable_the_queue(self):
+        result = first_time_fix_sensitivity()
+        rows = result["revisits_by_assumed_first_time_fix_rate"]
+        # Assumed p=0.70: about 1.43 expected visits, 30%
+        # revisited, 9% at least three visits, assumed 4 h
+        # travel per visit becomes about 5.71 h per fault.
+        mid = rows["first_time_fix_0.70"]
+        self.assertAlmostEqual(
+            mid["expected_visits_per_fault"], 1.4286, places=3)
+        self.assertAlmostEqual(
+            mid["extra_work_fraction"], 0.4286, places=3)
+        self.assertAlmostEqual(
+            mid["probability_at_least_second_visit"], 0.30,
+            places=6)
+        self.assertAlmostEqual(
+            mid["probability_at_least_third_visit"], 0.09,
+            places=6)
+        self.assertAlmostEqual(
+            mid["expected_travel_h_per_fault"], 5.714, places=2)
+        # Assumed base utilisation 0.80 at p=0.70 becomes
+        # about 1.14: no steady state. At p=0.85 it is
+        # already about 0.94, and holding an assumed 0.80
+        # effective target from 0.80 base needs p >= 1.
+        high = mid["by_base_utilisation"]["base_utilisation_0.80"]
+        self.assertAlmostEqual(
+            high["effective_utilisation"], 1.1429, places=3)
+        self.assertFalse(high["queue_has_steady_state"])
+        self.assertAlmostEqual(
+            high["min_first_time_fix_for_target"], 1.0, places=6)
+        better = rows["first_time_fix_0.85"][
+            "by_base_utilisation"]["base_utilisation_0.80"]
+        self.assertAlmostEqual(
+            better["effective_utilisation"], 0.9412, places=3)
+        self.assertTrue(better["queue_has_steady_state"])
+        # Assumed p=0.50 doubles the work and the travel.
+        low = rows["first_time_fix_0.50"]
+        self.assertAlmostEqual(
+            low["expected_visits_per_fault"], 2.0, places=6)
+        self.assertAlmostEqual(
+            low["expected_travel_h_per_fault"], 8.0, places=6)
+        with self.assertRaises(ValueError):
+            first_time_fix_sensitivity(
+                assumed_first_time_fix_rates=(0.0,))
+        with self.assertRaises(ValueError):
+            first_time_fix_sensitivity(
+                assumed_base_utilisations=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
