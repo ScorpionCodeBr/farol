@@ -7914,6 +7914,64 @@ def systematic_bias_sensitivity(
     }
 
 
+def device_variance_components_sensitivity(
+    assumed_within_device_sigma_m: float = 10.0,
+    assumed_between_device_sigma_m: float = 8.0,
+    assumed_allocations: tuple[tuple[int, int], ...] = (
+        (1, 1000), (10, 100), (50, 20), (100, 10), (1000, 1)),
+) -> dict[str, object]:
+    """Between-device variance: many fixes on few handsets prove little.
+
+    Exact variance-component arithmetic under stated premises, not
+    a claim about any real device: per-axis error splits into an
+    assumed within-device sigma (fix-to-fix noise on one handset)
+    and an assumed between-device sigma (each handset's own
+    persistent offset -- antenna, chipset, firmware, calibration).
+    A single fix on a random device then has sigma
+    sqrt(sigma_w^2 + sigma_b^2), and the standard error of the
+    grand mean over D devices with n fixes each is
+    sqrt(sigma_b^2 / D + sigma_w^2 / (D n)): extra fixes on the
+    same handsets shrink only the second term, so at fixed total
+    fixes the allocation across devices, not the fix count,
+    decides what a pilot can claim about the device population.
+    The intraclass correlation sigma_b^2 / (sigma_b^2 + sigma_w^2)
+    gives the design effect 1 + (n - 1) * ICC by which clustered
+    fixes overstate the effective sample. No value states any
+    real device, sigma or accuracy.
+    """
+    if assumed_within_device_sigma_m <= 0:
+        raise ValueError("within-device sigma must be positive")
+    if assumed_between_device_sigma_m < 0:
+        raise ValueError("between-device sigma must be non-negative")
+    sw = assumed_within_device_sigma_m
+    sb = assumed_between_device_sigma_m
+    icc = sb ** 2 / (sb ** 2 + sw ** 2)
+    rows = {}
+    for devices, fixes_each in assumed_allocations:
+        if devices < 1 or fixes_each < 1:
+            raise ValueError("devices and fixes each must be at least 1")
+        total = devices * fixes_each
+        design_effect = 1 + (fixes_each - 1) * icc
+        rows[f"{devices}x{fixes_each}"] = {
+            "devices": devices,
+            "fixes_per_device": fixes_each,
+            "total_fixes": total,
+            "standard_error_of_grand_mean_per_axis_m": round(math.sqrt(
+                sb ** 2 / devices + sw ** 2 / total), 6),
+            "naive_standard_error_if_fixes_independent_m": round(
+                math.hypot(sw, sb) / math.sqrt(total), 6),
+            "design_effect": round(design_effect, 6),
+            "effective_independent_fixes": round(total / design_effect, 6),
+        }
+    return {
+        "assumed_within_device_sigma_per_axis_m": sw,
+        "assumed_between_device_sigma_per_axis_m": sb,
+        "population_single_fix_sigma_per_axis_m": round(math.hypot(sw, sb), 6),
+        "intraclass_correlation": round(icc, 6),
+        "by_assumed_allocation": rows,
+    }
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -8050,6 +8108,8 @@ def run_all() -> dict[str, object]:
             anisotropic_ellipse_sensitivity(),
         "systematic_bias_sensitivity":
             systematic_bias_sensitivity(),
+        "device_variance_components_sensitivity":
+            device_variance_components_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

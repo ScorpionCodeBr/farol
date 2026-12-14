@@ -78,6 +78,7 @@ from terrapnt_sim import (
     uncertainty_calibration_sensitivity,
     anisotropic_ellipse_sensitivity,
     systematic_bias_sensitivity,
+    device_variance_components_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3753,6 +3754,34 @@ class TimingAndPlanningTests(unittest.TestCase):
             systematic_bias_sensitivity(assumed_biases_m=(-1.0,))
         with self.assertRaises(ValueError):
             systematic_bias_sensitivity(assumed_sigma_m=0.0)
+
+
+    def test_device_variance_many_fixes_few_handsets_prove_little(self):
+        result = device_variance_components_sensitivity()
+        rows = result["by_assumed_allocation"]
+        # Assumed within 10 m, between 8 m: population sigma ~12.81 m,
+        # ICC ~0.390. Same assumed 1,000 fixes, different allocation.
+        self.assertAlmostEqual(
+            result["population_single_fix_sigma_per_axis_m"], 12.806248, places=5)
+        self.assertAlmostEqual(result["intraclass_correlation"], 0.390244, places=5)
+        self.assertAlmostEqual(
+            rows["1x1000"]["standard_error_of_grand_mean_per_axis_m"], 8.0062, places=3)
+        self.assertAlmostEqual(
+            rows["10x100"]["standard_error_of_grand_mean_per_axis_m"], 2.5495, places=3)
+        self.assertAlmostEqual(
+            rows["1000x1"]["standard_error_of_grand_mean_per_axis_m"], 0.4050, places=3)
+        # Clustering: 10x100 has design effect ~39.63, so 1,000 fixes
+        # count as only about 25 independent ones.
+        self.assertAlmostEqual(rows["10x100"]["design_effect"], 39.63, places=2)
+        self.assertAlmostEqual(
+            rows["10x100"]["effective_independent_fixes"], 25.23, places=2)
+        ses = [r["standard_error_of_grand_mean_per_axis_m"] for r in rows.values()]
+        self.assertEqual(ses, sorted(ses, reverse=True))
+        with self.assertRaises(ValueError):
+            device_variance_components_sensitivity(assumed_allocations=((0, 10),))
+        with self.assertRaises(ValueError):
+            device_variance_components_sensitivity(
+                assumed_within_device_sigma_m=0.0)
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

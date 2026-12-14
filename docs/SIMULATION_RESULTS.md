@@ -2611,3 +2611,60 @@ redor dele, correção de viés só vale medida contra verdade de
 campo independente e remedida por estação do ano, e nenhuma
 afirmação de precisão pode apoiar-se em média de muitas posições
 sem declarar o viés que a média preserva.
+
+## Between-device variance / Variância entre aparelhos
+
+Assumptions (assumed, not measured): per-axis error splits into an
+assumed within-device sigma of 10 m (fix-to-fix noise on one
+handset) and an assumed between-device sigma of 8 m (each
+handset's own persistent offset). A single fix on a randomly drawn
+device has sigma sqrt(10^2 + 8^2) = about 12.81 m; the intraclass
+correlation is 64/164 = about 0.39. The standard error of the
+grand mean over D devices with n fixes each is
+sqrt(64/D + 100/(D n)). No value states any real device or sigma.
+
+Premissas (assumidas, não medidas): o erro por eixo se divide em
+sigma assumido dentro do aparelho de 10 m (ruído posição a posição
+num aparelho) e sigma assumido entre aparelhos de 8 m
+(deslocamento persistente próprio de cada aparelho). Uma posição
+num aparelho sorteado tem sigma sqrt(10^2 + 8^2) = cerca de
+12,81 m; a correlação intraclasse é 64/164 = cerca de 0,39. O
+erro-padrão da média geral sobre D aparelhos com n posições cada é
+sqrt(64/D + 100/(D n)). Nenhum valor afirma aparelho ou sigma reais.
+
+| Assumed allocation (devices x fixes) / Alocação assumida (aparelhos x posições) | Total fixes / Posições totais | Standard error of grand mean / Erro-padrão da média geral | Naive SE if independent / EP ingênuo se independentes | Design effect / Efeito de desenho | Effective independent fixes / Posições independentes efetivas |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 x 1000 | 1000 | 8.01 m | 0.41 m | 390.85 | 2.56 |
+| 10 x 100 | 1000 | 2.55 m | 0.41 m | 39.63 | 25.23 |
+| 50 x 20 | 1000 | 1.17 m | 0.41 m | 8.41 | 118.84 |
+| 100 x 10 | 1000 | 0.86 m | 0.41 m | 4.51 | 221.62 |
+| 1000 x 1 | 1000 | 0.41 m | 0.41 m | 1.00 | 1000.00 |
+
+The fix count is identical in every row; only the allocation
+changes, and the standard error moves by a factor of about 20.
+Treating clustered fixes as independent understates the standard
+error by about 6.3x at 10 x 100. A pilot that logs a million fixes
+on a handful of handsets has measured those handsets very
+precisely and the population barely at all.
+
+A contagem de posições é idêntica em toda linha; só a alocação
+muda, e o erro-padrão se move por fator de cerca de 20. Tratar
+posições agrupadas como independentes subestima o erro-padrão em
+cerca de 6,3x em 10 x 100. Piloto que registra um milhão de
+posições em poucos aparelhos mediu esses aparelhos com muita
+precisão e a população quase nada.
+
+Reading: repetitions are not sample size. Consequences for the
+plan: every pilot stratum declares distinct devices and device
+classes, fixes per device, estimated within/between variance
+components and effective sample size; pilot budget buys devices
+and sites before repetitions, and no population claim may rest on
+a raw fix count.
+
+Leitura: repetição não é tamanho de amostra. Consequências para o
+plano: cada estrato do piloto declara aparelhos distintos e
+classes de aparelho, posições por aparelho, componentes de
+variância dentro/entre estimados e tamanho efetivo de amostra;
+orçamento de piloto compra aparelhos e sítios antes de repetições,
+e nenhuma afirmação sobre a população pode apoiar-se em contagem
+bruta de posições.
