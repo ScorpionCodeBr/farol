@@ -7669,6 +7669,61 @@ def empirical_percentile_uncertainty_sensitivity(
     }
 
 
+def outlier_trimming_sensitivity(
+    assumed_sigma_m: float = 10.0,
+    assumed_trim_fractions: tuple[float, ...] = (0.0, 0.01, 0.05, 0.10, 0.20),
+    assumed_reported_percentiles: tuple[float, ...] = (0.80, 0.95),
+) -> dict[str, object]:
+    """Outlier trimming before percentiles: deleting the tail deletes it.
+
+    Exact arithmetic under stated premises, not a claim about any
+    real pilot: radial error is Rayleigh with assumed per-axis sigma.
+    Removing the largest assumed fraction f of errors before
+    computing a percentile makes the reported percentile q of the
+    trimmed sample equal the true percentile q(1-f) of the untrimmed
+    distribution, and the removed tail carries a share
+    f(1 - ln f) of the mean squared error -- far more than its share
+    of samples. No value states any real error distribution or any
+    real exclusion rate.
+    """
+    if assumed_sigma_m <= 0:
+        raise ValueError("sigma must be positive")
+    def quantile(probability: float) -> float:
+        return assumed_sigma_m * math.sqrt(-2 * math.log(1 - probability))
+    rows = {}
+    for f in assumed_trim_fractions:
+        if not 0 <= f < 1:
+            raise ValueError("trim fraction must be in [0, 1)")
+        if f == 0:
+            gate = None
+            trimmed_mean = assumed_sigma_m * math.sqrt(math.pi / 2)
+            ms_share = 0.0
+        else:
+            gate = quantile(1 - f)
+            trimmed_mean = (
+                assumed_sigma_m * math.sqrt(math.pi / 2)
+                * math.erf(gate / (assumed_sigma_m * math.sqrt(2)))
+                - gate * math.exp(-gate ** 2 / (2 * assumed_sigma_m ** 2))
+            ) / (1 - f)
+            ms_share = f * (1 - math.log(f))
+        reported = {}
+        for q in assumed_reported_percentiles:
+            if not 0 < q < 1:
+                raise ValueError("percentile must be in (0, 1)")
+            reported[str(q)] = {
+                "true_percentile_it_equals": round(q * (1 - f), 6),
+                "reported_value_m": round(quantile(q * (1 - f)), 6),
+                "untrimmed_value_m": round(quantile(q), 6),
+            }
+        rows[str(f)] = {
+            "trim_gate_m": None if gate is None else round(gate, 6),
+            "trimmed_mean_m": round(trimmed_mean, 6),
+            "mean_square_share_removed": round(ms_share, 6),
+            "by_reported_percentile": reported,
+        }
+    return {"assumed_sigma_m": assumed_sigma_m, "by_assumed_trim_fraction": rows}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -7798,6 +7853,7 @@ def run_all() -> dict[str, object]:
         "sequential_peeking_sensitivity": sequential_peeking_sensitivity(),
         "empirical_percentile_uncertainty_sensitivity":
             empirical_percentile_uncertainty_sensitivity(),
+        "outlier_trimming_sensitivity": outlier_trimming_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -2372,3 +2372,56 @@ publicado declara n por estrato, amostras esperadas e observadas
 acima dele e intervalo de confiança; percentil com contagem de
 excedência pequena demais é exploração declarada, nunca critério
 de avanço.
+
+## Outlier trimming before percentiles / Corte de outliers antes dos percentis
+
+Premises (assumed, not measured): radial error is Rayleigh with an
+assumed sigma of 10 m per axis. Removing the largest assumed
+fraction f of errors before computing a percentile makes the
+reported percentile q of the trimmed sample equal the true
+percentile q(1-f), and the removed tail carries a share
+f(1 - ln f) of the mean squared error. No value states any real
+error distribution or exclusion rate.
+
+Premissas (assumidas, não medidas): o erro radial é Rayleigh com
+sigma assumido de 10 m por eixo. Remover a maior fração assumida f
+dos erros antes de calcular um percentil faz o percentil reportado
+q da amostra cortada ser o percentil verdadeiro q(1-f), e a cauda
+removida carrega uma parcela f(1 - ln f) do erro quadrático médio.
+Nenhum valor afirma distribuição de erro ou taxa de exclusão reais.
+
+| Assumed trimmed fraction / Fração cortada assumida | Trim gate / Portão de corte | Reported P80 = true / P80 reportado = verdadeiro | Reported P95 = true / P95 reportado = verdadeiro | Trimmed mean / Média cortada | Mean-square share removed / Parcela do erro quadrático removida |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0% | -- | P80, 17.94 m | P95, 24.48 m | 12.53 m | 0% |
+| 1% | 30.35 m | P79.2, 17.72 m | P94.05, 23.76 m | 12.32 m | 5.6% |
+| 5% | 24.48 m | P76, 16.89 m | P90.25, 21.58 m | 11.72 m | 20.0% |
+| 10% | 21.46 m | P72, 15.96 m | P85.5, 19.65 m | 11.10 m | 33.0% |
+| 20% | 17.94 m | P64, 14.29 m | P76, 16.89 m | 10.04 m | 52.2% |
+
+Trimming the largest assumed 5% already turns a reported P95 into
+the true P90.25 and removes about 20.0% of the mean squared error;
+trimming an assumed 20% makes the reported P95 the true P76. A
+fixed gate is the same trim under another name: discarding errors
+above an assumed 30 m removes about 1.11% of samples in this model
+and lowers the reported P95 to about 23.68 m.
+
+Cortar os maiores 5% assumidos já transforma um P95 reportado no
+P90,25 verdadeiro e remove cerca de 20,0% do erro quadrático
+médio; cortar 20% assumidos faz o P95 reportado ser o P76
+verdadeiro. Portão fixo é o mesmo corte com outro nome: descartar
+erros acima de 30 m assumidos remove cerca de 1,11% das amostras
+neste modelo e rebaixa o P95 reportado para cerca de 23,68 m.
+
+Reading: a percentile after trimming, alone, is the hidden tail
+dressed as precision. Consequences for the plan: every pilot
+exclusion is pre-registered and valid only for documented
+instrument failure independent of error magnitude, and every
+published percentile declares how many samples were removed, under
+which rule, with raw and trimmed values side by side.
+
+Leitura: percentil depois do corte, sozinho, é a cauda escondida
+vestida de precisão. Consequências para o plano: toda exclusão de
+piloto é pré-registrada e só vale por falha de instrumento
+documentada e independente da magnitude do erro, e todo percentil
+publicado declara quantas amostras foram removidas, por qual
+regra, com valores bruto e cortado lado a lado.

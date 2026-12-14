@@ -74,6 +74,7 @@ from terrapnt_sim import (
     alert_base_rate_sensitivity,
     sequential_peeking_sensitivity,
     empirical_percentile_uncertainty_sensitivity,
+    outlier_trimming_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3620,6 +3621,38 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             empirical_percentile_uncertainty_sensitivity(
                 assumed_sample_sizes=(0,))
+
+
+    def test_outlier_trimming_deletes_the_tail_it_reports(self):
+        result = outlier_trimming_sensitivity()
+        rows = result["by_assumed_trim_fraction"]
+        # No trimming: reported P80/P95 are the true ones at the
+        # assumed sigma of 10 m per axis.
+        self.assertAlmostEqual(
+            rows["0.0"]["by_reported_percentile"]["0.8"]["reported_value_m"],
+            17.941226, places=6)
+        self.assertAlmostEqual(
+            rows["0.0"]["by_reported_percentile"]["0.95"]["reported_value_m"],
+            24.477468, places=6)
+        # Trimming the largest assumed 5% makes the reported P95
+        # the true P90.25 and the reported P80 the true P76.
+        five = rows["0.05"]["by_reported_percentile"]
+        self.assertAlmostEqual(five["0.95"]["true_percentile_it_equals"], 0.9025)
+        self.assertAlmostEqual(five["0.95"]["reported_value_m"], 21.5773, places=4)
+        self.assertAlmostEqual(five["0.8"]["true_percentile_it_equals"], 0.76)
+        self.assertAlmostEqual(five["0.8"]["reported_value_m"], 16.8945, places=4)
+        # The removed tail carries far more than its sample share
+        # of mean squared error: about 20.0% for the top assumed
+        # 5%, about 52.2% for the top assumed 20%.
+        self.assertAlmostEqual(
+            rows["0.05"]["mean_square_share_removed"], 0.199787, places=6)
+        self.assertAlmostEqual(
+            rows["0.2"]["mean_square_share_removed"], 0.521888, places=6)
+        self.assertAlmostEqual(rows["0.05"]["trimmed_mean_m"], 11.7148, places=4)
+        with self.assertRaises(ValueError):
+            outlier_trimming_sensitivity(assumed_trim_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            outlier_trimming_sensitivity(assumed_sigma_m=0.0)
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):
