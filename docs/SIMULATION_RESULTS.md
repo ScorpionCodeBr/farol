@@ -5783,3 +5783,104 @@ cobertura, o que torna a conferência independente
 (pessoa, dados, ferramenta e momento, um a um), beta
 e probabilidade de detecção assumidos ou medidos, e
 a meta de escape com a viabilidade dela contra beta.
+
+## Skill decay: training is a perishable / Decaimento de habilidade: treinamento é perecível
+
+Exact exponential-decay arithmetic on assumed
+premises, not a claim about any real operator,
+procedure or training programme. Assumed readiness
+just after an assumed refresher is 1 and decays
+toward an assumed retained floor f with an assumed
+half-life H months: R(t) = f + (1-f) x 2^(-t/H).
+The worst moment is the end of the assumed
+refresher interval T, just before the next drill;
+the average over the interval is what an incident
+arriving uniformly in time meets. The table uses
+assumed f = 0.5.
+
+Aritmética exata de decaimento exponencial sobre
+premissas assumidas, sem afirmar nada sobre
+operador, procedimento ou programa de treinamento
+reais. A prontidão assumida logo após uma
+reciclagem assumida é 1 e decai rumo a um piso
+retido assumido f com meia-vida assumida H meses:
+R(t) = f + (1-f) x 2^(-t/H). O pior momento é o
+fim do intervalo assumido de reciclagem T, logo
+antes do próximo exercício; a média no intervalo é
+o que um incidente que chega uniformemente no
+tempo encontra. A tabela usa f assumido de 0,5.
+
+| Assumed half-life H (months) / Meia-vida assumida H (meses) | Assumed interval T (months) / Intervalo assumido T (meses) | Worst readiness / Prontidão pior | Average readiness / Prontidão média |
+|---:|---:|---:|---:|
+| 3 | 12 | 0.531 | 0.669 |
+| 6 | 1 | 0.945 | 0.972 |
+| 6 | 3 | 0.854 | 0.923 |
+| 6 | 6 | 0.750 | 0.861 |
+| 6 | 12 | 0.625 | 0.770 |
+| 12 | 12 | 0.750 | 0.861 |
+| 24 | 12 | 0.854 | 0.923 |
+
+Holding even the worst moment at an assumed 0.9
+needs an interval of at most about 0.322 x H:
+about 0.97/1.93/3.86/7.73 assumed months at assumed
+H = 3/6/12/24, so an annual refresher meets an
+assumed 0.9 worst-case target under none of these
+assumed half-lives. Staggering is the cheap lever:
+at assumed H = 6 on an assumed annual cycle, an
+assumed team of 1/2/4/6/12 with evenly staggered
+drills keeps a freshest member at worst readiness
+of about 0.625/0.750/0.854/0.897/0.945 -- an
+assumed team of 4 gets the quarterly numbers
+without drilling anyone more often, provided the
+freshest member is actually the one called. The
+floor dominates the long run: at assumed H = 6
+and T = 12, assumed floors of 0/0.25/0.5/0.75
+leave worst readiness of about
+0.250/0.438/0.625/0.813. Half-life and floor are
+quantities to measure, by scored exercises at
+varied times since training, never constants
+borrowed from this table.
+
+Manter até o pior momento num 0,9 assumido pede
+intervalo de no máximo cerca de 0,322 x H: cerca
+de 0,97/1,93/3,86/7,73 meses assumidos com H
+assumido de 3/6/12/24, logo uma reciclagem anual
+cumpre uma meta assumida de pior caso de 0,9 sob
+nenhuma dessas meias-vidas assumidas. Escalonar é
+a alavanca barata: com H assumido de 6 num ciclo
+anual assumido, uma equipe assumida de 1/2/4/6/12
+com exercícios uniformemente escalonados mantém um
+membro mais fresco com prontidão pior de cerca de
+0,625/0,750/0,854/0,897/0,945 -- uma equipe
+assumida de 4 obtém os números trimestrais sem
+exercitar ninguém com mais frequência, desde que o
+membro mais fresco seja de fato o chamado. O piso
+domina o longo prazo: com H assumido de 6 e
+T = 12, pisos assumidos de 0/0,25/0,5/0,75 deixam
+prontidão pior de cerca de 0,250/0,438/0,625/0,813.
+Meia-vida e piso são quantidades a medir, por
+exercícios pontuados em tempos variados desde o
+treinamento, nunca constantes emprestadas desta
+tabela.
+
+Reading: the certificate says trained, the calendar
+says how much is left, and what a procedure
+retains without practice matters as much as the
+drill calendar. Consequences for the plan: every
+operations plan states the refresher interval per
+role, the assumed or measured half-life and
+retained floor, the worst and average readiness
+the interval implies, the stagger across the team
+and who is called first, and the target with its
+feasibility against the interval.
+
+Leitura: o certificado diz treinado, o calendário
+diz quanto restou, e o que um procedimento retém
+sem prática importa tanto quanto o calendário de
+exercícios. Consequências para o plano: todo plano
+de operação declara o intervalo de reciclagem por
+função, meia-vida e piso retido assumidos ou
+medidos, a prontidão pior e média que o intervalo
+implica, o escalonamento na equipe e quem é
+chamado primeiro, e a meta com a viabilidade dela
+contra o intervalo.

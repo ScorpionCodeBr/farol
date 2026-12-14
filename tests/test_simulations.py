@@ -116,6 +116,7 @@ from terrapnt_sim import (
     rest_recovery_sensitivity,
     circadian_night_sensitivity,
     independent_check_sensitivity,
+    skill_decay_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5639,6 +5640,77 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             independent_check_sensitivity(
                 assumed_coverage_fractions=(-0.1,))
+
+    def test_skill_decay_training_is_perishable(self):
+        block = skill_decay_sensitivity()["skill_decay"]
+        # Assumed floor 0.5: readiness f + (1-f) 2^(-t/H).
+        # At assumed half-life 6 months an assumed annual
+        # refresher leaves worst/average about
+        # 0.625/0.770; quarterly about 0.854/0.923.
+        by_h = block["by_assumed_half_life"]
+        rows = by_h["half_life_months_6"][
+            "by_assumed_refresher_interval"]
+        for key, worst, avg in (
+                ("interval_months_1", 0.945449, 0.9722),
+                ("interval_months_3", 0.853553, 0.922556),
+                ("interval_months_6", 0.75, 0.860674),
+                ("interval_months_12", 0.625, 0.770505)):
+            self.assertAlmostEqual(
+                rows[key]["worst_readiness"], worst, places=5)
+            self.assertAlmostEqual(
+                rows[key]["average_readiness"], avg, places=5)
+        # Holding the worst moment at an assumed 0.9 needs
+        # at most about 0.322 x H months: annual meets it
+        # under none of the assumed half-lives.
+        for key, limit in (
+                ("half_life_months_3", 0.965784),
+                ("half_life_months_6", 1.931569),
+                ("half_life_months_12", 3.863137),
+                ("half_life_months_24", 7.726274)):
+            self.assertAlmostEqual(
+                by_h[key][
+                    "max_interval_for_assumed_worst_case"
+                    "_target_months"], limit, places=5)
+            self.assertLess(limit, 12.0)
+        # Staggering: an assumed team of 4 on an assumed
+        # annual cycle keeps a freshest member at the
+        # quarterly numbers without extra drills.
+        by_team = block[
+            "by_assumed_staggered_team_size_at_reference"]
+        self.assertAlmostEqual(
+            by_team["team_1"]["freshest_worst_readiness"],
+            0.625, places=5)
+        self.assertAlmostEqual(
+            by_team["team_4"]["freshest_max_age_months"],
+            3.0, places=5)
+        self.assertAlmostEqual(
+            by_team["team_4"]["freshest_worst_readiness"],
+            0.853553, places=5)
+        self.assertAlmostEqual(
+            by_team["team_12"]["freshest_average_readiness"],
+            0.9722, places=5)
+        # The retained floor dominates the long run.
+        by_floor = block[
+            "by_assumed_retained_floor_at_reference"]
+        for key, worst, avg in (
+                ("floor_0", 0.25, 0.541011),
+                ("floor_0.25", 0.4375, 0.655758),
+                ("floor_0.5", 0.625, 0.770505),
+                ("floor_0.75", 0.8125, 0.885253)):
+            self.assertAlmostEqual(
+                by_floor[key]["worst_readiness"], worst,
+                places=5)
+            self.assertAlmostEqual(
+                by_floor[key]["average_readiness"], avg,
+                places=5)
+        with self.assertRaises(ValueError):
+            skill_decay_sensitivity(assumed_retained_floor=1.0)
+        with self.assertRaises(ValueError):
+            skill_decay_sensitivity(
+                assumed_half_life_months=(0.0,))
+        with self.assertRaises(ValueError):
+            skill_decay_sensitivity(
+                assumed_staggered_team_sizes=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

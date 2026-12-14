@@ -11344,6 +11344,142 @@ def independent_check_sensitivity(
         "required_detection_for_assumed_target": required}}
 
 
+def skill_decay_sensitivity(
+    assumed_retained_floor: float = 0.5,
+    assumed_half_life_months: tuple[float, ...] = (
+        3.0, 6.0, 12.0, 24.0),
+    assumed_refresher_intervals_months: tuple[float, ...] = (
+        1.0, 3.0, 6.0, 12.0),
+    assumed_reference_half_life_months: float = 6.0,
+    assumed_reference_interval_months: float = 12.0,
+    assumed_staggered_team_sizes: tuple[int, ...] = (
+        1, 2, 4, 6, 12),
+    assumed_worst_case_target: float = 0.9,
+    assumed_floor_sensitivity: tuple[float, ...] = (
+        0.0, 0.25, 0.5, 0.75),
+) -> dict[str, object]:
+    """Training is a perishable: readiness decays between drills.
+
+    Exact exponential-decay arithmetic on assumed
+    premises, not a claim about any real operator,
+    procedure or training programme. Assumed readiness
+    just after an assumed refresher is 1 and decays
+    toward an assumed retained floor f with an assumed
+    half-life H months: R(t) = f + (1-f) x 2^(-t/H).
+    A real incident does not schedule itself just after
+    a drill, so what matters is the readiness at the
+    end of the assumed refresher interval T (the worst
+    moment, just before the next drill) and the average
+    over the interval, f + (1-f) x H/(T ln 2) x
+    (1 - 2^(-T/H)), which is also the expected
+    readiness at an incident arriving uniformly in
+    time. At assumed f = 0.5 and assumed H = 6 months,
+    an assumed annual refresher leaves worst/average
+    readiness of about 0.625/0.770, an assumed
+    semiannual one about 0.750/0.861, quarterly about
+    0.854/0.923 and monthly about 0.945/0.972: the
+    certificate says trained, the calendar says how
+    much is left. Holding even the worst moment at an
+    assumed 0.9 needs an interval of at most about
+    0.322 x H -- about 1.93 assumed months at H = 6,
+    about 0.97 at H = 3 and only about 7.73 even at
+    H = 24 -- so an annual refresher meets an assumed
+    0.9 worst-case target under none of these assumed
+    half-lives. Staggering is the cheap lever: with an
+    assumed team whose drills are evenly staggered,
+    the freshest member is never more than T/k months
+    from a drill, so an assumed team of 4 on an assumed
+    annual cycle keeps a freshest member at worst/
+    average about 0.854/0.923 -- the quarterly numbers
+    -- without drilling anyone more often, provided
+    the freshest member is actually the one called and
+    the stagger survives leave and turnover. The floor
+    dominates the long run: at assumed H = 6 and
+    T = 12, assumed floors of 0/0.25/0.5/0.75 leave
+    worst readiness of about 0.250/0.438/0.625/0.813,
+    so what a procedure retains without practice --
+    checklists, forcing functions, rehearsed defaults
+    -- matters as much as the drill calendar. Half-life
+    and floor are quantities to measure, by scored
+    exercises at varied times since training, never
+    constants borrowed from this table. No value
+    states any real skill, decay rate or safe interval.
+    """
+    f = assumed_retained_floor
+    if not 0.0 <= f < 1.0:
+        raise ValueError("retained floor must be in [0, 1)")
+    target = assumed_worst_case_target
+    if not 0.0 < target < 1.0:
+        raise ValueError("worst-case target must be in (0, 1)")
+
+    def readiness(floor: float, half_life: float,
+                  age: float) -> float:
+        return floor + (1.0 - floor) * 2.0 ** (-age / half_life)
+
+    def average(floor: float, half_life: float,
+                interval: float) -> float:
+        return floor + (1.0 - floor) * (
+            half_life / (interval * math.log(2.0))) * (
+                1.0 - 2.0 ** (-interval / half_life))
+
+    def check_positive(name: str, value: float) -> None:
+        if value <= 0.0:
+            raise ValueError(f"{name} must be positive")
+
+    by_half_life = {}
+    for half_life in assumed_half_life_months:
+        check_positive("half-life", half_life)
+        rows = {}
+        for interval in assumed_refresher_intervals_months:
+            check_positive("refresher interval", interval)
+            rows[f"interval_months_{interval:g}"] = {
+                "worst_readiness": round(
+                    readiness(f, half_life, interval), 6),
+                "average_readiness": round(
+                    average(f, half_life, interval), 6),
+            }
+        feasible = target > f
+        by_half_life[f"half_life_months_{half_life:g}"] = {
+            "by_assumed_refresher_interval": rows,
+            "max_interval_for_assumed_worst_case_target_months":
+                round(half_life * math.log2(
+                    (1.0 - f) / (target - f)), 6)
+                if feasible else None,
+        }
+    half_ref = assumed_reference_half_life_months
+    interval_ref = assumed_reference_interval_months
+    check_positive("reference half-life", half_ref)
+    check_positive("reference interval", interval_ref)
+    by_team = {}
+    for k in assumed_staggered_team_sizes:
+        if k < 1:
+            raise ValueError("team size must be at least 1")
+        freshest_max_age = interval_ref / k
+        by_team[f"team_{k}"] = {
+            "freshest_max_age_months": round(
+                freshest_max_age, 6),
+            "freshest_worst_readiness": round(
+                readiness(f, half_ref, freshest_max_age), 6),
+            "freshest_average_readiness": round(
+                average(f, half_ref, freshest_max_age), 6),
+        }
+    by_floor = {}
+    for floor in assumed_floor_sensitivity:
+        if not 0.0 <= floor < 1.0:
+            raise ValueError("retained floor must be in [0, 1)")
+        by_floor[f"floor_{floor:g}"] = {
+            "worst_readiness": round(
+                readiness(floor, half_ref, interval_ref), 6),
+            "average_readiness": round(
+                average(floor, half_ref, interval_ref), 6),
+        }
+    return {"skill_decay": {
+        "by_assumed_half_life": by_half_life,
+        "by_assumed_staggered_team_size_at_reference": by_team,
+        "by_assumed_retained_floor_at_reference": by_floor}}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -11549,6 +11685,7 @@ def run_all() -> dict[str, object]:
             circadian_night_sensitivity(),
         "independent_check_sensitivity":
             independent_check_sensitivity(),
+        "skill_decay_sensitivity": skill_decay_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
