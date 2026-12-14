@@ -106,6 +106,7 @@ from terrapnt_sim import (
     maintenance_induced_failure_sensitivity,
     deferred_maintenance_backlog_sensitivity,
     crew_turnover_training_sensitivity,
+    shift_coverage_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5029,6 +5030,47 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             crew_turnover_training_sensitivity(
                 assumed_trainee_productivity_fraction=1.5)
+
+    def test_shift_coverage_one_post_is_not_four_people(self):
+        block = shift_coverage_sensitivity()["shift_coverage"]
+        by_fraction = block["by_assumed_unavailable_fraction"]
+        # 8,760 assumed post hours over 2,080 assumed nominal
+        # hours is already about 4.21 workers before any
+        # assumed absence.
+        zero = by_fraction["unavailable_0"]
+        self.assertAlmostEqual(
+            zero["workers_required_per_post"], 4.212, places=3)
+        self.assertAlmostEqual(
+            zero["roster_4_uncovered_hours_year"], 440.0)
+        mid = by_fraction["unavailable_0.2"]
+        self.assertAlmostEqual(
+            mid["workers_required_per_post"], 5.264, places=3)
+        self.assertAlmostEqual(
+            mid["roster_4_coverage_fraction"], 0.759817, places=6)
+        self.assertAlmostEqual(
+            mid["roster_4_uncovered_hours_year"], 2104.0)
+        self.assertAlmostEqual(
+            mid["roster_5_uncovered_hours_year"], 440.0)
+        high = by_fraction["unavailable_0.3"]
+        self.assertAlmostEqual(
+            high["workers_required_per_post"], 6.016, places=3)
+        # Four assumed heads tolerate no absence at all; five
+        # tolerate about 15.77% assumed unavailability.
+        ceilings = block["max_unavailable_fraction_by_roster"]
+        self.assertLess(ceilings["roster_4"], 0.0)
+        self.assertAlmostEqual(
+            ceilings["roster_5"], 0.157692, places=6)
+        self.assertAlmostEqual(
+            ceilings["roster_6"], 0.298077, places=6)
+        # Most of a continuous post is outside office hours.
+        self.assertAlmostEqual(
+            block["share_of_post_outside_assumed_office_week"],
+            0.761905, places=6)
+        with self.assertRaises(ValueError):
+            shift_coverage_sensitivity(
+                assumed_unavailable_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            shift_coverage_sensitivity(assumed_roster_sizes=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

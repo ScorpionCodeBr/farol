@@ -4896,3 +4896,69 @@ déficit de capacidade, nunca como força completa; e
 nenhuma afirmação de disponibilidade é aceita de plano
 que conta quem treina e quem mentora como técnicos
 inteiros.
+
+## Shift coverage / Cobertura de turno
+
+Exact arithmetic under stated premises, not a claim about
+any real roster, contract or labour rule: an assumed post
+staffed without interruption needs an assumed 8,760 hours
+a year, and an assumed worker contracted for an assumed
+40 hours a week over an assumed 52 weeks offers an
+assumed 2,080 nominal hours.
+
+Aritmética exata sob premissas assumidas, sem afirmar
+nada sobre quadro, contrato ou regra trabalhista reais:
+posto assumido ocupado sem interrupção pede 8.760 horas
+assumidas por ano, e pessoa assumida contratada por 40
+horas assumidas por semana em 52 semanas assumidas
+oferece 2.080 horas nominais assumidas.
+
+| Assumed unavailable fraction / Fração indisponível assumida | Workers required per post / Pessoas exigidas por posto | Four-head roster coverage / Cobertura com quadro de quatro | Uncovered hours a year, four heads / Horas descobertas por ano, quatro cabeças | Uncovered hours a year, five heads / Horas descobertas por ano, cinco cabeças |
+|---:|---:|---:|---:|---:|
+| 0% | about 4.21 / cerca de 4,21 | about 95.0% / cerca de 95,0% | about 440 / cerca de 440 | 0 |
+| 10% | about 4.68 / cerca de 4,68 | about 85.5% / cerca de 85,5% | about 1,272 / cerca de 1.272 | 0 |
+| 20% | about 5.26 / cerca de 5,26 | about 76.0% / cerca de 76,0% | about 2,104 / cerca de 2.104 | about 440 / cerca de 440 |
+| 30% | about 6.02 / cerca de 6,02 | about 66.5% / cerca de 66,5% | about 2,936 / cerca de 2.936 | about 1,480 / cerca de 1.480 |
+
+Inverted, a roster of five assumed heads tolerates at
+most about 15.77% assumed unavailability before the post
+goes uncovered, six about 29.81%, and four tolerates
+none at all -- it is short even if nobody is ever absent.
+The hours are also not office hours: against an assumed
+40-hour office week, about 76.19% of a continuous post
+(about 6,674 assumed hours a year) falls outside it, so a
+plan staffed only in office hours is a plan for about
+23.81% of the year.
+
+Invertendo, quadro de cinco cabeças assumidas tolera no
+máximo cerca de 15,77% de indisponibilidade assumida
+antes de o posto ficar descoberto, seis toleram cerca de
+29,81% e quatro não toleram nenhuma -- falta gente mesmo
+se ninguém faltar nunca. As horas também não são de
+expediente: contra semana de expediente assumida de 40
+horas, cerca de 76,19% de um posto contínuo (cerca de
+6.674 horas assumidas por ano) cai fora dela, logo plano
+com gente só no expediente é plano para cerca de 23,81%
+do ano.
+
+Reading: one continuous post is not one person, or four.
+Consequences for the plan: every operations plan states
+continuous posts, hours per post, nominal hours,
+unavailable fraction, workers required per post, roster
+against requirement, uncovered hours and out-of-office
+share by post class; a roster below the requirement is
+declared as uncovered hours, never as full coverage; and
+no availability claim is accepted from a plan that staffs
+a continuous post with a headcount that cannot cover its
+hours.
+
+Leitura: um posto contínuo não é uma pessoa, nem quatro.
+Consequências para o plano: todo plano de operação
+declara postos contínuos, horas por posto, horas
+nominais, fração indisponível, pessoas exigidas por
+posto, quadro contra exigência, horas descobertas e
+parcela fora do expediente por classe de posto; quadro
+abaixo da exigência é declarado como horas descobertas,
+nunca como cobertura integral; e nenhuma afirmação de
+disponibilidade é aceita de plano que ocupa posto
+contínuo com quadro que não cobre as horas dele.

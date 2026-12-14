@@ -10357,6 +10357,89 @@ def crew_turnover_training_sensitivity(
     }
 
 
+def shift_coverage_sensitivity(
+    assumed_hours_per_post_year: float = 8760.0,
+    assumed_nominal_hours_per_worker_year: float = 2080.0,
+    assumed_unavailable_fractions: tuple[float, ...] = (
+        0.0, 0.10, 0.20, 0.30),
+    assumed_roster_sizes: tuple[int, ...] = (4, 5, 6),
+    assumed_office_hours_per_week: float = 40.0,
+) -> dict[str, object]:
+    """One continuously staffed post is not one person, or four.
+
+    Exact arithmetic under stated premises, not a claim about
+    any real roster, contract or labour rule. An assumed post
+    staffed around the clock needs an assumed 8,760 hours a
+    year; an assumed worker contracted for an assumed
+    40 hours a week over an assumed 52 weeks offers an
+    assumed 2,080 nominal hours, so even with zero assumed
+    unavailability one post needs about 4.21 workers. With
+    an assumed unavailable fraction (leave, holidays,
+    training, sickness and every other absence folded into
+    one assumed number) of 10/20/30%, the requirement rises
+    to about 4.68/5.26/6.02 workers per post. A roster of
+    four assumed heads therefore covers only about
+    95.0/85.5/76.0/66.5% of the post at assumed
+    unavailability of 0/10/20/30%, leaving about
+    440/1,272/2,104/2,936 uncovered hours a year; five
+    assumed heads still leave about 440 uncovered hours at
+    20% assumed unavailability. Inverted, a roster of five
+    assumed heads tolerates at most about 15.77% assumed
+    unavailability before the post goes uncovered, six about
+    29.81%, and four tolerates none at all -- it is short
+    even if nobody is ever absent. The hours are also not
+    office hours: against an assumed 40-hour office week,
+    about 76.19% of a continuous post (about 6,674 assumed
+    hours a year) falls outside it, so a plan staffed only
+    in office hours is a plan for about 23.81% of the year.
+    No value states any real working time, leave, roster or
+    coverage.
+    """
+    if assumed_hours_per_post_year <= 0.0:
+        raise ValueError("post hours must be positive")
+    if assumed_nominal_hours_per_worker_year <= 0.0:
+        raise ValueError("nominal hours must be positive")
+    if not 0.0 < assumed_office_hours_per_week < 168.0:
+        raise ValueError("office hours must be in (0, 168)")
+    post = assumed_hours_per_post_year
+    nominal = assumed_nominal_hours_per_worker_year
+    rows = {}
+    for fraction in assumed_unavailable_fractions:
+        if not 0.0 <= fraction < 1.0:
+            raise ValueError("unavailable fraction must be in [0, 1)")
+        available = nominal * (1.0 - fraction)
+        row = {
+            "available_hours_per_worker_year": round(available, 6),
+            "workers_required_per_post": round(post / available, 6),
+        }
+        for roster in assumed_roster_sizes:
+            if roster <= 0:
+                raise ValueError("roster size must be positive")
+            covered = roster * available
+            row[f"roster_{roster}_coverage_fraction"] = round(
+                covered / post, 6)
+            row[f"roster_{roster}_uncovered_hours_year"] = round(
+                max(0.0, post - covered), 6)
+        rows[f"unavailable_{fraction:g}"] = row
+    ceilings = {}
+    for roster in assumed_roster_sizes:
+        if roster <= 0:
+            raise ValueError("roster size must be positive")
+        ceilings[f"roster_{roster}"] = round(
+            1.0 - post / (roster * nominal), 6)
+    outside = 1.0 - assumed_office_hours_per_week / 168.0
+    return {
+        "shift_coverage": {
+            "by_assumed_unavailable_fraction": rows,
+            "max_unavailable_fraction_by_roster": ceilings,
+            "share_of_post_outside_assumed_office_week": round(
+                outside, 6),
+            "hours_outside_assumed_office_week_year": round(
+                post * outside, 6),
+        }
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -10543,6 +10626,7 @@ def run_all() -> dict[str, object]:
             deferred_maintenance_backlog_sensitivity(),
         "crew_turnover_training_sensitivity":
             crew_turnover_training_sensitivity(),
+        "shift_coverage_sensitivity": shift_coverage_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
