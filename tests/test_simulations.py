@@ -83,6 +83,7 @@ from terrapnt_sim import (
     equivalence_testing_sensitivity,
     fleet_maximum_error_sensitivity,
     coverage_weighting_sensitivity,
+    coverage_diminishing_returns_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3946,6 +3947,49 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             coverage_weighting_sensitivity(
                 assumed_sparse_coverage_values=(1.5,))
+
+    def test_last_coverage_point_costs_more_sites_than_first(self):
+        result = coverage_diminishing_returns_sensitivity()
+        rows = result["by_assumed_site_footprint_fraction"][
+            "footprint_0.10"]
+        # Assumed site footprint of 10% of the territory, sited
+        # without coordination: coverage after n sites is
+        # 1 - 0.9**n, so assumed 50% needs about 6.58 sites, 90%
+        # about 21.85 and 99% about 43.71 -- the last nine points
+        # cost as many sites as the first ninety.
+        self.assertAlmostEqual(
+            rows["coverage_0.500"]["assumed_sites_needed"],
+            6.579, places=2)
+        self.assertAlmostEqual(
+            rows["coverage_0.900"]["assumed_sites_needed"],
+            21.854, places=2)
+        self.assertAlmostEqual(
+            rows["coverage_0.990"]["assumed_sites_needed"],
+            43.709, places=2)
+        self.assertAlmostEqual(
+            result["sites_90_to_99_over_sites_0_to_90"], 1.0,
+            places=6)
+        # Marginal assumed sites per extra percentage point grow
+        # as 1 / (1 - coverage): about 0.19 at assumed 50%, about
+        # 0.95 at 90% and about 9.49 at 99%, where 99% of each new
+        # site's footprint overlaps coverage already present.
+        self.assertAlmostEqual(
+            rows["coverage_0.500"]
+            ["marginal_assumed_sites_per_percentage_point"],
+            0.190, places=2)
+        self.assertAlmostEqual(
+            rows["coverage_0.990"]
+            ["marginal_assumed_sites_per_percentage_point"],
+            9.491, places=2)
+        self.assertAlmostEqual(
+            rows["coverage_0.990"]
+            ["overlap_share_of_new_site_footprint"], 0.99, places=6)
+        with self.assertRaises(ValueError):
+            coverage_diminishing_returns_sensitivity(
+                assumed_site_footprint_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            coverage_diminishing_returns_sensitivity(
+                assumed_target_coverages=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

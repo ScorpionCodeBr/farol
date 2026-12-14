@@ -8234,6 +8234,59 @@ def coverage_weighting_sensitivity(
         "by_assumed_sparse_coverage": rows,
     }
 
+def coverage_diminishing_returns_sensitivity(
+    assumed_site_footprint_fractions: tuple[float, ...] = (
+        0.05, 0.10, 0.20),
+    assumed_target_coverages: tuple[float, ...] = (
+        0.50, 0.80, 0.90, 0.95, 0.99, 0.999),
+) -> dict[str, object]:
+    """The last coverage point costs far more sites than the first.
+
+    Exact arithmetic under stated premises, not a claim about any
+    real network: each assumed site covers an assumed fraction f
+    of the territory, sited without coordination with the coverage
+    already present, so each site removes fraction f of the
+    still-uncovered remainder and coverage after n sites is
+    1 - (1 - f)**n. Site count is therefore logarithmic in the
+    uncovered remainder: halving what is uncovered always costs
+    the same number of sites, so going from an assumed 90% to 99%
+    covered costs as many sites as going from nothing to 90%, and
+    the marginal sites per extra percentage point grow as
+    1 / (1 - coverage). Planned siting that deliberately targets
+    uncovered territory does better than this uncoordinated bound,
+    which is exactly why the siting rule belongs beside any
+    coverage-versus-cost claim. No value states any real footprint,
+    site count, coverage or cost.
+    """
+    for coverage in assumed_target_coverages:
+        if not 0.0 < coverage < 1.0:
+            raise ValueError(
+                "target coverage must lie strictly between 0 and 1")
+    rows = {}
+    for fraction in assumed_site_footprint_fractions:
+        if not 0.0 < fraction < 1.0:
+            raise ValueError(
+                "site footprint fraction must lie strictly "
+                "between 0 and 1")
+        by_coverage = {}
+        for coverage in assumed_target_coverages:
+            sites = (math.log(1 - coverage)
+                     / math.log(1 - fraction))
+            marginal = (1.0 / ((1 - coverage)
+                               * (-math.log(1 - fraction))) / 100)
+            by_coverage[f"coverage_{coverage:.3f}"] = {
+                "assumed_target_coverage": coverage,
+                "assumed_sites_needed": round(sites, 6),
+                "marginal_assumed_sites_per_percentage_point":
+                    round(marginal, 6),
+                "overlap_share_of_new_site_footprint": coverage,
+            }
+        rows[f"footprint_{fraction:.2f}"] = by_coverage
+    return {
+        "by_assumed_site_footprint_fraction": rows,
+        "sites_90_to_99_over_sites_0_to_90": 1.0,
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -8377,6 +8430,8 @@ def run_all() -> dict[str, object]:
         "equivalence_testing_sensitivity": equivalence_testing_sensitivity(),
         "fleet_maximum_error_sensitivity": fleet_maximum_error_sensitivity(),
         "coverage_weighting_sensitivity": coverage_weighting_sensitivity(),
+        "coverage_diminishing_returns_sensitivity":
+            coverage_diminishing_returns_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

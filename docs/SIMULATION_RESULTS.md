@@ -2941,3 +2941,64 @@ fase declaram qual ponderação vinculam, porque meta por
 população pode ser cumprida com a maior parte do território —
 estradas, fazendas, rios, fronteiras e áreas de desastre com
 poucos moradores — ainda descoberta.
+
+## Coverage diminishing returns / Retornos decrescentes da cobertura
+
+Exact arithmetic under stated premises, not a claim about any
+real network: each assumed site covers an assumed fraction f of
+the territory, sited without coordination with coverage already
+present, so each site removes fraction f of the still-uncovered
+remainder and coverage after n sites is 1 - (1 - f)**n. No value
+states any real footprint, site count, coverage or cost.
+
+Aritmética exata sob premissas declaradas, não afirmação sobre
+rede real alguma: cada sítio assumido cobre fração assumida f do
+território, locado sem coordenação com a cobertura já presente,
+de modo que cada sítio remove a fração f apenas do restante
+descoberto e a cobertura após n sítios é 1 - (1 - f)**n. Nenhum
+valor afirma pegada, contagem de sítios, cobertura ou custo reais.
+
+| Assumed site footprint / Pegada assumida do sítio | Assumed sites to 50% / Sítios assumidos até 50% | To 90% / Até 90% | To 99% / Até 99% | To 99.9% / Até 99,9% | Marginal sites per point at 99% / Sítios marginais por ponto a 99% |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5% | 13.51 / 13,51 | 44.89 / 44,89 | 89.78 / 89,78 | 134.67 / 134,67 | 19.50 / 19,50 |
+| 10% | 6.58 / 6,58 | 21.85 / 21,85 | 43.71 / 43,71 | 65.56 / 65,56 | 9.49 / 9,49 |
+| 20% | 3.11 / 3,11 | 10.32 / 10,32 | 20.64 / 20,64 | 30.96 / 30,96 | 4.48 / 4,48 |
+
+Site count is logarithmic in the uncovered remainder: halving
+what is uncovered always costs the same number of sites, so at
+any assumed footprint going from 90% to 99% covered costs exactly
+as many sites as going from nothing to 90%. Marginal assumed
+sites per extra percentage point grow as 1 / (1 - coverage): at
+an assumed 10% footprint, about 0.19 at 50% coverage, about 0.95
+at 90% and about 9.49 at 99%, where 99% of each new site's
+footprint overlaps coverage already present.
+
+A contagem de sítios é logarítmica no restante descoberto:
+reduzir o descoberto à metade custa sempre o mesmo número de
+sítios, de modo que, a qualquer pegada assumida, ir de 90% a 99%
+de cobertura custa exatamente tantos sítios quanto ir de nada a
+90%. Os sítios assumidos marginais por ponto percentual extra
+crescem como 1 / (1 - cobertura): com pegada assumida de 10%,
+cerca de 0,19 a 50% de cobertura, cerca de 0,95 a 90% e cerca de
+9,49 a 99%, onde 99% da pegada de cada sítio novo se sobrepõe à
+cobertura já presente.
+
+Reading: coverage cost is a curve, not a unit price.
+Consequences for the plan: every phase target declares sites and
+cost per additional percentage point at the target range, the
+siting rule that targets the uncovered remainder (planned siting
+beats this uncoordinated bound), and the crossover where a
+complementary layer -- accessory, offline map, civil radio or
+eLoran -- becomes cheaper than chasing the last point with the
+same layer; a linear budget per coverage point underfunds the
+end of the curve.
+
+Leitura: custo de cobertura é curva, não preço unitário.
+Consequências para o plano: toda meta de fase declara sítios e
+custo por ponto percentual adicional na faixa da meta, a regra de
+locação que mira o restante descoberto (locação planejada vence
+esse limite sem coordenação) e o ponto de cruzamento em que
+camada complementar — acessório, mapa offline, rádio civil ou
+eLoran — fica mais barata que perseguir o último ponto com a
+mesma camada; orçamento linear por ponto de cobertura
+subfinancia o fim da curva.
