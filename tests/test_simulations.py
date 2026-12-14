@@ -61,6 +61,7 @@ from terrapnt_sim import (
     seasonal_remeasurement_sensitivity,
     brazilian_pricing_uncertainty_sensitivity,
     eloran_differential_correction_age_sensitivity,
+    integrity_time_to_alert_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3127,6 +3128,51 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_differential_correction_age_sensitivity(
                 assumed_ages_minutes=(-1.0,))
+
+    def test_time_to_alert_latency_is_an_error_term(self):
+        result = integrity_time_to_alert_sensitivity()
+        rows = {r["assumed_ramp_rate_m_per_s"]: r for r in result["rows"]}
+        # Assumed threshold 15 m, assumed alert limit 30 m: the latency
+        # left after detection is (30 - 15) / rate.
+        self.assertAlmostEqual(rows[0.5]["seconds_to_detection_threshold"],
+                               30.0, places=4)
+        self.assertAlmostEqual(rows[0.5]["max_latency_after_threshold_s"],
+                               30.0, places=4)
+        self.assertAlmostEqual(rows[5.0]["max_latency_after_threshold_s"],
+                               3.0, places=4)
+        self.assertAlmostEqual(rows[0.05]["max_latency_after_threshold_s"],
+                               300.0, places=4)
+        # Error at alert is threshold + rate * latency: an assumed
+        # 60 s chain at an assumed 0.5 m/s ramp alerts at 45 m, past
+        # the assumed 30 m limit, even though detection was on time.
+        self.assertAlmostEqual(
+            rows[0.5]["error_at_alert_by_latency_m"]["60.0"], 45.0,
+            places=4)
+        self.assertGreater(
+            rows[0.5]["error_at_alert_by_latency_m"]["60.0"], 30.0)
+        self.assertAlmostEqual(
+            rows[0.1]["error_at_alert_by_latency_m"]["30.0"], 18.0,
+            places=4)
+        # Exposure: distance travelled while already wrong.
+        exposure = {r["assumed_speed_m_per_s"]: r
+                    for r in result["exposure_rows"]}
+        self.assertAlmostEqual(
+            exposure[round(50.0 / 3.6, 4)][
+                "distance_travelled_during_latency_m"]["30.0"],
+            416.6667, places=4)
+        # A periodic alert message costs its full interval worst-case.
+        broadcast = {r["assumed_broadcast_interval_s"]: r
+                     for r in result["broadcast_rows"]}
+        self.assertAlmostEqual(broadcast[60.0]["mean_wait_s"], 30.0,
+                               places=4)
+        self.assertAlmostEqual(broadcast[60.0]["worst_case_wait_s"], 60.0,
+                               places=4)
+        with self.assertRaises(ValueError):
+            integrity_time_to_alert_sensitivity(
+                assumed_ramp_rates_m_per_s=(0.0,))
+        with self.assertRaises(ValueError):
+            integrity_time_to_alert_sensitivity(
+                assumed_detection_threshold_m=30.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

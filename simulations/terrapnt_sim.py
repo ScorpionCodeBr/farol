@@ -6763,6 +6763,81 @@ def eloran_differential_correction_age_sensitivity(
         "max_age_rows": max_age_rows,
     }
 
+def integrity_time_to_alert_sensitivity(
+    assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
+    assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
+    assumed_alert_limit_m: float = 30.0,
+    assumed_detection_threshold_m: float = 15.0,
+    assumed_speeds_m_per_s: tuple[float, ...] = (1.4, 50.0 / 3.6, 250.0 / 3.6),
+    assumed_broadcast_intervals_s: tuple[float, ...] = (10.0, 60.0, 300.0),
+) -> dict[str, object]:
+    """Time-to-alert is an error term: detection is not protection.
+
+    Exact linear-ramp arithmetic under assumed premises, not a claim
+    about any real fault, receiver or service: a fault whose position
+    error grows at an assumed constant rate crosses an assumed
+    detection threshold, and only after an assumed end-to-end latency
+    (monitor decision, broadcast wait, receiver application) does the
+    user stop trusting the output. The error at alert is therefore
+    threshold + rate * latency, and the latency that still respects
+    an assumed alert limit is (limit - threshold) / rate. A periodic
+    alert message adds its full interval in the worst case, not half
+    of it, and during any latency a moving user travels speed *
+    latency while the output is already wrong. No value states any
+    real fault rate, threshold, limit or latency; the pilot must
+    measure the latency chain end to end and declare which ramp
+    rates the alert promise covers.
+    """
+    if any(r <= 0 for r in assumed_ramp_rates_m_per_s):
+        raise ValueError("ramp rates must be positive")
+    if any(lat < 0 for lat in assumed_latencies_s):
+        raise ValueError("latencies must be non-negative")
+    if assumed_alert_limit_m <= 0 or assumed_detection_threshold_m < 0:
+        raise ValueError("alert limit must be positive, threshold non-negative")
+    if assumed_detection_threshold_m >= assumed_alert_limit_m:
+        raise ValueError("detection threshold must be below the alert limit")
+    if any(v < 0 for v in assumed_speeds_m_per_s):
+        raise ValueError("speeds must be non-negative")
+    if any(i <= 0 for i in assumed_broadcast_intervals_s):
+        raise ValueError("broadcast intervals must be positive")
+
+    rows = []
+    for rate in assumed_ramp_rates_m_per_s:
+        rows.append({
+            "assumed_ramp_rate_m_per_s": rate,
+            "seconds_to_detection_threshold": round(
+                assumed_detection_threshold_m / rate, 4),
+            "max_latency_after_threshold_s": round(
+                (assumed_alert_limit_m - assumed_detection_threshold_m)
+                / rate, 4),
+            "error_at_alert_by_latency_m": {
+                str(lat): round(
+                    assumed_detection_threshold_m + rate * lat, 4)
+                for lat in assumed_latencies_s
+            },
+        })
+    exposure_rows = []
+    for speed in assumed_speeds_m_per_s:
+        exposure_rows.append({
+            "assumed_speed_m_per_s": round(speed, 4),
+            "distance_travelled_during_latency_m": {
+                str(lat): round(speed * lat, 4)
+                for lat in assumed_latencies_s
+            },
+        })
+    broadcast_rows = [{
+        "assumed_broadcast_interval_s": interval,
+        "mean_wait_s": round(interval / 2.0, 4),
+        "worst_case_wait_s": interval,
+    } for interval in assumed_broadcast_intervals_s]
+    return {
+        "assumed_alert_limit_m": assumed_alert_limit_m,
+        "assumed_detection_threshold_m": assumed_detection_threshold_m,
+        "rows": rows,
+        "exposure_rows": exposure_rows,
+        "broadcast_rows": broadcast_rows,
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -6868,6 +6943,8 @@ def run_all() -> dict[str, object]:
             brazilian_pricing_uncertainty_sensitivity(),
         "eloran_differential_correction_age_sensitivity":
             eloran_differential_correction_age_sensitivity(),
+        "integrity_time_to_alert_sensitivity":
+            integrity_time_to_alert_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
