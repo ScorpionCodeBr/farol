@@ -127,6 +127,7 @@ from terrapnt_sim import (
     audit_log_anchor_window_sensitivity,
     quorum_threshold_sensitivity,
     delayed_action_timelock_sensitivity,
+    break_glass_exception_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6341,6 +6342,59 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             delayed_action_timelock_sensitivity(
                 assumed_emergency_deadline_mean_hours=0.0)
+
+    def test_break_glass_exception_is_also_attack_path(self):
+        block = break_glass_exception_sensitivity()[
+            "break_glass_exception"]
+        by_p = block[
+            "by_assumed_attacker_invocation_probability"]
+        for key, plain, reversed_ in (
+                ("0", 10.0, 10.0), ("0.01", 10.9, 10.14),
+                ("0.05", 14.5, 10.7), ("0.1", 19.0, 11.4),
+                ("0.25", 32.5, 13.5), ("0.5", 55.0, 17.0),
+                ("1", 100.0, 24.0)):
+            self.assertAlmostEqual(by_p[key][
+                "attacker_success_without_reversal_percent"],
+                plain, places=6)
+            self.assertAlmostEqual(by_p[key][
+                "attacker_success_with_reversal_percent"],
+                reversed_, places=6)
+        self.assertAlmostEqual(
+            block["assumed_overall_reversal_share"], 0.76,
+            places=6)
+        self.assertAlmostEqual(block[
+            "invocation_probability_doubling_success_"
+            "without_reversal"], 0.111111, places=6)
+        self.assertAlmostEqual(block[
+            "invocation_probability_doubling_success_"
+            "with_reversal"], 0.714286, places=6)
+        legit = block["emergency_in_time_percent_by_"
+                      "assumed_legitimate_invocation"]
+        self.assertAlmostEqual(legit["0.9"], 89.283156,
+                               places=6)
+        self.assertAlmostEqual(legit["1"], 99.0, places=6)
+        window = block["misuse_percent_by_assumed_"
+                       "grant_window"]
+        self.assertAlmostEqual(window["1_h"], 0.995017,
+                               places=6)
+        self.assertAlmostEqual(window["72_h"], 51.324774,
+                               places=6)
+        scope = block["exposure_site_hours_by_assumed_"
+                      "scope_share"]
+        self.assertAlmostEqual(scope["1"], 400.0, places=6)
+        self.assertAlmostEqual(scope["0.01"], 4.0, places=6)
+        with self.assertRaises(ValueError):
+            break_glass_exception_sensitivity(
+                assumed_bypass_invocation_probabilities=(1.1,))
+        with self.assertRaises(ValueError):
+            break_glass_exception_sensitivity(
+                assumed_timelock_blocked_share=-0.1)
+        with self.assertRaises(ValueError):
+            break_glass_exception_sensitivity(
+                assumed_misuse_hazard_per_hour=-0.01)
+        with self.assertRaises(ValueError):
+            break_glass_exception_sensitivity(
+                assumed_fleet_sites=0.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

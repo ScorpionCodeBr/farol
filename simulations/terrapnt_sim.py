@@ -12527,6 +12527,141 @@ def delayed_action_timelock_sensitivity(
     }}
 
 
+def break_glass_exception_sensitivity(
+    assumed_bypass_invocation_probabilities: tuple[
+        float, ...] = (0.0, 0.01, 0.05, 0.10, 0.25, 0.50, 1.0),
+    assumed_timelock_blocked_share: float = 0.9,
+    assumed_review_detection_share: float = 0.95,
+    assumed_reversal_given_detection: float = 0.8,
+    assumed_bypass_availability: float = 0.99,
+    assumed_timelock_emergency_in_time_share: float = 0.01831564,
+    assumed_misuse_hazard_per_hour: float = 0.01,
+    assumed_fleet_sites: float = 100.0,
+    assumed_review_and_reversal_hours: float = 4.0,
+) -> dict[str, object]:
+    """Break-glass exception: the emergency path is
+    also the attack path.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real operation, authority or incident.
+    A time-lock blocks an assumed 90 percent of
+    sensitive-action attacks, but an emergency bypass
+    that skips the delay is available to whoever can
+    invoke it: if an attacker can invoke it with
+    assumed probability p, attacker success is
+    p + (1-p)*0.10, about 10/10.9/14.5/19/32.5/55/
+    100 percent at assumed p of 0/0.01/0.05/0.10/
+    0.25/0.50/1 -- an assumed 11.1 percent invocation
+    chance already doubles success, and a bypass the
+    attacker can always invoke deletes the time-lock
+    entirely. Post-hoc review rescues the design:
+    with assumed review detection 0.95 and assumed
+    reversal 0.8 given detection (76 percent
+    overall), residual success is p*0.24 + (1-p)*
+    0.10, about 10.14/10.7/11.4/13.5/17/24 percent
+    at the same assumed p from 0.01 up, and doubling
+    then needs assumed invocation near 71.4 percent
+    -- but reversal only helps for reversible
+    actions, and damage before reversal is not
+    reversed. The legitimate side is why the path
+    exists: against an assumed time-lock emergency
+    in-time share of about 1.832 percent, assumed
+    bypass availability 0.99 lifts in-time share to
+    about 50.416/89.283/98.028 percent when
+    legitimate invocation succeeds with assumed
+    probability 0.5/0.9/0.99. Grant expiry bounds
+    misuse: at an assumed misuse hazard of 0.01 per
+    hour, a grant valid for an assumed 1/4/12/24/72
+    hours is misused with probability about 0.995/
+    3.921/11.308/21.337/51.325 percent -- a standing
+    grant is a standing bypass. Scope bounds damage:
+    assumed fleet 100 sites and assumed review plus
+    reversal 4 hours give exposure about 400/100/40/
+    4 site-hours at assumed scope shares 1/0.25/
+    0.10/0.01. Normalisation is the slow failure:
+    routing an assumed 1/5/10/25/50 percent of an
+    assumed 100 sensitive actions a year through
+    break-glass loads review with about 1/5/10/25/50
+    reviews a year; past review capacity the
+    exception becomes the unreviewed normal path.
+    No value states any real invocation, detection,
+    reversal or misuse rate.
+    """
+    from math import exp
+    blocked = assumed_timelock_blocked_share
+    if not 0.0 <= blocked <= 1.0:
+        raise ValueError("blocked share must be in [0, 1]")
+    for name, value in (
+            ("review detection", assumed_review_detection_share),
+            ("reversal", assumed_reversal_given_detection),
+            ("bypass availability", assumed_bypass_availability),
+            ("timelock in-time",
+             assumed_timelock_emergency_in_time_share)):
+        if not 0.0 <= value <= 1.0:
+            raise ValueError(f"{name} share must be in [0, 1]")
+    if assumed_misuse_hazard_per_hour < 0:
+        raise ValueError("misuse hazard must not be negative")
+    if assumed_fleet_sites <= 0:
+        raise ValueError("fleet sites must be positive")
+    if assumed_review_and_reversal_hours < 0:
+        raise ValueError("review hours must not be negative")
+    reversal = (assumed_review_detection_share
+                * assumed_reversal_given_detection)
+    floor = 1.0 - blocked
+    by_invocation = {}
+    for p in assumed_bypass_invocation_probabilities:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError(
+                "invocation probability must be in [0, 1]")
+        by_invocation[f"{p:g}"] = {
+            "attacker_success_without_reversal_percent":
+                round(100.0 * (p + (1.0 - p) * floor), 6),
+            "attacker_success_with_reversal_percent":
+                round(100.0 * (p * (1.0 - reversal)
+                               + (1.0 - p) * floor), 6),
+        }
+    by_legitimate = {}
+    for q in (0.0, 0.5, 0.9, 0.99, 1.0):
+        by_legitimate[f"{q:g}"] = round(100.0 * (
+            q * assumed_bypass_availability
+            + (1.0 - q)
+            * assumed_timelock_emergency_in_time_share), 6)
+    by_grant_window = {}
+    for hours in (1.0, 4.0, 12.0, 24.0, 72.0):
+        by_grant_window[f"{hours:g}_h"] = round(100.0 * (
+            1.0 - exp(-assumed_misuse_hazard_per_hour
+                      * hours)), 6)
+    by_scope = {}
+    for scope in (1.0, 0.25, 0.10, 0.01):
+        by_scope[f"{scope:g}"] = round(
+            assumed_fleet_sites * scope
+            * assumed_review_and_reversal_hours, 6)
+    by_routing = {}
+    for share in (0.01, 0.05, 0.10, 0.25, 0.50):
+        by_routing[f"{share:g}"] = round(100.0 * share, 6)
+    return {"break_glass_exception": {
+        "assumed_timelock_blocked_share": blocked,
+        "assumed_overall_reversal_share": round(reversal, 6),
+        "by_assumed_attacker_invocation_probability":
+            by_invocation,
+        "invocation_probability_doubling_success_"
+        "without_reversal": round(
+            floor / (1.0 - floor), 6) if floor < 1.0 else None,
+        "invocation_probability_doubling_success_"
+        "with_reversal": round(
+            floor / ((1.0 - reversal) - floor), 6)
+            if (1.0 - reversal) > floor else None,
+        "emergency_in_time_percent_by_assumed_"
+        "legitimate_invocation": by_legitimate,
+        "misuse_percent_by_assumed_grant_window":
+            by_grant_window,
+        "exposure_site_hours_by_assumed_scope_share":
+            by_scope,
+        "reviews_per_year_by_assumed_routing_share_"
+        "of_100_actions": by_routing,
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -12751,6 +12886,8 @@ def run_all() -> dict[str, object]:
             quorum_threshold_sensitivity(),
         "delayed_action_timelock_sensitivity":
             delayed_action_timelock_sensitivity(),
+        "break_glass_exception_sensitivity":
+            break_glass_exception_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

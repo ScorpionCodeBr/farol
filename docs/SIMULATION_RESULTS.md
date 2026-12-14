@@ -6665,3 +6665,88 @@ classe, serialização das ações pendentes e o
 caminho de emergência; a ação pendente precisa ser
 visível, alertada e vetável, ou a trava é só
 latência.
+
+## Break-glass path: the exception is also the attack path / Caminho de emergência: a exceção é também a via de ataque
+
+Exact arithmetic on assumed premises, not a claim
+about any real operation, authority or incident. A
+time-lock blocking an assumed 90 percent of
+sensitive-action attacks is worth only as much as
+the emergency path that skips it.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre operação, autoridade ou
+incidente reais. Uma trava temporal que bloqueia
+uma parcela assumida de 90% dos ataques a ações
+sensíveis só vale até o caminho de emergência que
+a pula.
+
+| Assumed attacker invocation probability / Probabilidade assumida de invocação pelo atacante | Attacker success without reversal / Sucesso do atacante sem reversão | Attacker success with assumed review reversal 76% / Sucesso do atacante com reversão assumida de revisão de 76% |
+|---:|---:|---:|
+| 0 | about 10% | about 10% |
+| 0.01 | about 10.9% | about 10.14% |
+| 0.05 | about 14.5% | about 10.7% |
+| 0.10 | about 19% | about 11.4% |
+| 0.25 | about 32.5% | about 13.5% |
+| 0.50 | about 55% | about 17% |
+| 1 | about 100% | about 24% |
+
+An assumed invocation chance near 11.1 percent
+already doubles attacker success without reversal;
+with assumed review detection 0.95 and reversal
+0.8 given detection, doubling needs assumed
+invocation near 71.4 percent -- but reversal only
+helps for reversible actions. Assumed path
+availability 0.99 lifts emergency in-time share
+from an assumed 1.832 percent to about 50.416/
+89.283/98.028 percent at assumed legitimate
+invocation 0.5/0.9/0.99. At an assumed misuse
+hazard of 0.01 per hour, grants valid for an
+assumed 1/4/12/24/72 hours are misused with
+probability about 0.995/3.921/11.308/21.337/
+51.325 percent. Exposure before reversal is about
+400/100/40/4 site-hours at assumed scope shares of
+1/0.25/0.10/0.01 (assumed fleet 100, assumed review
+plus reversal 4 hours), and routing an assumed
+1/5/10/25/50 percent of an assumed 100 sensitive
+actions a year through break-glass loads review
+with about 1/5/10/25/50 reviews a year.
+
+Uma chance assumida de invocação perto de 11,1% já
+dobra o sucesso do atacante sem reversão; com
+detecção assumida de 0,95 na revisão e reversão
+assumida de 0,8 dada a detecção, dobrar pede
+invocação assumida perto de 71,4% -- mas reversão
+só ajuda em ação reversível. Disponibilidade
+assumida de 0,99 eleva a emergência dentro do prazo
+de cerca de 1,832% assumidos para cerca de
+50,416/89,283/98,028% com invocação legítima
+assumida de 0,5/0,9/0,99. Com risco assumido de mau
+uso de 0,01 por hora, concessões válidas por
+1/4/12/24/72 horas assumidas são mal usadas com
+probabilidade de cerca de 0,995/3,921/11,308/
+21,337/51,325%. Exposição antes da reversão é de
+cerca de 400/100/40/4 sítio-horas com escopo
+assumido de 1/0,25/0,10/0,01 (frota assumida de
+100, revisão mais reversão assumidas de 4 horas), e
+rotear 1/5/10/25/50% assumidos de 100 ações
+sensíveis assumidas por ano pelo caminho carrega a
+revisão com cerca de 1/5/10/25/50 revisões por ano.
+
+Reading: an exception without review is a second
+door. Consequences for the plan: every break-glass
+claim states who may invoke and with what assumed
+or measured probability an attacker could, review
+detection and reversal and which actions are
+irreversible, grant expiry and scope, exposure
+before reversal, and routed share against review
+capacity.
+
+Leitura: exceção sem revisão é uma segunda porta.
+Consequências para o plano: toda afirmação de
+caminho de emergência declara quem pode invocar e
+com que probabilidade assumida ou medida um
+atacante invocaria, detecção e reversão da revisão
+e quais ações são irreversíveis, validade e escopo
+da concessão, exposição antes da reversão e parcela
+roteada contra capacidade de revisão.
