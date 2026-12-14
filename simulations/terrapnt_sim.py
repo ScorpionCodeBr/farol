@@ -13243,6 +13243,142 @@ def cooling_off_revolving_door_sensitivity(
     }}
 
 
+def single_bid_competition_sensitivity(
+    assumed_bidder_counts: tuple[int, ...] = (1, 2, 3, 5, 10, 20),
+    assumed_invited_counts: tuple[int, ...] = (5, 10, 20),
+    assumed_participation_probabilities: tuple[float, ...] = (
+        0.2, 0.3, 0.5),
+    assumed_pool_size: int = 20,
+    assumed_spec_exclusion_fractions: tuple[float, ...] = (
+        0.0, 0.5, 0.8, 0.9, 0.95),
+    assumed_ring_sizes: tuple[int, ...] = (1, 2, 5, 8, 10),
+    assumed_ring_field_size: int = 10,
+    assumed_price_thresholds_percent: tuple[float, ...] = (30.0, 50.0),
+    assumed_expected_minimum_targets_percent: tuple[float, ...] = (
+        25.0, 20.0, 10.0, 5.0),
+) -> dict[str, object]:
+    """Single-bid procurement: competition is effective bidders.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real tender, supplier or price. Bids are
+    modelled as independent draws uniform over an
+    assumed 0-100 percent-of-ceiling range, so the
+    expected lowest of n bids is 100/(n+1) percent:
+    about 50/33.333/25/16.667/9.091/4.762 percent at
+    assumed n = 1/2/3/5/10/20 -- a single bid expects
+    three times the lowest of five and about 5.5
+    times the lowest of ten in this model, and the
+    gains diminish, so the second and third bidders
+    are worth far more than the tenth. The chance
+    the lowest bid still exceeds an assumed 30
+    percent of the range is 70/49/34.3/16.807/2.825
+    percent at assumed n = 1/2/3/5/10, and exceeds
+    an assumed 50 percent with chance 50/25/12.5/
+    3.125/0.098 percent: one bid is a coin flip
+    against the midpoint, five are not. Invited is
+    not bidding: if each of an assumed m invited
+    suppliers bids independently with assumed
+    probability p, zero or one bid arrives with
+    chance about 73.728/37.581/6.918 percent at
+    assumed p = 0.2 for assumed m = 5/10/20, about
+    52.822/14.931/0.764 percent at assumed p = 0.3
+    and about 18.75/1.074/0.002 percent at assumed
+    p = 0.5, so a long invitation list with low
+    participation still manufactures single-bid
+    tenders, and expected bidders m*p hides the
+    tail. Specification tailoring shrinks the pool
+    before anyone bids: excluding an assumed 0/50/
+    80/90/95 percent of an assumed pool of 20 leaves
+    an assumed 20/10/4/2/1 eligible suppliers and
+    raises the expected lowest bid from about 4.762
+    to 9.091/20/33.333/50 percent, so a tailored
+    specification can cost more than any negotiation
+    after it recovers. A colluding ring counts once:
+    in an assumed field of 10, a ring of an assumed
+    2/5/8/10 bidders acting as one leaves an
+    effective 9/6/3/1 and raises the expected lowest
+    bid by about 10/57.143/175/450 percent over the
+    honest field -- ten envelopes can be one bid.
+    Holding the expected lowest bid at or below an
+    assumed 25/20/10/5 percent of the range needs at
+    least an assumed 3/4/9/19 effective bidders.
+    No value states any real participation rate,
+    price distribution, pool or tender.
+    """
+    import math
+    for n in assumed_bidder_counts:
+        if n < 1:
+            raise ValueError("bidder count must be positive")
+    for m in assumed_invited_counts:
+        if m < 1:
+            raise ValueError("invited count must be positive")
+    for p in assumed_participation_probabilities:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("probability must be in [0, 1]")
+    if assumed_pool_size < 1:
+        raise ValueError("pool size must be positive")
+    for f in assumed_spec_exclusion_fractions:
+        if not 0.0 <= f <= 1.0:
+            raise ValueError("exclusion fraction must be in [0, 1]")
+    if assumed_ring_field_size < 1:
+        raise ValueError("field size must be positive")
+    for k in assumed_ring_sizes:
+        if not 1 <= k <= assumed_ring_field_size:
+            raise ValueError("ring size must be within the field")
+    for t in assumed_price_thresholds_percent:
+        if not 0.0 < t < 100.0:
+            raise ValueError("threshold must be in (0, 100)")
+    for t in assumed_expected_minimum_targets_percent:
+        if not 0.0 < t < 100.0:
+            raise ValueError("target must be in (0, 100)")
+
+    def expected_minimum_percent(n: float) -> float:
+        return round(100.0 / (n + 1.0), 6)
+
+    return {"single_bid_competition": {
+        "expected_lowest_bid_percent_by_bidder_count": {
+            f"bidders_{n}": expected_minimum_percent(n)
+            for n in assumed_bidder_counts},
+        "lowest_bid_above_threshold_percent": {
+            f"threshold_{t:g}": {
+                f"bidders_{n}": round(
+                    100.0 * (1.0 - t / 100.0) ** n, 6)
+                for n in assumed_bidder_counts}
+            for t in assumed_price_thresholds_percent},
+        "zero_or_one_bid_percent_by_invited_and_participation": {
+            f"p_{p:g}": {
+                f"invited_{m}": round(100.0 * (
+                    (1.0 - p) ** m
+                    + m * p * (1.0 - p) ** (m - 1)), 6)
+                for m in assumed_invited_counts}
+            for p in assumed_participation_probabilities},
+        "expected_bidders_by_invited_and_participation": {
+            f"p_{p:g}": {
+                f"invited_{m}": round(m * p, 6)
+                for m in assumed_invited_counts}
+            for p in assumed_participation_probabilities},
+        "eligible_after_spec_exclusion": {
+            f"{f:g}": round(assumed_pool_size * (1.0 - f), 6)
+            for f in assumed_spec_exclusion_fractions},
+        "expected_lowest_bid_percent_by_spec_exclusion": {
+            f"{f:g}": expected_minimum_percent(
+                assumed_pool_size * (1.0 - f))
+            for f in assumed_spec_exclusion_fractions},
+        "effective_bidders_by_ring_size": {
+            f"ring_{k}": assumed_ring_field_size - k + 1
+            for k in assumed_ring_sizes},
+        "expected_lowest_bid_premium_percent_by_ring_size": {
+            f"ring_{k}": round(100.0 * (
+                (assumed_ring_field_size + 1.0)
+                / (assumed_ring_field_size - k + 2.0)
+                - 1.0), 6)
+            for k in assumed_ring_sizes},
+        "minimum_effective_bidders_for_expected_minimum_target": {
+            f"{t:g}_percent": math.ceil(100.0 / t - 1.0)
+            for t in assumed_expected_minimum_targets_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -13479,6 +13615,8 @@ def run_all() -> dict[str, object]:
             anonymous_reporting_sensitivity(),
         "cooling_off_revolving_door_sensitivity":
             cooling_off_revolving_door_sensitivity(),
+        "single_bid_competition_sensitivity":
+            single_bid_competition_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

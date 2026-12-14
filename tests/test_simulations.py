@@ -133,6 +133,7 @@ from terrapnt_sim import (
     mandatory_leave_rotation_sensitivity,
     anonymous_reporting_sensitivity,
     cooling_off_revolving_door_sensitivity,
+    single_bid_competition_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6617,6 +6618,50 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cooling_off_revolving_door_sensitivity(
                 assumed_contract_months=0)
+
+
+    def test_single_bid_competition_is_effective_bidders(self):
+        block = single_bid_competition_sensitivity()[
+            "single_bid_competition"]
+        exp = block["expected_lowest_bid_percent_by_bidder_count"]
+        self.assertAlmostEqual(exp["bidders_1"], 50.0, places=6)
+        self.assertAlmostEqual(exp["bidders_5"], 16.667, places=3)
+        self.assertAlmostEqual(exp["bidders_10"], 9.091, places=3)
+        above = block["lowest_bid_above_threshold_percent"]
+        self.assertAlmostEqual(
+            above["threshold_30"]["bidders_1"], 70.0, places=6)
+        self.assertAlmostEqual(
+            above["threshold_50"]["bidders_5"], 3.125, places=6)
+        tail = block[
+            "zero_or_one_bid_percent_by_invited_and_participation"]
+        self.assertAlmostEqual(tail["p_0.2"]["invited_5"], 73.728,
+                               places=3)
+        self.assertAlmostEqual(tail["p_0.3"]["invited_10"], 14.931,
+                               places=3)
+        self.assertAlmostEqual(tail["p_0.5"]["invited_20"], 0.002,
+                               places=3)
+        spec = block[
+            "expected_lowest_bid_percent_by_spec_exclusion"]
+        self.assertAlmostEqual(spec["0"], 4.762, places=3)
+        self.assertAlmostEqual(spec["0.8"], 20.0, places=6)
+        self.assertAlmostEqual(spec["0.95"], 50.0, places=6)
+        ring = block[
+            "expected_lowest_bid_premium_percent_by_ring_size"]
+        self.assertAlmostEqual(ring["ring_5"], 57.143, places=3)
+        self.assertAlmostEqual(ring["ring_10"], 450.0, places=6)
+        need = block[
+            "minimum_effective_bidders_for_expected_minimum_target"]
+        self.assertEqual(need["10_percent"], 9)
+        self.assertEqual(need["5_percent"], 19)
+        with self.assertRaises(ValueError):
+            single_bid_competition_sensitivity(
+                assumed_bidder_counts=(0,))
+        with self.assertRaises(ValueError):
+            single_bid_competition_sensitivity(
+                assumed_ring_sizes=(11,))
+        with self.assertRaises(ValueError):
+            single_bid_competition_sensitivity(
+                assumed_spec_exclusion_fractions=(1.5,))
 
 
     def test_delayed_orders_scale_with_capacity_loss(self):

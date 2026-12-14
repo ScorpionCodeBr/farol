@@ -7097,3 +7097,84 @@ restante, impedimento e divulgação de negociação
 com revisão de decisões, exposição pré-saída,
 escopo de rotas coberto, os dois sentidos da
 porta.
+
+## Single-bid procurement: competition is effective bidders / Licitação de um só licitante: concorrência é licitante efetivo
+
+Exact arithmetic on assumed premises, not a claim
+about any real tender, supplier or price. Bids are
+modelled as independent draws uniform over an
+assumed 0-100 percent-of-ceiling range.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre licitação, fornecedor ou preço
+real. Propostas são modeladas como sorteios
+independentes uniformes sobre faixa assumida de
+0-100% do teto.
+
+| Assumed effective bidders / Licitantes efetivos assumidos | Expected lowest bid / Menor proposta esperada |
+|---:|---:|
+| 1 | about / cerca de 50% |
+| 2 | about / cerca de 33.333% |
+| 3 | about / cerca de 25% |
+| 5 | about / cerca de 16.667% |
+| 10 | about / cerca de 9.091% |
+| 20 | about / cerca de 4.762% |
+
+The lowest bid exceeds an assumed 30 percent of
+the range with chance 70/49/34.3/16.807/2.825
+percent at assumed 1/2/3/5/10 bidders, and an
+assumed 50 percent with chance 50/25/12.5/3.125/
+0.098 percent. Zero or one bid arrives with chance
+about 73.728/37.581/6.918 percent at assumed
+participation 0.2 for an assumed 5/10/20 invited,
+about 52.822/14.931/0.764 percent at assumed 0.3
+and about 18.75/1.074/0.002 percent at assumed
+0.5. Excluding an assumed 0/50/80/90/95 percent
+of an assumed pool of 20 leaves an assumed 20/10/
+4/2/1 eligible and raises the expected lowest bid
+from about 4.762 to 9.091/20/33.333/50 percent.
+In an assumed field of 10, a ring of an assumed
+2/5/8/10 acting as one raises the expected lowest
+bid by about 10/57.143/175/450 percent. An
+expected lowest bid at or below an assumed 25/20/
+10/5 percent needs at least an assumed 3/4/9/19
+effective bidders.
+
+A menor proposta supera 30% assumidos da faixa
+com chance de 70/49/34,3/16,807/2,825% com 1/2/3/
+5/10 licitantes assumidos, e 50% assumidos com
+chance de 50/25/12,5/3,125/0,098%. Zero ou uma
+proposta chega com chance de cerca de 73,728/
+37,581/6,918% com participação assumida de 0,2
+para 5/10/20 convidados assumidos, cerca de
+52,822/14,931/0,764% com 0,3 assumidos e cerca de
+18,75/1,074/0,002% com 0,5 assumidos. Excluir 0/
+50/80/90/95% assumidos de universo assumido de 20
+deixa 20/10/4/2/1 elegíveis assumidos e eleva a
+menor proposta esperada de cerca de 4,762 para
+9,091/20/33,333/50%. Em campo assumido de 10,
+grupo de 2/5/8/10 assumidos agindo como um eleva
+a menor proposta esperada em cerca de 10/57,143/
+175/450%. Menor proposta esperada em até 25/20/
+10/5% assumidos exige pelo menos 3/4/9/19
+licitantes efetivos assumidos.
+
+Reading: invited is not bidding, expected bidders
+hide the zero-or-one tail, a tailored specification
+prices itself in eligible suppliers removed, and a
+ring makes many envelopes one bid. Consequences
+for the plan: declared invited and eligible counts,
+participation with its tail, effective bidders
+after common ownership and ring indicators, and a
+single-bid fallback triggered before award.
+
+Leitura: convidado não é licitante, licitantes
+esperados escondem a cauda de zero-ou-um,
+especificação direcionada se precifica em
+fornecedores elegíveis removidos e conluio faz de
+muitos envelopes uma só proposta. Consequências
+para o plano: convidados e elegíveis declarados,
+participação com sua cauda, licitantes efetivos
+após propriedade comum e indicadores de conluio e
+contingência de proposta única acionada antes da
+adjudicação.
