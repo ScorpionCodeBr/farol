@@ -3147,3 +3147,82 @@ declara o orçamento de indisponibilidade por elo contra a
 meta de ponta a ponta, duplica ou elimina o elo mais fraco
 antes de polir os fortes e reporta a disponibilidade de
 ponta a ponta medida separada do valor de qualquer elo só.
+
+## Common-cause redundancy / Redundância com causa comum
+
+Exact arithmetic under stated premises, not a claim about any
+real service: duplicating a link only squares its
+unavailability if the copies fail independently. Under an
+assumed common-cause fraction beta of each link's failures --
+shared site power, shared backhaul, shared software, shared
+flood or interference -- the beta-factor model gives system
+unavailability beta*q + (1-beta)*q**n for n assumed copies each
+with assumed unavailability q. No value states any real link,
+fraction or requirement.
+
+Aritmética exata sob premissas declaradas, não afirmação sobre
+serviço real algum: duplicar um elo só eleva sua
+indisponibilidade ao quadrado se as cópias falharem de forma
+independente. Sob fração assumida beta de causa comum nas
+falhas de cada elo — energia do sítio compartilhada, enlace de
+retorno compartilhado, programa compartilhado, enchente ou
+interferência compartilhadas —, o modelo de fator beta dá
+indisponibilidade do sistema beta*q + (1-beta)*q**n para n
+cópias assumidas, cada uma com indisponibilidade assumida q.
+Nenhum valor afirma elo, fração ou exigência reais.
+
+| Assumed beta / Beta assumido | 2 copies of assumed 99% / 2 cópias de 99% assumidos | 3 copies / 3 cópias | 2 copies of assumed 99.9% / 2 cópias de 99,9% assumidos |
+| ---: | ---: | ---: | ---: |
+| 0 | 99.99% / 99,99% | 99.9999% / 99,9999% | 99.9999% / 99,9999% |
+| 0.01 / 0,01 | 99.9801% / 99,9801% | 99.9899% / 99,9899% | 99.9989% / 99,9989% |
+| 0.05 / 0,05 | 99.9405% / 99,9405% | 99.9499% / 99,9499% | 99.9949% / 99,9949% |
+| 0.10 / 0,10 | 99.891% / 99,891% | 99.8999% / 99,8999% | 99.9899% / 99,9899% |
+| 0.25 / 0,25 | 99.7425% / 99,7425% | 99.7499% / 99,7499% | 99.9749% / 99,9749% |
+| 0.50 / 0,50 | 99.495% / 99,495% | 99.50% / 99,50% | 99.9499% / 99,9499% |
+
+Two assumed 99% links read 99.99% (about 0.876 hours a year
+down) only at assumed beta zero. At an assumed beta of 0.10
+they read about 99.891%, about 9.548 hours a year, and a third
+identical copy gains only about 0.780 hours a year, because
+the common-cause floor beta*q, not the copy count, is the
+service. At an assumed beta of 0.50 the pair is back near one
+link, about 99.495% and about 44.238 hours a year. Meeting an
+assumed 99.9% target with two assumed 99% links requires beta
+at or below about 0.0909, and an assumed 99.99% target is
+unreachable at any beta above zero; with two assumed 99.9%
+links, an assumed 99.99% target requires beta at or below
+about 0.0991. Cutting beta from an assumed 0.10 to an assumed
+0.01 gains about 7.805 hours a year, roughly ten times the
+third copy.
+
+Dois elos assumidos de 99% leem 99,99% (cerca de 0,876 hora
+por ano fora) só com beta assumido zero. Com beta assumido de
+0,10 leem cerca de 99,891%, cerca de 9,548 horas por ano, e
+uma terceira cópia idêntica ganha só cerca de 0,780 hora por
+ano, porque o piso de causa comum beta*q, não o número de
+cópias, é o serviço. Com beta assumido de 0,50 o par volta a
+quase um elo só, cerca de 99,495% e cerca de 44,238 horas por
+ano. Atingir meta assumida de 99,9% com dois elos assumidos de
+99% exige beta até cerca de 0,0909, e meta assumida de 99,99%
+é inalcançável com qualquer beta acima de zero; com dois elos
+assumidos de 99,9%, meta assumida de 99,99% exige beta até
+cerca de 0,0991. Cortar beta de 0,10 assumido para 0,01
+assumido ganha cerca de 7,805 horas por ano, cerca de dez
+vezes a terceira cópia.
+
+Reading: redundancy without diversity is one failure wearing
+two nameplates. Consequences for the plan: every redundancy
+claim declares the assumed or measured common-cause fraction
+and what is actually shared -- site, power, backhaul,
+software, spectrum, flood plain -- buys diversity that lowers
+beta before another identical copy, and tests the pair by
+failing the shared parts, not only one copy at a time.
+
+Leitura: redundância sem diversidade é uma falha só com duas
+placas. Consequências para o plano: toda afirmação de
+redundância declara a fração de causa comum assumida ou
+medida e o que de fato é compartilhado — sítio, energia,
+enlace de retorno, programa, espectro, várzea de enchente —,
+compra diversidade que reduz beta antes de outra cópia
+idêntica e testa o par derrubando as partes compartilhadas,
+não só uma cópia por vez.

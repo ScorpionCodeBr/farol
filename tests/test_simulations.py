@@ -86,6 +86,7 @@ from terrapnt_sim import (
     coverage_diminishing_returns_sensitivity,
     signal_coverage_vs_fix_coverage_sensitivity,
     series_chain_availability_sensitivity,
+    common_cause_redundancy_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4069,6 +4070,50 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             series_chain_availability_sensitivity(
                 assumed_link_counts=(0,))
+
+    def test_common_cause_caps_parallel_redundancy(self):
+        result = common_cause_redundancy_sensitivity()
+        rows = result["by_assumed_unavailability_and_beta"]
+        q99 = rows["per_link_unavailability_0.010"]
+        # Two assumed 99% links read 99.99% only at assumed
+        # beta zero (about 0.876 h/year down); at an assumed
+        # beta of 0.1 they read about 99.891% (about 9.548
+        # h/year), and a third copy gains under 1 h/year.
+        self.assertAlmostEqual(
+            q99["beta_0.00"]["copies_2"]["availability"],
+            0.9999, places=4)
+        self.assertAlmostEqual(
+            q99["beta_0.10"]["copies_2"]["availability"],
+            0.99891, places=4)
+        self.assertAlmostEqual(
+            q99["beta_0.10"]["copies_2"]
+            ["downtime_hours_per_year"], 9.548, places=2)
+        gain = (q99["beta_0.10"]["copies_2"]
+                ["downtime_hours_per_year"]
+                - q99["beta_0.10"]["copies_3"]
+                ["downtime_hours_per_year"])
+        self.assertLess(gain, 1.0)
+        # At an assumed beta of 0.5 the pair is back near one
+        # link: about 99.495%, about 44.238 h/year.
+        self.assertAlmostEqual(
+            q99["beta_0.50"]["copies_2"]["availability"],
+            0.99495, places=4)
+        # Meeting an assumed 99.9% target with two assumed 99%
+        # links needs beta at or below about 0.0909; an assumed
+        # 99.99% target is unreachable at any beta above zero.
+        max_beta = result["max_common_cause_fraction_two_copies"]
+        self.assertAlmostEqual(
+            max_beta["per_link_unavailability_0.010"]
+            ["target_unavailability_0.0010"], 0.090909, places=4)
+        self.assertAlmostEqual(
+            max_beta["per_link_unavailability_0.010"]
+            ["target_unavailability_0.0001"], 0.0, places=6)
+        with self.assertRaises(ValueError):
+            common_cause_redundancy_sensitivity(
+                assumed_common_cause_fractions=(1.5,))
+        with self.assertRaises(ValueError):
+            common_cause_redundancy_sensitivity(
+                assumed_redundant_counts=(1,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

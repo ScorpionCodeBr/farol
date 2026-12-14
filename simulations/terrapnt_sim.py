@@ -8451,6 +8451,81 @@ def series_chain_availability_sensitivity(
     }
 
 
+def common_cause_redundancy_sensitivity(
+    assumed_per_link_unavailabilities: tuple[float, ...] = (
+        0.01, 0.001),
+    assumed_common_cause_fractions: tuple[float, ...] = (
+        0.0, 0.01, 0.05, 0.1, 0.25, 0.5),
+    assumed_redundant_counts: tuple[int, ...] = (2, 3),
+    assumed_target_unavailabilities: tuple[float, ...] = (
+        0.001, 0.0001),
+) -> dict[str, object]:
+    """Parallel redundancy is capped by what fails together.
+
+    Exact arithmetic under stated premises, not a claim about any
+    real service: duplicating a link only squares its
+    unavailability if the copies fail independently. Under an
+    assumed common-cause fraction beta of each link's failures
+    -- shared site power, shared backhaul, shared software,
+    shared flood or interference -- the beta-factor model gives
+    system unavailability beta*q + (1-beta)*q**n for n assumed
+    copies each with assumed unavailability q. Two assumed 99%
+    links read 99.99% only at beta zero; at an assumed beta of
+    0.1 they read about 99.891%, and a third copy then gains
+    under an hour a year, because the common-cause floor, not
+    the copy count, is the service. Diversity that lowers beta
+    therefore outranks another identical copy. No value states
+    any real link, fraction or requirement.
+    """
+    for q in assumed_per_link_unavailabilities:
+        if not 0.0 < q < 1.0:
+            raise ValueError(
+                "per-link unavailability must lie strictly "
+                "between 0 and 1")
+    for beta in assumed_common_cause_fractions:
+        if not 0.0 <= beta <= 1.0:
+            raise ValueError(
+                "common-cause fraction must lie between 0 and 1")
+    for count in assumed_redundant_counts:
+        if count < 2:
+            raise ValueError("redundant count must be at least 2")
+    for target in assumed_target_unavailabilities:
+        if not 0.0 < target < 1.0:
+            raise ValueError(
+                "target unavailability must lie strictly "
+                "between 0 and 1")
+
+    rows = {}
+    for q in assumed_per_link_unavailabilities:
+        rows[f"per_link_unavailability_{q:.3f}"] = {
+            f"beta_{beta:.2f}": {
+                f"copies_{count}": {
+                    "availability": round(
+                        1.0 - (beta * q
+                               + (1.0 - beta) * q ** count), 6),
+                    "downtime_hours_per_year": round(
+                        (beta * q
+                         + (1.0 - beta) * q ** count) * 8_760.0, 3),
+                }
+                for count in assumed_redundant_counts
+            }
+            for beta in assumed_common_cause_fractions
+        }
+    # Largest beta that still meets an assumed target with two
+    # assumed copies; negative means even beta zero misses it.
+    max_beta = {}
+    for q in assumed_per_link_unavailabilities:
+        max_beta[f"per_link_unavailability_{q:.3f}"] = {
+            f"target_unavailability_{target:.4f}": round(
+                (target - q ** 2) / (q - q ** 2), 6)
+            for target in assumed_target_unavailabilities
+        }
+    return {
+        "by_assumed_unavailability_and_beta": rows,
+        "max_common_cause_fraction_two_copies": max_beta,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -8599,6 +8674,8 @@ def run_all() -> dict[str, object]:
             signal_coverage_vs_fix_coverage_sensitivity(),
         "series_chain_availability_sensitivity":
             series_chain_availability_sensitivity(),
+        "common_cause_redundancy_sensitivity":
+            common_cause_redundancy_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
