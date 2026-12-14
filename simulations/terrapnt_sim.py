@@ -10266,6 +10266,96 @@ def deferred_maintenance_backlog_sensitivity(
         }
     }
 
+def crew_turnover_training_sensitivity(
+    assumed_crew_headcount: float = 20.0,
+    assumed_annual_turnover_rates: tuple[float, ...] = (
+        0.05, 0.10, 0.20, 0.30),
+    assumed_vacancy_years_per_departure: float = 0.25,
+    assumed_training_years_to_full_productivity: float = 1.0,
+    assumed_trainee_productivity_fraction: float = 0.50,
+    assumed_mentor_fraction_during_training: float = 0.10,
+) -> dict[str, object]:
+    """Headcount is not capacity while replacements ramp up.
+
+    Exact steady-state arithmetic under stated premises, not a
+    claim about any real crew. Each departure costs, in
+    full-time-equivalent years, the assumed vacancy (0.25 year
+    at zero), the assumed training year at an assumed 50%
+    productivity (0.50 lost) and an assumed 10% mentor load
+    over that year (0.10 lost): 0.85 FTE-years per departure
+    before the replacement is whole. On an assumed crew of 20,
+    assumed annual turnover of 5/10/20/30% therefore removes
+    about 0.85/1.70/3.40/5.10 effective FTE -- about
+    4.25/8.5/17.0/25.5% of nominal capacity -- so delivering
+    20 effective FTE needs an assumed headcount of about
+    20.89/21.86/24.10/26.85, and a roster funded at exactly
+    20 heads is silently a 16.6-effective crew at 20% assumed
+    turnover. Turnover also rewrites experience, not just
+    count: the steady-state share with under two years in post
+    is about 9.75/19/36/51%, median tenure falls from about
+    13.5 to about 1.94 assumed years, and a randomly paired
+    two-person crew is both-under-two-years about
+    0.95/3.61/12.96/26.01% of the time. Keeping the capacity
+    loss at or below an assumed 5% caps turnover at about
+    5.88% a year under these premises (about 11.76% for an
+    assumed 10% loss); shortening training or vacancy moves
+    that ceiling, hiring faster alone does not, because every
+    replacement re-pays the ramp. No value states any real
+    turnover, vacancy, training time or productivity.
+    """
+    if assumed_crew_headcount <= 0.0:
+        raise ValueError("crew headcount must be positive")
+    if assumed_vacancy_years_per_departure < 0.0:
+        raise ValueError("vacancy must not be negative")
+    if assumed_training_years_to_full_productivity < 0.0:
+        raise ValueError("training time must not be negative")
+    if not 0.0 <= assumed_trainee_productivity_fraction <= 1.0:
+        raise ValueError("trainee productivity must be in [0, 1]")
+    if not 0.0 <= assumed_mentor_fraction_during_training <= 1.0:
+        raise ValueError("mentor fraction must be in [0, 1]")
+    headcount = assumed_crew_headcount
+    training = assumed_training_years_to_full_productivity
+    loss_per_departure = (
+        assumed_vacancy_years_per_departure
+        + (1.0 - assumed_trainee_productivity_fraction) * training
+        + assumed_mentor_fraction_during_training * training)
+    rows = {}
+    for rate in assumed_annual_turnover_rates:
+        if not 0.0 < rate < 1.0:
+            raise ValueError("turnover rate must be in (0, 1)")
+        departures = headcount * rate
+        loss_fte = departures * loss_per_departure
+        loss_fraction = loss_fte / headcount
+        under_two = 1.0 - (1.0 - rate) ** 2
+        rows[f"turnover_{rate:g}_per_year"] = {
+            "departures_per_year": round(departures, 6),
+            "effective_fte_lost": round(loss_fte, 6),
+            "capacity_loss_fraction": round(loss_fraction, 6),
+            "effective_fte_from_nominal_headcount": round(
+                headcount - loss_fte, 6),
+            "headcount_for_full_effective_crew": round(
+                headcount / (1.0 - loss_fraction), 6),
+            "trainees_in_pipeline": round(departures * training, 6),
+            "share_under_two_years": round(under_two, 6),
+            "median_tenure_years": round(
+                math.log(0.5) / math.log(1.0 - rate), 6),
+            "pair_both_under_two_years_probability": round(
+                under_two ** 2, 6),
+        }
+    return {
+        "crew_turnover_training": {
+            "fte_years_lost_per_departure": round(
+                loss_per_departure, 6),
+            "by_assumed_turnover_rate": rows,
+            "turnover_ceiling_for_5_percent_capacity_loss": round(
+                0.05 / loss_per_departure, 6)
+            if loss_per_departure > 0.0 else None,
+            "turnover_ceiling_for_10_percent_capacity_loss": round(
+                0.10 / loss_per_departure, 6)
+            if loss_per_departure > 0.0 else None,
+        }
+    }
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -10451,6 +10541,8 @@ def run_all() -> dict[str, object]:
             maintenance_induced_failure_sensitivity(),
         "deferred_maintenance_backlog_sensitivity":
             deferred_maintenance_backlog_sensitivity(),
+        "crew_turnover_training_sensitivity":
+            crew_turnover_training_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

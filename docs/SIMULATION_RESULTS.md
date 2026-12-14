@@ -4821,3 +4821,78 @@ declarada como backlog permanente ou crescente, nunca como
 recuperação; e nenhuma afirmação de disponibilidade é
 aceita de um plano que não sabe dizer a idade do seu
 serviço diferido mais antigo.
+
+## Crew turnover and training / Rotatividade e treinamento de equipes
+
+Exact steady-state arithmetic under stated premises, not a
+claim about any real crew: each assumed departure costs
+0.85 full-time-equivalent years before the replacement is
+whole -- an assumed 0.25-year vacancy at zero, an assumed
+training year at an assumed 50% productivity, and an
+assumed 10% mentor load over that year. The assumed crew
+is 20 heads.
+
+Aritmética exata de regime estacionário sob premissas
+assumidas, sem afirmar nada sobre equipe real: cada saída
+assumida custa 0,85 ano-equivalente de tempo integral
+antes de a reposição estar inteira -- vacância assumida
+de 0,25 ano a zero, ano assumido de treinamento a
+produtividade assumida de 50% e carga assumida de mentor
+de 10% nesse ano. A equipe assumida é de 20 pessoas.
+
+| Assumed annual turnover / Rotatividade anual assumida | Effective FTE lost / Equivalentes efetivos perdidos | Capacity loss / Perda de capacidade | Headcount for 20 effective / Quadro para 20 efetivos | Share under two years / Parcela com menos de dois anos | Median tenure / Tempo mediano no posto |
+|---:|---:|---:|---:|---:|---:|
+| 5% | about 0.85 / cerca de 0,85 | about 4.25% / cerca de 4,25% | about 20.89 / cerca de 20,89 | about 9.75% / cerca de 9,75% | about 13.5 years / cerca de 13,5 anos |
+| 10% | about 1.70 / cerca de 1,70 | about 8.5% / cerca de 8,5% | about 21.86 / cerca de 21,86 | about 19% / cerca de 19% | about 6.58 years / cerca de 6,58 anos |
+| 20% | about 3.40 / cerca de 3,40 | about 17.0% / cerca de 17,0% | about 24.10 / cerca de 24,10 | about 36% / cerca de 36% | about 3.11 years / cerca de 3,11 anos |
+| 30% | about 5.10 / cerca de 5,10 | about 25.5% / cerca de 25,5% | about 26.85 / cerca de 26,85 | about 51% / cerca de 51% | about 1.94 years / cerca de 1,94 anos |
+
+A roster funded at exactly the nominal requirement is a
+capacity shortfall: at 20% assumed turnover the assumed
+20-head crew delivers about 16.6 effective FTE, with
+about 4 trainees in the pipeline at any time. Experience
+moves with the count: a randomly paired two-person crew
+is both-under-two-years about 0.95/3.61/12.96/26.01% of
+the time at assumed turnover of 5/10/20/30%. Keeping
+capacity loss at or below an assumed 5% caps turnover at
+about 5.88% a year under these premises, and an assumed
+10% loss at about 11.76%; shortening training or vacancy
+moves that ceiling, hiring faster alone does not, because
+every replacement re-pays the ramp.
+
+Quadro financiado exatamente na necessidade nominal é
+déficit de capacidade: a 20% assumidos de rotatividade,
+a equipe assumida de 20 cabeças entrega cerca de 16,6
+equivalentes efetivos, com cerca de 4 pessoas em
+treinamento no fluxo a qualquer momento. A experiência
+se move com a contagem: dupla sorteada é
+ambas-com-menos-de-dois-anos cerca de
+0,95/3,61/12,96/26,01% das vezes com rotatividade
+assumida de 5/10/20/30%. Manter a perda de capacidade
+em no máximo 5% assumidos limita a rotatividade a cerca
+de 5,88% ao ano sob essas premissas, e perda assumida
+de 10% a cerca de 11,76%; encurtar treinamento ou
+vacância move esse teto, contratar mais rápido sozinho
+não, porque cada reposição repaga a rampa.
+
+Reading: headcount is not capacity while replacements
+ramp up. Consequences for the plan: every staffing plan
+states turnover, vacancy, training time and productivity,
+mentor load, effective FTE against nominal headcount,
+trainees in the pipeline and experience mix by role
+class; a roster equal to the requirement is declared as
+a capacity shortfall, never as full strength; and no
+availability claim is accepted from a plan that counts
+trainees and mentors as whole technicians.
+
+Leitura: quadro nominal não é capacidade enquanto as
+reposições sobem a rampa. Consequências para o plano:
+todo plano de pessoal declara rotatividade, vacância,
+tempo e produtividade de treinamento, carga de mentor,
+equivalentes efetivos contra quadro nominal, pessoas em
+treinamento no fluxo e mistura de experiência por classe
+de função; quadro igual à necessidade é declarado como
+déficit de capacidade, nunca como força completa; e
+nenhuma afirmação de disponibilidade é aceita de plano
+que conta quem treina e quem mentora como técnicos
+inteiros.

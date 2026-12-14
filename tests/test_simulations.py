@@ -105,6 +105,7 @@ from terrapnt_sim import (
     cannibalization_sensitivity,
     maintenance_induced_failure_sensitivity,
     deferred_maintenance_backlog_sensitivity,
+    crew_turnover_training_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -4982,6 +4983,52 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             deferred_maintenance_backlog_sensitivity(
                 assumed_initial_backlog_jobs=-1.0)
+
+    def test_crew_turnover_headcount_is_not_capacity(self):
+        block = crew_turnover_training_sensitivity()[
+            "crew_turnover_training"]
+        by_rate = block["by_assumed_turnover_rate"]
+        # Each departure repays vacancy + training ramp + mentor
+        # load: 0.25 + 0.50 + 0.10 assumed FTE-years.
+        self.assertAlmostEqual(
+            block["fte_years_lost_per_departure"], 0.85)
+        # At 20% assumed turnover a nominal 20-head crew is a
+        # 16.6-effective crew; 20 effective needs about 24.10.
+        mid = by_rate["turnover_0.2_per_year"]
+        self.assertAlmostEqual(mid["departures_per_year"], 4.0)
+        self.assertAlmostEqual(mid["effective_fte_lost"], 3.4)
+        self.assertAlmostEqual(mid["capacity_loss_fraction"], 0.17)
+        self.assertAlmostEqual(
+            mid["effective_fte_from_nominal_headcount"], 16.6)
+        self.assertAlmostEqual(
+            mid["headcount_for_full_effective_crew"], 24.096,
+            places=3)
+        self.assertAlmostEqual(mid["trainees_in_pipeline"], 4.0)
+        # Experience mix moves with turnover, not just count.
+        self.assertAlmostEqual(mid["share_under_two_years"], 0.36)
+        self.assertAlmostEqual(
+            mid["median_tenure_years"], 3.106, places=3)
+        self.assertAlmostEqual(
+            mid["pair_both_under_two_years_probability"], 0.1296)
+        high = by_rate["turnover_0.3_per_year"]
+        self.assertAlmostEqual(high["capacity_loss_fraction"], 0.255)
+        self.assertAlmostEqual(high["share_under_two_years"], 0.51)
+        self.assertAlmostEqual(
+            high["pair_both_under_two_years_probability"], 0.2601)
+        # A 5% assumed capacity-loss budget caps turnover near
+        # 5.88% a year under these premises.
+        self.assertAlmostEqual(
+            block["turnover_ceiling_for_5_percent_capacity_loss"],
+            0.058824, places=6)
+        self.assertAlmostEqual(
+            block["turnover_ceiling_for_10_percent_capacity_loss"],
+            0.117647, places=6)
+        with self.assertRaises(ValueError):
+            crew_turnover_training_sensitivity(
+                assumed_annual_turnover_rates=(1.0,))
+        with self.assertRaises(ValueError):
+            crew_turnover_training_sensitivity(
+                assumed_trainee_productivity_fraction=1.5)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
