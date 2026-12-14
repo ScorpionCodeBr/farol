@@ -9475,6 +9475,110 @@ def lead_time_variability_sensitivity(
         }
     return {"lead_time_variability_by_assumed_demand": rows}
 
+def rotable_repair_pipeline_sensitivity(
+    assumed_failure_rates_per_year: tuple[float, ...] = (10.0, 50.0),
+    assumed_turnaround_days: tuple[float, ...] = (7.0, 30.0, 90.0, 180.0),
+    assumed_reference_turnaround_days: float = 30.0,
+    assumed_service_target: float = 0.95,
+) -> dict[str, object]:
+    """A repairable spare is stocked against its repair pipeline.
+
+    Exact Poisson arithmetic under stated premises (Palm's
+    theorem), not a claim about any real part, site or repair
+    shop. Failures are assumed Poisson at an assumed fleet rate
+    and each failed unit returns after an assumed mean repair
+    turnaround, with repair capacity assumed ample, so the
+    number of units in the repair pipeline is Poisson with
+    assumed mean mu = rate * turnaround / 365 -- and, unlike
+    consumable replenishment, only the mean turnaround enters:
+    its spread does not, until finite repair capacity adds a
+    queue. Doubling turnaround therefore costs exactly what
+    doubling the failure rate costs. At an assumed 50 failures
+    a year, assumed turnaround of 30/90/180 days puts an
+    assumed mean of about 4.11/12.33/24.66 units in the
+    pipeline and needs 8/18/33 spares for the assumed 95%
+    no-backorder target (9/21/37 for 99%); halving assumed
+    turnaround from 90 to 45 days frees 8 of those 18 spares.
+    Stock frozen at the 8 units sized for assumed 30 days
+    delivers no-backorder service of only about 56.2% if
+    turnaround slips to an assumed 60 days and about 13.5% at
+    an assumed 90 days, with about 1.24 and 4.47 expected
+    backorders -- sites waiting empty -- against about 0.04
+    at the design point; that stock holds the assumed 95%
+    target only up to an assumed mean turnaround of about
+    34.3 days. The shelf is therefore bought with turnaround,
+    and a repair contract without a turnaround budget silently
+    spends it. No value states any real failure rate,
+    turnaround, stock or requirement.
+    """
+    if not 0.0 < assumed_service_target < 1.0:
+        raise ValueError(
+            "service target must lie strictly between 0 and 1")
+    if assumed_reference_turnaround_days <= 0.0:
+        raise ValueError("reference turnaround must be positive")
+
+    def pmf(k: int, mean: float) -> float:
+        return math.exp(-mean + k * math.log(mean)
+                        - math.lgamma(k + 1))
+
+    def service(units: int, mean: float) -> float:
+        return sum(pmf(k, mean) for k in range(units + 1))
+
+    def expected_backorders(units: int, mean: float) -> float:
+        return sum((k - units) * pmf(k, mean)
+                   for k in range(units + 1, 400))
+
+    def stock_for(mean: float, target: float) -> int:
+        units = 0
+        while service(units, mean) < target:
+            units += 1
+        return units
+
+    rows = {}
+    for rate in assumed_failure_rates_per_year:
+        if rate <= 0.0:
+            raise ValueError("failure rate must be positive")
+        reference_mean = (rate * assumed_reference_turnaround_days
+                          / 365.0)
+        reference_stock = stock_for(reference_mean,
+                                    assumed_service_target)
+        # Largest mean pipeline the reference stock still serves
+        # at target, by bisection; converted back to days.
+        low, high = 0.0, reference_mean * 4.0 + 10.0
+        for _ in range(80):
+            mid = (low + high) / 2.0
+            if service(reference_stock, mid) >= assumed_service_target:
+                low = mid
+            else:
+                high = mid
+        by_turnaround = {}
+        for days in assumed_turnaround_days:
+            if days <= 0.0:
+                raise ValueError("turnaround must be positive")
+            mean = rate * days / 365.0
+            stock = stock_for(mean, assumed_service_target)
+            by_turnaround[f"turnaround_days_{days:g}"] = {
+                "mean_units_in_pipeline": round(mean, 6),
+                "stock_for_target": stock,
+                "stock_for_99_percent": stock_for(mean, 0.99),
+                "service_at_stock": round(service(stock, mean), 6),
+                "fill_rate_at_stock": round(
+                    service(stock - 1, mean) if stock > 0 else 0.0, 6),
+                "expected_backorders_at_stock": round(
+                    expected_backorders(stock, mean), 6),
+                "service_at_reference_stock": round(
+                    service(reference_stock, mean), 6),
+                "expected_backorders_at_reference_stock": round(
+                    expected_backorders(reference_stock, mean), 6),
+            }
+        rows[f"failures_per_year_{rate:g}"] = {
+            "reference_stock_units": reference_stock,
+            "max_turnaround_days_for_reference_stock": round(
+                low * 365.0 / rate, 6),
+            "by_assumed_turnaround": by_turnaround,
+        }
+    return {"rotable_pipeline_by_assumed_failure_rate": rows}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -9647,6 +9751,8 @@ def run_all() -> dict[str, object]:
             integer_spare_stock_sensitivity(),
         "lead_time_variability_sensitivity":
             lead_time_variability_sensitivity(),
+        "rotable_repair_pipeline_sensitivity":
+            rotable_repair_pipeline_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -99,6 +99,7 @@ from terrapnt_sim import (
     spare_obsolescence_sensitivity,
     integer_spare_stock_sensitivity,
     lead_time_variability_sensitivity,
+    rotable_repair_pipeline_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -4637,6 +4638,68 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_lead_time_cvs=(-0.1,))
         with self.assertRaises(ValueError):
             lead_time_variability_sensitivity(
+                assumed_service_target=1.0)
+
+
+    def test_rotable_pipeline_stock_follows_turnaround(self):
+        result = rotable_repair_pipeline_sensitivity()
+        rows = result["rotable_pipeline_by_assumed_failure_rate"]
+        fleet = rows["failures_per_year_50"]
+        by_days = fleet["by_assumed_turnaround"]
+        # Assumed 50 failures/year: assumed turnaround of
+        # 30/90/180 days means about 4.11/12.33/24.66 units in
+        # the pipeline and 8/18/33 spares for assumed 95%
+        # no-backorder service (9/21/37 for 99%).
+        self.assertEqual(fleet["reference_stock_units"], 8)
+        self.assertAlmostEqual(
+            by_days["turnaround_days_90"]
+            ["mean_units_in_pipeline"], 12.3288, places=3)
+        self.assertEqual(
+            by_days["turnaround_days_30"]["stock_for_target"], 8)
+        self.assertEqual(
+            by_days["turnaround_days_90"]["stock_for_target"], 18)
+        self.assertEqual(
+            by_days["turnaround_days_180"]["stock_for_target"], 33)
+        self.assertEqual(
+            by_days["turnaround_days_90"]
+            ["stock_for_99_percent"], 21)
+        # Stock frozen at 8: service collapses to about 56.2%
+        # at assumed 60 days (interpolated via a direct call)
+        # and about 13.5% at assumed 90 days, with about 4.47
+        # expected backorders against about 0.04 at design.
+        self.assertAlmostEqual(
+            by_days["turnaround_days_90"]
+            ["service_at_reference_stock"], 0.1346, places=3)
+        self.assertAlmostEqual(
+            by_days["turnaround_days_90"]
+            ["expected_backorders_at_reference_stock"],
+            4.4678, places=3)
+        self.assertAlmostEqual(
+            by_days["turnaround_days_30"]
+            ["expected_backorders_at_reference_stock"],
+            0.0396, places=3)
+        slipped = rotable_repair_pipeline_sensitivity(
+            assumed_turnaround_days=(60.0, 45.0))
+        slipped_days = slipped[
+            "rotable_pipeline_by_assumed_failure_rate"][
+            "failures_per_year_50"]["by_assumed_turnaround"]
+        self.assertAlmostEqual(
+            slipped_days["turnaround_days_60"]
+            ["service_at_reference_stock"], 0.5620, places=3)
+        # Halving assumed turnaround 90 -> 45 days frees 8 of
+        # the 18 spares; the 8-unit stock holds assumed 95%
+        # only up to about 34.3 days mean turnaround.
+        self.assertEqual(
+            slipped_days["turnaround_days_45"]
+            ["stock_for_target"], 10)
+        self.assertAlmostEqual(
+            fleet["max_turnaround_days_for_reference_stock"],
+            34.28, places=1)
+        with self.assertRaises(ValueError):
+            rotable_repair_pipeline_sensitivity(
+                assumed_turnaround_days=(0.0,))
+        with self.assertRaises(ValueError):
+            rotable_repair_pipeline_sensitivity(
                 assumed_service_target=1.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):

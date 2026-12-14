@@ -4189,3 +4189,84 @@ composta exata com CV alto -- nunca só o número Poisson de
 prazo fixo -- e a dispersão do prazo do fornecedor é precificada
 como estoque, pois reduzir o CV à metade pode liberar mais
 prateleira que reduzir o prazo médio à metade com mu alto.
+
+## Repairable-spare repair pipeline / Pipeline de reparo de sobressalente reparável
+
+Exact Poisson arithmetic under stated premises (Palm's
+theorem), not a claim about any real part, site or repair
+shop. Failures are assumed Poisson at an assumed fleet rate
+and each failed unit returns after an assumed mean repair
+turnaround, with repair capacity assumed ample, so the
+number of units in the repair pipeline is Poisson with
+assumed mean mu = rate x turnaround / 365. Only the mean
+turnaround enters, not its spread, until finite repair
+capacity adds a queue. No value states any real failure
+rate, turnaround, stock or requirement.
+
+Aritmética exata de Poisson sob premissas declaradas
+(teorema de Palm), não afirmação sobre peça, sítio ou
+oficina reais. As falhas são assumidas Poisson a uma taxa
+assumida da frota e cada unidade falha retorna após um
+prazo médio assumido de reparo, com capacidade de reparo
+assumida ampla, logo o número de unidades no pipeline de
+reparo é Poisson com média assumida mu = taxa x prazo / 365.
+Só o prazo médio entra, não sua dispersão, até capacidade
+finita de reparo somar fila. Nenhum valor afirma taxa de
+falha, prazo, estoque ou exigência reais.
+
+| Assumed failures per year / Falhas assumidas por ano | Assumed turnaround / Prazo assumido de retorno | Mean units in pipeline / Unidades médias no pipeline | Stock for assumed 95% / Estoque para 95% assumidos | Stock for 99% / Estoque para 99% | Service of stock sized at assumed 30 days / Serviço do estoque dimensionado a 30 dias assumidos |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 / 50 | 30 days / 30 dias | about 4.11 / cerca de 4,11 | 8 units / 8 unidades | 9 units / 9 unidades | about 97.5% / cerca de 97,5% |
+| 50 / 50 | 60 days / 60 dias | about 8.22 / cerca de 8,22 | 13 units / 13 unidades | 16 units / 16 unidades | about 56.2% / cerca de 56,2% |
+| 50 / 50 | 90 days / 90 dias | about 12.33 / cerca de 12,33 | 18 units / 18 unidades | 21 units / 21 unidades | about 13.5% / cerca de 13,5% |
+| 50 / 50 | 180 days / 180 dias | about 24.66 / cerca de 24,66 | 33 units / 33 unidades | 37 units / 37 unidades | about 0.0% / cerca de 0,0% |
+| 10 / 10 | 90 days / 90 dias | about 2.47 / cerca de 2,47 | 5 units / 5 unidades | 7 units / 7 unidades | about 76.5% / cerca de 76,5% |
+
+Doubling turnaround costs exactly what doubling the
+failure rate costs, because only their product enters mu:
+halving assumed turnaround from 90 to 45 days at an assumed
+50 failures a year cuts the assumed-95% stock from 18 to 10
+units, freeing 8 spares without touching reliability.
+
+Dobrar o prazo custa exatamente o que dobrar a taxa de
+falha custa, porque só o produto dos dois entra em mu:
+reduzir o prazo assumido de 90 para 45 dias, a 50
+falhas/ano assumidas, corta o estoque de 95% assumidos de
+18 para 10 unidades, liberando 8 sobressalentes sem tocar
+na confiabilidade.
+
+Stock frozen at the 8 units sized for assumed 30 days
+delivers no-backorder service of only about 56.2% at an
+assumed 60 days and about 13.5% at an assumed 90 days, with
+about 1.24 and 4.47 expected backorders -- sites waiting
+empty -- against about 0.04 at the design point; that stock
+holds the assumed 95% target only up to an assumed mean
+turnaround of about 34.3 days.
+
+Estoque congelado nas 8 unidades dimensionadas para 30
+dias assumidos entrega só cerca de 56,2% sem falta a 60
+dias assumidos e cerca de 13,5% a 90 dias assumidos, com
+cerca de 1,24 e 4,47 faltas esperadas -- sítios esperando
+vazios -- contra cerca de 0,04 no ponto de projeto; esse
+estoque segura a meta assumida de 95% só até prazo médio
+assumido de cerca de 34,3 dias.
+
+Reading: the shelf is bought with turnaround.
+Consequences for the plan: every repairable-spare claim
+states fleet failure rate, mean turnaround (transport,
+queue, repair and test included), mean units in the
+pipeline, stock and expected backorders, and a repair
+contract without a turnaround budget silently spends the
+shelf -- turnaround is priced as stock, and finite repair
+capacity, which breaks the mean-only result, is declared
+separately.
+
+Leitura: a prateleira é comprada com prazo de retorno.
+Consequências para o plano: toda afirmação de
+sobressalente reparável declara taxa de falha da frota,
+prazo médio de retorno (transporte, fila, reparo e teste
+incluídos), unidades médias no pipeline, estoque e faltas
+esperadas, e contrato de reparo sem orçamento de prazo
+gasta a prateleira em silêncio -- prazo é precificado como
+estoque, e capacidade finita de reparo, que quebra o
+resultado de só a média importar, é declarada à parte.
