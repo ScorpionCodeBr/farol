@@ -5884,3 +5884,92 @@ medidos, a prontidão pior e média que o intervalo
 implica, o escalonamento na equipe e quem é
 chamado primeiro, e a meta com a viabilidade dela
 contra o intervalo.
+
+## Version skew: 90% updated is almost never all updated / Desencontro de versões: 90% atualizado quase nunca é tudo atualizado
+
+Exact binomial/geometric arithmetic on assumed
+premises, not a claim about any real fleet, site or
+update mechanism. If each of N assumed sites is
+independently on the assumed current version with
+assumed probability p after an assumed rollout
+window, the whole fleet is current with probability
+p^N and the expected number of stale sites is
+N(1-p).
+
+Aritmética exata binomial/geométrica sobre premissas
+assumidas, sem afirmar nada sobre frota, sítio ou
+mecanismo de atualização reais. Se cada um de N
+sítios assumidos está independentemente na versão
+atual assumida com probabilidade assumida p após uma
+janela assumida de implantação, a frota inteira está
+atual com probabilidade p^N e o número esperado de
+sítios defasados é N(1-p).
+
+| Assumed per-site p / p assumido por sítio | Assumed fleet N / Frota assumida N | Probability all current / Probabilidade de tudo atual | Expected stale sites / Sítios defasados esperados |
+|---:|---:|---:|---:|
+| 0.8 | 25 | 0.004 | 5.0 |
+| 0.9 | 10 | 0.349 | 1.0 |
+| 0.9 | 25 | 0.072 | 2.5 |
+| 0.9 | 50 | 0.005 | 5.0 |
+| 0.95 | 25 | 0.277 | 1.25 |
+| 0.99 | 25 | 0.778 | 0.25 |
+| 0.99 | 100 | 0.366 | 1.0 |
+
+Holding the whole fleet current with assumed
+probability 0.9 needs per-site p of at least about
+0.9895/0.9958/0.9979/0.9989 at assumed
+N = 10/25/50/100: the per-site bar rises with fleet
+size. Retries converge slowly at the tail: with
+assumed per-round success 0.5 and independent
+rounds, an assumed fleet of 25 is fully current
+after assumed 5/7/10 rounds only about
+45.2%/82.2%/97.6% of the time (expected rounds to
+full convergence about 6.01), against about 2.18 at
+assumed per-round 0.9. Mixed versions meet each
+other: a random pair of sites disagrees with
+assumed probability 2p(1-p), about 18.0% at assumed
+p = 0.9 and about 9.5% at assumed p = 0.95.
+Independence is itself an assumption to test: a
+shared cause correlates staleness and makes p^N
+optimistic.
+
+Manter a frota inteira atual com probabilidade
+assumida de 0,9 pede p por sítio de pelo menos
+cerca de 0,9895/0,9958/0,9979/0,9989 com N assumido
+de 10/25/50/100: a régua por sítio sobe com o
+tamanho da frota. Repetições convergem devagar na
+cauda: com sucesso assumido por rodada de 0,5 e
+rodadas independentes, uma frota assumida de 25 está
+inteira atual após 5/7/10 rodadas assumidas só cerca
+de 45,2%/82,2%/97,6% do tempo (rodadas esperadas
+até a convergência completa cerca de 6,01), contra
+cerca de 2,18 com 0,9 assumido por rodada. Versões
+mistas se encontram: um par aleatório de sítios
+discorda com probabilidade assumida 2p(1-p), cerca
+de 18,0% com p assumido de 0,9 e cerca de 9,5% com
+p assumido de 0,95. A independência é ela mesma uma
+premissa a testar: uma causa compartilhada
+correlaciona a defasagem e torna p^N otimista.
+
+Reading: a dashboard reading "90% updated" and a
+fleet actually running one version are different
+statements, and the last site, not the average
+site, sets the convergence clock. Consequences for
+the plan: every rollout states the assumed or
+measured per-site p, the correlation across sites,
+the all-current probability and expected stale
+sites at the real fleet size, the rounds to full
+convergence, and how the system behaves in the
+mixed state.
+
+Leitura: um painel dizendo "90% atualizado" e uma
+frota rodando de fato uma única versão são
+afirmações diferentes, e o último sítio, não o
+sítio médio, marca o relógio da convergência.
+Consequências para o plano: toda implantação
+declara o p por sítio assumido ou medido, a
+correlação entre sítios, a probabilidade de frota
+inteira atual e sítios defasados esperados no
+tamanho real da frota, as rodadas até a convergência
+completa, e como o sistema se comporta no estado
+misto.

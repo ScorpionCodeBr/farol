@@ -117,6 +117,7 @@ from terrapnt_sim import (
     circadian_night_sensitivity,
     independent_check_sensitivity,
     skill_decay_sensitivity,
+    version_skew_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5711,6 +5712,77 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             skill_decay_sensitivity(
                 assumed_staggered_team_sizes=(0,))
+
+    def test_version_skew_ninety_percent_is_not_all(self):
+        block = version_skew_sensitivity()["version_skew"]
+        by_p = block[
+            "by_assumed_per_site_update_probability"]
+        # Assumed p = 0.9: whole fleet current p^N, so an
+        # assumed fleet of 25 is all-current only about
+        # 7.2% of the time, with 2.5 stale sites expected.
+        rows = by_p["p_0.9"]["by_assumed_fleet_size"]
+        for key, all_cur, stale in (
+                ("fleet_10", 0.348678, 1.0),
+                ("fleet_25", 0.07179, 2.5),
+                ("fleet_50", 0.005154, 5.0),
+                ("fleet_100", 0.000027, 10.0)):
+            self.assertAlmostEqual(
+                rows[key]["probability_all_current"],
+                all_cur, places=5)
+            self.assertAlmostEqual(
+                rows[key]["expected_stale_sites"],
+                stale, places=5)
+        # Even assumed p = 0.99 leaves an assumed fleet
+        # of 100 all-current only about 36.6% of the time.
+        self.assertAlmostEqual(
+            by_p["p_0.99"]["by_assumed_fleet_size"][
+                "fleet_100"]["probability_all_current"],
+            0.366032, places=5)
+        # A random pair disagrees with assumed 2p(1-p).
+        self.assertAlmostEqual(
+            by_p["p_0.9"][
+                "probability_random_pair_disagrees"],
+            0.18, places=5)
+        self.assertAlmostEqual(
+            by_p["p_0.95"][
+                "probability_random_pair_disagrees"],
+            0.095, places=5)
+        # The per-site bar for an assumed 0.9 all-current
+        # target rises with fleet size.
+        required = block[
+            "required_per_site_probability_for_assumed_"
+            "all_current_target"]
+        for key, bar in (("fleet_10", 0.989519),
+                         ("fleet_25", 0.995794),
+                         ("fleet_50", 0.997895),
+                         ("fleet_100", 0.998947)):
+            self.assertAlmostEqual(
+                required[key], bar, places=5)
+        # Retries: the last site sets the clock. Assumed
+        # per-round 0.5, fleet of 25: fully current after
+        # assumed 5/7/10 rounds about 45.2/82.2/97.6%.
+        retry = block["retry_convergence_at_reference_fleet"]
+        rows = retry["p_0.5"]["by_assumed_retry_rounds"]
+        for key, all_cur in (("rounds_5", 0.452161),
+                             ("rounds_7", 0.821947),
+                             ("rounds_10", 0.97587)):
+            self.assertAlmostEqual(
+                rows[key]["probability_all_current"],
+                all_cur, places=5)
+        self.assertAlmostEqual(
+            retry["p_0.5"]["expected_rounds_to_all_current"],
+            6.0053, places=3)
+        self.assertAlmostEqual(
+            retry["p_0.9"]["expected_rounds_to_all_current"],
+            2.1779, places=3)
+        with self.assertRaises(ValueError):
+            version_skew_sensitivity(
+                assumed_per_site_update_probabilities=(0.0,))
+        with self.assertRaises(ValueError):
+            version_skew_sensitivity(assumed_fleet_sizes=(0,))
+        with self.assertRaises(ValueError):
+            version_skew_sensitivity(
+                assumed_all_current_target=1.0)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

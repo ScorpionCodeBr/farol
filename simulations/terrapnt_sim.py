@@ -11479,6 +11479,122 @@ def skill_decay_sensitivity(
         "by_assumed_retained_floor_at_reference": by_floor}}
 
 
+def version_skew_sensitivity(
+    assumed_per_site_update_probabilities: tuple[float, ...] = (
+        0.8, 0.9, 0.95, 0.99),
+    assumed_fleet_sizes: tuple[int, ...] = (10, 25, 50, 100),
+    assumed_reference_fleet_size: int = 25,
+    assumed_all_current_target: float = 0.9,
+    assumed_retry_probabilities: tuple[float, ...] = (
+        0.5, 0.8, 0.9),
+    assumed_retry_rounds: tuple[int, ...] = (1, 2, 3, 5, 7, 10),
+) -> dict[str, object]:
+    """Version skew: 90% updated is almost never all updated.
+
+    Exact binomial/geometric arithmetic on assumed
+    premises, not a claim about any real fleet, site or
+    update mechanism. If each of N assumed sites is
+    independently on the assumed current version with
+    assumed probability p after an assumed rollout
+    window, the probability that the whole fleet is
+    current is p^N and the expected number of stale
+    sites is N(1-p). At assumed p = 0.9 that leaves the
+    whole fleet current only about 34.9%/7.2%/0.5% of
+    the time at assumed N = 10/25/50, with about
+    1/2.5/5 stale sites expected: a dashboard reading
+    "90% updated" and a fleet that actually runs one
+    version are different statements, and the second
+    is the one interoperability, correction formats and
+    incident diagnosis depend on. Even assumed
+    p = 0.99 leaves an assumed fleet of 100 all-current
+    only about 36.6% of the time. Holding the whole
+    fleet current with assumed probability 0.9 needs
+    per-site p of at least about 0.9895/0.9958/0.9979/
+    0.9989 at assumed N = 10/25/50/100, so the per-site
+    bar rises with fleet size and cannot be set once
+    for every scale. Retries converge slowly at the
+    tail: with assumed per-round success 0.5 and
+    independent rounds, an assumed fleet of 25 is fully
+    current after assumed 5/7/10 rounds only about
+    45.2%/82.2%/97.6% of the time (expected rounds to
+    full convergence about 6.01), while assumed 0.9
+    needs about 2.18 expected rounds -- the last site,
+    not the average site, sets the convergence clock.
+    Mixed versions also meet each other: a random pair
+    of sites disagrees with assumed probability
+    2p(1-p), about 18.0% at assumed p = 0.9 and about
+    9.5% at assumed p = 0.95, so cross-site checks must
+    be designed for the mixed state, not the target
+    state. Independence is itself an assumption to
+    test: a shared cause (one unreachable region, one
+    bad package) correlates staleness and makes p^N
+    optimistic. Per-site update probability, its
+    correlation across sites and rounds to full
+    convergence are quantities to measure in every
+    rollout, never constants borrowed from this table.
+    No value states any real fleet or update rate.
+    """
+    target = assumed_all_current_target
+    if not 0.0 < target < 1.0:
+        raise ValueError("all-current target must be in (0, 1)")
+    for n in (*assumed_fleet_sizes,
+              assumed_reference_fleet_size):
+        if n < 1:
+            raise ValueError("fleet size must be at least 1")
+    for r in assumed_retry_rounds:
+        if r < 1:
+            raise ValueError("retry rounds must be at least 1")
+
+    def check_p(name: str, value: float) -> None:
+        if not 0.0 < value <= 1.0:
+            raise ValueError(f"{name} must be in (0, 1]")
+
+    by_p = {}
+    for prob in assumed_per_site_update_probabilities:
+        check_p("update probability", prob)
+        rows = {}
+        for n in assumed_fleet_sizes:
+            rows[f"fleet_{n}"] = {
+                "probability_all_current": round(prob ** n, 6),
+                "expected_stale_sites": round(
+                    n * (1.0 - prob), 6),
+            }
+        by_p[f"p_{prob:g}"] = {
+            "by_assumed_fleet_size": rows,
+            "probability_random_pair_disagrees": round(
+                2.0 * prob * (1.0 - prob), 6),
+        }
+    required = {}
+    for n in assumed_fleet_sizes:
+        required[f"fleet_{n}"] = round(target ** (1.0 / n), 6)
+    n_ref = assumed_reference_fleet_size
+    by_retry = {}
+    for prob in assumed_retry_probabilities:
+        check_p("retry probability", prob)
+        rows = {}
+        for rounds in assumed_retry_rounds:
+            per_site = 1.0 - (1.0 - prob) ** rounds
+            rows[f"rounds_{rounds}"] = {
+                "per_site_current_probability": round(
+                    per_site, 6),
+                "probability_all_current": round(
+                    per_site ** n_ref, 6),
+            }
+        expected = sum(
+            1.0 - (1.0 - (1.0 - prob) ** r) ** n_ref
+            for r in range(0, 1000))
+        by_retry[f"p_{prob:g}"] = {
+            "by_assumed_retry_rounds": rows,
+            "expected_rounds_to_all_current": round(
+                expected, 6),
+        }
+    return {"version_skew": {
+        "by_assumed_per_site_update_probability": by_p,
+        "required_per_site_probability_for_assumed_"
+        "all_current_target": required,
+        "retry_convergence_at_reference_fleet": by_retry}}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -11686,6 +11802,7 @@ def run_all() -> dict[str, object]:
         "independent_check_sensitivity":
             independent_check_sensitivity(),
         "skill_decay_sensitivity": skill_decay_sensitivity(),
+        "version_skew_sensitivity": version_skew_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
