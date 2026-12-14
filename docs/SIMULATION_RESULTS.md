@@ -5973,3 +5973,70 @@ inteira atual e sítios defasados esperados no
 tamanho real da frota, as rodadas até a convergência
 completa, e como o sistema se comporta no estado
 misto.
+
+## Canary rollout: a small first wave only catches loud defects / Implantação canário: uma primeira onda pequena só pega defeito barulhento
+
+Exact binomial arithmetic on assumed premises, not a
+claim about any real fleet, defect or update
+mechanism. Suppose a defective version is present
+and each assumed canary site independently reveals
+it during the assumed observation window with
+assumed probability q; a canary of n assumed sites
+detects it with probability 1 - (1-q)^n.
+
+Aritmética binomial exata sobre premissas assumidas,
+sem afirmar nada sobre frota, defeito ou mecanismo
+de atualização reais. Supondo uma versão defeituosa
+presente e cada sítio canário assumido revelando-a
+independentemente na janela assumida de observação
+com probabilidade assumida q, um canário de n sítios
+assumidos detecta com probabilidade 1 - (1-q)^n.
+
+| Assumed q / q assumido | Assumed canary sites / Sítios canário assumidos | Probability detected / Probabilidade de detectar | Expected exposed of assumed 100 / Expostos esperados de 100 assumidos |
+|---:|---:|---:|---:|
+| 0.01 | 25 | 0.222 | 83.3 |
+| 0.05 | 10 | 0.401 | 63.9 |
+| 0.1 | 3 | 0.271 | 73.7 |
+| 0.1 | 5 | 0.410 | 61.1 |
+| 0.1 | 10 | 0.651 | 41.4 |
+| 0.1 | 25 | 0.928 | 30.4 |
+| 0.25 | 5 | 0.763 | 27.5 |
+
+Reaching assumed 90% detection needs about
+230/45/22/9 canary sites at assumed
+q = 0.01/0.05/0.1/0.25 -- more than the whole
+assumed fleet of 100 in the quietest case. Expected
+exposure is not monotone in canary size, because
+every canary site is itself exposed: the
+exposure-minimising canary is about 44/30/21/11
+assumed sites at those q values, still leaving about
+80.0/45.0/29.6/14.8 expected exposed.
+
+Chegar a detecção assumida de 90% pede cerca de
+230/45/22/9 sítios canário com q assumido de
+0,01/0,05/0,1/0,25 -- mais que a frota assumida
+inteira de 100 no caso mais silencioso. A exposição
+esperada não é monotônica no tamanho do canário,
+porque cada sítio canário está ele mesmo exposto: o
+canário que minimiza exposição é de cerca de
+44/30/21/11 sítios assumidos nesses valores de q,
+ainda deixando cerca de 80,0/45,0/29,6/14,8 expostos
+esperados.
+
+Reading: a canary buys detection only against
+defects loud enough, in the window allowed, at the
+sites chosen. Consequences for the plan: every
+staged rollout states the assumed or measured q,
+the window length, how representative the canary
+sites are, the detection probability and expected
+exposure at the real fleet size, and what a silent
+canary actually proves.
+
+Leitura: um canário compra detecção só contra
+defeitos barulhentos o bastante, na janela
+permitida, nos sítios escolhidos. Consequências para
+o plano: toda implantação escalonada declara q
+assumido ou medido, duração da janela,
+representatividade dos sítios canário, probabilidade
+de detecção e exposição esperada no tamanho real da
+frota, e o que um canário silencioso de fato prova.

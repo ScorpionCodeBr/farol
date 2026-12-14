@@ -11596,6 +11596,101 @@ def version_skew_sensitivity(
 
 
 
+def canary_rollout_sensitivity(
+    assumed_manifestation_probabilities: tuple[float, ...] = (
+        0.01, 0.05, 0.1, 0.25),
+    assumed_canary_sizes: tuple[int, ...] = (1, 3, 5, 10, 25),
+    assumed_fleet_size: int = 100,
+    assumed_detection_targets: tuple[float, ...] = (0.9, 0.95),
+) -> dict[str, object]:
+    """Canary rollout: a small first wave only catches loud defects.
+
+    Exact binomial arithmetic on assumed premises, not a
+    claim about any real fleet, defect or update
+    mechanism. Suppose a defective version is present
+    and each assumed canary site independently reveals
+    it during the assumed observation window with
+    assumed probability q. A canary of n assumed sites
+    detects it with probability 1 - (1-q)^n. At assumed
+    q = 0.1, canaries of 1/3/5/10/25 assumed sites
+    detect only about 10.0%/27.1%/41.0%/65.1%/92.8%:
+    the customary handful of first sites is a coin flip
+    against a defect that shows at one site in ten,
+    and at assumed q = 0.01 even 25 assumed sites
+    detect only about 22.2%. Reaching assumed 90%
+    detection needs about 230/45/22/9 canary sites at
+    assumed q = 0.01/0.05/0.1/0.25 -- more than the
+    whole assumed fleet of 100 in the quietest case,
+    so no staging of that fleet can promise that
+    detection; only a longer window (raising q), a
+    louder test, or accepting the escape can. If
+    detection stops the rollout and escape exposes the
+    rest, expected exposed sites in an assumed fleet
+    of 100 are n + (1-q)^n (100-n): at assumed
+    q = 0.1, about 61.1 at n = 5, 41.4 at n = 10 and
+    30.4 at n = 25, against 100 unstaged, with the
+    exposure-minimising canary near 21 assumed sites
+    (about 29.6 exposed) -- bigger is not monotone
+    better, because every canary site is itself
+    exposed. At assumed q = 0.25 the optimum shrinks
+    to about 11 assumed sites (about 14.8 exposed),
+    while at assumed q = 0.01 it grows to about 44
+    and still leaves about 80.0 exposed. A canary
+    therefore buys detection only against defects
+    loud enough, in the window allowed, at the sites
+    chosen; representative site choice, window length
+    and the assumed or measured q are part of the
+    design, and a silent canary is evidence bounded
+    by 1 - (1-q)^n, never proof of a clean version.
+    No value states any real defect rate.
+    """
+    import math
+    if assumed_fleet_size < 1:
+        raise ValueError("fleet size must be at least 1")
+    for n in assumed_canary_sizes:
+        if not 1 <= n <= assumed_fleet_size:
+            raise ValueError(
+                "canary size must be within the fleet")
+    for target in assumed_detection_targets:
+        if not 0.0 < target < 1.0:
+            raise ValueError(
+                "detection target must be in (0, 1)")
+    by_q = {}
+    for q in assumed_manifestation_probabilities:
+        if not 0.0 < q < 1.0:
+            raise ValueError(
+                "manifestation probability must be in (0, 1)")
+        rows = {}
+        for n in assumed_canary_sizes:
+            escape = (1.0 - q) ** n
+            rows[f"canary_{n}"] = {
+                "probability_detected": round(1.0 - escape, 6),
+                "expected_exposed_sites": round(
+                    n + escape * (assumed_fleet_size - n), 6),
+            }
+        required = {}
+        for target in assumed_detection_targets:
+            required[f"target_{target:g}"] = math.ceil(
+                math.log(1.0 - target) / math.log(1.0 - q))
+        best_n = min(
+            range(assumed_fleet_size + 1),
+            key=lambda n: n + (1.0 - q) ** n
+            * (assumed_fleet_size - n))
+        by_q[f"q_{q:g}"] = {
+            "by_assumed_canary_size": rows,
+            "required_canary_for_assumed_detection_target":
+                required,
+            "exposure_minimising_canary_size": best_n,
+            "minimum_expected_exposed_sites": round(
+                best_n + (1.0 - q) ** best_n
+                * (assumed_fleet_size - best_n), 6),
+        }
+    return {"canary_rollout": {
+        "assumed_fleet_size": assumed_fleet_size,
+        "by_assumed_manifestation_probability": by_q}}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -11803,6 +11898,8 @@ def run_all() -> dict[str, object]:
             independent_check_sensitivity(),
         "skill_decay_sensitivity": skill_decay_sensitivity(),
         "version_skew_sensitivity": version_skew_sensitivity(),
+        "canary_rollout_sensitivity":
+            canary_rollout_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

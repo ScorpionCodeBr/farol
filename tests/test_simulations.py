@@ -118,6 +118,7 @@ from terrapnt_sim import (
     independent_check_sensitivity,
     skill_decay_sensitivity,
     version_skew_sensitivity,
+    canary_rollout_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5783,6 +5784,61 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             version_skew_sensitivity(
                 assumed_all_current_target=1.0)
+
+    def test_canary_rollout_only_catches_loud_defects(self):
+        block = canary_rollout_sensitivity()["canary_rollout"]
+        by_q = block[
+            "by_assumed_manifestation_probability"]
+        # Assumed q = 0.1: detection 1 - 0.9^n.
+        rows = by_q["q_0.1"]["by_assumed_canary_size"]
+        for key, det, exposed in (
+                ("canary_1", 0.1, 90.1),
+                ("canary_3", 0.271, 73.713),
+                ("canary_5", 0.40951, 61.09655),
+                ("canary_10", 0.651322, 41.38106),
+                ("canary_25", 0.92821, 30.384235)):
+            self.assertAlmostEqual(
+                rows[key]["probability_detected"],
+                det, places=5)
+            self.assertAlmostEqual(
+                rows[key]["expected_exposed_sites"],
+                exposed, places=4)
+        # A quiet assumed defect escapes even a large
+        # canary, and 90% detection can exceed the fleet.
+        self.assertAlmostEqual(
+            by_q["q_0.01"]["by_assumed_canary_size"][
+                "canary_25"]["probability_detected"],
+            0.222179, places=5)
+        for q, need90, need95 in (
+                ("q_0.01", 230, 299), ("q_0.05", 45, 59),
+                ("q_0.1", 22, 29), ("q_0.25", 9, 11)):
+            req = by_q[q][
+                "required_canary_for_assumed_"
+                "detection_target"]
+            self.assertEqual(req["target_0.9"], need90)
+            self.assertEqual(req["target_0.95"], need95)
+        # Exposure is not monotone in canary size: the
+        # optimum moves with assumed q.
+        for q, best, exposed in (
+                ("q_0.01", 44, 79.98625),
+                ("q_0.05", 30, 45.02471),
+                ("q_0.1", 21, 29.6441),
+                ("q_0.25", 11, 14.75893)):
+            self.assertEqual(
+                by_q[q]["exposure_minimising_canary_size"],
+                best)
+            self.assertAlmostEqual(
+                by_q[q]["minimum_expected_exposed_sites"],
+                exposed, places=4)
+        with self.assertRaises(ValueError):
+            canary_rollout_sensitivity(
+                assumed_manifestation_probabilities=(0.0,))
+        with self.assertRaises(ValueError):
+            canary_rollout_sensitivity(
+                assumed_canary_sizes=(101,))
+        with self.assertRaises(ValueError):
+            canary_rollout_sensitivity(
+                assumed_detection_targets=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
