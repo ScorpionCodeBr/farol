@@ -7869,3 +7869,83 @@ capital não amortizado por ano de saída,
 completude da entrega com faltantes esperados e
 sobreposição orçada como fração do ano de serviço,
 tudo declarado.
+
+## Escrow deposit: a sealed box is not a rebuild / Depósito em custódia: caixa lacrada não é reconstrução
+
+Exact arithmetic on assumed premises, not a claim
+about any real escrow, supplier or deposit rule.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre custódia, fornecedor ou regra
+de depósito real.
+
+| Assumed deposit interval, months / Intervalo assumido de depósito, meses | Expected undeposited releases, assumed 2/month / Lançamentos sem depósito esperados, 2 assumidos/mês | Worst case / Pior caso | Annual cost, assumed 0.1% per deposit / Custo anual, 0,1% assumido por depósito |
+|---:|---:|---:|---:|
+| 1 | 1 | 2 | 1.2% |
+| 3 | 3 | 6 | 0.4% |
+| 6 | 6 | 12 | 0.2% |
+| 12 | 12 | 24 | 0.1% |
+
+An assumed 50 deposit items each present with
+assumed probability 99 percent are all present
+only about 60.501 percent of the time, and an
+assumed 100 items about 36.603 percent, with
+0.5/1.0 expected missing. An assumed defective
+rate of 30 percent leaves about 70 percent
+usable with no verification and about
+85/97/99.7 percent when verification detects an
+assumed 50/90/99 percent of defects; keeping an
+assumed 1/2/3/5 versions gives at least one good
+deposit about 70/91/97.3/99.757 percent of the
+time. Multiplying assumed scope share by the
+assumed reference completeness and verified
+usability, an assumed 100/80 percent scope reads
+about 58.686/46.948 percent effective. An assumed
+exponential release latency of mean 3 months
+lands within an assumed 1/3/6-month deadline
+only about 28.347/63.212/86.466 percent of the
+time.
+
+Cinquenta itens assumidos de depósito, cada um
+presente com probabilidade assumida de 99%,
+estão todos presentes só cerca de 60,501% das
+vezes, e 100 itens assumidos cerca de 36,603%,
+com 0,5/1,0 faltantes esperados. Taxa assumida
+de defeito de 30% deixa cerca de 70% utilizável
+sem verificação e cerca de 85/97/99,7% quando a
+verificação detecta 50/90/99% assumidos dos
+defeitos; guardar 1/2/3/5 versões assumidas dá
+pelo menos um depósito bom cerca de
+70/91/97,3/99,757% das vezes. Multiplicando
+fração de escopo assumida pela completude de
+referência assumida e pela utilizabilidade
+verificada, escopo assumido de 100/80% lê cerca
+de 58,686/46,948% efetivo. Latência exponencial
+assumida de liberação com média de 3 meses chega
+dentro de prazo assumido de 1/3/6 meses só cerca
+de 28,347/63,212/86,466% das vezes.
+
+Reading: staleness grows with interval times
+release rate, completeness multiplies down with
+inventory size, an unverified deposit is usable
+only if it was never defective, and scope caps
+effective coverage below the headline.
+Consequences for the plan: interval against
+release rate, item inventory with completeness,
+verification by actual rebuild or versions kept,
+scope including keys, environment, data and
+rights with effective coverage, release latency
+against deadline, and annual cost, all declared.
+
+Leitura: a defasagem cresce com intervalo vezes
+taxa de lançamentos, a completude multiplica
+para baixo com o tamanho do inventário, depósito
+não verificado só serve se nunca foi defeituoso
+e o escopo limita a cobertura efetiva abaixo do
+anunciado. Consequências para o plano: intervalo
+contra taxa de lançamentos, inventário de itens
+com completude, verificação por reconstrução
+real ou versões guardadas, escopo incluindo
+chaves, ambiente, dados e direitos com cobertura
+efetiva, latência de liberação contra prazo e
+custo anual, tudo declarado.

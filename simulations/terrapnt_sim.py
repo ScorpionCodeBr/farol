@@ -14594,6 +14594,175 @@ def termination_transition_sensitivity(
     }}
 
 
+def escrow_deposit_sensitivity(
+    assumed_deposit_intervals_months: tuple[float, ...] = (
+        1.0, 3.0, 6.0, 12.0),
+    assumed_releases_per_month: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 4.0),
+    assumed_reference_releases_per_month: float = 2.0,
+    assumed_deposit_items: tuple[float, ...] = (
+        20.0, 50.0, 100.0),
+    assumed_item_present_percent: tuple[float, ...] = (
+        99.0, 99.5, 99.9),
+    assumed_defective_deposit_percent: tuple[float, ...] = (
+        10.0, 30.0, 50.0),
+    assumed_verification_detection_percent: tuple[float, ...] = (
+        0.0, 50.0, 90.0, 99.0),
+    assumed_versions_kept: tuple[float, ...] = (
+        1.0, 2.0, 3.0, 5.0),
+    assumed_scope_share_percent: tuple[float, ...] = (
+        50.0, 80.0, 95.0, 100.0),
+    assumed_release_latency_means_months: tuple[float, ...] = (
+        1.0, 3.0, 6.0),
+    assumed_release_deadlines_months: tuple[float, ...] = (
+        1.0, 3.0, 6.0, 12.0),
+    assumed_cost_per_deposit_percent: tuple[float, ...] = (
+        0.05, 0.1, 0.25),
+) -> dict[str, object]:
+    """Escrow deposit: a sealed box is not a rebuild.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real escrow, supplier or deposit rule.
+    Staleness is releases times age: at an assumed
+    2 releases a month, an assumed deposit interval
+    of 1/3/6/12 months leaves on average about
+    1/3/6/12 releases undeposited when failure
+    strikes at a uniform moment, and twice that in
+    the worst case -- an annual deposit against
+    monthly change is a museum. Completeness
+    multiplies down: an assumed 50 deposit items
+    each present with assumed probability 99 percent
+    are all present only about 60.501 percent of
+    the time (an assumed 100 items, about
+    36.603 percent), with 0.5/1.0 expected missing.
+    An unverified deposit is usable only if it was
+    never defective: an assumed defective rate of
+    30 percent leaves about 70 percent usable with
+    no verification, about 85/97/99.7 percent when
+    verification detects an assumed 50/90/99 percent
+    of defects; keeping assumed 1/2/3/5 versions
+    instead gives at least one good deposit about
+    70/91/97.3/99.757 percent of the time, at the
+    price of rebuilding from an older version.
+    Scope caps everything: multiplying assumed
+    scope share by the assumed reference
+    completeness and verified usability, even an
+    assumed 100 percent scope reads about
+    58.686 percent effective, and an assumed
+    80 percent scope about 46.948 percent -- what
+    was never deposited cannot be released.
+    Release itself takes time: an assumed
+    exponential release latency of mean 3 months
+    lands within an assumed 1/3/6-month deadline
+    only about 28.347/63.212/86.466 percent of the
+    time. Freshness is bought by the deposit: an
+    assumed cost of 0.1 percent of the contract per
+    deposit costs about 1.2/0.4/0.2/0.1 percent a
+    year at assumed intervals of 1/3/6/12 months.
+    No value states any real deposit interval,
+    completeness, defect rate or release practice.
+    """
+    import math as _math
+    for d in assumed_deposit_intervals_months:
+        if d <= 0.0:
+            raise ValueError("interval must be > 0")
+    for r in assumed_releases_per_month + (
+            assumed_reference_releases_per_month,):
+        if r < 0.0:
+            raise ValueError("releases must be >= 0")
+    for items in assumed_deposit_items:
+        if items <= 0.0:
+            raise ValueError("items must be > 0")
+    for p in assumed_item_present_percent:
+        if not 0.0 < p <= 100.0:
+            raise ValueError("present must be in (0, 100]")
+    for q in assumed_defective_deposit_percent:
+        if not 0.0 <= q < 100.0:
+            raise ValueError("defective must be in [0, 100)")
+    for d in assumed_verification_detection_percent:
+        if not 0.0 <= d <= 100.0:
+            raise ValueError("detection must be in [0, 100]")
+    for k in assumed_versions_kept:
+        if k < 1.0:
+            raise ValueError("versions kept must be >= 1")
+    for s in assumed_scope_share_percent:
+        if not 0.0 <= s <= 100.0:
+            raise ValueError("scope must be in [0, 100]")
+    for mean in assumed_release_latency_means_months:
+        if mean <= 0.0:
+            raise ValueError("latency mean must be > 0")
+    for dl in assumed_release_deadlines_months:
+        if dl < 0.0:
+            raise ValueError("deadline must be >= 0")
+    for c in assumed_cost_per_deposit_percent:
+        if c < 0.0:
+            raise ValueError("cost must be >= 0")
+
+    reference_complete = 0.99 ** 50.0
+    reference_usable = 1.0 - 0.30 * (1.0 - 0.90)
+    return {"escrow_deposit": {
+        "expected_missing_releases": {
+            f"interval_months_{d:g}": {
+                f"releases_per_month_{r:g}": round(
+                    r * d / 2.0, 6)
+                for r in assumed_releases_per_month}
+            for d in assumed_deposit_intervals_months},
+        "worst_missing_releases": {
+            f"interval_months_{d:g}": round(
+                assumed_reference_releases_per_month * d, 6)
+            for d in assumed_deposit_intervals_months},
+        "deposit_complete_percent": {
+            f"items_{items:g}": {
+                f"present_{p:g}": round(
+                    100.0 * (p / 100.0) ** items, 6)
+                for p in assumed_item_present_percent}
+            for items in assumed_deposit_items},
+        "expected_missing_items": {
+            f"items_{items:g}": {
+                f"present_{p:g}": round(
+                    items * (1.0 - p / 100.0), 6)
+                for p in assumed_item_present_percent}
+            for items in assumed_deposit_items},
+        "usable_after_verification_percent": {
+            f"defective_{q:g}": {
+                f"detection_{d:g}": round(
+                    100.0 * (1.0 - (q / 100.0)
+                             * (1.0 - d / 100.0)), 6)
+                for d in
+                assumed_verification_detection_percent}
+            for q in assumed_defective_deposit_percent},
+        "at_least_one_good_percent": {
+            f"defective_{q:g}": {
+                f"versions_{k:g}": round(
+                    100.0 * (1.0 - (q / 100.0) ** k), 6)
+                for k in assumed_versions_kept}
+            for q in assumed_defective_deposit_percent},
+        "effective_coverage_percent": {
+            f"scope_{s:g}": round(
+                s * reference_complete
+                * reference_usable, 6)
+            for s in assumed_scope_share_percent},
+        "release_within_deadline_percent": {
+            f"latency_mean_{mean:g}": {
+                f"deadline_months_{dl:g}": round(
+                    100.0 * (1.0 - _math.exp(-dl / mean)), 6)
+                for dl in assumed_release_deadlines_months}
+            for mean in assumed_release_latency_means_months},
+        "expected_release_excess_months": {
+            f"latency_mean_{mean:g}": {
+                f"deadline_months_{dl:g}": round(
+                    mean * _math.exp(-dl / mean), 6)
+                for dl in assumed_release_deadlines_months}
+            for mean in assumed_release_latency_means_months},
+        "annual_cost_percent_of_contract": {
+            f"cost_per_deposit_{c:g}": {
+                f"interval_months_{d:g}": round(
+                    12.0 / d * c, 6)
+                for d in assumed_deposit_intervals_months}
+            for c in assumed_cost_per_deposit_percent},
+    }}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -14849,6 +15018,8 @@ def run_all() -> dict[str, object]:
             retention_holdback_sensitivity(),
         "termination_transition_sensitivity":
             termination_transition_sensitivity(),
+        "escrow_deposit_sensitivity":
+            escrow_deposit_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

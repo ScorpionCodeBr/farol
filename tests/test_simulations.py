@@ -142,6 +142,7 @@ from terrapnt_sim import (
     performance_payment_deduction_sensitivity,
     retention_holdback_sensitivity,
     termination_transition_sensitivity,
+    escrow_deposit_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7103,6 +7104,69 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             termination_transition_sensitivity(
                 assumed_contract_terms_years=(0.0,))
+
+    def test_escrow_sealed_box_is_not_a_rebuild(self):
+        block = escrow_deposit_sensitivity()["escrow_deposit"]
+        missing = block["expected_missing_releases"]
+        self.assertAlmostEqual(
+            missing["interval_months_6"]
+            ["releases_per_month_2"], 6.0, places=6)
+        self.assertAlmostEqual(
+            missing["interval_months_12"]
+            ["releases_per_month_2"], 12.0, places=6)
+        self.assertAlmostEqual(
+            block["worst_missing_releases"]
+            ["interval_months_12"], 24.0, places=6)
+        complete = block["deposit_complete_percent"]
+        self.assertAlmostEqual(
+            complete["items_50"]["present_99"],
+            60.501, places=3)
+        self.assertAlmostEqual(
+            complete["items_100"]["present_99"],
+            36.603, places=3)
+        self.assertAlmostEqual(
+            block["expected_missing_items"]
+            ["items_100"]["present_99"], 1.0, places=6)
+        usable = block["usable_after_verification_percent"]
+        self.assertAlmostEqual(
+            usable["defective_30"]["detection_0"],
+            70.0, places=6)
+        self.assertAlmostEqual(
+            usable["defective_30"]["detection_90"],
+            97.0, places=6)
+        good = block["at_least_one_good_percent"]
+        self.assertAlmostEqual(
+            good["defective_30"]["versions_3"],
+            97.3, places=6)
+        self.assertAlmostEqual(
+            good["defective_50"]["versions_1"],
+            50.0, places=6)
+        effective = block["effective_coverage_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 58.686, places=3)
+        self.assertAlmostEqual(
+            effective["scope_80"], 46.948, places=3)
+        self.assertLess(effective["scope_100"], 100.0)
+        release = block["release_within_deadline_percent"]
+        self.assertAlmostEqual(
+            release["latency_mean_3"]["deadline_months_1"],
+            28.347, places=3)
+        self.assertAlmostEqual(
+            release["latency_mean_3"]["deadline_months_6"],
+            86.466, places=3)
+        cost = block["annual_cost_percent_of_contract"]
+        self.assertAlmostEqual(
+            cost["cost_per_deposit_0.1"]
+            ["interval_months_3"], 0.4, places=6)
+        with self.assertRaises(ValueError):
+            escrow_deposit_sensitivity(
+                assumed_deposit_intervals_months=(0.0,))
+        with self.assertRaises(ValueError):
+            escrow_deposit_sensitivity(
+                assumed_item_present_percent=(0.0,))
+        with self.assertRaises(ValueError):
+            escrow_deposit_sensitivity(
+                assumed_versions_kept=(0.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
