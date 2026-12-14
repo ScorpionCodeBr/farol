@@ -7594,3 +7594,102 @@ anos até o equilíbrio contra a duração, falta da
 defasagem, trajetória de falta do teto,
 participação importada com desvalorização de
 equilíbrio e ganho simétrico, tudo declarado.
+
+## Performance payment: the cap is the incentive / Pagamento por desempenho: o teto é o incentivo
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, target or measurement.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, meta ou medição real.
+
+| Assumed shortfall (points) / Falta assumida (pontos) | Deduction, % of payment / Dedução, % do pagamento | With assumed 0.5-point deadband / Com faixa morta assumida de 0,5 ponto |
+|---:|---:|---:|
+| 0 | 0 | 0 |
+| 0.5 | 1 | 0 |
+| 1 | 2 | 1 |
+| 2 | 4 | 3 |
+| 5 | 10 | 9 |
+| 7.5 | 15 (cap / teto) | 14 |
+| 10 | 15 (cap / teto) | 15 (cap / teto) |
+| 20 | 15 (cap / teto) | 15 (cap / teto) |
+
+Assumed rate 2 percent of payment per point,
+assumed cap 15 percent: the cap binds from an
+assumed shortfall of 7.5 points on, and beyond it
+the marginal incentive to recover availability is
+zero exactly where the service is worst. Saturation
+shortfall cap/rate is an assumed 10/7.5/10/3 points
+at assumed cap/rate pairs 10/1, 15/2, 20/2 and
+15/5, so a steep rate with a low cap stops
+incentivising sooner, not later. Measurement noise
+taxes a compliant operator: at true shortfall zero,
+expected deduction rate x sigma/sqrt(2pi) is about
+0.080/0.199/0.399/0.798 percent of payment at
+assumed sigma of 0.1/0.25/0.5/1.0 points, the
+95th-percentile deduction is about 1.645 percent
+at assumed sigma of 0.5, and averaging over an
+assumed window of 12 independent months cuts the
+expected false deduction to about 0.115 percent
+from about 0.399 percent monthly, at the price of
+slower response. Against an assumed margin of
+10 percent of payment, deductions of 2/5/10/15
+percent of payment are 20/50/100/150 percent of
+the margin. With an assumed trigger probability of
+0.2 per indicator, at least one of an assumed
+5 indicators deducts in about 67.232 percent of
+periods; separate assumed caps of 15 percent stack
+to 75 percent, while a shared cap lets the first
+indicator saturate the rest.
+
+Taxa assumida de 2% do pagamento por ponto, teto
+assumido de 15%: o teto vincula a partir de falta
+assumida de 7,5 pontos e, além dele, o incentivo
+marginal para recuperar disponibilidade é zero
+exatamente onde o serviço está pior. A falta de
+saturação teto/taxa é de 10/7,5/10/3 pontos
+assumidos nos pares assumidos teto/taxa 10/1,
+15/2, 20/2 e 15/5, logo taxa íngreme com teto
+baixo para de incentivar mais cedo, não mais tarde.
+Ruído de medição taxa quem cumpre: com falta
+verdadeira zero, a dedução esperada
+taxa × sigma/raiz(2pi) é cerca de
+0,080/0,199/0,399/0,798% do pagamento com sigma
+assumido de 0,1/0,25/0,5/1,0 ponto, o percentil 95
+da dedução é cerca de 1,645% com sigma assumido de
+0,5, e a média em janela assumida de 12 meses
+independentes corta a dedução falsa esperada para
+cerca de 0,115% contra cerca de 0,399% mensal, ao
+preço de resposta mais lenta. Contra margem
+assumida de 10% do pagamento, deduções de
+2/5/10/15% do pagamento são 20/50/100/150% da
+margem. Com probabilidade assumida de disparo de
+0,2 por indicador, pelo menos um de 5 indicadores
+assumidos deduz em cerca de 67,232% dos períodos;
+tetos separados assumidos de 15% empilham para
+75%, enquanto teto compartilhado deixa o primeiro
+indicador saturar os demais.
+
+Reading: the deduction rate only incentivises below
+the saturation shortfall, measurement noise creates
+a false-deduction tax that averaging trades against
+response speed, the cap can exceed the whole
+margin, and stacked indicators multiply exposure.
+Consequences for the plan: target, rate, cap and
+saturation shortfall against the plausible range,
+deadband, measurement sigma with expected false
+deduction, averaging window, deduction as a share
+of margin, and stacked versus shared caps, all
+declared.
+
+Leitura: a taxa de dedução só incentiva abaixo da
+falta de saturação, o ruído de medição cria um
+imposto de dedução falsa que a média troca por
+velocidade de resposta, o teto pode superar a
+margem inteira e indicadores empilhados multiplicam
+a exposição. Consequências para o plano: meta,
+taxa, teto e falta de saturação contra a faixa
+plausível, faixa morta, sigma de medição com
+dedução falsa esperada, janela de média, dedução
+como fração da margem e tetos empilhados contra
+compartilhados, tudo declarado.

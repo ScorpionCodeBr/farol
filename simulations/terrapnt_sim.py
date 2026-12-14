@@ -14143,6 +14143,152 @@ def price_indexation_mismatch_sensitivity(
             for s in assumed_imported_shares},
     }}
 
+def performance_payment_deduction_sensitivity(
+    assumed_shortfalls_pp: tuple[float, ...] = (
+        0.0, 0.5, 1.0, 2.0, 5.0, 7.5, 10.0, 20.0),
+    assumed_deduction_rates: tuple[float, ...] = (
+        1.0, 2.0, 5.0),
+    assumed_caps_percent: tuple[float, ...] = (
+        10.0, 15.0, 20.0, 30.0),
+    assumed_reference_rate: float = 2.0,
+    assumed_reference_cap_percent: float = 15.0,
+    assumed_deadband_pp: float = 0.5,
+    assumed_measurement_sigmas_pp: tuple[float, ...] = (
+        0.1, 0.25, 0.5, 1.0),
+    assumed_margin_percent: float = 10.0,
+    assumed_kpi_counts: tuple[int, ...] = (1, 3, 5, 10),
+    assumed_kpi_trigger_probability: float = 0.2,
+    assumed_window_months: tuple[int, ...] = (1, 3, 12),
+    assumed_monthly_sigma_pp: float = 0.5,
+) -> dict[str, object]:
+    """Performance payment: the deduction cap is the incentive.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, target or measurement.
+    Deduction as a percent of the period payment is
+    min(cap, rate * shortfall), with shortfall in
+    assumed percentage points below an assumed
+    availability target, rate in assumed percent of
+    payment per point and cap in assumed percent of
+    payment. At the assumed reference rate of 2 and
+    assumed cap of 15 percent, assumed shortfalls of
+    0.5/1/2/5 points deduct 1/2/4/10 percent of the
+    payment and the cap binds from an assumed
+    shortfall of 7.5 points on: beyond it the marginal
+    incentive to recover availability is zero, exactly
+    where the service is worst. Saturation shortfall
+    cap/rate is an assumed 10/7.5/10/3 points at
+    assumed cap/rate pairs 10/1, 15/2, 20/2 and 15/5,
+    so a steep rate with a low cap stops incentivising
+    sooner, not later. An assumed deadband of 0.5
+    points shifts the curve: assumed shortfalls of
+    1/2/5 points deduct 1/3/9 percent and saturation
+    moves to 8 points. Measurement noise taxes a
+    compliant operator: at true shortfall zero with
+    assumed Gaussian measurement sigma in points, the
+    expected deduction is rate*sigma/sqrt(2*pi) --
+    about 0.080/0.199/0.399/0.798 percent of payment
+    at assumed sigma of 0.1/0.25/0.5/1.0 points with
+    the assumed rate of 2, and the 95th-percentile
+    deduction is about 1.645 percent at assumed sigma
+    of 0.5. Averaging over an assumed window of 12
+    independent months cuts that expected false
+    deduction to about 0.115 percent from about 0.399
+    monthly, at the price of slower response. Against
+    an assumed margin of 10 percent of payment,
+    deductions of 2/5/10/15 percent of payment are
+    20/50/100/150 percent of the margin, so the cap
+    can exceed the whole margin. Stacked indicators
+    multiply exposure: with an assumed trigger
+    probability of 0.2 per indicator, at least one of
+    an assumed 5 indicators deducts about 67.232
+    percent of periods, and separate assumed caps of
+    15 percent stack to 75 percent, while a shared
+    cap lets the first indicator saturate the rest.
+    No value states any real target, rate, cap,
+    margin, noise or indicator set.
+    """
+    import math as _math
+    for v in assumed_shortfalls_pp:
+        if v < 0.0:
+            raise ValueError("shortfall must be >= 0")
+    for r in assumed_deduction_rates + (
+            assumed_reference_rate,):
+        if r <= 0.0:
+            raise ValueError("rate must be > 0")
+    for c in assumed_caps_percent + (
+            assumed_reference_cap_percent,):
+        if not 0.0 < c <= 100.0:
+            raise ValueError("cap must be in (0, 100]")
+    if assumed_deadband_pp < 0.0:
+        raise ValueError("deadband must be >= 0")
+    for sig in assumed_measurement_sigmas_pp + (
+            assumed_monthly_sigma_pp,):
+        if sig < 0.0:
+            raise ValueError("sigma must be >= 0")
+    if assumed_margin_percent <= 0.0:
+        raise ValueError("margin must be > 0")
+    for n in assumed_kpi_counts:
+        if n < 1:
+            raise ValueError("kpi count must be >= 1")
+    if not 0.0 <= assumed_kpi_trigger_probability <= 1.0:
+        raise ValueError("probability must be in [0, 1]")
+    for m in assumed_window_months:
+        if m < 1:
+            raise ValueError("window must be >= 1")
+
+    rate = assumed_reference_rate
+    cap = assumed_reference_cap_percent
+
+    def deduction(shortfall, r=rate, c=cap, deadband=0.0):
+        return round(min(
+            c, r * max(0.0, shortfall - deadband)), 6)
+
+    def false_deduction(sigma):
+        return round(
+            rate * sigma / _math.sqrt(2.0 * _math.pi), 6)
+
+    return {"performance_payment_deduction": {
+        "deduction_percent_of_payment": {
+            f"shortfall_pp_{s:g}": deduction(s)
+            for s in assumed_shortfalls_pp},
+        "deduction_with_deadband_percent_of_payment": {
+            f"shortfall_pp_{s:g}": deduction(
+                s, deadband=assumed_deadband_pp)
+            for s in assumed_shortfalls_pp},
+        "saturation_shortfall_pp": {
+            f"cap_{c:g}": {
+                f"rate_{r:g}": round(c / r, 6)
+                for r in assumed_deduction_rates}
+            for c in assumed_caps_percent},
+        "expected_false_deduction_percent_of_payment": {
+            f"sigma_pp_{sig:g}": false_deduction(sig)
+            for sig in assumed_measurement_sigmas_pp},
+        "p95_false_deduction_percent_of_payment": {
+            f"sigma_pp_{sig:g}": round(
+                min(cap, rate * 1.644854 * sig), 6)
+            for sig in assumed_measurement_sigmas_pp},
+        "window_expected_false_deduction_percent": {
+            f"months_{m:g}": false_deduction(
+                assumed_monthly_sigma_pp / _math.sqrt(m))
+            for m in assumed_window_months},
+        "deduction_as_percent_of_margin": {
+            f"shortfall_pp_{s:g}": round(
+                100.0 * deduction(s)
+                / assumed_margin_percent, 6)
+            for s in assumed_shortfalls_pp},
+        "any_kpi_deducts_percent_of_periods": {
+            f"kpis_{n:g}": round(100.0 * (
+                1.0 - (1.0
+                       - assumed_kpi_trigger_probability)
+                ** n), 6)
+            for n in assumed_kpi_counts},
+        "stacked_cap_percent_of_payment": {
+            f"kpis_{n:g}": round(min(100.0, n * cap), 6)
+            for n in assumed_kpi_counts},
+    }}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -14392,6 +14538,8 @@ def run_all() -> dict[str, object]:
             advance_payment_exposure_sensitivity(),
         "price_indexation_mismatch_sensitivity":
             price_indexation_mismatch_sensitivity(),
+        "performance_payment_deduction_sensitivity":
+            performance_payment_deduction_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

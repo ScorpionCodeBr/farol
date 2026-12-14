@@ -139,6 +139,7 @@ from terrapnt_sim import (
     liquidated_damages_sensitivity,
     advance_payment_exposure_sensitivity,
     price_indexation_mismatch_sensitivity,
+    performance_payment_deduction_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6911,6 +6912,66 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             price_indexation_mismatch_sensitivity(
                 assumed_lag_months=(-1.0,))
+
+    def test_performance_payment_cap_is_the_incentive(self):
+        block = performance_payment_deduction_sensitivity()[
+            "performance_payment_deduction"]
+        ded = block["deduction_percent_of_payment"]
+        self.assertAlmostEqual(ded["shortfall_pp_0"], 0.0,
+                               places=6)
+        self.assertAlmostEqual(ded["shortfall_pp_2"], 4.0,
+                               places=6)
+        self.assertAlmostEqual(ded["shortfall_pp_5"], 10.0,
+                               places=6)
+        # cap binds: worse service, same deduction
+        self.assertAlmostEqual(ded["shortfall_pp_7.5"], 15.0,
+                               places=6)
+        self.assertAlmostEqual(ded["shortfall_pp_20"], 15.0,
+                               places=6)
+        sat = block["saturation_shortfall_pp"]
+        self.assertAlmostEqual(sat["cap_15"]["rate_2"], 7.5,
+                               places=6)
+        self.assertAlmostEqual(sat["cap_15"]["rate_5"], 3.0,
+                               places=6)
+        db = block[
+            "deduction_with_deadband_percent_of_payment"]
+        self.assertAlmostEqual(db["shortfall_pp_0.5"], 0.0,
+                               places=6)
+        self.assertAlmostEqual(db["shortfall_pp_5"], 9.0,
+                               places=6)
+        false_ded = block[
+            "expected_false_deduction_percent_of_payment"]
+        self.assertAlmostEqual(false_ded["sigma_pp_0.5"],
+                               0.398942, places=5)
+        self.assertAlmostEqual(
+            block["p95_false_deduction_percent_of_payment"][
+                "sigma_pp_0.5"], 1.644854, places=5)
+        window = block[
+            "window_expected_false_deduction_percent"]
+        self.assertAlmostEqual(window["months_12"],
+                               0.115165, places=5)
+        self.assertLess(window["months_12"],
+                        window["months_1"])
+        margin = block["deduction_as_percent_of_margin"]
+        self.assertAlmostEqual(margin["shortfall_pp_5"],
+                               100.0, places=6)
+        self.assertAlmostEqual(margin["shortfall_pp_7.5"],
+                               150.0, places=6)
+        self.assertAlmostEqual(
+            block["any_kpi_deducts_percent_of_periods"][
+                "kpis_5"], 67.232, places=5)
+        self.assertAlmostEqual(
+            block["stacked_cap_percent_of_payment"][
+                "kpis_5"], 75.0, places=6)
+        with self.assertRaises(ValueError):
+            performance_payment_deduction_sensitivity(
+                assumed_deduction_rates=(0.0,))
+        with self.assertRaises(ValueError):
+            performance_payment_deduction_sensitivity(
+                assumed_caps_percent=(0.0,))
+        with self.assertRaises(ValueError):
+            performance_payment_deduction_sensitivity(
+                assumed_shortfalls_pp=(-1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
