@@ -16126,6 +16126,155 @@ def warranty_defect_period_sensitivity(
             for scope in assumed_scope_shares_percent},
     }}
 
+def acceptance_testing_sensitivity(
+    assumed_sample_sizes: tuple[int, ...] = (
+        10, 30, 100, 300, 1000),
+    assumed_defect_probabilities: tuple[float, ...] = (
+        0.01, 0.02, 0.05, 0.10, 0.20),
+    assumed_soak_hours: tuple[float, ...] = (
+        720.0, 2160.0, 8760.0),
+    assumed_true_mtbf_hours: tuple[float, ...] = (
+        1000.0, 5000.0, 20000.0),
+    assumed_retest_pass_probabilities: tuple[float, ...] = (
+        0.5, 0.8),
+    assumed_punch_deadlines_days: tuple[float, ...] = (
+        30.0, 60.0, 90.0, 180.0),
+    assumed_acceleration_factors: tuple[float, ...] = (
+        2.0, 5.0, 10.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Acceptance testing: a passed test is not proven
+    reliability, and zero failures is not zero defects.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real equipment or supplier. Zero failures
+    only bounds the defect rate: with no defect in an
+    assumed 10/30/100/300/1000 trials, the assumed 95
+    percent upper bound on the defect rate is still
+    about 25.887/9.503/2.951/0.994/0.299 percent, so a
+    small clean sample proves almost nothing. Detection
+    is the mirror: an assumed defect probability of
+    0.01 surfaces in an assumed 10/30/100/300 trials
+    only about 9.562/26.030/63.397/95.096 percent of
+    the time, and even an assumed 0.05 needs an assumed
+    59 trials for assumed 95 percent detection (299 at
+    an assumed 0.01, 29 at an assumed 0.10). Soak time
+    bounds mean time between failures the same way:
+    zero failures in an assumed 720/2160/8760 unit-hours
+    bounds it below only at about 240.3/721.0/2924.2
+    hours at assumed 95 percent confidence, and an
+    assumed 2160-hour soak still passes about
+    11.533/64.921/89.763 percent of the time at an
+    assumed true 1000/5000/20000 hours. The acceptance
+    rule has two errors: accepting with at most an
+    assumed 1 defect in 50 still accepts an assumed
+    defect rate of 0.01/0.02/0.05/0.10 about
+    91.056/73.577/27.943/3.379 percent of the time, so
+    a bad lot passes and a good lot is rejected about
+    8.944 percent of the time at an assumed 0.01.
+    Retesting until pass manufactures acceptance: at an
+    assumed pass probability of 0.5 an attempt, passing
+    within an assumed 1/2/3/5 attempts reads
+    50/75/87.5/96.875 percent, and at an assumed 0.8
+    it reads 80/96/99.2/99.968 percent. Conditional
+    acceptance defers the defect: an assumed
+    exponential punch-item closure of mean 30 days
+    closes within an assumed 30/60/90/180 days only
+    about 63.212/86.466/95.021/99.752 percent of the
+    time. Acceleration multiplies uncertainty too: an
+    assumed 720 hours at an assumed factor of 2/5/10
+    claims 1440/3600/7200 equivalent hours, but if the
+    true factor is half the assumed one the claim
+    halves with it. Effective assurance multiplies
+    down: nominal 100 percent times assumed condition
+    coverage of 70 percent times assumed sample
+    representativeness of 80 percent times assumed
+    tester independence of 90 percent reads 50.4
+    percent effective. No value states any real defect
+    rate, test or supplier.
+    """
+    import math as _math
+    for n in assumed_sample_sizes:
+        if n <= 0:
+            raise ValueError("sample size must be > 0")
+    for prob in assumed_defect_probabilities:
+        if not 0.0 < prob < 1.0:
+            raise ValueError("defect probability in (0, 1)")
+    for h in assumed_soak_hours:
+        if h <= 0.0:
+            raise ValueError("soak hours must be > 0")
+    for m in assumed_true_mtbf_hours:
+        if m <= 0.0:
+            raise ValueError("mtbf must be > 0")
+    for q in assumed_retest_pass_probabilities:
+        if not 0.0 < q <= 1.0:
+            raise ValueError("pass probability in (0, 1]")
+    for d in assumed_punch_deadlines_days:
+        if d < 0.0:
+            raise ValueError("punch deadline must be >= 0")
+    for a in assumed_acceleration_factors:
+        if a <= 0.0:
+            raise ValueError("acceleration factor must be > 0")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    return {"acceptance_testing": {
+        "zero_failure_defect_rate_upper95_percent": {
+            f"trials_{n}": round(
+                100.0 * (1.0 - 0.05 ** (1.0 / n)), 6)
+            for n in assumed_sample_sizes},
+        "detection_at_least_one_percent": {
+            f"defect_probability_{prob:g}": {
+                f"trials_{n}": round(
+                    100.0 * (1.0 - (1.0 - prob) ** n), 6)
+                for n in assumed_sample_sizes}
+            for prob in assumed_defect_probabilities},
+        "trials_for_95_percent_detection": {
+            f"defect_probability_{prob:g}": _math.ceil(
+                _math.log(0.05) / _math.log(1.0 - prob))
+            for prob in assumed_defect_probabilities},
+        "soak_zero_failure_mtbf_lower95_hours": {
+            f"unit_hours_{h:g}": round(
+                h / (-_math.log(0.05)), 6)
+            for h in assumed_soak_hours},
+        "soak_2160h_pass_percent": {
+            f"true_mtbf_hours_{m:g}": round(
+                100.0 * _math.exp(-2160.0 / m), 6)
+            for m in assumed_true_mtbf_hours},
+        "accept_at_most_1_in_50_percent": {
+            f"defect_probability_{prob:g}": round(
+                100.0 * ((1.0 - prob) ** 50
+                         + 50.0 * prob
+                         * (1.0 - prob) ** 49), 6)
+            for prob in assumed_defect_probabilities},
+        "pass_within_attempts_percent": {
+            f"pass_probability_{q:g}": {
+                f"attempts_{k}": round(
+                    100.0 * (1.0 - (1.0 - q) ** k), 6)
+                for k in (1, 2, 3, 5)}
+            for q in assumed_retest_pass_probabilities},
+        "expected_attempts_to_pass": {
+            f"pass_probability_{q:g}": round(1.0 / q, 6)
+            for q in assumed_retest_pass_probabilities},
+        "punch_item_closed_percent": {
+            f"deadline_days_{d:g}": round(
+                100.0 * (1.0 - _math.exp(-d / 30.0)), 6)
+            for d in assumed_punch_deadlines_days},
+        "accelerated_equivalent_hours_720h": {
+            f"factor_{a:g}": round(720.0 * a, 6)
+            for a in assumed_acceleration_factors},
+        "accelerated_if_true_factor_half_hours": {
+            f"factor_{a:g}": round(360.0 * a, 6)
+            for a in assumed_acceleration_factors},
+        "effective_assurance_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.70 * 0.80 * 0.90
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -16397,6 +16546,8 @@ def run_all() -> dict[str, object]:
             subcontracting_chain_sensitivity(),
         "warranty_defect_period_sensitivity":
             warranty_defect_period_sensitivity(),
+        "acceptance_testing_sensitivity":
+            acceptance_testing_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

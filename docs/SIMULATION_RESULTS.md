@@ -8591,3 +8591,92 @@ reserva, troca por recorrência, reclamações da
 frota, teto de reclamações, indisponibilidade na
 disponibilidade e incremento da extensão, tudo
 declarado.
+
+## Acceptance testing: a passed test is not proven reliability / Teste de aceite: teste aprovado não é confiabilidade provada
+
+Exact arithmetic on assumed premises, not a claim
+about any real equipment or supplier.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre equipamento ou fornecedor real.
+
+| Assumed trials with zero defects / Tentativas assumidas com zero defeitos | Defect-rate upper bound at assumed 95 percent / Limite superior da taxa de defeitos com 95% assumidos | Detection of an assumed 0.01 defect probability / Detecção de probabilidade assumida de defeito de 0,01 |
+|---:|---:|---:|
+| 10 | 25.887% | 9.562% |
+| 30 | 9.503% | 26.030% |
+| 100 | 2.951% | 63.397% |
+| 300 | 0.994% | 95.096% |
+| 1000 | 0.299% | 99.996% |
+
+An assumed defect probability of 0.05 needs an
+assumed 59 trials for assumed 95 percent detection
+(299 at an assumed 0.01, 29 at an assumed 0.10).
+Zero failures in an assumed 720/2160/8760 unit-hours
+bounds mean time between failures below only at
+about 240.3/721.0/2924.2 hours at assumed 95 percent
+confidence, and an assumed 2160-hour soak still
+passes about 11.533/64.921/89.763 percent of the
+time at an assumed true 1000/5000/20000 hours.
+Accepting with at most an assumed 1 defect in 50
+still accepts an assumed defect rate of
+0.01/0.02/0.05/0.10 about 91.056/73.577/27.943/3.379
+percent of the time. At an assumed pass probability
+of 0.5 an attempt, passing within an assumed 1/2/3/5
+attempts reads 50/75/87.5/96.875 percent, and at an
+assumed 0.8 it reads 80/96/99.2/99.968 percent. An
+assumed exponential punch-item closure of mean 30
+days closes within an assumed 30/60/90/180 days only
+about 63.212/86.466/95.021/99.752 percent of the
+time. An assumed 720 hours at an assumed acceleration
+factor of 2/5/10 claims 1440/3600/7200 equivalent
+hours, halving if the true factor is half. Nominal
+100 percent times assumed condition coverage of 70
+percent times assumed representativeness of 80
+percent times assumed independence of 90 percent
+reads 50.4 percent effective assurance.
+
+Probabilidade assumida de defeito de 0,05 pede 59
+tentativas assumidas para detecção assumida de 95%
+(299 com 0,01 assumido, 29 com 0,10 assumido). Zero
+falhas em 720/2160/8760 horas-unidade assumidas
+limita o tempo médio entre falhas abaixo só em cerca
+de 240,3/721,0/2924,2 horas com confiança assumida de
+95%, e soak assumido de 2160 horas ainda passa cerca
+de 11,533/64,921/89,763% das vezes com
+1000/5000/20000 horas verdadeiras assumidas. Aceitar
+com no máximo 1 defeito assumido em 50 ainda aceita
+taxa assumida de defeitos de 0,01/0,02/0,05/0,10
+cerca de 91,056/73,577/27,943/3,379% das vezes. Com
+probabilidade assumida de passar de 0,5 por
+tentativa, passar dentro de 1/2/3/5 tentativas
+assumidas lê 50/75/87,5/96,875%, e com 0,8 assumido
+lê 80/96/99,2/99,968%. Fechamento exponencial
+assumido de item pendente com média de 30 dias fecha
+dentro de 30/60/90/180 dias assumidos só cerca de
+63,212/86,466/95,021/99,752% das vezes. Setecentas e
+vinte horas assumidas com fator assumido de
+aceleração de 2/5/10 alegam 1440/3600/7200 horas
+equivalentes, caindo pela metade se o fator
+verdadeiro for metade. Cem por cento nominais vezes
+cobertura assumida de condições de 70% vezes
+representatividade assumida de 80% vezes
+independência assumida de 90% lê 50,4% de garantia
+efetiva.
+
+Reading: a clean sample bounds, it does not prove;
+retesting manufactures acceptance. Consequences for
+the plan: sample against bound and detection, soak
+against mean-time bound, both acceptance errors,
+capped retests with failures recorded, punch-item
+money retained, acceleration uncertainty, coverage
+and representativeness, and effective assurance, all
+declared.
+
+Leitura: amostra limpa limita, não prova; retestar
+fabrica aceitação. Consequências para o plano:
+amostra contra limite e detecção, soak contra limite
+de tempo médio, os dois erros de aceitação, teto de
+retestes com falhas registradas, dinheiro retido por
+item pendente, incerteza da aceleração, cobertura e
+representatividade e garantia efetiva, tudo
+declarado.

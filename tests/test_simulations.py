@@ -150,6 +150,7 @@ from terrapnt_sim import (
     dispute_resolution_sensitivity,
     subcontracting_chain_sensitivity,
     warranty_defect_period_sensitivity,
+    acceptance_testing_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7627,6 +7628,71 @@ class TimingAndPlanningTests(unittest.TestCase):
             warranty_defect_period_sensitivity(
                 assumed_start_lags_months=(24.0,))
 
+    def test_passed_test_is_not_proven_reliability(self):
+        block = acceptance_testing_sensitivity()[
+            "acceptance_testing"]
+        upper = block[
+            "zero_failure_defect_rate_upper95_percent"]
+        self.assertAlmostEqual(
+            upper["trials_30"], 9.503, places=3)
+        self.assertAlmostEqual(
+            upper["trials_100"], 2.951, places=3)
+        self.assertAlmostEqual(
+            upper["trials_1000"], 0.299, places=3)
+        detect = block["detection_at_least_one_percent"]
+        self.assertAlmostEqual(
+            detect["defect_probability_0.01"]["trials_100"],
+            63.397, places=3)
+        self.assertAlmostEqual(
+            detect["defect_probability_0.05"]["trials_30"],
+            78.536, places=3)
+        needed = block["trials_for_95_percent_detection"]
+        self.assertEqual(
+            needed["defect_probability_0.01"], 299)
+        self.assertEqual(
+            needed["defect_probability_0.05"], 59)
+        soak = block["soak_zero_failure_mtbf_lower95_hours"]
+        self.assertAlmostEqual(
+            soak["unit_hours_2160"], 721.0, places=1)
+        passed = block["soak_2160h_pass_percent"]
+        self.assertAlmostEqual(
+            passed["true_mtbf_hours_5000"], 64.921, places=3)
+        accept = block["accept_at_most_1_in_50_percent"]
+        self.assertAlmostEqual(
+            accept["defect_probability_0.01"], 91.056,
+            places=3)
+        self.assertAlmostEqual(
+            accept["defect_probability_0.05"], 27.943,
+            places=3)
+        retest = block["pass_within_attempts_percent"]
+        self.assertAlmostEqual(
+            retest["pass_probability_0.5"]["attempts_3"],
+            87.5, places=6)
+        self.assertAlmostEqual(
+            retest["pass_probability_0.8"]["attempts_2"],
+            96.0, places=6)
+        punch = block["punch_item_closed_percent"]
+        self.assertAlmostEqual(
+            punch["deadline_days_90"], 95.021, places=3)
+        accel = block["accelerated_equivalent_hours_720h"]
+        self.assertAlmostEqual(
+            accel["factor_10"], 7200.0, places=6)
+        half = block[
+            "accelerated_if_true_factor_half_hours"]
+        self.assertAlmostEqual(
+            half["factor_10"], 3600.0, places=6)
+        effective = block["effective_assurance_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 50.4, places=6)
+        with self.assertRaises(ValueError):
+            acceptance_testing_sensitivity(
+                assumed_sample_sizes=(0,))
+        with self.assertRaises(ValueError):
+            acceptance_testing_sensitivity(
+                assumed_defect_probabilities=(0.0,))
+        with self.assertRaises(ValueError):
+            acceptance_testing_sensitivity(
+                assumed_retest_pass_probabilities=(0.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
         high = delayed_orders_scenario(productivity_loss_fraction=0.50)
