@@ -7267,3 +7267,94 @@ corrida publicada a cada aditivo, comparação de
 propostas com recuperação esperada, preço
 unitário antes e depois de cortes de quantidade,
 gatilho de relicitação antes de cruzar o teto.
+
+## Performance bonds: the bond fraction is not coverage / Garantias de execução: a fração da garantia não é cobertura
+
+Exact arithmetic on assumed premises, not a claim
+about any real contract, supplier, surety or bond
+rule.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre contrato, fornecedor, garantidor
+ou regra de garantia real.
+
+| Assumed completion loss / Perda de conclusão assumida | Coverage by assumed 5% bond / Cobertura da garantia assumida de 5% | 10% | 20% | 30% | 50% |
+|---:|---:|---:|---:|---:|---:|
+| 10% | about / cerca de 50% | about / cerca de 100% | about / cerca de 100% | about / cerca de 100% | about / cerca de 100% |
+| 25% | about / cerca de 20% | about / cerca de 40% | about / cerca de 80% | about / cerca de 100% | about / cerca de 100% |
+| 50% | about / cerca de 10% | about / cerca de 20% | about / cerca de 40% | about / cerca de 60% | about / cerca de 100% |
+| 100% | about / cerca de 5% | about / cerca de 10% | about / cerca de 20% | about / cerca de 30% | about / cerca de 50% |
+
+An assumed 10 percent bond leaves a shortfall of
+0/15/40/90 percent of the contract at those
+losses. At an assumed premium rate of 2 percent
+of the bond, assumed bonds of 5/10/20/30/50
+percent cost 0.1/0.2/0.4/0.6/1.0 percent of the
+contract; break-even default probability equals
+the premium rate when the loss reaches the bond
+and rises to 4/6/10 percent for assumed bonds of
+20/30/50 percent against an assumed 10 percent
+loss. Expected payout at an assumed 50 percent
+loss and assumed default probability 0.05 is
+0.25/0.5/1.0/1.5/2.5 percent of the contract.
+Assumed surety non-payment of 1/5/10/20 percent
+leaves 99/95/90/80 percent of the nominal bond.
+With assumed exponential defect latency of mean
+2 years, bond terms of an assumed 0.5/1/2/5/10
+years expire before discovery with chance about
+77.88/60.653/36.788/8.208/0.674 percent. One
+surety behind an assumed 10/25/50/100 contracts
+(default assumed 0.05 each, capacity an assumed
+10 percent in full) is exceeded with chance about
+8.614/12.711/3.778/1.147 percent, about 0.099/
+0.170/0.054/0.018 unpaid claims expected;
+capacity of an assumed 20 percent cuts exceedance
+to about 1.150/0.121/0.003/0.000 percent.
+
+Garantia assumida de 10% deixa descoberto de
+0/15/40/90% do contrato nessas perdas. A taxa de
+prêmio assumida de 2% da garantia, garantias
+assumidas de 5/10/20/30/50% custam 0,1/0,2/0,4/
+0,6/1,0% do contrato; a probabilidade de
+inadimplência de equilíbrio é a própria taxa de
+prêmio quando a perda alcança a garantia e sobe
+para 4/6/10% com garantias assumidas de 20/30/50%
+contra perda assumida de 10%. O pagamento esperado
+com perda assumida de 50% e probabilidade de
+inadimplência assumida de 0,05 é 0,25/0,5/1,0/1,5/
+2,5% do contrato. Não pagamento assumido do
+garantidor de 1/5/10/20% deixa 99/95/90/80% da
+garantia nominal. Com latência de defeito
+exponencial assumida de média de 2 anos, prazos
+de garantia assumidos de 0,5/1/2/5/10 anos vencem
+antes da descoberta com chance de cerca de 77,88/
+60,653/36,788/8,208/0,674%. Um só garantidor atrás
+de 10/25/50/100 contratos assumidos (inadimplência
+assumida de 0,05 cada, capacidade assumida de 10%
+integral) é superado com chance de cerca de 8,614/
+12,711/3,778/1,147%, cerca de 0,099/0,170/0,054/
+0,018 sinistros não pagos esperados; capacidade
+assumida de 20% corta a superação para cerca de
+1,150/0,121/0,003/0,000%.
+
+Reading: the bond fraction states neither coverage
+nor cost-effectiveness; loss distribution, premium
+rate, conditional non-payment, term against defect
+latency and surety concentration decide what the
+bond is worth. Consequences for the plan: coverage
+and shortfall per loss level, premium and
+break-even default probability, conditional
+non-payment, term against latency, concentration
+with capacity-exceedance chance, all declared.
+
+Leitura: a fração da garantia não declara nem
+cobertura nem custo-efetividade; distribuição de
+perda, taxa de prêmio, não pagamento condicional,
+prazo contra latência de defeito e concentração do
+garantidor decidem quanto a garantia vale.
+Consequências para o plano: cobertura e descoberto
+por nível de perda, prêmio e probabilidade de
+inadimplência de equilíbrio, não pagamento
+condicional, prazo contra latência e concentração
+com chance de superação de capacidade, tudo
+declarado.

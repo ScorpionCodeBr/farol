@@ -135,6 +135,7 @@ from terrapnt_sim import (
     cooling_off_revolving_door_sensitivity,
     single_bid_competition_sensitivity,
     contract_amendment_creep_sensitivity,
+    performance_bond_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -6713,6 +6714,55 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             contract_amendment_creep_sensitivity(
                 assumed_amendment_counts=(0,))
+
+    def test_performance_bond_fraction_is_not_coverage(self):
+        block = performance_bond_sensitivity()[
+            "performance_bond"]
+        cov = block["coverage_percent_of_loss"]
+        self.assertAlmostEqual(
+            cov["loss_0.25"]["bond_0.1"], 40.0, places=6)
+        self.assertAlmostEqual(
+            cov["loss_1"]["bond_0.5"], 50.0, places=6)
+        self.assertAlmostEqual(
+            block["shortfall_percent_of_contract"][
+                "loss_0.5"]["bond_0.1"], 40.0, places=6)
+        self.assertAlmostEqual(
+            block["premium_percent_of_contract"][
+                "rate_0.02"]["bond_0.3"], 0.6, places=6)
+        be = block["breakeven_default_probability_percent"][
+            "rate_0.02"]
+        self.assertAlmostEqual(
+            be["loss_0.5"]["bond_0.5"], 2.0, places=6)
+        self.assertAlmostEqual(
+            be["loss_0.1"]["bond_0.5"], 10.0, places=6)
+        self.assertAlmostEqual(
+            block["expected_payout_percent_of_contract"][
+                "p_0.05"]["loss_0.5"]["bond_0.2"], 1.0,
+            places=6)
+        self.assertAlmostEqual(
+            block["effective_percent_of_nominal_bond_"
+                  "after_nonpayment"]["q_0.2"], 80.0,
+            places=6)
+        self.assertAlmostEqual(
+            block["expires_before_discovery_percent"][
+                "mean_2"]["term_2"], 36.788, places=3)
+        self.assertAlmostEqual(
+            block["surety_capacity_exceeded_percent"][
+                "contracts_25"]["capacity_0.1"], 12.711,
+            places=3)
+        self.assertAlmostEqual(
+            block["expected_unpaid_claims"][
+                "contracts_25"]["capacity_0.1"], 0.170,
+            places=3)
+        with self.assertRaises(ValueError):
+            performance_bond_sensitivity(
+                assumed_bond_fractions=(0.0,))
+        with self.assertRaises(ValueError):
+            performance_bond_sensitivity(
+                assumed_completion_loss_fractions=(0.0,))
+        with self.assertRaises(ValueError):
+            performance_bond_sensitivity(
+                assumed_portfolio_default_probability=1.5)
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

@@ -13515,6 +13515,175 @@ def contract_amendment_creep_sensitivity(
     }}
 
 
+
+def performance_bond_sensitivity(
+    assumed_bond_fractions: tuple[float, ...] = (
+        0.05, 0.10, 0.20, 0.30, 0.50),
+    assumed_completion_loss_fractions: tuple[float, ...] = (
+        0.10, 0.25, 0.50, 1.0),
+    assumed_premium_rates: tuple[float, ...] = (
+        0.01, 0.02, 0.05),
+    assumed_default_probabilities: tuple[float, ...] = (
+        0.01, 0.05, 0.10),
+    assumed_surety_nonpayment_probabilities: tuple[float, ...] = (
+        0.01, 0.05, 0.10, 0.20),
+    assumed_defect_latency_means_years: tuple[float, ...] = (
+        1.0, 2.0, 5.0),
+    assumed_bond_terms_years: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0, 10.0),
+    assumed_portfolio_sizes: tuple[int, ...] = (
+        10, 25, 50, 100),
+    assumed_surety_capacity_fractions: tuple[float, ...] = (
+        0.10, 0.20),
+    assumed_portfolio_default_probability: float = 0.05,
+) -> dict[str, object]:
+    """Performance bonds: the bond fraction is not coverage.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real contract, supplier, surety or bond
+    rule. Coverage is min(bond, loss)/loss, so an
+    assumed 10 percent bond covers 100/40/20/10
+    percent of an assumed completion loss of
+    10/25/50/100 percent of the contract and leaves
+    a shortfall of 0/15/40/90 percent of the
+    contract; even an assumed 50 percent bond covers
+    only 50 percent of an assumed 100 percent loss.
+    Premium is paid on the whole bond whether or not
+    it can be used: at an assumed premium rate of
+    2 percent of the bond, assumed bonds of
+    5/10/20/30/50 percent cost 0.1/0.2/0.4/0.6/1.0
+    percent of the contract, and the break-even
+    default probability is the premium rate itself
+    (2 percent) whenever the loss reaches the bond,
+    but rises to 4/6/10 percent for assumed bonds of
+    20/30/50 percent against an assumed 10 percent
+    loss -- bond above the plausible loss buys
+    premium, not recovery. Expected payout at an
+    assumed 50 percent loss and assumed default
+    probability 0.05 is 0.25/0.5/1.0/1.5/2.5 percent
+    of the contract for those bonds, exactly the
+    premium at an assumed 5 percent rate, so the
+    comparison is default probability against
+    premium rate, not bond size against fear. A
+    surety that does not pay multiplies recovery by
+    1-q: assumed non-payment of 1/5/10/20 percent
+    leaves 99/95/90/80 percent of the nominal bond,
+    and if non-payment clusters with the defaults
+    that trigger claims the conditional q, not the
+    unconditional one, is the number that matters.
+    Expiry is a second cap: with assumed exponential
+    defect latency of mean 2 years, a bond term of
+    an assumed 0.5/1/2/5/10 years expires before
+    discovery with chance about 77.88/60.653/
+    36.788/8.208/0.674 percent. Concentration is a
+    third: one surety behind an assumed 10/25/50/100
+    contracts, each defaulting independently with
+    assumed probability 0.05 and capacity to pay an
+    assumed 10 percent of them in full, is exceeded
+    with chance about 8.614/12.711/3.778/1.147
+    percent, leaving about 0.099/0.170/0.054/0.018
+    unpaid claims expected; capacity of an assumed
+    20 percent cuts exceedance to about 1.150/
+    0.121/0.003/0.000 percent. No value states any
+    real bond fraction, premium, default or
+    non-payment rate.
+    """
+    import math
+    for b in assumed_bond_fractions:
+        if not 0.0 < b <= 1.0:
+            raise ValueError("bond fraction must be in (0, 1]")
+    for loss in assumed_completion_loss_fractions:
+        if loss <= 0.0:
+            raise ValueError("completion loss must be positive")
+    for r in assumed_premium_rates:
+        if r < 0.0:
+            raise ValueError("premium rate must be >= 0")
+    for prob in (assumed_default_probabilities
+                 + assumed_surety_nonpayment_probabilities
+                 + (assumed_portfolio_default_probability,)):
+        if not 0.0 <= prob <= 1.0:
+            raise ValueError("probability must be in [0, 1]")
+    for mean in assumed_defect_latency_means_years:
+        if mean <= 0.0:
+            raise ValueError("latency mean must be positive")
+    for term in assumed_bond_terms_years:
+        if term < 0.0:
+            raise ValueError("bond term must be >= 0")
+    for n in assumed_portfolio_sizes:
+        if n < 1:
+            raise ValueError("portfolio size must be positive")
+    for cap in assumed_surety_capacity_fractions:
+        if not 0.0 <= cap <= 1.0:
+            raise ValueError("capacity fraction must be in [0, 1]")
+
+    def binom_pmf(n: int, k: int, prob: float) -> float:
+        return (math.comb(n, k) * prob ** k
+                * (1.0 - prob) ** (n - k))
+
+    return {"performance_bond": {
+        "coverage_percent_of_loss": {
+            f"loss_{loss:g}": {
+                f"bond_{b:g}": round(
+                    100.0 * min(b, loss) / loss, 6)
+                for b in assumed_bond_fractions}
+            for loss in assumed_completion_loss_fractions},
+        "shortfall_percent_of_contract": {
+            f"loss_{loss:g}": {
+                f"bond_{b:g}": round(
+                    100.0 * max(loss - b, 0.0), 6)
+                for b in assumed_bond_fractions}
+            for loss in assumed_completion_loss_fractions},
+        "premium_percent_of_contract": {
+            f"rate_{r:g}": {
+                f"bond_{b:g}": round(100.0 * b * r, 6)
+                for b in assumed_bond_fractions}
+            for r in assumed_premium_rates},
+        "breakeven_default_probability_percent": {
+            f"rate_{r:g}": {
+                f"loss_{loss:g}": {
+                    f"bond_{b:g}": round(
+                        100.0 * b * r / min(b, loss), 6)
+                    for b in assumed_bond_fractions}
+                for loss in assumed_completion_loss_fractions}
+            for r in assumed_premium_rates},
+        "expected_payout_percent_of_contract": {
+            f"p_{prob:g}": {
+                f"loss_{loss:g}": {
+                    f"bond_{b:g}": round(
+                        100.0 * prob * min(b, loss), 6)
+                    for b in assumed_bond_fractions}
+                for loss in assumed_completion_loss_fractions}
+            for prob in assumed_default_probabilities},
+        "effective_percent_of_nominal_bond_after_nonpayment": {
+            f"q_{q:g}": round(100.0 * (1.0 - q), 6)
+            for q in assumed_surety_nonpayment_probabilities},
+        "expires_before_discovery_percent": {
+            f"mean_{mean:g}": {
+                f"term_{term:g}": round(
+                    100.0 * math.exp(-term / mean), 6)
+                for term in assumed_bond_terms_years}
+            for mean in assumed_defect_latency_means_years},
+        "surety_capacity_exceeded_percent": {
+            f"contracts_{n}": {
+                f"capacity_{cap:g}": round(100.0 * sum(
+                    binom_pmf(
+                        n, k,
+                        assumed_portfolio_default_probability)
+                    for k in range(int(n * cap) + 1, n + 1)), 6)
+                for cap in assumed_surety_capacity_fractions}
+            for n in assumed_portfolio_sizes},
+        "expected_unpaid_claims": {
+            f"contracts_{n}": {
+                f"capacity_{cap:g}": round(sum(
+                    max(k - int(n * cap), 0) * binom_pmf(
+                        n, k,
+                        assumed_portfolio_default_probability)
+                    for k in range(n + 1)), 6)
+                for cap in assumed_surety_capacity_fractions}
+            for n in assumed_portfolio_sizes},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -13755,6 +13924,8 @@ def run_all() -> dict[str, object]:
             single_bid_competition_sensitivity(),
         "contract_amendment_creep_sensitivity":
             contract_amendment_creep_sensitivity(),
+        "performance_bond_sensitivity":
+            performance_bond_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
