@@ -6570,6 +6570,105 @@ def seasonal_remeasurement_sensitivity(
     }
 
 
+def brazilian_pricing_uncertainty_sensitivity(
+    assumed_log_sigmas: tuple[float, ...] = (0.2, 0.4, 0.6),
+    assumed_sites: int = 25,
+    assumed_reference_log_sigma: float = 0.4,
+    assumed_correlations: tuple[float, ...] = (0.0, 0.25, 0.5, 0.8, 1.0),
+    assumed_imported_shares: tuple[float, ...] = (0.3, 0.6, 0.9),
+    assumed_depreciations: tuple[float, ...] = (0.2, 0.5),
+    assumed_included_tax_fractions: tuple[float, ...] = (0.1, 0.25, 0.4),
+    assumed_monthly_escalations: tuple[float, ...] = (0.005, 0.01),
+    assumed_delay_months: tuple[int, ...] = (12, 24),
+) -> dict[str, object]:
+    """Brazilian pricing is an uncertainty statement, not a point quote.
+
+    Exact arithmetic under assumed premises on a normalised median site
+    cost of 1, not a Brazilian price: no value states any real quote,
+    tax rate, exchange rate or escalation. A lognormal cost with assumed
+    log-sigma s has mean exp(s^2/2) above its median and P80/P90 at
+    exp(z*s), so budgeting the median (or a single point quote read as
+    the median) underfunds by construction. Across assumed sites the
+    coefficient of variation of the total only diversifies the
+    independent part: with common-factor correlation rho it is
+    CV_site * sqrt((1 + (N-1)*rho)/N), so shared drivers (currency,
+    taxes, logistics, a single supplier) keep portfolio contingency
+    high no matter how many sites are averaged. Currency exposure is
+    linear in the assumed imported share, an assumed tax fraction
+    included in the gross price grosses up as 1/(1-t) (not 1+t), and
+    assumed monthly escalation compounds over quote-to-contract delay.
+    The national study must therefore price each item as a distribution
+    (median, log-sigma, P80) with imported share, tax treatment,
+    quote validity and the common-factor correlation stated, and hold
+    contingency at portfolio level against the correlated part.
+    """
+    if any(s <= 0 for s in assumed_log_sigmas):
+        raise ValueError("log sigmas must be positive")
+    if assumed_sites < 1 or assumed_reference_log_sigma <= 0:
+        raise ValueError("sites and reference log sigma must be positive")
+    if any(not (0 <= rho <= 1) for rho in assumed_correlations):
+        raise ValueError("correlations must be in [0, 1]")
+    if any(not (0 <= f <= 1) for f in assumed_imported_shares):
+        raise ValueError("imported shares must be in [0, 1]")
+    if any(d < 0 for d in assumed_depreciations):
+        raise ValueError("depreciations must be non-negative")
+    if any(not (0 <= t < 1) for t in assumed_included_tax_fractions):
+        raise ValueError("included tax fractions must be in [0, 1)")
+    if any(m < 0 for m in assumed_monthly_escalations):
+        raise ValueError("monthly escalations must be non-negative")
+    if any(n < 0 for n in assumed_delay_months):
+        raise ValueError("delay months must be non-negative")
+    normal = statistics.NormalDist()
+    z80 = normal.inv_cdf(0.80)
+    z90 = normal.inv_cdf(0.90)
+    rows = []
+    for s in assumed_log_sigmas:
+        rows.append({
+            "assumed_log_sigma": s,
+            "mean_over_median": round(math.exp(s * s / 2), 6),
+            "p80_over_median": round(math.exp(z80 * s), 6),
+            "p90_over_median": round(math.exp(z90 * s), 6),
+            "site_cv": round(math.sqrt(math.exp(s * s) - 1), 6),
+        })
+    site_cv = math.sqrt(math.exp(assumed_reference_log_sigma ** 2) - 1)
+    portfolio_rows = []
+    for rho in assumed_correlations:
+        cv_total = site_cv * math.sqrt(
+            (1 + (assumed_sites - 1) * rho) / assumed_sites)
+        portfolio_rows.append({
+            "assumed_correlation": rho,
+            "portfolio_cv": round(cv_total, 6),
+            # Normal approximation to the portfolio P80 over its mean.
+            "p80_over_mean_approx": round(1 + z80 * cv_total, 6),
+        })
+    return {
+        "z80": round(z80, 6),
+        "z90": round(z90, 6),
+        "rows": rows,
+        "assumed_sites": assumed_sites,
+        "portfolio_rows": portfolio_rows,
+        "currency_rows": [
+            {"assumed_imported_share": f,
+             "assumed_depreciation": d,
+             "total_cost_multiplier": round(1 + f * d, 6)}
+            for f in assumed_imported_shares
+            for d in assumed_depreciations
+        ],
+        "tax_gross_up_rows": [
+            {"assumed_included_tax_fraction": t,
+             "gross_over_net": round(1 / (1 - t), 6)}
+            for t in assumed_included_tax_fractions
+        ],
+        "escalation_rows": [
+            {"assumed_monthly_escalation": m,
+             "assumed_delay_months": n,
+             "cost_multiplier": round((1 + m) ** n, 6)}
+            for m in assumed_monthly_escalations
+            for n in assumed_delay_months
+        ],
+    }
+
+
 def delayed_orders_scenario(
     annual_orders: float = 438_900_000.0,
     productivity_loss_fraction: float = 0.25,
@@ -6685,6 +6784,8 @@ def run_all() -> dict[str, object]:
             eloran_antenna_efficiency_sensitivity(),
         "seasonal_remeasurement_sensitivity":
             seasonal_remeasurement_sensitivity(),
+        "brazilian_pricing_uncertainty_sensitivity":
+            brazilian_pricing_uncertainty_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

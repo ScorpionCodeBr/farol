@@ -59,6 +59,7 @@ from terrapnt_sim import (
     atmospheric_noise_sensitivity,
     eloran_antenna_efficiency_sensitivity,
     seasonal_remeasurement_sensitivity,
+    brazilian_pricing_uncertainty_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3043,6 +3044,46 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             seasonal_remeasurement_sensitivity(
                 assumed_attrition_fraction=1.0)
+
+    def test_brazilian_pricing_is_an_uncertainty_statement(self):
+        result = brazilian_pricing_uncertainty_sensitivity()
+        rows = {r["assumed_log_sigma"]: r for r in result["rows"]}
+        # Budgeting the median underfunds: mean and P80 sit above it.
+        self.assertAlmostEqual(rows[0.4]["mean_over_median"], 1.083287,
+                               places=6)
+        self.assertAlmostEqual(rows[0.4]["p80_over_median"], 1.400247,
+                               places=6)
+        self.assertAlmostEqual(rows[0.6]["p90_over_median"], 2.157459,
+                               places=6)
+        port = {r["assumed_correlation"]: r
+                for r in result["portfolio_rows"]}
+        # Independent sites diversify; common factors do not.
+        self.assertAlmostEqual(port[0.0]["portfolio_cv"], 0.083309,
+                               places=6)
+        self.assertAlmostEqual(port[0.5]["p80_over_mean_approx"], 1.252803,
+                               places=6)
+        self.assertAlmostEqual(port[1.0]["portfolio_cv"],
+                               rows[0.4]["site_cv"], places=6)
+        fx = {(r["assumed_imported_share"], r["assumed_depreciation"]):
+              r["total_cost_multiplier"] for r in result["currency_rows"]}
+        self.assertAlmostEqual(fx[(0.6, 0.5)], 1.30, places=6)
+        self.assertAlmostEqual(fx[(0.9, 0.2)], 1.18, places=6)
+        tax = {r["assumed_included_tax_fraction"]: r["gross_over_net"]
+               for r in result["tax_gross_up_rows"]}
+        # Gross-up is 1/(1-t), not 1+t.
+        self.assertAlmostEqual(tax[0.25], 1.333333, places=6)
+        self.assertAlmostEqual(tax[0.4], 1.666667, places=6)
+        esc = {(r["assumed_monthly_escalation"],
+                r["assumed_delay_months"]): r["cost_multiplier"]
+               for r in result["escalation_rows"]}
+        self.assertAlmostEqual(esc[(0.01, 24)], 1.269735, places=6)
+        self.assertAlmostEqual(esc[(0.005, 12)], 1.061678, places=6)
+        with self.assertRaises(ValueError):
+            brazilian_pricing_uncertainty_sensitivity(
+                assumed_log_sigmas=(0.0,))
+        with self.assertRaises(ValueError):
+            brazilian_pricing_uncertainty_sensitivity(
+                assumed_included_tax_fractions=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
