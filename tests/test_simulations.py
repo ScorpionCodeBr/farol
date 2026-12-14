@@ -81,6 +81,7 @@ from terrapnt_sim import (
     device_variance_components_sensitivity,
     confidence_vs_prediction_interval_sensitivity,
     equivalence_testing_sensitivity,
+    fleet_maximum_error_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
     polarization_mismatch_sensitivity,
@@ -3861,6 +3862,49 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             equivalence_testing_sensitivity(assumed_fixes_per_layer=(0,))
 
+
+    def test_per_fix_percentile_does_not_bound_fleet_maximum(self):
+        result = fleet_maximum_error_sensitivity()
+        rows = result["by_assumed_fix_count"]
+        # Assumed sigma 10 m/axis: per-fix P80 ~17.94 m and even
+        # P99.9 ~37.17 m sit inside the assumed 50 m limit, which
+        # one fix crosses with probability ~3.73e-6.
+        self.assertAlmostEqual(result["per_fix_p80_m"], 17.941, places=2)
+        self.assertAlmostEqual(result["per_fix_p99_9_m"], 37.169, places=2)
+        self.assertAlmostEqual(
+            result["per_fix_probability_beyond_limit"], 3.7267e-6, places=9)
+        # But the median worst fix grows with the assumed fleet:
+        # ~38.14 m at 1,000 fixes, ~53.26 m at 1,000,000, where
+        # ~3.73 exceedances are expected and at least one occurs
+        # ~97.6% of the time.
+        self.assertAlmostEqual(
+            rows["n_1000_fixes"]["median_of_maximum_radial_error_m"],
+            38.143, places=2)
+        self.assertAlmostEqual(
+            rows["n_1000000_fixes"]["median_of_maximum_radial_error_m"],
+            53.258, places=2)
+        self.assertAlmostEqual(
+            rows["n_1000000_fixes"]["expected_fixes_beyond_limit"],
+            3.727, places=2)
+        self.assertAlmostEqual(
+            rows["n_1000000_fixes"]
+            ["probability_at_least_one_beyond_limit"], 0.9759, places=3)
+        self.assertAlmostEqual(
+            rows["n_100000_fixes"]
+            ["probability_at_least_one_beyond_limit"], 0.3111, places=3)
+        # Holding the median maximum at the assumed limit over an
+        # assumed 1,000,000 fixes needs sigma ~9.39 m; a 1% chance
+        # of any exceedance needs ~8.24 m.
+        self.assertAlmostEqual(
+            result["sigma_for_median_maximum_at_limit_at_1m_fixes_m"],
+            9.388, places=2)
+        self.assertAlmostEqual(
+            result["sigma_for_1_percent_any_exceedance_at_1m_fixes_m"],
+            8.239, places=2)
+        with self.assertRaises(ValueError):
+            fleet_maximum_error_sensitivity(assumed_limit_m=0.0)
+        with self.assertRaises(ValueError):
+            fleet_maximum_error_sensitivity(assumed_fix_counts=(0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

@@ -8098,6 +8098,71 @@ def equivalence_testing_sensitivity(
     }
 
 
+def fleet_maximum_error_sensitivity(
+    assumed_sigma_m: float = 10.0,
+    assumed_limit_m: float = 50.0,
+    assumed_fix_counts: tuple[int, ...] = (
+        100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000),
+) -> dict[str, object]:
+    """A per-fix percentile does not bound the fleet's worst fix.
+
+    Exact Rayleigh/order-statistic arithmetic under stated
+    premises, not a claim about any real layer or user count:
+    radial errors are assumed independent Rayleigh with assumed
+    per-axis sigma, so one fix exceeds an assumed limit L with
+    probability exp(-L^2/(2*sigma^2)), N assumed fixes expect
+    N times that many exceedances, at least one occurs with
+    probability 1-(1-p)^N, and the median of the maximum of N
+    fixes is sigma*sqrt(-2*ln(1-0.5^(1/N))). A layer can meet a
+    per-fix P80 or even P99.9 target while its worst user of the
+    day is far beyond the limit, simply because the fleet draws
+    from the tail millions of times. Correlated/common-mode
+    errors break the independence premise and can make
+    exceedances arrive together; they do not rescue the claim.
+    No value states any real sigma, limit or fix count.
+    """
+    if assumed_sigma_m <= 0:
+        raise ValueError("sigma must be positive")
+    if assumed_limit_m <= 0:
+        raise ValueError("limit must be positive")
+    p_exceed = math.exp(
+        -assumed_limit_m**2 / (2 * assumed_sigma_m**2))
+    rows = {}
+    for n in assumed_fix_counts:
+        if n < 1:
+            raise ValueError("fix counts must be at least 1")
+        median_max = assumed_sigma_m * math.sqrt(
+            -2 * math.log(1 - 0.5 ** (1 / n)))
+        rows[f"n_{n}_fixes"] = {
+            "assumed_fixes": n,
+            "median_of_maximum_radial_error_m": round(median_max, 6),
+            "expected_fixes_beyond_limit": round(n * p_exceed, 6),
+            "probability_at_least_one_beyond_limit": round(
+                1 - (1 - p_exceed) ** n, 6),
+        }
+    # Sigma at which an assumed 1,000,000 fixes keep the median
+    # maximum at the limit, and at which the chance of any fix
+    # beyond the limit falls to an assumed 1%.
+    n_ref = 1_000_000
+    median_factor = math.sqrt(-2 * math.log(1 - 0.5 ** (1 / n_ref)))
+    p_for_one_percent = 1 - 0.99 ** (1 / n_ref)
+    return {
+        "assumed_sigma_per_axis_m": assumed_sigma_m,
+        "assumed_limit_m": assumed_limit_m,
+        "per_fix_p80_m": round(
+            assumed_sigma_m * math.sqrt(-2 * math.log(0.2)), 6),
+        "per_fix_p99_9_m": round(
+            assumed_sigma_m * math.sqrt(-2 * math.log(0.001)), 6),
+        "per_fix_probability_beyond_limit": p_exceed,
+        "sigma_for_median_maximum_at_limit_at_1m_fixes_m": round(
+            assumed_limit_m / median_factor, 6),
+        "sigma_for_1_percent_any_exceedance_at_1m_fixes_m": round(
+            assumed_limit_m
+            / math.sqrt(-2 * math.log(p_for_one_percent)), 6),
+        "by_assumed_fix_count": rows,
+    }
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -8238,6 +8303,7 @@ def run_all() -> dict[str, object]:
         "confidence_vs_prediction_interval_sensitivity":
             confidence_vs_prediction_interval_sensitivity(),
         "equivalence_testing_sensitivity": equivalence_testing_sensitivity(),
+        "fleet_maximum_error_sensitivity": fleet_maximum_error_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

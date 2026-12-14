@@ -2805,3 +2805,73 @@ intervalo de confiança da diferença contra essa margem e o
 poder com diferença verdadeira zero; "sem diferença
 significativa" é proibido como evidência de igualdade em
 relatórios de piloto.
+
+## Fleet maximum error / Erro máximo da frota
+
+Assumptions (assumed, not measured): radial errors are assumed
+independent Rayleigh with assumed per-axis sigma of 10 m, so one
+fix exceeds an assumed limit of 50 m with probability
+exp(-50^2/(2*10^2)), about 3.73e-6; N assumed fixes expect N
+times that many exceedances, at least one occurs with
+probability 1-(1-p)^N, and the median of the maximum of N fixes
+is sigma*sqrt(-2*ln(1-0.5^(1/N))). No value states any real
+sigma, limit, layer or user count.
+
+Premissas (assumidas, não medidas): erros radiais assumidos
+Rayleigh independentes com sigma assumido por eixo de 10 m,
+logo uma posição passa de limite assumido de 50 m com
+probabilidade exp(-50^2/(2*10^2)), cerca de 3,73e-6; N posições
+assumidas esperam N vezes esse número de excedências, pelo
+menos uma ocorre com probabilidade 1-(1-p)^N, e a mediana do
+máximo de N posições é sigma*sqrt(-2*ln(1-0,5^(1/N))). Nenhum
+valor afirma sigma, limite, camada ou número de usuários reais.
+
+| Assumed fixes / Posições assumidas | Median of maximum radial error / Mediana do erro radial máximo | Expected fixes beyond assumed 50 m / Posições esperadas além dos 50 m assumidos | Probability of at least one beyond / Probabilidade de pelo menos uma além |
+| ---: | ---: | ---: | ---: |
+| 100 | 31.54 m | 0.0004 | 0.04% |
+| 1,000 | 38.14 m | 0.0037 | 0.37% |
+| 10,000 | 43.77 m | 0.0373 | 3.66% |
+| 100,000 | 48.74 m | 0.3727 | 31.1% |
+| 1,000,000 | 53.26 m | 3.7267 | 97.6% |
+| 10,000,000 | 57.42 m | 37.2665 | ~100% |
+
+Per fix, the assumed sigma gives P80 of about 17.94 m and even
+P99.9 of about 37.17 m, comfortably inside the assumed 50 m
+limit -- yet the median worst fix of an assumed 1,000,000 fixes
+is about 53.26 m, about 3.73 exceedances are expected, and at
+least one fix beyond the limit occurs about 97.6% of the time.
+Holding the median maximum at the assumed limit over an assumed
+1,000,000 fixes needs sigma of about 9.39 m, and a 1% chance of
+any exceedance needs about 8.24 m. Correlated or common-mode
+errors break the independence premise and can make exceedances
+arrive together; they do not rescue a per-fix percentile claim.
+
+Por posição, o sigma assumido dá P80 de cerca de 17,94 m e até
+P99,9 de cerca de 37,17 m, folgados dentro do limite assumido
+de 50 m — mas a mediana da pior posição entre 1.000.000 de
+posições assumidas é cerca de 53,26 m, esperam-se cerca de 3,73
+excedências e pelo menos uma posição além do limite ocorre
+cerca de 97,6% das vezes. Manter a mediana do máximo no limite
+assumido em 1.000.000 de posições assumidas pede sigma de cerca
+de 9,39 m, e chance de 1% de alguma excedência pede cerca de
+8,24 m. Erros correlacionados ou de modo comum quebram a
+premissa de independência e podem fazer excedências chegarem
+juntas; não salvam afirmação de percentil por posição.
+
+Reading: the fleet draws from the tail every day.
+Consequences for the plan: every accuracy target declares
+whether it binds per fix, per user-day or per fleet-day, with
+the assumed fix count beside any worst-case or exceedance
+claim; operations monitor the observed daily maximum and
+exceedance count against the limit, not only percentiles, and
+a percentile met in a pilot is never quoted as a bound on the
+worst user at national scale.
+
+Leitura: a frota sorteia da cauda todo dia.
+Consequências para o plano: toda meta de precisão declara se
+vincula por posição, por usuário-dia ou por frota-dia, com o
+número assumido de posições ao lado de qualquer afirmação de
+pior caso ou excedência; a operação monitora o máximo diário
+observado e a contagem de excedências contra o limite, não só
+percentis, e percentil cumprido em piloto nunca é citado como
+limite do pior usuário em escala nacional.
