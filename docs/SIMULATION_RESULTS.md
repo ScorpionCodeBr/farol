@@ -6040,3 +6040,78 @@ assumido ou medido, duração da janela,
 representatividade dos sítios canário, probabilidade
 de detecção e exposição esperada no tamanho real da
 frota, e o que um canário silencioso de fato prova.
+
+## Rollback: reversing a bad version is a fleet operation / Rollback: reverter uma versão ruim é operação de frota
+
+Exact arithmetic on assumed premises, not a claim
+about any real fleet or update mechanism. Suppose an
+assumed fleet of 100 sites already runs a defective
+version and rollback reverts sites at an assumed
+steady rate r per hour, so the exposed count falls
+linearly and exposure while reverting is the
+triangle 100^2/(2r) assumed site-hours.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre frota ou mecanismo de atualização
+reais. Supondo uma frota assumida de 100 sítios já
+rodando uma versão defeituosa e o rollback revertendo
+sítios a uma taxa assumida constante r por hora, os
+expostos caem linearmente e a exposição enquanto
+reverte é o triângulo 100^2/(2r) sítio-horas
+assumidos.
+
+| Assumed rate r (sites/hour) / Taxa assumida r (sítios/hora) | Hours to revert all / Horas p/ reverter todos | Hours to 90% / Horas p/ 90% | Exposure while reverting (site-hours) / Exposição revertendo (sítio-horas) |
+|---:|---:|---:|---:|
+| 1 | 100 | 90 | 5,000 |
+| 5 | 20 | 18 | 1,000 |
+| 10 | 10 | 9 | 500 |
+| 25 | 4 | 3.6 | 200 |
+
+Decision delay before rollback starts exposes the
+whole assumed fleet: assumed delays of 0.25/1/6/24
+hours cost about 25/100/600/2,400 assumed
+site-hours, so an assumed 6-hour decision delay
+outweighs the entire revert triangle at assumed
+r = 10, and speeding rollback from assumed r = 10
+to 25 then cuts total exposure only from about
+1,100 to 800 assumed site-hours. If an assumed
+fraction f of sites cannot be reached by the push,
+1/5/10/20 assumed sites stay exposed indefinitely
+at assumed f = 0.01/0.05/0.1/0.2, accruing about
+168/840/1,680/3,360 assumed site-hours over an
+assumed 168-hour horizon, dwarfing the reachable
+triangle of about 490/451/405/320 at assumed
+r = 10.
+
+O atraso de decisão antes de o rollback começar
+expõe a frota assumida inteira: atrasos assumidos de
+0,25/1/6/24 horas custam cerca de 25/100/600/2.400
+sítio-horas assumidos, logo um atraso assumido de
+decisão de 6 horas supera o triângulo inteiro de
+reversão com r assumido de 10, e acelerar o rollback
+de r assumido de 10 para 25 corta então a exposição
+total só de cerca de 1.100 para 800 sítio-horas
+assumidos. Se uma fração assumida f dos sítios não é
+alcançada pelo envio, 1/5/10/20 sítios assumidos
+ficam expostos indefinidamente com f assumido de
+0,01/0,05/0,1/0,2, acumulando cerca de
+168/840/1.680/3.360 sítio-horas assumidos num
+horizonte assumido de 168 horas, ofuscando o
+triângulo alcançável de cerca de 490/451/405/320 com
+r assumido de 10.
+
+Reading: a rollback plan is only as good as its
+decision trigger, its measured revert rate and its
+route to the sites the push cannot reach.
+Consequences for the plan: every rollback plan
+states the assumed or measured decision delay, the
+measured revert rate, the time to zero exposure and
+how unreachable sites are recovered.
+
+Leitura: um plano de rollback só é tão bom quanto
+seu gatilho de decisão, sua taxa de reversão medida
+e sua rota até os sítios que o envio não alcança.
+Consequências para o plano: todo plano de rollback
+declara o atraso de decisão assumido ou medido, a
+taxa de reversão medida, o tempo até exposição zero
+e como os sítios inalcançáveis são recuperados.

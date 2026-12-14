@@ -119,6 +119,7 @@ from terrapnt_sim import (
     skill_decay_sensitivity,
     version_skew_sensitivity,
     canary_rollout_sensitivity,
+    rollback_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -5839,6 +5840,78 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             canary_rollout_sensitivity(
                 assumed_detection_targets=(1.0,))
+
+
+    def test_rollback_is_a_fleet_operation(self):
+        block = rollback_sensitivity()["rollback"]
+        by_rate = block[
+            "by_assumed_rollback_rate_per_hour"]
+        # Assumed N = 100: full revert N/r hours,
+        # exposure triangle N^2/(2r) site-hours.
+        for key, hours, t90, exposure in (
+                ("rate_1", 100.0, 90.0, 5000.0),
+                ("rate_5", 20.0, 18.0, 1000.0),
+                ("rate_10", 10.0, 9.0, 500.0),
+                ("rate_25", 4.0, 3.6, 200.0)):
+            self.assertAlmostEqual(
+                by_rate[key]["hours_to_revert_all"],
+                hours, places=6)
+            self.assertAlmostEqual(
+                by_rate[key][
+                    "hours_to_revert_90_percent"],
+                t90, places=6)
+            self.assertAlmostEqual(
+                by_rate[key][
+                    "exposure_site_hours_while_"
+                    "reverting"],
+                exposure, places=6)
+        # Decision delay exposes the whole fleet:
+        # assumed 6 h costs more than reverting at
+        # assumed rate 10.
+        by_delay = block["by_assumed_decision_delay"]
+        for key, exposure in (
+                ("delay_0.25h", 25.0), ("delay_1h", 100.0),
+                ("delay_6h", 600.0), ("delay_24h", 2400.0)):
+            self.assertAlmostEqual(
+                by_delay[key][
+                    "exposure_site_hours_before_"
+                    "rollback"],
+                exposure, places=6)
+        self.assertGreater(
+            by_delay["delay_6h"][
+                "exposure_site_hours_before_rollback"],
+            by_rate["rate_10"][
+                "exposure_site_hours_while_reverting"])
+        # The unreachable tail dominates the horizon.
+        by_f = block[
+            "by_assumed_unreachable_fraction"]
+        for key, residual, reach_exp, resid_exp in (
+                ("f_0.01", 1.0, 490.05, 168.0),
+                ("f_0.05", 5.0, 451.25, 840.0),
+                ("f_0.1", 10.0, 405.0, 1680.0),
+                ("f_0.2", 20.0, 320.0, 3360.0)):
+            self.assertAlmostEqual(
+                by_f[key]["residual_exposed_sites"],
+                residual, places=6)
+            self.assertAlmostEqual(
+                by_f[key][
+                    "reachable_exposure_site_hours_"
+                    "at_rate_10"],
+                reach_exp, places=6)
+            self.assertAlmostEqual(
+                by_f[key][
+                    "residual_exposure_site_hours_"
+                    "over_horizon"],
+                resid_exp, places=6)
+        with self.assertRaises(ValueError):
+            rollback_sensitivity(
+                assumed_rollback_rates_per_hour=(0.0,))
+        with self.assertRaises(ValueError):
+            rollback_sensitivity(
+                assumed_decision_delays_hours=(-1.0,))
+        with self.assertRaises(ValueError):
+            rollback_sensitivity(
+                assumed_unreachable_fractions=(1.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

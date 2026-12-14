@@ -11690,6 +11690,108 @@ def canary_rollout_sensitivity(
         "by_assumed_manifestation_probability": by_q}}
 
 
+def rollback_sensitivity(
+    assumed_fleet_size: int = 100,
+    assumed_rollback_rates_per_hour: tuple[float, ...] = (
+        1.0, 5.0, 10.0, 25.0),
+    assumed_decision_delays_hours: tuple[float, ...] = (
+        0.25, 1.0, 6.0, 24.0),
+    assumed_unreachable_fractions: tuple[float, ...] = (
+        0.01, 0.05, 0.1, 0.2),
+    assumed_horizon_hours: float = 168.0,
+) -> dict[str, object]:
+    """Rollback: reversing a bad version is a fleet operation.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real fleet or update mechanism. Suppose
+    an assumed fleet of N = 100 sites already runs a
+    defective version and rollback reverts sites at an
+    assumed steady rate r sites per hour, so the exposed
+    count falls linearly. Reverting all of them takes
+    N/r assumed hours -- 100/20/10/4 at assumed
+    r = 1/5/10/25 sites per hour -- and the exposure
+    accumulated while reverting is the triangle
+    N^2/(2r): about 5,000/1,000/500/200 assumed
+    site-hours. Time to 90% reverted is 0.9N/r, so the
+    last tenth takes as long as each earlier tenth;
+    a report of "rollback started" says nothing about
+    when exposure ends. Decision delay before rollback
+    starts costs N times the delay in assumed
+    site-hours, with the whole fleet exposed: assumed
+    delays of 0.25/1/6/24 hours cost about
+    25/100/600/2,400 assumed site-hours, so an assumed
+    6-hour decision delay (600) outweighs the entire
+    revert triangle at assumed r = 10 (500), and
+    speeding rollback from assumed r = 10 to 25 then
+    cuts total exposure only from about 1,100 to 800
+    assumed site-hours -- deciding fast can matter
+    more than reverting fast. The unreachable tail
+    dominates the long run: if an assumed fraction f
+    of sites cannot be reached by the rollback push,
+    fN assumed sites stay on the defective version
+    indefinitely -- 1/5/10/20 assumed sites at assumed
+    f = 0.01/0.05/0.1/0.2 -- and over an assumed
+    168-hour horizon that residual alone accrues about
+    168/840/1,680/3,360 assumed site-hours, dwarfing
+    the reachable triangle (about 490/451/405/320 at
+    assumed r = 10). A rollback plan is therefore only
+    as good as its decision trigger, its measured
+    revert rate and its route to the sites the push
+    cannot reach; "we can roll back" without those
+    three numbers is a hope, not a control. No value
+    states any real rate, delay or fraction.
+    """
+    if assumed_fleet_size < 1:
+        raise ValueError("fleet size must be at least 1")
+    if assumed_horizon_hours <= 0:
+        raise ValueError("horizon must be positive")
+    by_rate = {}
+    for r in assumed_rollback_rates_per_hour:
+        if r <= 0:
+            raise ValueError("rollback rate must be positive")
+        by_rate[f"rate_{r:g}"] = {
+            "hours_to_revert_all": round(
+                assumed_fleet_size / r, 6),
+            "hours_to_revert_90_percent": round(
+                0.9 * assumed_fleet_size / r, 6),
+            "exposure_site_hours_while_reverting": round(
+                assumed_fleet_size ** 2 / (2.0 * r), 6),
+        }
+    by_delay = {}
+    for d in assumed_decision_delays_hours:
+        if d < 0:
+            raise ValueError("decision delay cannot be negative")
+        by_delay[f"delay_{d:g}h"] = {
+            "exposure_site_hours_before_rollback": round(
+                assumed_fleet_size * d, 6),
+        }
+    by_unreachable = {}
+    reference_rate = 10.0
+    for f in assumed_unreachable_fractions:
+        if not 0.0 <= f < 1.0:
+            raise ValueError(
+                "unreachable fraction must be in [0, 1)")
+        reachable = (1.0 - f) * assumed_fleet_size
+        by_unreachable[f"f_{f:g}"] = {
+            "residual_exposed_sites": round(
+                f * assumed_fleet_size, 6),
+            "hours_to_revert_reachable_at_rate_10": round(
+                reachable / reference_rate, 6),
+            "reachable_exposure_site_hours_at_rate_10":
+                round(reachable ** 2
+                      / (2.0 * reference_rate), 6),
+            "residual_exposure_site_hours_over_horizon":
+                round(f * assumed_fleet_size
+                      * assumed_horizon_hours, 6),
+        }
+    return {"rollback": {
+        "assumed_fleet_size": assumed_fleet_size,
+        "assumed_horizon_hours": assumed_horizon_hours,
+        "by_assumed_rollback_rate_per_hour": by_rate,
+        "by_assumed_decision_delay": by_delay,
+        "by_assumed_unreachable_fraction": by_unreachable}}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -11900,6 +12002,7 @@ def run_all() -> dict[str, object]:
         "version_skew_sensitivity": version_skew_sensitivity(),
         "canary_rollout_sensitivity":
             canary_rollout_sensitivity(),
+        "rollback_sensitivity": rollback_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
