@@ -9040,3 +9040,130 @@ detecção, denominador de sinalizações, estimador
 robusto, referência independente, sigma de avaliação
 declarado, auditoria En, estabilidade do artefato,
 cobertura e proficiência efetiva, tudo declarado.
+
+## Measurement system: repeatability is not reproducibility / Sistema de medição: repetibilidade não é reprodutibilidade
+
+Exact arithmetic on assumed premises, not a claim
+about any real instrument, operator or site.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre instrumento, operador ou sítio real.
+
+| Assumed operator sigma / Sigma assumido do operador | Total sigma / Sigma total | Reproducibility variance / Variância de reprodutibilidade | Repeatability-only 95% coverage / Cobertura de 95% só com repetibilidade |
+|---:|---:|---:|---:|
+| 0 units / unidades | 1.000 | 0% | 95.000% |
+| 0.5 units / unidades | 1.118 | 20% | 92.041% |
+| 1 unit / unidade | 1.414 | 50% | 83.422% |
+| 2 units / unidades | 2.236 | 80% | 61.925% |
+
+With assumed repeatability sigma of 1 unit, an
+assumed operator/site sigma of 0/0.5/1/2 units makes
+total measurement sigma 1/1.118/1.414/2.236 units,
+reproducibility is 0/20/50/80 percent of the
+variance, and a nominal 95 percent interval built
+only on repeatability covers only about
+95/92.041/83.422/61.925 percent. With assumed
+operator sigma of 1 unit, the mean of an assumed
+1/4/16/100 repeats by the same operator still has
+sigma about 1.414/1.118/1.031/1.005 units against a
+naive repeatability-only claim of 1/0.5/0.25/0.1,
+floored at the operator sigma; spreading an assumed
+4 repeats each over an assumed 1/2/4/10 operators
+instead gives about 1.118/0.791/0.559/0.354 units.
+Against an assumed tolerance width of 20/10/6
+units, the assumed 6-sigma spread at total sigma
+1/1.414/2.236 units consumes 30/42.426/67.082,
+60/84.853/134.164 and 100/141.421/223.607 percent of
+tolerance. With assumed part sigma of 5 units,
+distinct categories read about 7.05/4.985/3.153,
+truncated to 7/4/3, at gauge sigma 1/1.414/2.236
+units. At an assumed 9/29/99/299 degrees of freedom
+the variance estimate carries relative standard
+error of about 47.140/26.261/14.213/8.179 percent
+and the sigma estimate about
+23.570/13.131/7.107/4.089 percent. Comparing two
+operators with an assumed 2/5/10/30 repeats each
+detects an assumed true difference of 1 unit only
+about 17.007/41.788/57.943/75.535 percent of the
+time. An assumed rounding step of 0.1/0.5/1/2 units
+inflates total sigma to about
+1.000/1.010/1.041/1.155 units and is about
+0.083/2.041/7.692/25 percent of the variance. With
+assumed part variance of 25 square units, gauge
+variance of 1/2/5 square units shrinks a regression
+slope to about 0.962/0.926/0.833 of its true value,
+and an item truly 0/0.5/1/2 total sigma inside a
+limit is still measured outside about
+50/30.854/15.866/2.275 percent of the time. Nominal
+100 percent times assumed crossed-design share of
+70 percent times assumed independent-site share of
+80 percent times assumed current-study share of 75
+percent reads 42 percent effective measurement
+assurance.
+
+Com sigma de repetibilidade assumido de 1 unidade,
+sigma assumido de operador/sítio de 0/0,5/1/2
+unidades faz o sigma total de medição de
+1/1,118/1,414/2,236 unidades, a reprodutibilidade é
+0/20/50/80% da variância e intervalo nominal de 95%
+construído só sobre repetibilidade cobre só cerca de
+95/92,041/83,422/61,925%. Com sigma assumido de
+operador de 1 unidade, a média de 1/4/16/100
+repetições assumidas do mesmo operador ainda tem
+sigma de cerca de 1,414/1,118/1,031/1,005 unidades
+contra alegação ingênua só de repetibilidade de
+1/0,5/0,25/0,1, com piso no sigma do operador;
+espalhar 4 repetições assumidas por operador entre
+1/2/4/10 operadores assumidos dá cerca de
+1,118/0,791/0,559/0,354 unidades. Contra largura de
+tolerância assumida de 20/10/6 unidades, a dispersão
+assumida de 6 sigma com sigma total de
+1/1,414/2,236 unidades consome 30/42,426/67,082,
+60/84,853/134,164 e 100/141,421/223,607% da
+tolerância. Com sigma assumido da peça de 5
+unidades, categorias distintas leem cerca de
+7,05/4,985/3,153, truncadas a 7/4/3, com sigma do
+medidor de 1/1,414/2,236 unidades. Com 9/29/99/299
+graus de liberdade assumidos, a estimativa de
+variância carrega erro-padrão relativo de cerca de
+47,140/26,261/14,213/8,179% e a de sigma cerca de
+23,570/13,131/7,107/4,089%. Comparar dois operadores
+com 2/5/10/30 repetições assumidas cada detecta
+diferença verdadeira assumida de 1 unidade só cerca
+de 17,007/41,788/57,943/75,535% das vezes. Passo de
+arredondamento assumido de 0,1/0,5/1/2 unidades
+infla o sigma total para cerca de
+1,000/1,010/1,041/1,155 unidades e é cerca de
+0,083/2,041/7,692/25% da variância. Com variância
+assumida da peça de 25 unidades quadradas, variância
+do medidor de 1/2/5 unidades quadradas encolhe
+inclinação de regressão para cerca de
+0,962/0,926/0,833 do valor verdadeiro, e item
+verdadeiramente a 0/0,5/1/2 sigma total dentro do
+limite ainda é medido fora cerca de
+50/30,854/15,866/2,275% das vezes. Cem por cento
+nominais vezes parcela assumida de desenho cruzado
+de 70% vezes parcela assumida de sítios independentes
+de 80% vezes parcela assumida de estudo atual de 75%
+lê 42% de garantia efetiva de medição.
+
+Reading: one operator repeating proves repeatability
+only; reproducibility hides until operators and sites
+change, averaging the same hands floors at their
+bias, and a gauge wider than its tolerance judges
+nothing. Consequences for the plan: crossed design,
+separate components, tolerance consumed, distinct
+categories, degrees of freedom, operator-difference
+power, resolution, attenuation, false rejection near
+limits and effective assurance, all declared.
+
+Leitura: um operador repetindo prova só
+repetibilidade; a reprodutibilidade se esconde até
+operadores e sítios mudarem, tirar média das mesmas
+mãos tem piso no viés delas e medidor mais largo que
+a tolerância nada julga. Consequências para o plano:
+desenho cruzado, componentes separados, tolerância
+consumida, categorias distintas, graus de liberdade,
+poder contra diferença entre operadores, resolução,
+atenuação, rejeição falsa perto de limites e garantia
+efetiva, tudo declarado.

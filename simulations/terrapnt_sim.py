@@ -16836,6 +16836,199 @@ def proficiency_testing_sensitivity(
     }}
 
 
+def measurement_system_sensitivity(
+    assumed_operator_sigmas: tuple[float, ...] = (
+        0.0, 0.5, 1.0, 2.0),
+    assumed_repeat_counts: tuple[int, ...] = (
+        1, 4, 16, 100),
+    assumed_operator_counts: tuple[int, ...] = (
+        1, 2, 4, 10),
+    assumed_tolerance_widths: tuple[float, ...] = (
+        20.0, 10.0, 6.0),
+    assumed_part_sigmas: tuple[float, ...] = (
+        2.0, 5.0, 10.0),
+    assumed_degrees_of_freedom: tuple[int, ...] = (
+        9, 29, 99, 299),
+    assumed_resolution_steps: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Measurement system: repeatability is not
+    reproducibility, and averaging repeats by one
+    operator does not average away the operator.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real instrument, operator or site.
+    Repeatability sigma is assumed to be 1 unit.
+    Adding an assumed operator/site sigma of
+    0/0.5/1/2 units makes total measurement sigma
+    1/1.118/1.414/2.236 units, of which
+    reproducibility is 0/20/50/80 percent of the
+    variance, so a study that never changes operator
+    or site can miss most of the spread it will meet
+    in service. A nominal 95 percent interval built
+    only on repeatability then covers only about
+    95/92.041/83.422/61.925 percent. Averaging does
+    not rescue a single operator: with assumed
+    operator sigma of 1 unit, the mean of an assumed
+    1/4/16/100 repeats by the same operator still has
+    sigma about 1.414/1.118/1.031/1.005 units against
+    a naive repeatability-only claim of
+    1/0.5/0.25/0.1, floored at the operator sigma of
+    1 unit; spreading an assumed 4 repeats each over
+    an assumed 1/2/4/10 operators instead gives about
+    1.118/0.791/0.559/0.354 units, so who repeats
+    matters more than how often. Against an assumed
+    tolerance width of 20/10/6 units, the assumed
+    6-sigma measurement spread at total sigma
+    1/1.414/2.236 units consumes 30/42.426/67.082,
+    60/84.853/134.164 and 100/141.421/223.607 percent
+    of tolerance -- above 100 percent the gauge alone
+    is wider than the tolerance it judges. Distinct
+    categories collapse the same way: with assumed
+    part sigma of 5 units, 1.41 times part over gauge
+    sigma reads about 7.05/4.985/3.153, truncated to
+    7/4/3 categories, at gauge sigma
+    1/1.414/2.236 units. The variance estimate itself
+    is uncertain: at an assumed 9/29/99/299 degrees
+    of freedom its relative standard error is about
+    47.140/26.261/14.213/8.179 percent and the sigma
+    estimate about 23.570/13.131/7.107/4.089 percent,
+    so a small study quotes a noisy gauge. Operator
+    differences are hard to prove: comparing two
+    operators with an assumed 2/5/10/30 repeats each
+    detects an assumed true difference of 1 unit at
+    the assumed 5 percent level only about
+    17.007/41.788/57.943/75.535 percent of the time.
+    Resolution adds its own variance: an assumed
+    rounding step of 0.1/0.5/1/2 units against
+    repeatability sigma of 1 unit inflates total
+    sigma to about 1.000/1.010/1.041/1.155 units and
+    is about 0.083/2.041/7.692/25 percent of the
+    variance. Measurement noise also attenuates what
+    pilots can learn: with assumed part variance of
+    25 square units, gauge variance of 1/2/5 square
+    units shrinks a regression slope to about
+    0.962/0.926/0.833 of its true value. Near a limit,
+    an item truly 0/0.5/1/2 total sigma inside the
+    limit is still measured outside about
+    50/30.854/15.866/2.275 percent of the time.
+    Effective measurement assurance multiplies down:
+    nominal 100 percent times assumed crossed-design
+    share of 70 percent times assumed independent-site
+    share of 80 percent times assumed current-study
+    share of 75 percent reads 42 percent effective.
+    No value states any real instrument or site.
+    """
+    import math as _math
+    for sigma in assumed_operator_sigmas:
+        if sigma < 0.0:
+            raise ValueError("operator sigma must be >= 0")
+    for count in assumed_repeat_counts:
+        if count <= 0:
+            raise ValueError("repeats must be > 0")
+    for count in assumed_operator_counts:
+        if count <= 0:
+            raise ValueError("operators must be > 0")
+    for width in assumed_tolerance_widths:
+        if width <= 0.0:
+            raise ValueError("tolerance width must be > 0")
+    for sigma in assumed_part_sigmas:
+        if sigma <= 0.0:
+            raise ValueError("part sigma must be > 0")
+    for df in assumed_degrees_of_freedom:
+        if df <= 0:
+            raise ValueError("degrees of freedom must be > 0")
+    for step in assumed_resolution_steps:
+        if step < 0.0:
+            raise ValueError("resolution step must be >= 0")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _phi(x: float) -> float:
+        return 0.5 * (1.0 + _math.erf(x / _math.sqrt(2.0)))
+
+    z95 = 1.959963984540054
+    totals = (1.0, _math.sqrt(2.0), _math.sqrt(5.0))
+    return {"measurement_system": {
+        "operator_component": {
+            f"operator_sigma_{sigma:g}": {
+                "total_sigma": round(
+                    _math.sqrt(1.0 + sigma ** 2), 6),
+                "reproducibility_variance_percent": round(
+                    100.0 * sigma ** 2 / (1.0 + sigma ** 2),
+                    6),
+                "repeatability_only_95_coverage_percent":
+                    round(100.0 * (2.0 * _phi(
+                        z95 / _math.sqrt(1.0 + sigma ** 2))
+                        - 1.0), 6)}
+            for sigma in assumed_operator_sigmas},
+        "same_operator_averaging": {
+            f"repeats_{n}": {
+                "mean_sigma": round(
+                    _math.sqrt(1.0 + 1.0 / n), 6),
+                "naive_repeatability_only_sigma": round(
+                    1.0 / _math.sqrt(n), 6)}
+            for n in assumed_repeat_counts},
+        "crossed_operator_averaging": {
+            f"operators_{k}": {
+                "mean_sigma_4_repeats_each": round(
+                    _math.sqrt(1.0 / k + 1.0 / (4 * k)), 6)}
+            for k in assumed_operator_counts},
+        "tolerance_consumed_percent": {
+            f"tolerance_width_{width:g}": {
+                f"total_sigma_{total:.3f}": round(
+                    100.0 * 6.0 * total / width, 6)
+                for total in totals}
+            for width in assumed_tolerance_widths},
+        "distinct_categories": {
+            f"part_sigma_{part:g}": {
+                f"gauge_sigma_{total:.3f}": {
+                    "ndc": round(1.41 * part / total, 6),
+                    "ndc_truncated": int(
+                        1.41 * part / total)}
+                for total in totals}
+            for part in assumed_part_sigmas},
+        "variance_estimate_uncertainty": {
+            f"df_{df}": {
+                "variance_relative_se_percent": round(
+                    100.0 * _math.sqrt(2.0 / df), 6),
+                "sigma_relative_se_percent": round(
+                    100.0 / _math.sqrt(2.0 * df), 6)}
+            for df in assumed_degrees_of_freedom},
+        "operator_difference_power_percent": {
+            f"repeats_each_{n}": round(
+                100.0 * (1.0 - (
+                    _phi(z95 * _math.sqrt(2.0 / n) - 1.0)
+                    - _phi(-z95 * _math.sqrt(2.0 / n)
+                           - 1.0))), 6)
+            for n in (2, 5, 10, 30)},
+        "resolution": {
+            f"step_{step:g}": {
+                "total_sigma": round(_math.sqrt(
+                    1.0 + step ** 2 / 12.0), 6),
+                "rounding_variance_percent": round(
+                    100.0 * (step ** 2 / 12.0)
+                    / (1.0 + step ** 2 / 12.0), 6)}
+            for step in assumed_resolution_steps},
+        "slope_attenuation": {
+            f"gauge_variance_{var:g}": round(
+                25.0 / (25.0 + var), 6)
+            for var in (1.0, 2.0, 5.0)},
+        "false_reject_near_limit_percent": {
+            f"distance_sigma_{dist:g}": round(
+                100.0 * (1.0 - _phi(dist)), 6)
+            for dist in (0.0, 0.5, 1.0, 2.0)},
+        "effective_measurement_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.70 * 0.80 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -17114,6 +17307,8 @@ def run_all() -> dict[str, object]:
             calibration_traceability_sensitivity(),
         "proficiency_testing_sensitivity":
             proficiency_testing_sensitivity(),
+        "measurement_system_sensitivity":
+            measurement_system_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

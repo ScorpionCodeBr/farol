@@ -154,6 +154,7 @@ from terrapnt_sim import (
     handover_documentation_sensitivity,
     calibration_traceability_sensitivity,
     proficiency_testing_sensitivity,
+    measurement_system_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7945,6 +7946,80 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             proficiency_testing_sensitivity(
                 assumed_biases_sigma=(-1.0,))
+
+    def test_repeatability_is_not_reproducibility(self):
+        block = measurement_system_sensitivity()[
+            "measurement_system"]
+        comp = block["operator_component"]
+        self.assertAlmostEqual(
+            comp["operator_sigma_1"]["total_sigma"],
+            1.414, places=3)
+        self.assertAlmostEqual(
+            comp["operator_sigma_1"][
+                "reproducibility_variance_percent"],
+            50.0, places=6)
+        self.assertAlmostEqual(
+            comp["operator_sigma_2"][
+                "repeatability_only_95_coverage_percent"],
+            61.925, places=3)
+        self.assertAlmostEqual(
+            comp["operator_sigma_0.5"][
+                "repeatability_only_95_coverage_percent"],
+            92.041, places=3)
+        avg = block["same_operator_averaging"]
+        self.assertAlmostEqual(
+            avg["repeats_100"]["mean_sigma"],
+            1.005, places=3)
+        self.assertAlmostEqual(
+            avg["repeats_100"][
+                "naive_repeatability_only_sigma"],
+            0.1, places=6)
+        crossed = block["crossed_operator_averaging"]
+        self.assertAlmostEqual(
+            crossed["operators_10"][
+                "mean_sigma_4_repeats_each"],
+            0.354, places=3)
+        tol = block["tolerance_consumed_percent"]
+        self.assertAlmostEqual(
+            tol["tolerance_width_10"][
+                "total_sigma_2.236"], 134.164, places=3)
+        ndc = block["distinct_categories"]
+        self.assertEqual(
+            ndc["part_sigma_5"]["gauge_sigma_1.414"][
+                "ndc_truncated"], 4)
+        var = block["variance_estimate_uncertainty"]
+        self.assertAlmostEqual(
+            var["df_9"]["sigma_relative_se_percent"],
+            23.570, places=3)
+        power = block[
+            "operator_difference_power_percent"]
+        self.assertAlmostEqual(
+            power["repeats_each_5"], 41.788, places=3)
+        self.assertAlmostEqual(
+            power["repeats_each_30"], 75.535, places=3)
+        res = block["resolution"]
+        self.assertAlmostEqual(
+            res["step_2"]["rounding_variance_percent"],
+            25.0, places=6)
+        att = block["slope_attenuation"]
+        self.assertAlmostEqual(
+            att["gauge_variance_5"], 0.833, places=3)
+        near = block["false_reject_near_limit_percent"]
+        self.assertAlmostEqual(
+            near["distance_sigma_0.5"], 30.854, places=3)
+        effective = block[
+            "effective_measurement_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            measurement_system_sensitivity(
+                assumed_repeat_counts=(0,))
+        with self.assertRaises(ValueError):
+            measurement_system_sensitivity(
+                assumed_tolerance_widths=(0.0,))
+        with self.assertRaises(ValueError):
+            measurement_system_sensitivity(
+                assumed_operator_sigmas=(-1.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
         high = delayed_orders_scenario(productivity_loss_fraction=0.50)
