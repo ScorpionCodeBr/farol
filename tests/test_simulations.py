@@ -198,6 +198,7 @@ from terrapnt_sim import (
     slice_sampling_sensitivity,
     metropolis_hastings_sensitivity,
     parallel_tempering_sensitivity,
+    simulated_annealing_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -10150,6 +10151,43 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             parallel_tempering_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_simulated_annealing_cooling_schedule(self):
+        block = simulated_annealing_sensitivity(
+        )["simulated_annealing"]
+        self.assertAlmostEqual(
+            block["by_temperature"]["t_10"]
+            ["uphill_acceptance_delta_e_1"], 0.904837, places=6)
+        self.assertAlmostEqual(
+            block["by_temperature"]["t_1"]
+            ["barrier_crossing_chance"], 0.000045, places=6)
+        self.assertAlmostEqual(
+            block["by_temperature"]["t_1"]
+            ["higher_mode_equilibrium_weight"], 0.119203, places=6)
+        self.assertAlmostEqual(
+            block["by_temperature"]["t_0.5"]
+            ["higher_mode_equilibrium_weight"], 0.017986, places=6)
+        self.assertAlmostEqual(
+            block["geometric_schedule_10_to_0.01"]["ratio_0.99"]
+            ["steps_to_cool"], 687.315865, places=6)
+        self.assertAlmostEqual(
+            block["geometric_schedule_10_to_0.01"]["ratio_0.9"]
+            ["expected_barrier_crossings"], 2.269392, places=6)
+        self.assertAlmostEqual(
+            block["geometric_schedule_10_to_0.01"]["ratio_0.5"]
+            ["chance_never_crossing_poisson"], 0.593412, places=6)
+        self.assertAlmostEqual(
+            block["logarithmic_schedule_steps_to_t_0.1"]["c_1"],
+            22025.465795, places=6)
+        self.assertAlmostEqual(
+            block["restarts_for_95_percent_success"]["p_0.1"],
+            28.433159, places=6)
+        self.assertAlmostEqual(
+            block["effective_simulated_annealing_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            simulated_annealing_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

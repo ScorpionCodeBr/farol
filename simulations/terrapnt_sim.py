@@ -25696,6 +25696,126 @@ or supplier.
 
 
 
+def simulated_annealing_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Simulated annealing: the cooling schedule is the assumption.
+Exact arithmetic on assumed premises, not a claim
+about any real lot, supplier, site, region or
+delivery. Simulated annealing accepts uphill moves
+with chance exp(-delta-E/T) while T falls, which
+installs the premises that the schedule stays hot
+long enough to cross barriers, cools slowly enough
+to settle in the lower mode, and that the final
+state, a sample at the final temperature, is read
+as an optimum. Under assumed modes 2 energy units
+apart behind an assumed barrier of 10, the uphill
+acceptance for an assumed delta-E of 1 reads about
+0.904837/0.606531/0.367879/0.135335/0.000045 at
+assumed T 10/2/1/0.5/0.1, the barrier-crossing
+chance exp(-10/T) reads about 0.367879 at T 10 and
+about 0.006738 at T 2 against about 0.000045 at
+T 1, and the equilibrium weight of the higher mode
+reads about 0.450166/0.268941/0.119203/0.017986 at
+assumed T 10/2/1/0.5 -- stopping at T 1 leaves the
+higher mode holding about 11.9203 percent of the
+equilibrium mass, so the final state is a draw,
+not a certificate. The schedule is the budget:
+cooling geometrically from assumed T 10 to 0.01
+takes about 687.315865/134.671702/65.563036/
+9.965784 steps at assumed ratio 0.99/0.95/0.9/0.5
+a step, and summing the assumed barrier-crossing
+chance over those steps reads expected crossings
+of about 22.012766/4.462561/2.269392/0.521866, so
+under a declared Poisson reading the chance of
+never crossing reads about 0/0.011533/0.103375/
+0.593412 -- the fast schedule usually freezes on
+whichever side it started. The guaranteed
+logarithmic schedule T = c/log(1+k) is no rescue
+at practical budgets: reaching assumed T 0.1
+takes about 22025.465795 steps at assumed c 1,
+about 485165194.40979 at c 2 and about
+2.6881171418161356e+43 at c 10, and the guarantee
+premise wants c at least the assumed barrier
+depth, so the provable schedule and the affordable
+schedule are different objects. Restarts trade
+depth for breadth: at assumed single-run success
+chance 0.1/0.5/0.9, reaching an assumed 95 percent
+chance of at least one success takes about
+28.433159/4.321928/1.30103 independent runs, and
+runs sharing a frozen basin are not independent.
+Inspector sensitivity of an assumed 90/50 percent
+recognises 45/25 of an assumed 50 defective units
+in scope. Effective simulated annealing control
+multiplies down: nominal 100 percent times assumed
+schedule-and-barrier evidence share of 80 percent
+times assumed final-state-and-restart documented
+share of 70 percent times assumed acted-on share
+of 75 percent reads 42 percent effective. No value
+states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import exp, log
+
+    def schedule(ratio: float) -> dict[str, float]:
+        steps = log(0.001) / log(ratio)
+        count = int(steps) + 1
+        crossings = sum(
+            exp(-10.0 / (10.0 * ratio ** k))
+            for k in range(count))
+        return {
+            "steps_to_cool": round(steps, 6),
+            "expected_barrier_crossings": round(crossings, 6),
+            "chance_never_crossing_poisson": round(
+                exp(-crossings), 6),
+        }
+
+    return {"simulated_annealing": {
+        "assumed_design": {
+            "mode_gap_energy_units": 2,
+            "barrier_energy_units": 10,
+            "move": "accept uphill exp(-delta-E/T), T falls",
+        },
+        "by_temperature": {
+            f"t_{t:g}": {
+                "uphill_acceptance_delta_e_1": round(
+                    exp(-1.0 / t), 6),
+                "barrier_crossing_chance": round(
+                    exp(-10.0 / t), 6),
+                "higher_mode_equilibrium_weight": round(
+                    1.0 / (1.0 + exp(2.0 / t)), 6),
+            }
+            for t in (10.0, 2.0, 1.0, 0.5, 0.1)
+        },
+        "geometric_schedule_10_to_0.01": {
+            f"ratio_{r:g}": schedule(r)
+            for r in (0.99, 0.95, 0.9, 0.5)
+        },
+        "logarithmic_schedule_steps_to_t_0.1": {
+            f"c_{c:g}": round(exp(c / 0.1) - 1.0, 6)
+            for c in (1.0, 2.0, 10.0)
+        },
+        "restarts_for_95_percent_success": {
+            f"p_{p:g}": round(log(0.05) / log(1.0 - p), 6)
+            for p in (0.1, 0.5, 0.9)
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_simulated_annealing_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -26062,6 +26182,8 @@ def run_all() -> dict[str, object]:
             metropolis_hastings_sensitivity(),
         "parallel_tempering_sensitivity":
             parallel_tempering_sensitivity(),
+        "simulated_annealing_sensitivity":
+            simulated_annealing_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
