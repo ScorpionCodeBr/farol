@@ -21161,6 +21161,216 @@ supplier.
     }}
 
 
+def ranked_set_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Ranked set sampling: the ranking is
+the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed quality score
+uniform on [0, 1] (mean 0.5, variance
+1/12, about 0.083333), assumed set size
+m = 3 and assumed r = 10 cycles: 90 units
+are screened by judgment ranking inside
+each set of 3, but only 30 are measured,
+one per rank per cycle. The rank means are
+0.25, 0.5 and 0.75, and the balanced
+ranked-set mean has standard error about
+0.037268 against about 0.052705 for simple
+random sampling of the same 30 measured
+units -- variance halved, relative precision
+2, bought entirely with ranking. Bigger sets
+buy more on paper: m = 2 (60 screened)
+standard error about 0.043033, relative
+precision 1.5; m = 5 (150 screened) about
+0.030429, relative precision 3; m = 10
+(300 screened) about 0.022473, relative
+precision 5.5 -- but the screening burden
+grows with m squared per cycle, and ranking
+10 units by eye is a different promise from
+ranking 3. Imperfect ranking rents the gain
+back: under an assumed concomitant model
+where the judgment rank means shrink toward
+the overall mean by an assumed ranking
+correlation rho, the variance factor against
+simple random sampling is 1 - 0.5 rho
+squared here, so rho = 0.9/0.8/0.5 reads
+variance factor about 0.595/0.680/0.875 and
+standard error about 0.040654/0.043461/
+0.049301, and rho = 0 is simple random
+sampling with extra paperwork; balanced
+ranked set sampling stays unbiased at any
+rho, so bad ranking wastes effort before it
+lies. Screening is not free: if screening
+one unit costs an assumed s of measuring
+one, the m = 3 design costs 30 + 90 s, and
+simple random sampling on the same budget
+reads standard error about 0.046225 at
+s = 0.1 (ranked set still wins), breaks
+even at s = 1/3, and wins outright at
+s = 0.5 (budget 75, standard error about
+0.033333 against 0.037268); break-even
+screening cost is s = 0.25 for m = 2 and
+s = 0.4 for m = 5. Which ranks get measured
+is a design choice with teeth: measuring
+only rank 1 reads 0.25, 50 percent low, and
+only rank 3 reads 0.75; median-only ranked
+set sampling (30 sets of 3, only the median
+measured) reads standard error about
+0.040825, worse than balanced; extremes-only
+(alternating ranks 1 and 3) reads about
+0.035355 here, better than balanced, but
+only because the assumed distribution is
+symmetric -- under an assumed exponential
+score the extremes average about 1.083
+against a true mean of 1, an 8.333 percent
+bias. Distribution shape sets the ceiling:
+perfect-ranking variance factor about 0.5
+for the assumed uniform, about 0.523 for an
+assumed normal score, about 0.611 for an
+assumed exponential score. Ties dissolve
+ranking: with an assumed three-level score
+in equal thirds, about 11.111 percent of
+sets of 3 are all tied and the judgment rank
+inside them is arbitrary. A target standard
+error of an assumed 0.02 needs about 34.722
+cycles (35 whole cycles, 105 measured, 315
+screened) against about 208.333 simple
+random units (209 whole). Imperfect
+classification scales the reading down
+together: inspector sensitivity of an
+assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope.
+Effective ranked-set control multiplies
+down: nominal 100 percent times assumed
+ranking-evidence share of 80 percent times
+assumed set-formation-and-ranking-protocol
+documented share of 70 percent times
+assumed acted-on share of 75 percent reads
+42 percent effective. No value states any
+real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, sqrt
+
+    sigma2 = 1.0 / 12.0
+    measured = 30
+
+    def _design(m: int, r: int) -> dict[str, float]:
+        rank_means = [i / (m + 1.0)
+                      for i in range(1, m + 1)]
+        dev2 = sum((x - 0.5) ** 2 for x in rank_means)
+        ratio = dev2 / (m * sigma2)
+        var_rss = sigma2 / (m * r) * (1.0 - ratio)
+        screened = m * m * r
+        breakeven_s = (sigma2 / var_rss - m * r) / screened
+        return {
+            "set_size": m,
+            "cycles": r,
+            "measured_units": m * r,
+            "screened_units": screened,
+            "variance_factor_vs_srs": round(1.0 - ratio, 6),
+            "relative_precision": round(1.0 / (1.0 - ratio), 6),
+            "standard_error": round(sqrt(var_rss), 6),
+            "breakeven_screening_cost_share": round(
+                breakeven_s, 6),
+        }
+
+    var_srs = sigma2 / measured
+    var_rss = sigma2 / measured * 0.5
+    median_var = (2.0 * 2.0 / (16.0 * 5.0)) / measured
+    extremes_var = (15.0 * 0.0375 + 15.0 * 0.0375) / 900.0
+    exp_means = [1.0 / 3.0, 5.0 / 6.0, 11.0 / 6.0]
+    exp_ratio = sum((x - 1.0) ** 2 for x in exp_means) / 3.0
+    normal_dev2 = 2.0 * 0.846284 ** 2
+
+    return {"ranked_set_sampling": {
+        "assumed_design": {
+            "score_distribution": "uniform_0_1",
+            "mean": 0.5,
+            "variance": round(sigma2, 6),
+            "set_size": 3,
+            "cycles": 10,
+            "measured_units": measured,
+            "screened_units": 90,
+            "rank_means": [0.25, 0.5, 0.75],
+        },
+        "balanced_m3_r10": {
+            "variance": round(var_rss, 6),
+            "standard_error": round(sqrt(var_rss), 6),
+            "variance_factor_vs_srs": 0.5,
+            "relative_precision": 2.0,
+        },
+        "simple_random_sampling_30": {
+            "variance": round(var_srs, 6),
+            "standard_error": round(sqrt(var_srs), 6),
+        },
+        "set_size_sensitivity_at_30_measured": {
+            f"m_{m}": _design(m, measured // m)
+            for m in (2, 3, 5, 10)},
+        "imperfect_ranking": {
+            f"rho_{rho:g}": {
+                "variance_factor_vs_srs": round(
+                    1.0 - 0.5 * rho ** 2, 6),
+                "standard_error": round(
+                    sqrt(var_srs * (1.0 - 0.5 * rho ** 2)), 6),
+            }
+            for rho in (1.0, 0.9, 0.8, 0.5, 0.0)},
+        "screening_cost": {
+            f"s_{s:g}": {
+                "total_cost_in_measured_units": round(
+                    30.0 + 90.0 * s, 6),
+                "srs_standard_error_same_budget": round(
+                    sqrt(sigma2 / (30.0 + 90.0 * s)), 6),
+            }
+            for s in (0.0, 0.1, 0.25, 0.5, 1.0)},
+        "breakeven_screening_cost_share_m3": round(1.0 / 3.0, 6),
+        "unbalanced_rank_readings": {
+            "rank_1_only": 0.25,
+            "rank_3_only": 0.75,
+            "median_only_standard_error": round(
+                sqrt(median_var), 6),
+            "extremes_only_standard_error": round(
+                sqrt(extremes_var), 6),
+            "extremes_only_exponential_mean": round(
+                (exp_means[0] + exp_means[2]) / 2.0, 6),
+            "extremes_only_exponential_bias_percent": round(
+                ((exp_means[0] + exp_means[2]) / 2.0 - 1.0)
+                * 100.0, 6),
+        },
+        "distribution_shape_variance_factor_m3": {
+            "uniform": 0.5,
+            "normal_assumed_order_means": round(
+                1.0 - normal_dev2 / 3.0, 6),
+            "exponential": round(1.0 - exp_ratio, 6),
+        },
+        "all_tied_set_probability_percent": round(
+            3.0 * (1.0 / 3.0) ** 3 * 100.0, 6),
+        "target_standard_error_0_02": {
+            "ranked_set_cycles_exact": round(
+                sigma2 * 0.5 / (3.0 * 0.02 ** 2), 6),
+            "ranked_set_cycles_whole": ceil(
+                sigma2 * 0.5 / (3.0 * 0.02 ** 2)),
+            "srs_units_exact": round(sigma2 / 0.02 ** 2, 6),
+            "srs_units_whole": ceil(sigma2 / 0.02 ** 2),
+        },
+        "inspector_sensitivity_recognised_of_50": {
+            f"sensitivity_{sens:g}": round(50.0 * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_ranked_set_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -21481,6 +21691,8 @@ def run_all() -> dict[str, object]:
             snowball_rds_sensitivity(),
         "adaptive_cluster_sampling_sensitivity":
             adaptive_cluster_sampling_sensitivity(),
+        "ranked_set_sampling_sensitivity":
+            ranked_set_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

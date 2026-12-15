@@ -11882,3 +11882,148 @@ do truncamento, disparos falsos, amostra final
 esperada contra amostragem aleatória simples, leituras
 ingênua contra baseadas no desenho, sensibilidade do
 inspetor e controle efetivo, tudo declarado.
+
+## Ranked set sampling: the ranking is the assumption / Amostragem por conjuntos ordenados: a ordenação é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | True mean / Média verdadeira |
+|---|---:|---:|
+| Balanced ranked set m = 3, r = 10, 30 measured / Conjuntos ordenados balanceados m = 3, r = 10, 30 medidas | standard error about 0.037268 / erro-padrão de cerca de 0,037268 | 0.5 / 0,5 |
+| Simple random sampling of 30 / Amostragem aleatória simples de 30 | standard error about 0.052705 / erro-padrão de cerca de 0,052705 | 0.5 / 0,5 |
+| Ranked set m = 5, 150 screened / Conjuntos ordenados m = 5, 150 triadas | standard error about 0.030429 / erro-padrão de cerca de 0,030429 | 0.5 / 0,5 |
+| Imperfect ranking rho = 0.5 / Ordenação imperfeita rho = 0,5 | standard error about 0.049301 / erro-padrão de cerca de 0,049301 | 0.5 / 0,5 |
+| Screening cost s = 0.5, same budget / Custo de triagem s = 0,5, mesmo orçamento | simple random standard error about 0.033333 beats ranked set / erro-padrão aleatório simples de cerca de 0,033333 vence conjuntos ordenados | 0.5 / 0,5 |
+| Only rank 1 measured / Só o posto 1 medido | reads 0.25 / lê 0,25 | 0.5 / 0,5 |
+| Extremes-only, assumed exponential / Só extremos, exponencial assumido | reads about 1.083 / lê cerca de 1,083 | 1 / 1 |
+
+    Ranked set sampling: the ranking is
+    the assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed quality score
+    uniform on [0, 1] (mean 0.5, variance
+    1/12, about 0.083333), assumed set size
+    m = 3 and assumed r = 10 cycles: 90 units
+    are screened by judgment ranking inside
+    each set of 3, but only 30 are measured,
+    one per rank per cycle. The rank means are
+    0.25, 0.5 and 0.75, and the balanced
+    ranked-set mean has standard error about
+    0.037268 against about 0.052705 for simple
+    random sampling of the same 30 measured
+    units -- variance halved, relative precision
+    2, bought entirely with ranking. Bigger sets
+    buy more on paper: m = 2 (60 screened)
+    standard error about 0.043033, relative
+    precision 1.5; m = 5 (150 screened) about
+    0.030429, relative precision 3; m = 10
+    (300 screened) about 0.022473, relative
+    precision 5.5 -- but the screening burden
+    grows with m squared per cycle, and ranking
+    10 units by eye is a different promise from
+    ranking 3. Imperfect ranking rents the gain
+    back: under an assumed concomitant model
+    where the judgment rank means shrink toward
+    the overall mean by an assumed ranking
+    correlation rho, the variance factor against
+    simple random sampling is 1 - 0.5 rho
+    squared here, so rho = 0.9/0.8/0.5 reads
+    variance factor about 0.595/0.680/0.875 and
+    standard error about 0.040654/0.043461/
+    0.049301, and rho = 0 is simple random
+    sampling with extra paperwork; balanced
+    ranked set sampling stays unbiased at any
+    rho, so bad ranking wastes effort before it
+    lies. Screening is not free: if screening
+    one unit costs an assumed s of measuring
+    one, the m = 3 design costs 30 + 90 s, and
+    simple random sampling on the same budget
+    reads standard error about 0.046225 at
+    s = 0.1 (ranked set still wins), breaks
+    even at s = 1/3, and wins outright at
+    s = 0.5 (budget 75, standard error about
+    0.033333 against 0.037268); break-even
+    screening cost is s = 0.25 for m = 2 and
+    s = 0.4 for m = 5. Which ranks get measured
+    is a design choice with teeth: measuring
+    only rank 1 reads 0.25, 50 percent low, and
+    only rank 3 reads 0.75; median-only ranked
+    set sampling (30 sets of 3, only the median
+    measured) reads standard error about
+    0.040825, worse than balanced; extremes-only
+    (alternating ranks 1 and 3) reads about
+    0.035355 here, better than balanced, but
+    only because the assumed distribution is
+    symmetric -- under an assumed exponential
+    score the extremes average about 1.083
+    against a true mean of 1, an 8.333 percent
+    bias. Distribution shape sets the ceiling:
+    perfect-ranking variance factor about 0.5
+    for the assumed uniform, about 0.523 for an
+    assumed normal score, about 0.611 for an
+    assumed exponential score. Ties dissolve
+    ranking: with an assumed three-level score
+    in equal thirds, about 11.111 percent of
+    sets of 3 are all tied and the judgment rank
+    inside them is arbitrary. A target standard
+    error of an assumed 0.02 needs about 34.722
+    cycles (35 whole cycles, 105 measured, 315
+    screened) against about 208.333 simple
+    random units (209 whole). Imperfect
+    classification scales the reading down
+    together: inspector sensitivity of an
+    assumed 90/50 percent recognises 45/25 of
+    an assumed 50 defective units in scope.
+    Effective ranked-set control multiplies
+    down: nominal 100 percent times assumed
+    ranking-evidence share of 80 percent times
+    assumed set-formation-and-ranking-protocol
+    documented share of 70 percent times
+    assumed acted-on share of 75 percent reads
+    42 percent effective. No value states any
+    real lot or supplier.
+
+
+Reading: ranked set sampling buys precision with
+judgment instead of measurement -- variance halved here
+at the same 30 measured units -- but the gain is rented
+from ranking quality, set size and cheap screening:
+imperfect ranking shrinks it toward simple random
+sampling, screening cost past an assumed third of
+measurement cost makes plain random sampling on the
+same budget better, bigger sets multiply the screening
+burden with m squared, and unbalanced rank choices
+reopen bias the balanced design never had. Consequences
+for the plan: ranking evidence and correlation, set size
+and cycles, set formation, ranker and proxy, tie
+handling, ranks measured, screening against measurement
+cost, measured against screened units, imperfect-ranking
+and same-budget readings, inspector sensitivity and
+effective control, all declared.
+
+Leitura: a amostragem por conjuntos ordenados compra
+precisão com julgamento em vez de medição — variância
+pela metade aqui com as mesmas 30 unidades medidas — mas
+o ganho é alugado da qualidade da ordenação, do tamanho
+do conjunto e da triagem barata: ordenação imperfeita o
+encolhe rumo à amostragem aleatória simples, custo de
+triagem acima de um terço assumido do custo de medição
+torna a amostragem aleatória simples com o mesmo
+orçamento melhor, conjuntos maiores multiplicam o ônus
+da triagem com m ao quadrado e escolhas de postos
+desbalanceadas reabrem viés que o desenho balanceado
+nunca teve. Consequências para o plano: evidência e
+correlação da ordenação, tamanho do conjunto e ciclos,
+formação dos conjuntos, quem ordena e o proxy,
+tratamento de empates, postos medidos, custo de triagem
+contra medição, unidades medidas contra triadas,
+leituras com ordenação imperfeita e com o mesmo
+orçamento, sensibilidade do inspetor e controle efetivo,
+tudo declarado.

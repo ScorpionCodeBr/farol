@@ -175,6 +175,7 @@ from terrapnt_sim import (
     capture_recapture_sensitivity,
     snowball_rds_sensitivity,
     adaptive_cluster_sampling_sensitivity,
+    ranked_set_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9136,6 +9137,58 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             adaptive_cluster_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_ranked_set_sampling_ranking_is_assumption(self):
+        block = ranked_set_sampling_sensitivity()[
+            "ranked_set_sampling"]
+        self.assertAlmostEqual(
+            block["balanced_m3_r10"]["standard_error"],
+            0.037268, places=6)
+        self.assertAlmostEqual(
+            block["simple_random_sampling_30"][
+                "standard_error"],
+            0.052705, places=6)
+        sizes = block["set_size_sensitivity_at_30_measured"]
+        self.assertAlmostEqual(
+            sizes["m_5"]["standard_error"], 0.030429, places=6)
+        self.assertAlmostEqual(
+            sizes["m_10"]["relative_precision"], 5.5, places=6)
+        self.assertEqual(sizes["m_10"]["screened_units"], 300)
+        rho = block["imperfect_ranking"]
+        self.assertAlmostEqual(
+            rho["rho_0.8"]["variance_factor_vs_srs"],
+            0.68, places=6)
+        self.assertAlmostEqual(
+            rho["rho_0"]["standard_error"], 0.052705, places=6)
+        cost = block["screening_cost"]
+        self.assertLess(
+            cost["s_0.5"]["srs_standard_error_same_budget"],
+            block["balanced_m3_r10"]["standard_error"])
+        self.assertAlmostEqual(
+            block["breakeven_screening_cost_share_m3"],
+            1.0 / 3.0, places=6)
+        unb = block["unbalanced_rank_readings"]
+        self.assertAlmostEqual(unb["rank_1_only"], 0.25, places=6)
+        self.assertGreater(
+            unb["median_only_standard_error"],
+            block["balanced_m3_r10"]["standard_error"])
+        self.assertAlmostEqual(
+            unb["extremes_only_exponential_bias_percent"],
+            8.333333, places=6)
+        self.assertAlmostEqual(
+            block["all_tied_set_probability_percent"],
+            11.111111, places=6)
+        self.assertEqual(
+            block["target_standard_error_0_02"][
+                "ranked_set_cycles_whole"],
+            35)
+        self.assertAlmostEqual(
+            block["effective_ranked_set_control_percent"][
+                "scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            ranked_set_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
