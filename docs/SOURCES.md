@@ -38,6 +38,8 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - National Strategy for the Security of Critical Infrastructures (Ensic), guiding document under the PNSIC (Decree 10,569/2020): https://www.in.gov.br/web/dou/-/decreto-n-10.569-de-9-de-dezembro-de-2020-293251357
 - National Plan for the Security of Critical Infrastructures (Plansic): SIDSIC operation, interdependence study, priority-area responsibility table, sectoral plans and sensitive-information protection (Decree 11,200/2022): https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/decreto/d11200.htm
 
+- Equipment homologation: mandatory prerequisite, certification vs declaration models, provisional rule for new technology, free certificate and holder-borne surveillance costs (Anatel Resolution 715/2019, arts. 1, 4, 20, 21, 23, 27, 30, 32, 33, 55, 58, 61-63, 76-77): https://informacoes.anatel.gov.br/legislacao/resolucoes/2019/1350-resolucao-715
+
 ## Risks: space weather, interference, EMP, dependence
 
 - Ionospheric scintillation and position errors during the May 2024 solar storm: https://par.nsf.gov/servlets/purl/10612854
