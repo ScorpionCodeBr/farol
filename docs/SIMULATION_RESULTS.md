@@ -13668,3 +13668,112 @@ real.
 Reading: ABC accepts simulated summaries within an assumed tolerance of the observed one and reads posterior sd about 0.721449 at epsilon 0.5 against a true 0.707107, but the precision is rented from the tolerance: epsilon 2 inflates sd about 22.776553 percent, epsilon 0.01 accepts only about 564.185 of 100000 draws with mean standard error about 0.02977, 5 summaries want about 620709.199 draws for 1000 accepts, scaling the summary by 10 cuts acceptance to about 0.102066 of unscaled, and a simulator shift of 1 biases the mean to about -0.479594. Consequences for the plan: summary sufficiency and blind parameters, distance scaling, tolerance with acceptance and Monte Carlo error, summary dimension and draw budget, simulator shift, prior width, inspector sensitivity and effective control, all declared.
 
 Leitura: a ABC aceita resumos simulados dentro de uma tolerância assumida do observado e lê DP da posterior cerca de 0,721449 com épsilon 0,5 contra 0,707107 verdadeiros, mas a precisão é alugada da tolerância: épsilon 2 infla o DP cerca de 22,776553%, épsilon 0,01 aceita só cerca de 564,185 de 100000 sorteios com erro-padrão da média cerca de 0,02977, 5 resumos pedem cerca de 620709,199 sorteios para 1000 aceitos, multiplicar o resumo por 10 corta a aceitação para cerca de 0,102066 da sem escala, e deslocamento do simulador de 1 enviesa a média para cerca de -0,479594. Consequências para o plano: suficiência do resumo e parâmetros cegos, escala da distância, tolerância com aceitação e erro de Monte Carlo, dimensão do resumo e orçamento de sorteios, deslocamento do simulador, largura da priori, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Synthetic likelihood: the Gaussian approximation is the assumption / Verossimilhança sintética: a aproximação gaussiana é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Prior N(0, 1), summary N(theta, 1), observed 0 / Priori N(0, 1), resumo N(theta, 1), observado 0 | true posterior sd about 0.707107; m 10 reads sd about 0.723747 / DP verdadeiro da posterior cerca de 0,707107; m 10 lê DP cerca de 0,723747 | fitted Gaussian means likelihood / gaussiana ajustada significa verossimilhança |
+| Simulations m 1 a evaluation / Simulações m 1 por avaliação | sd about 0.816497, inflated about 15.470054 percent / DP cerca de 0,816497, inflado cerca de 15,470054% | m is an implementation detail / m é detalhe de implementação |
+| Covariance d 10, m 20 / Covariância d 10, m 20 | expected inverse covariance inflated about 2.375 times / covariância inversa esperada inflada cerca de 2,375 vezes | invertible means estimated / invertível significa estimada |
+| 10 summaries, correlation 0.5 read as independent / 10 resumos, correlação 0,5 lida como independência | reported sd about 0.301511, true about 0.595683, nominal 95 percent coverage about 67.883876 percent / DP reportado cerca de 0,301511, verdadeiro cerca de 0,595683, cobertura nominal de 95% cerca de 67,883876% | more summaries, more information / mais resumos, mais informação |
+| True summary variance 4, model keeps 1 / Variância verdadeira do resumo 4, modelo mantém 1 | true sd about 0.894427 against reported 0.707107, coverage about 87.874228 percent / DP verdadeiro cerca de 0,894427 contra 0,707107 reportados, cobertura cerca de 87,874228% | width is a detail / largura é detalhe |
+| Mixture summary, observed 3 / Resumo de mistura, observado 3 | true posterior mean about 1.317313, variance-matched Gaussian about 0.252101 / média verdadeira da posterior cerca de 1,317313, gaussiana com variância casada cerca de 0,252101 | matching variance matches the summary / casar a variância casa o resumo |
+
+    Synthetic likelihood: the Gaussian approximation
+    is the assumption.
+    Exact arithmetic on assumed premises, not a claim
+    about any real lot, supplier, site, region or
+    delivery. The assumed prior is theta normal with
+    mean 0 and standard deviation 1, the assumed
+    summary S given theta is normal with mean theta
+    and standard deviation 1, and the assumed observed
+    summary is 0, so the true posterior standard
+    deviation is about 0.707107. Synthetic likelihood
+    replaces the summary density by a Gaussian fitted
+    to simulations at each theta, which removes the
+    ABC tolerance and installs three new premises: the
+    summary really is Gaussian, its covariance is
+    estimated well enough, and the simulations behind
+    every likelihood evaluation are paid for.
+    Estimating the summary mean from an assumed m
+    simulations a evaluation adds variance 1/m to the
+    summary, so posterior standard deviation reads
+    about 0.816497/0.774597/0.738549/0.723747/0.708864
+    /0.707283 at assumed m 1/2/5/10/100/1000,
+    inflation about 15.470054/9.544512/4.446594/2.3532
+    63/0.248448/0.024984 percent -- m is a precision
+    dial, not an implementation detail, and the
+    estimated variance itself wanders with relative
+    standard deviation about
+    47.140452/14.213381/4.474374 percent at assumed m
+    10/100/1000. Covariance estimation is worse in
+    dimension: with assumed d summaries and m
+    simulations the sample covariance is singular
+    whenever d reaches m, and the expected inverse
+    covariance is inflated by (m-1)/(m-d-2), about 3
+    at assumed d 5 and m 10, about 2.375 at d 10 and m
+    20, about 1.289474 at d 10 and m 50 and about 12
+    at d 10 and m 13, so a barely invertible
+    covariance manufactures precision; regularising it
+    is another premise that must be declared, not a
+    repair. Ignored correlation is silent
+    overconfidence: assumed d summaries each with
+    variance 1 and common correlation rho, read as
+    independent, report posterior standard deviation
+    about 0.408248/0.301511/0.218218 at assumed d
+    5/10/20, while the true reading at assumed rho 0.5
+    is about 0.612372/0.595683/0.586739 and nominal 95
+    percent coverage falls to about
+    80.867406/67.883876/53.397181 percent, and at
+    assumed rho 0.9 and d 20 coverage reads about
+    46.509752 percent -- more summaries then mostly
+    recount the same information. A wrong summary
+    variance misstates width in both directions: if
+    the true summary variance is an assumed
+    0.25/0.5/2/4/9 while the Gaussian model keeps 1,
+    true posterior standard deviation reads about
+    0.447214/0.57735/0.816497/0.894427/0.948683
+    against a reported 0.707107 and nominal 95 percent
+    coverage about
+    99.805846/98.362731/91.038079/87.874228/85.595649
+    percent. Non-Gaussian summaries break location,
+    not only width: an assumed mixture summary, 90
+    percent normal variance 1 and 10 percent normal
+    variance 100, has variance 10.9, so a variance-
+    matched Gaussian reads posterior mean about
+    0.084034/0.252101/0.420168 at assumed observed
+    summary 1/3/5, while the true posterior mean reads
+    about 0.490401/1.317313/0.349938 with standard
+    deviation about 0.717085/0.892259/1.255373 -- the
+    Gaussian is timid for ordinary observations and
+    still dragged by an outlier the true model
+    discounts. The bill multiplies: an assumed 10000
+    likelihood evaluations at assumed m 10/100 cost
+    100000/1000000 simulations before any burn-in,
+    adaptation or replication, and cutting m to save
+    simulations widens or destabilises the very
+    likelihood being sampled. Imperfect classification
+    scales the reading down together: inspector
+    sensitivity of an assumed 90/50 percent recognises
+    45/25 of an assumed 50 defective units in scope.
+    Effective synthetic likelihood control multiplies
+    down: nominal 100 percent times assumed Gaussian-
+    and-covariance evidence share of 80 percent times
+    assumed simulation-budget-and-correlation
+    documented share of 70 percent times assumed
+    acted-on share of 75 percent reads 42 percent
+    effective. No value states any real lot or
+    supplier.
+
+
+Reading: synthetic likelihood fits an assumed Gaussian to simulated summaries and reads posterior sd about 0.723747 at m 10 against a true 0.707107, but the smoothness is rented from the Gaussian premise: m 1 inflates sd about 15.470054 percent, inverse covariance at d 10 and m 20 is inflated about 2.375 times, 10 summaries with correlation 0.5 read as independent drop nominal 95 percent coverage to about 67.883876 percent, and a mixture summary observed at 3 reads true mean about 1.317313 against a variance-matched Gaussian 0.252101. Consequences for the plan: Gaussian-shape evidence, m and variance-estimate wander, dimension against covariance invertibility and regularisation, summary correlation, outlier behaviour, simulation bill, inspector sensitivity and effective control, all declared.
+
+Leitura: a verossimilhança sintética ajusta uma gaussiana assumida a resumos simulados e lê DP da posterior cerca de 0,723747 com m 10 contra 0,707107 verdadeiros, mas a suavidade é alugada da premissa gaussiana: m 1 infla o DP cerca de 15,470054%, a covariância inversa com d 10 e m 20 é inflada cerca de 2,375 vezes, 10 resumos com correlação 0,5 lidos como independentes derrubam a cobertura nominal de 95% para cerca de 67,883876%, e resumo de mistura observado em 3 lê média verdadeira cerca de 1,317313 contra 0,252101 da gaussiana com variância casada. Consequências para o plano: evidência de forma gaussiana, m e oscilação da estimativa de variância, dimensão contra invertibilidade da covariância e regularização, correlação dos resumos, comportamento com valores extremos, conta de simulações, sensibilidade do inspetor e controle efetivo, tudo declarado.

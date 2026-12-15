@@ -24234,6 +24234,210 @@ states any real lot or supplier.
         },
     }}
 
+def synthetic_likelihood_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Synthetic likelihood: the Gaussian approximation
+is the assumption.
+Exact arithmetic on assumed premises, not a claim
+about any real lot, supplier, site, region or
+delivery. The assumed prior is theta normal with
+mean 0 and standard deviation 1, the assumed
+summary S given theta is normal with mean theta
+and standard deviation 1, and the assumed observed
+summary is 0, so the true posterior standard
+deviation is about 0.707107. Synthetic likelihood
+replaces the summary density by a Gaussian fitted
+to simulations at each theta, which removes the
+ABC tolerance and installs three new premises: the
+summary really is Gaussian, its covariance is
+estimated well enough, and the simulations behind
+every likelihood evaluation are paid for.
+Estimating the summary mean from an assumed m
+simulations a evaluation adds variance 1/m to the
+summary, so posterior standard deviation reads
+about 0.816497/0.774597/0.738549/0.723747/0.708864
+/0.707283 at assumed m 1/2/5/10/100/1000,
+inflation about 15.470054/9.544512/4.446594/2.3532
+63/0.248448/0.024984 percent -- m is a precision
+dial, not an implementation detail, and the
+estimated variance itself wanders with relative
+standard deviation about
+47.140452/14.213381/4.474374 percent at assumed m
+10/100/1000. Covariance estimation is worse in
+dimension: with assumed d summaries and m
+simulations the sample covariance is singular
+whenever d reaches m, and the expected inverse
+covariance is inflated by (m-1)/(m-d-2), about 3
+at assumed d 5 and m 10, about 2.375 at d 10 and m
+20, about 1.289474 at d 10 and m 50 and about 12
+at d 10 and m 13, so a barely invertible
+covariance manufactures precision; regularising it
+is another premise that must be declared, not a
+repair. Ignored correlation is silent
+overconfidence: assumed d summaries each with
+variance 1 and common correlation rho, read as
+independent, report posterior standard deviation
+about 0.408248/0.301511/0.218218 at assumed d
+5/10/20, while the true reading at assumed rho 0.5
+is about 0.612372/0.595683/0.586739 and nominal 95
+percent coverage falls to about
+80.867406/67.883876/53.397181 percent, and at
+assumed rho 0.9 and d 20 coverage reads about
+46.509752 percent -- more summaries then mostly
+recount the same information. A wrong summary
+variance misstates width in both directions: if
+the true summary variance is an assumed
+0.25/0.5/2/4/9 while the Gaussian model keeps 1,
+true posterior standard deviation reads about
+0.447214/0.57735/0.816497/0.894427/0.948683
+against a reported 0.707107 and nominal 95 percent
+coverage about
+99.805846/98.362731/91.038079/87.874228/85.595649
+percent. Non-Gaussian summaries break location,
+not only width: an assumed mixture summary, 90
+percent normal variance 1 and 10 percent normal
+variance 100, has variance 10.9, so a variance-
+matched Gaussian reads posterior mean about
+0.084034/0.252101/0.420168 at assumed observed
+summary 1/3/5, while the true posterior mean reads
+about 0.490401/1.317313/0.349938 with standard
+deviation about 0.717085/0.892259/1.255373 -- the
+Gaussian is timid for ordinary observations and
+still dragged by an outlier the true model
+discounts. The bill multiplies: an assumed 10000
+likelihood evaluations at assumed m 10/100 cost
+100000/1000000 simulations before any burn-in,
+adaptation or replication, and cutting m to save
+simulations widens or destabilises the very
+likelihood being sampled. Imperfect classification
+scales the reading down together: inspector
+sensitivity of an assumed 90/50 percent recognises
+45/25 of an assumed 50 defective units in scope.
+Effective synthetic likelihood control multiplies
+down: nominal 100 percent times assumed Gaussian-
+and-covariance evidence share of 80 percent times
+assumed simulation-budget-and-correlation
+documented share of 70 percent times assumed
+acted-on share of 75 percent reads 42 percent
+effective. No value states any real lot or
+supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import exp, pi, sqrt
+    from statistics import NormalDist
+
+    nd = NormalDist()
+    true_sd = sqrt(0.5)
+
+    def coverage(reported_sd: float, actual_sd: float) -> float:
+        return round(
+            (2.0 * nd.cdf(1.96 * reported_sd / actual_sd) - 1.0)
+            * 100.0, 6)
+
+    def mixture_posterior(observed: float) -> tuple[float, float]:
+        # Simpson integration of the exact assumed mixture posterior.
+        steps = 20000
+        low, high = -15.0, 15.0
+        width = (high - low) / steps
+        total = first = second = 0.0
+        for i in range(steps + 1):
+            theta = low + i * width
+            weight = 1.0 if i in (0, steps) else (
+                4.0 if i % 2 else 2.0)
+            density = (
+                exp(-theta * theta / 2.0) / sqrt(2.0 * pi)
+                * (0.9 * exp(-(observed - theta) ** 2 / 2.0)
+                   / sqrt(2.0 * pi)
+                   + 0.1 * exp(-(observed - theta) ** 2 / 200.0)
+                   / sqrt(200.0 * pi)))
+            total += weight * density
+            first += weight * density * theta
+            second += weight * density * theta * theta
+        total *= width / 3.0
+        first *= width / 3.0
+        second *= width / 3.0
+        mean = first / total
+        return mean, sqrt(second / total - mean ** 2)
+
+    by_simulations = {}
+    for m in (1, 2, 5, 10, 20, 50, 100, 1000):
+        sd = sqrt(1.0 / (1.0 + 1.0 / (1.0 + 1.0 / m)))
+        by_simulations[f"m_{m}"] = {
+            "posterior_sd": round(sd, 6),
+            "sd_inflation_percent": round(
+                (sd / true_sd - 1.0) * 100.0, 6),
+            "variance_estimate_relative_sd_percent": (
+                round(sqrt(2.0 / (m - 1)) * 100.0, 6)
+                if m > 1 else None),
+        }
+
+    return {"synthetic_likelihood": {
+        "assumed_design": {
+            "prior": "theta ~ N(0, 1)",
+            "summary": "S | theta ~ N(theta, 1), observed 0",
+            "true_posterior_sd": round(true_sd, 6),
+        },
+        "by_simulations_per_evaluation": by_simulations,
+        "inverse_covariance_inflation": {
+            f"d_{d}_m_{m}": round((m - 1) / (m - d - 2), 6)
+            for d, m in ((5, 10), (5, 20), (10, 20), (10, 50),
+                         (20, 50), (10, 13))
+        },
+        "ignored_correlation": {
+            f"d_{d}_rho_{rho:g}": {
+                "reported_sd": round(1.0 / sqrt(1.0 + d), 6),
+                "true_sd": round(
+                    1.0 / sqrt(1.0 + d / (1.0 + (d - 1) * rho)), 6),
+                "nominal_95_coverage_percent": coverage(
+                    1.0 / sqrt(1.0 + d),
+                    1.0 / sqrt(1.0 + d / (1.0 + (d - 1) * rho))),
+            }
+            for d in (5, 10, 20) for rho in (0.2, 0.5, 0.9)
+        },
+        "wrong_summary_variance": {
+            f"variance_{variance:g}": {
+                "true_sd": round(
+                    1.0 / sqrt(1.0 + 1.0 / variance), 6),
+                "reported_sd": round(true_sd, 6),
+                "nominal_95_coverage_percent": coverage(
+                    true_sd, 1.0 / sqrt(1.0 + 1.0 / variance)),
+            }
+            for variance in (0.25, 0.5, 2.0, 4.0, 9.0)
+        },
+        "mixture_summary": {
+            f"observed_{observed:g}": {
+                "true_posterior_mean": round(
+                    mixture_posterior(observed)[0], 6),
+                "true_posterior_sd": round(
+                    mixture_posterior(observed)[1], 6),
+                "variance_matched_gaussian_mean": round(
+                    observed / (1.0 + 10.9), 6),
+                "variance_matched_gaussian_sd": round(
+                    1.0 / sqrt(1.0 + 1.0 / 10.9), 6),
+            }
+            for observed in (1.0, 3.0, 5.0)
+        },
+        "simulation_bill": {
+            "evaluations_10000_m_10": 100000,
+            "evaluations_10000_m_100": 1000000,
+            "evaluations_100000_m_100": 10000000,
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_synthetic_likelihood_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -24585,6 +24789,8 @@ def run_all() -> dict[str, object]:
             nested_sampling_sensitivity(),
         "approximate_bayesian_computation_sensitivity":
             approximate_bayesian_computation_sensitivity(),
+        "synthetic_likelihood_sensitivity":
+            synthetic_likelihood_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

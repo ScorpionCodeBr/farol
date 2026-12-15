@@ -190,6 +190,7 @@ from terrapnt_sim import (
     cross_entropy_sensitivity,
     nested_sampling_sensitivity,
     approximate_bayesian_computation_sensitivity,
+    synthetic_likelihood_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9817,6 +9818,50 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             approximate_bayesian_computation_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_synthetic_likelihood_gaussian_is_assumption(self):
+        block = synthetic_likelihood_sensitivity(
+        )["synthetic_likelihood"]
+        self.assertAlmostEqual(
+            block["assumed_design"]["true_posterior_sd"],
+            0.707107, places=6)
+        self.assertAlmostEqual(
+            block["by_simulations_per_evaluation"]["m_10"]
+            ["posterior_sd"], 0.723747, places=6)
+        self.assertAlmostEqual(
+            block["by_simulations_per_evaluation"]["m_1"]
+            ["sd_inflation_percent"], 15.470054, places=6)
+        self.assertAlmostEqual(
+            block["by_simulations_per_evaluation"]["m_100"]
+            ["variance_estimate_relative_sd_percent"],
+            14.213381, places=6)
+        self.assertAlmostEqual(
+            block["inverse_covariance_inflation"]["d_10_m_20"],
+            2.375, places=6)
+        self.assertAlmostEqual(
+            block["ignored_correlation"]["d_10_rho_0.5"]
+            ["nominal_95_coverage_percent"], 67.883876, places=6)
+        self.assertAlmostEqual(
+            block["ignored_correlation"]["d_20_rho_0.9"]
+            ["nominal_95_coverage_percent"], 46.509752, places=6)
+        self.assertAlmostEqual(
+            block["wrong_summary_variance"]["variance_4"]
+            ["nominal_95_coverage_percent"], 87.874228, places=6)
+        self.assertAlmostEqual(
+            block["mixture_summary"]["observed_3"]
+            ["true_posterior_mean"], 1.317313, places=6)
+        self.assertAlmostEqual(
+            block["mixture_summary"]["observed_5"]
+            ["variance_matched_gaussian_mean"], 0.420168, places=6)
+        self.assertEqual(
+            block["simulation_bill"]["evaluations_10000_m_100"],
+            1000000)
+        self.assertAlmostEqual(
+            block["effective_synthetic_likelihood_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            synthetic_likelihood_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
