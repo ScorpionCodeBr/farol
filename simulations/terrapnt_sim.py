@@ -17028,6 +17028,227 @@ def measurement_system_sensitivity(
             for scope in assumed_scope_shares_percent},
     }}
 
+def control_chart_sensitivity(
+    assumed_limit_sigmas: tuple[float, ...] = (
+        2.0, 2.5, 3.0, 3.5),
+    assumed_shift_sigmas: tuple[float, ...] = (
+        0.5, 1.0, 1.5, 2.0, 3.0),
+    assumed_subgroup_sizes: tuple[int, ...] = (
+        1, 4, 9, 16),
+    assumed_station_counts: tuple[int, ...] = (
+        10, 50, 100),
+    assumed_baseline_sizes: tuple[int, ...] = (
+        20, 50, 100, 300),
+    assumed_autocorrelations: tuple[float, ...] = (
+        0.3, 0.5, 0.8, 0.9),
+    assumed_ramp_rates: tuple[float, ...] = (
+        0.05, 0.1, 0.25),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Control chart: in control is not in tolerance,
+    and a quiet chart is not a healthy station.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real station or residual. An assumed
+    3-sigma individuals chart false-alarms about
+    0.270 percent of points, an average run length in
+    control of about 370.4 points; assumed limits of
+    2/2.5/3.5 sigma false-alarm about
+    4.550/1.242/0.047 percent, run lengths about
+    22.0/80.5/2149.3, so limit width trades false
+    alarms against detection, never both free. The
+    same chart is nearly blind to small shifts: an
+    assumed sustained shift of 0.5/1/1.5/2/3 sigma is
+    caught per point only about
+    0.644/2.278/6.681/15.866/50 percent of the time,
+    expected detection after about
+    155.22/43.89/14.97/6.30/2 points, and within an
+    assumed 24 points only about
+    14.368/42.483/80.977/98.417/100 percent -- a day
+    of hourly quiet clears almost nothing. Subgroup
+    means help only by spending samples: assumed
+    subgroups of 1/4/9/16 catch an assumed 1-sigma
+    shift about 2.278/15.866/50/84.134 percent per
+    subgroup. At fleet scale false alarms are
+    routine: assumed 10/50/100 stations charted
+    hourly expect about 0.648/3.240/6.480 false
+    alarms a day, at least one on about
+    47.734/96.100/99.848 percent of days, and assumed
+    5/10/20 charts per station raise the any-chart
+    false-alarm rate per point to about
+    1.343/2.667/5.263 percent. Extra run rules each
+    add their own per-window false rate -- 8 points
+    one side about 0.781 percent, 2 of 3 beyond
+    2 sigma one side about 0.306 percent, 4 of 5
+    beyond 1 sigma one side about 0.553 percent --
+    and overlapping windows make the union larger
+    than the 3-sigma rate alone, never the naive sum.
+    Estimated limits move the chart: if the baseline
+    sigma estimate is an assumed 0.8/0.9/1.1/1.2
+    times the true sigma, the false-alarm rate reads
+    about 1.640/0.693/0.097/0.032 percent, run length
+    about 61.0/144.2/1034.3/3142.5; an assumed
+    baseline of 20/50/100/300 points underestimates
+    sigma by more than an assumed 10 percent about
+    26.880/16.110/7.970/0.723 percent of the time, so
+    a short baseline manufactures either alarm floods
+    or blindness. Charting means of consecutive
+    correlated samples as if independent inflates
+    the mean's variance by about (1+rho)/(1-rho):
+    assumed autocorrelation 0.3/0.5/0.8/0.9 makes
+    the false-alarm rate about
+    2.771/8.326/31.731/49.130 percent instead of
+    0.270. Slow drift hides longest: an assumed ramp
+    of 0.05/0.1/0.25 sigma per point is detected
+    after an expected about 30.45/18.43/9.31 points,
+    by which time the shift already reads about
+    1.523/1.843/2.328 sigma. In control is not in
+    tolerance: a centred process whose tolerance
+    half-width is an assumed 2/3/4/6 sigma still
+    puts about 4.550/0.270/0.006/0.000 percent of
+    output outside tolerance (centred capability
+    about 0.667/1/1.333/2), and control limits say
+    nothing about that share. Effective monitoring
+    multiplies down: nominal 100 percent times
+    assumed charted-station share of 85 percent
+    times assumed adequate-baseline share of
+    80 percent times assumed acted-on-alarm share of
+    75 percent reads 51 percent effective. No value
+    states any real station, residual or network.
+    """
+    import math as _math
+    for limit in assumed_limit_sigmas:
+        if limit <= 0.0:
+            raise ValueError("limit sigma must be > 0")
+    for shift in assumed_shift_sigmas:
+        if shift < 0.0:
+            raise ValueError("shift sigma must be >= 0")
+    for size in assumed_subgroup_sizes:
+        if size <= 0:
+            raise ValueError("subgroup size must be > 0")
+    for count in assumed_station_counts:
+        if count <= 0:
+            raise ValueError("stations must be > 0")
+    for size in assumed_baseline_sizes:
+        if size <= 1:
+            raise ValueError("baseline size must be > 1")
+    for rho in assumed_autocorrelations:
+        if not -1.0 < rho < 1.0:
+            raise ValueError("autocorrelation in (-1, 1)")
+    for rate in assumed_ramp_rates:
+        if rate <= 0.0:
+            raise ValueError("ramp rate must be > 0")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _phi(x: float) -> float:
+        return 0.5 * (1.0 + _math.erf(x / _math.sqrt(2.0)))
+
+    def _detect(shift: float, limit: float = 3.0) -> float:
+        return (1.0 - _phi(limit - shift)
+                + _phi(-limit - shift))
+
+    false_alarm = _detect(0.0)
+    ramps = {}
+    for rate in assumed_ramp_rates:
+        survival = 1.0
+        expected = 0.0
+        point = 0
+        while survival > 1e-12 and point < 100000:
+            point += 1
+            expected += survival
+            survival *= 1.0 - _detect(rate * point)
+        ramps[f"ramp_sigma_per_point_{rate:g}"] = {
+            "expected_points_to_detect": round(expected, 6),
+            "shift_sigma_at_expected_detection": round(
+                rate * expected, 6)}
+    return {"control_chart": {
+        "limit_width": {
+            f"limit_sigma_{limit:g}": {
+                "false_alarm_percent": round(
+                    100.0 * _detect(0.0, limit), 6),
+                "arl_in_control_points": round(
+                    1.0 / _detect(0.0, limit), 6)}
+            for limit in assumed_limit_sigmas},
+        "shift_detection": {
+            f"shift_sigma_{shift:g}": {
+                "detect_per_point_percent": round(
+                    100.0 * _detect(shift), 6),
+                "expected_points_to_detect": round(
+                    1.0 / _detect(shift), 6),
+                "detect_within_24_points_percent": round(
+                    100.0 * (1.0 - (1.0 - _detect(shift))
+                             ** 24), 6)}
+            for shift in assumed_shift_sigmas},
+        "subgroup_mean_detection_percent": {
+            f"subgroup_{size}": {
+                f"shift_sigma_{shift:g}": round(
+                    100.0 * _detect(
+                        shift * _math.sqrt(size)), 6)
+                for shift in (0.5, 1.0, 2.0)}
+            for size in assumed_subgroup_sizes},
+        "fleet_false_alarms_hourly": {
+            f"stations_{count}": {
+                "expected_per_day": round(
+                    count * 24 * false_alarm, 6),
+                "at_least_one_per_day_percent": round(
+                    100.0 * (1.0 - (1.0 - false_alarm)
+                             ** (count * 24)), 6)}
+            for count in assumed_station_counts},
+        "charts_per_station_any_false_alarm_percent": {
+            f"charts_{charts}": round(
+                100.0 * (1.0 - (1.0 - false_alarm)
+                         ** charts), 6)
+            for charts in (5, 10, 20)},
+        "run_rule_per_window_false_percent": {
+            "eight_one_side": round(
+                100.0 * 2.0 * 0.5 ** 8, 6),
+            "two_of_three_beyond_2sigma_one_side": round(
+                100.0 * 2.0 * (
+                    3.0 * (1.0 - _phi(2.0)) ** 2
+                    * _phi(2.0)
+                    + (1.0 - _phi(2.0)) ** 3), 6),
+            "four_of_five_beyond_1sigma_one_side": round(
+                100.0 * 2.0 * (
+                    5.0 * (1.0 - _phi(1.0)) ** 4
+                    * _phi(1.0)
+                    + (1.0 - _phi(1.0)) ** 5), 6)},
+        "estimated_sigma_ratio": {
+            f"ratio_{ratio:g}": {
+                "false_alarm_percent": round(
+                    100.0 * _detect(0.0, 3.0 * ratio), 6),
+                "arl_in_control_points": round(
+                    1.0 / _detect(0.0, 3.0 * ratio), 6)}
+            for ratio in (0.8, 0.9, 1.1, 1.2)},
+        "baseline_underestimates_sigma_by_over_10_percent": {
+            f"baseline_{size}": round(
+                100.0 * _phi(
+                    -0.1 * _math.sqrt(2.0 * (size - 1))), 6)
+            for size in assumed_baseline_sizes},
+        "correlated_mean_false_alarm_percent": {
+            f"autocorrelation_{rho:g}": round(
+                100.0 * _detect(
+                    0.0, 3.0 / _math.sqrt(
+                        (1.0 + rho) / (1.0 - rho))), 6)
+            for rho in assumed_autocorrelations},
+        "ramp_drift": ramps,
+        "tolerance_capability": {
+            f"half_width_sigma_{width:g}": {
+                "outside_tolerance_percent": round(
+                    100.0 * _detect(0.0, width), 6),
+                "centred_capability": round(
+                    width / 3.0, 6)}
+            for width in (2.0, 3.0, 4.0, 6.0)},
+        "effective_monitoring_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.85 * 0.80 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -17309,6 +17530,8 @@ def run_all() -> dict[str, object]:
             proficiency_testing_sensitivity(),
         "measurement_system_sensitivity":
             measurement_system_sensitivity(),
+        "control_chart_sensitivity":
+            control_chart_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

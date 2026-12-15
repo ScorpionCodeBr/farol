@@ -9167,3 +9167,139 @@ consumida, categorias distintas, graus de liberdade,
 poder contra diferença entre operadores, resolução,
 atenuação, rejeição falsa perto de limites e garantia
 efetiva, tudo declarado.
+
+## Control chart: in control is not in tolerance / Carta de controle: em controle não é dentro da tolerância
+
+Exact arithmetic on assumed premises, not a claim
+about any real station, residual or network.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre estação, resíduo ou rede real.
+
+| Assumed shift / Deslocamento assumido | Detect per point / Detecção por ponto | Expected points to detect / Pontos esperados até detectar | Detect within 24 points / Detecção em 24 pontos |
+|---:|---:|---:|---:|
+| 0.5 sigma | 0.644% | 155.22 | 14.368% |
+| 1 sigma | 2.278% | 43.89 | 42.483% |
+| 1.5 sigma | 6.681% | 14.97 | 80.977% |
+| 2 sigma | 15.866% | 6.30 | 98.417% |
+| 3 sigma | 50% | 2 | 100% |
+
+An assumed 3-sigma individuals chart false-alarms about
+0.270 percent of points, an in-control run length of
+about 370.4 points; assumed limits of 2/2.5/3.5 sigma
+false-alarm about 4.550/1.242/0.047 percent with run
+lengths about 22.0/80.5/2149.3. An assumed sustained
+shift of 0.5/1/1.5/2/3 sigma is caught per point only
+about 0.644/2.278/6.681/15.866/50 percent of the time,
+expected detection after about
+155.22/43.89/14.97/6.30/2 points, and within an assumed
+24 points only about 14.368/42.483/80.977/98.417/100
+percent. Assumed subgroups of 1/4/9/16 catch an assumed
+1-sigma shift about 2.278/15.866/50/84.134 percent per
+subgroup. Assumed 10/50/100 stations charted hourly
+expect about 0.648/3.240/6.480 false alarms a day, at
+least one on about 47.734/96.100/99.848 percent of
+days, and assumed 5/10/20 charts per station raise the
+any-chart false-alarm rate per point to about
+1.343/2.667/5.263 percent. Run rules add per-window
+false rates of about 0.781 percent (8 points one side),
+0.306 percent (2 of 3 beyond 2 sigma one side) and
+0.553 percent (4 of 5 beyond 1 sigma one side), with
+overlapping windows making the union larger than the
+3-sigma rate alone. A baseline sigma estimate at an
+assumed 0.8/0.9/1.1/1.2 times the true sigma reads
+false alarms of about 1.640/0.693/0.097/0.032 percent;
+an assumed baseline of 20/50/100/300 points
+underestimates sigma by more than an assumed 10 percent
+about 26.880/16.110/7.970/0.723 percent of the time.
+Charting means of consecutive correlated samples as if
+independent, at assumed autocorrelation of
+0.3/0.5/0.8/0.9, makes the false-alarm rate about
+2.771/8.326/31.731/49.130 percent instead of 0.270. An
+assumed ramp of 0.05/0.1/0.25 sigma per point is
+detected after an expected about 30.45/18.43/9.31
+points, at a shift already reading about
+1.523/1.843/2.328 sigma. A centred process with assumed
+tolerance half-width of 2/3/4/6 sigma still puts about
+4.550/0.270/0.006/0.000 percent outside tolerance,
+centred capability about 0.667/1/1.333/2. Nominal 100
+percent times assumed charted-station share of 85
+percent times assumed adequate-baseline share of 80
+percent times assumed acted-on-alarm share of 75
+percent reads 51 percent effective monitoring.
+
+Carta de indivíduos assumida de 3 sigma dá alarme falso
+em cerca de 0,270% dos pontos, comprimento de corrida
+em controle de cerca de 370,4 pontos; limites assumidos
+de 2/2,5/3,5 sigma dão alarme falso de cerca de
+4,550/1,242/0,047% com comprimentos de corrida de cerca
+de 22,0/80,5/2149,3. Deslocamento sustentado assumido
+de 0,5/1/1,5/2/3 sigma só é pego por ponto cerca de
+0,644/2,278/6,681/15,866/50% das vezes, detecção
+esperada após cerca de 155,22/43,89/14,97/6,30/2
+pontos, e dentro de 24 pontos assumidos só cerca de
+14,368/42,483/80,977/98,417/100%. Subgrupos assumidos
+de 1/4/9/16 pegam deslocamento assumido de 1 sigma
+cerca de 2,278/15,866/50/84,134% por subgrupo.
+10/50/100 estações assumidas cartadas de hora em hora
+esperam cerca de 0,648/3,240/6,480 alarmes falsos por
+dia, pelo menos um em cerca de 47,734/96,100/99,848%
+dos dias, e 5/10/20 cartas assumidas por estação elevam
+a taxa de alarme falso de qualquer carta por ponto a
+cerca de 1,343/2,667/5,263%. Regras de sequência somam
+taxas falsas por janela de cerca de 0,781% (8 pontos de
+um lado), 0,306% (2 de 3 além de 2 sigma de um lado) e
+0,553% (4 de 5 além de 1 sigma de um lado), com janelas
+sobrepostas fazendo a união maior que a taxa de 3 sigma
+sozinha. Estimativa de sigma da linha de base a
+0,8/0,9/1,1/1,2 vezes assumidas o sigma verdadeiro lê
+alarme falso de cerca de 1,640/0,693/0,097/0,032%;
+linha de base assumida de 20/50/100/300 pontos
+subestima o sigma em mais de 10% assumidos cerca de
+26,880/16,110/7,970/0,723% das vezes. Cartar médias de
+amostras consecutivas correlacionadas como se
+independentes, com autocorrelação assumida de
+0,3/0,5/0,8/0,9, faz a taxa de alarme falso de cerca de
+2,771/8,326/31,731/49,130% em vez de 0,270%. Rampa
+assumida de 0,05/0,1/0,25 sigma por ponto só é
+detectada após cerca de 30,45/18,43/9,31 pontos
+esperados, com deslocamento já lendo cerca de
+1,523/1,843/2,328 sigma. Processo centrado com meia-
+largura de tolerância assumida de 2/3/4/6 sigma ainda
+põe cerca de 4,550/0,270/0,006/0,000% fora da
+tolerância, capacidade centrada de cerca de
+0,667/1/1,333/2. Cem por cento nominais vezes parcela
+assumida de estações cartadas de 85% vezes parcela
+assumida de linha de base adequada de 80% vezes parcela
+assumida de alarmes com ação de 75% lê 51% de
+monitoramento efetivo.
+
+Reading: a 3-sigma chart rarely false-alarms per
+point yet stays nearly blind to small sustained
+shifts, fleet multiplicity makes false alarms
+routine, short baselines and ignored autocorrelation
+move the limits, slow ramps are caught only after
+they have grown, and none of it says whether output
+is inside tolerance. Consequences for the plan:
+limit width with false-alarm rate and run length,
+power and delay against a stated shift, subgroup
+and interval, fleet alarm budget, run-rule rates,
+baseline size, autocorrelation handling, ramp
+delay, capability separate from control and
+effective monitoring, all declared.
+
+Leitura: carta de 3 sigma raramente dá alarme falso
+por ponto, mas fica quase cega a deslocamentos
+pequenos sustentados, a multiplicidade da frota
+torna alarme falso rotina, linhas de base curtas e
+autocorrelação ignorada movem os limites, rampas
+lentas só são pegas depois de crescerem e nada
+disso diz se a saída está dentro da tolerância.
+Consequências para o plano: largura do limite com
+taxa de alarme falso e comprimento de corrida,
+poder e atraso contra deslocamento declarado,
+subgrupo e intervalo, orçamento de alarmes da
+frota, taxas das regras de sequência, tamanho da
+linha de base, tratamento de autocorrelação, atraso
+de rampa, capacidade separada do controle e
+monitoramento efetivo, tudo declarado.

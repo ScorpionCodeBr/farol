@@ -155,6 +155,7 @@ from terrapnt_sim import (
     calibration_traceability_sensitivity,
     proficiency_testing_sensitivity,
     measurement_system_sensitivity,
+    control_chart_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8020,6 +8021,110 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             measurement_system_sensitivity(
                 assumed_operator_sigmas=(-1.0,))
+    def test_in_control_is_not_in_tolerance(self):
+        block = control_chart_sensitivity()[
+            "control_chart"]
+        limits = block["limit_width"]
+        self.assertAlmostEqual(
+            limits["limit_sigma_3"][
+                "false_alarm_percent"], 0.270, places=3)
+        self.assertAlmostEqual(
+            limits["limit_sigma_3"][
+                "arl_in_control_points"], 370.398, places=3)
+        self.assertAlmostEqual(
+            limits["limit_sigma_2"][
+                "false_alarm_percent"], 4.550, places=3)
+        shifts = block["shift_detection"]
+        self.assertAlmostEqual(
+            shifts["shift_sigma_0.5"][
+                "detect_per_point_percent"], 0.644, places=3)
+        self.assertAlmostEqual(
+            shifts["shift_sigma_1"][
+                "expected_points_to_detect"], 43.895,
+            places=3)
+        self.assertAlmostEqual(
+            shifts["shift_sigma_1"][
+                "detect_within_24_points_percent"],
+            42.483, places=3)
+        self.assertAlmostEqual(
+            shifts["shift_sigma_3"][
+                "detect_per_point_percent"], 50.0, places=6)
+        subgroups = block[
+            "subgroup_mean_detection_percent"]
+        self.assertAlmostEqual(
+            subgroups["subgroup_9"]["shift_sigma_1"],
+            50.0, places=6)
+        self.assertAlmostEqual(
+            subgroups["subgroup_16"]["shift_sigma_1"],
+            84.134, places=3)
+        fleet = block["fleet_false_alarms_hourly"]
+        self.assertAlmostEqual(
+            fleet["stations_100"]["expected_per_day"],
+            6.480, places=3)
+        self.assertAlmostEqual(
+            fleet["stations_10"][
+                "at_least_one_per_day_percent"],
+            47.734, places=3)
+        charts = block[
+            "charts_per_station_any_false_alarm_percent"]
+        self.assertAlmostEqual(
+            charts["charts_20"], 5.263, places=3)
+        rules = block[
+            "run_rule_per_window_false_percent"]
+        self.assertAlmostEqual(
+            rules["eight_one_side"], 0.781, places=3)
+        self.assertAlmostEqual(
+            rules["two_of_three_beyond_2sigma_one_side"],
+            0.306, places=3)
+        ratios = block["estimated_sigma_ratio"]
+        self.assertAlmostEqual(
+            ratios["ratio_0.8"]["false_alarm_percent"],
+            1.640, places=3)
+        self.assertAlmostEqual(
+            ratios["ratio_1.2"][
+                "arl_in_control_points"], 3142.508,
+            places=3)
+        baseline = block[
+            "baseline_underestimates_sigma_by_over_10_percent"]
+        self.assertAlmostEqual(
+            baseline["baseline_20"], 26.880, places=3)
+        self.assertAlmostEqual(
+            baseline["baseline_300"], 0.723, places=3)
+        correlated = block[
+            "correlated_mean_false_alarm_percent"]
+        self.assertAlmostEqual(
+            correlated["autocorrelation_0.8"],
+            31.731, places=3)
+        ramps = block["ramp_drift"]
+        self.assertAlmostEqual(
+            ramps["ramp_sigma_per_point_0.05"][
+                "expected_points_to_detect"], 30.452,
+            places=3)
+        self.assertAlmostEqual(
+            ramps["ramp_sigma_per_point_0.25"][
+                "shift_sigma_at_expected_detection"],
+            2.328, places=3)
+        capability = block["tolerance_capability"]
+        self.assertAlmostEqual(
+            capability["half_width_sigma_2"][
+                "outside_tolerance_percent"], 4.550,
+            places=3)
+        self.assertAlmostEqual(
+            capability["half_width_sigma_4"][
+                "centred_capability"], 1.333, places=3)
+        effective = block[
+            "effective_monitoring_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 51.0, places=6)
+        with self.assertRaises(ValueError):
+            control_chart_sensitivity(
+                assumed_limit_sigmas=(0.0,))
+        with self.assertRaises(ValueError):
+            control_chart_sensitivity(
+                assumed_baseline_sizes=(1,))
+        with self.assertRaises(ValueError):
+            control_chart_sensitivity(
+                assumed_autocorrelations=(1.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
         high = delayed_orders_scenario(productivity_loss_fraction=0.50)
