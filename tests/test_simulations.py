@@ -66,6 +66,7 @@ from farol_sim import (
     eloran_emission_time_sync_sensitivity,
     eloran_pulse_group_budget_sensitivity,
     eloran_station_identification_sensitivity,
+    eloran_notch_interference_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3534,6 +3535,63 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_station_identification_sensitivity(
                 assumed_code_lengths=(0,))
+
+    def test_eloran_notch_buys_depth_with_bandwidth(self):
+        result = eloran_notch_interference_sensitivity()
+        widths = {r["assumed_notch_width_hz"]: r
+                  for r in result["width_rows"]}
+        # Assumed flat spectrum over an assumed 20,000 Hz band: a
+        # 1,000 Hz notch removes 5% of signal energy, loss about
+        # 0.2228 dB, sigma about 1.026, averaging time about
+        # 1.0526; a 5,000 Hz notch removes 25%, sigma about 1.1547.
+        self.assertAlmostEqual(
+            widths[1000.0]["removed_fraction_percent"], 5.0, places=4)
+        self.assertAlmostEqual(
+            widths[1000.0]["signal_loss_db"], 0.2228, places=4)
+        self.assertAlmostEqual(
+            widths[1000.0]["sigma_multiplier"], 1.026, places=4)
+        self.assertAlmostEqual(
+            widths[5000.0]["sigma_multiplier"], 1.1547, places=4)
+        self.assertAlmostEqual(
+            widths[5000.0]["averaging_time_multiplier"], 1.3333,
+            places=4)
+        rows = {r["assumed_interference_to_noise_db"]: r
+                for r in result["interference_rows"]}
+        # Assumed interferer 30 dB over noise multiplies sigma by
+        # about 31.6386 unfiltered; an assumed 20 dB notch still
+        # leaves about 3.3166, and reaching the assumed residual
+        # target of -10 dB (sigma about 1.0488) needs 40 dB depth.
+        self.assertAlmostEqual(
+            rows[30.0]["sigma_multiplier_without_notch"], 31.6386,
+            places=4)
+        self.assertAlmostEqual(
+            rows[30.0]["sigma_multiplier_by_depth_db"]["20.0"],
+            3.3166, places=4)
+        self.assertAlmostEqual(
+            rows[30.0]["required_depth_db_for_target"], 40.0,
+            places=4)
+        self.assertAlmostEqual(
+            result["sigma_multiplier_at_residual_target"], 1.0488,
+            places=4)
+        # Eight assumed 1,000 Hz notches remove 40% of the assumed
+        # band: sigma about 1.291, averaging time about 1.6667.
+        counts = {r["assumed_notch_count"]: r
+                  for r in result["count_rows"]}
+        self.assertAlmostEqual(
+            counts[8]["removed_fraction_percent"], 40.0, places=4)
+        self.assertAlmostEqual(
+            counts[8]["sigma_multiplier"], 1.291, places=4)
+        self.assertAlmostEqual(
+            counts[8]["averaging_time_multiplier"], 1.6667, places=4)
+        with self.assertRaises(ValueError):
+            eloran_notch_interference_sensitivity(
+                assumed_notch_widths_hz=(20000.0,))
+        with self.assertRaises(ValueError):
+            eloran_notch_interference_sensitivity(
+                assumed_notch_depths_db=(-1.0,))
+        with self.assertRaises(ValueError):
+            eloran_notch_interference_sensitivity(
+                assumed_notch_counts=(20,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

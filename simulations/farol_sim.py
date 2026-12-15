@@ -7292,6 +7292,106 @@ def eloran_station_identification_sensitivity(
     }
 
 
+
+def eloran_notch_interference_sensitivity(
+    assumed_signal_bandwidth_hz: float = 20000.0,
+    assumed_notch_widths_hz: tuple[float, ...] = (
+        100.0, 500.0, 1000.0, 2000.0, 5000.0),
+    assumed_interference_to_noise_db: tuple[float, ...] = (
+        0.0, 10.0, 20.0, 30.0, 40.0),
+    assumed_notch_depths_db: tuple[float, ...] = (20.0, 40.0, 60.0),
+    assumed_notch_counts: tuple[int, ...] = (1, 2, 4, 8),
+    assumed_reference_notch_width_hz: float = 1000.0,
+    assumed_residual_target_db: float = -10.0,
+) -> dict[str, object]:
+    """Narrowband interference: a notch buys depth with bandwidth.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real interferer,
+    filter or receiver: a narrowband interferer inside the assumed
+    signal band is modelled, as a stated simplification, as added
+    in-band noise, so an interference-to-noise ratio of r dB
+    multiplies timing sigma by sqrt(1 + 10^(r/10)) before any
+    filtering. A notch of assumed depth D dB leaves residual
+    r - D dB; bringing the residual to an assumed target therefore
+    needs depth at least r minus target, and a shallow notch
+    against a strong interferer still leaves sigma multiplied
+    several-fold. The notch is not free either: under an assumed
+    flat signal spectrum it removes the fraction width/bandwidth
+    of signal energy, multiplying sigma by 1/sqrt(1 - f) and the
+    averaging time for the same sigma by 1/(1 - f), and several
+    interferers add their removed fractions. Depth, width and
+    count are therefore one budget: the receiver specification
+    must declare the strongest in-band interferer it survives,
+    the notch depth and width that survival costs, and the sigma
+    and averaging-time penalty at that operating point. No value
+    states any real interferer level, filter or network.
+    """
+    if assumed_signal_bandwidth_hz <= 0:
+        raise ValueError("signal bandwidth must be positive")
+    if any(w <= 0 or w >= assumed_signal_bandwidth_hz
+           for w in assumed_notch_widths_hz):
+        raise ValueError("notch widths must lie in (0, bandwidth)")
+    if any(d < 0 for d in assumed_notch_depths_db):
+        raise ValueError("notch depths must be non-negative")
+    if any(n <= 0 for n in assumed_notch_counts):
+        raise ValueError("notch counts must be positive")
+    if not 0 < assumed_reference_notch_width_hz < assumed_signal_bandwidth_hz:
+        raise ValueError("reference notch width must lie in (0, bandwidth)")
+    if (max(assumed_notch_counts) * assumed_reference_notch_width_hz
+            >= assumed_signal_bandwidth_hz):
+        raise ValueError("combined notches must leave some bandwidth")
+
+    def sigma_multiplier(residual_db: float) -> float:
+        return math.sqrt(1.0 + 10.0 ** (residual_db / 10.0))
+
+    width_rows = []
+    for width in assumed_notch_widths_hz:
+        fraction = width / assumed_signal_bandwidth_hz
+        width_rows.append({
+            "assumed_notch_width_hz": width,
+            "removed_fraction_percent": round(fraction * 100.0, 4),
+            "signal_loss_db": round(-10.0 * math.log10(1.0 - fraction), 4),
+            "sigma_multiplier": round(1.0 / math.sqrt(1.0 - fraction), 4),
+            "averaging_time_multiplier": round(1.0 / (1.0 - fraction), 4),
+        })
+    interference_rows = []
+    for ratio in assumed_interference_to_noise_db:
+        interference_rows.append({
+            "assumed_interference_to_noise_db": ratio,
+            "sigma_multiplier_without_notch": round(
+                sigma_multiplier(ratio), 4),
+            "required_depth_db_for_target": round(
+                ratio - assumed_residual_target_db, 4),
+            "sigma_multiplier_by_depth_db": {
+                str(depth): round(sigma_multiplier(ratio - depth), 4)
+                for depth in assumed_notch_depths_db
+            },
+        })
+    count_rows = []
+    for count in assumed_notch_counts:
+        fraction = (count * assumed_reference_notch_width_hz
+                    / assumed_signal_bandwidth_hz)
+        count_rows.append({
+            "assumed_notch_count": count,
+            "removed_fraction_percent": round(fraction * 100.0, 4),
+            "signal_loss_db": round(-10.0 * math.log10(1.0 - fraction), 4),
+            "sigma_multiplier": round(1.0 / math.sqrt(1.0 - fraction), 4),
+            "averaging_time_multiplier": round(1.0 / (1.0 - fraction), 4),
+        })
+    return {
+        "assumed_signal_bandwidth_hz": assumed_signal_bandwidth_hz,
+        "assumed_reference_notch_width_hz":
+            assumed_reference_notch_width_hz,
+        "assumed_residual_target_db": assumed_residual_target_db,
+        "sigma_multiplier_at_residual_target": round(
+            sigma_multiplier(assumed_residual_target_db), 4),
+        "width_rows": width_rows,
+        "interference_rows": interference_rows,
+        "count_rows": count_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -26781,6 +26881,8 @@ def run_all() -> dict[str, object]:
             eloran_pulse_group_budget_sensitivity(),
         "eloran_station_identification_sensitivity":
             eloran_station_identification_sensitivity(),
+        "eloran_notch_interference_sensitivity":
+            eloran_notch_interference_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
