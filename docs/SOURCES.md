@@ -40,6 +40,10 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 
 - Equipment homologation: mandatory prerequisite, certification vs declaration models, provisional rule for new technology, free certificate and holder-borne surveillance costs (Anatel Resolution 715/2019, arts. 1, 4, 20, 21, 23, 27, 30, 32, 33, 55, 58, 61-63, 76-77): https://informacoes.anatel.gov.br/legislacao/resolucoes/2019/1350-resolucao-715
 
+- General environmental licensing law, in force since 4 February 2026: prior licensing, typologies to be defined, non-subjection list, licence types and validity, involved authorities, analysis deadlines with no tacit licence, entrepreneur-borne costs (Law 15,190/2025, arts. 1, 3, 4-8, 44, 47, 53, 67): https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15190.htm
+- Environmental-licensing competence: single licensing entity, Union/State/Municipality attributions including Indigenous lands, federal conservation units and multi-state enterprises (Complementary Law 140/2011, arts. 7-9, 13): https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp140.htm
+- Native-vegetation protection: Permanent Preservation Area intervention only for public utility, social interest or low impact, telecommunications infrastructure as public utility (Law 12,651/2012, arts. 3, VIII, and 8): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651compilado.htm
+
 ## Risks: space weather, interference, EMP, dependence
 
 - Ionospheric scintillation and position errors during the May 2024 solar storm: https://par.nsf.gov/servlets/purl/10612854
