@@ -18571,6 +18571,139 @@ def continuous_sampling_sensitivity(
     }}
 
 
+def chain_sampling_sensitivity(
+    assumed_defect_percents: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Chain sampling: borrowing clean history
+    is not the same as a larger sample.
+
+    Exact binomial arithmetic on assumed
+    premises, not a claim about any real lot,
+    supplier or delivery. Assumed ChSP-1-style
+    rule: sample an assumed n=5 units from each
+    lot; accept on zero defects, reject on two
+    or more, and accept on exactly one only if
+    the previous assumed i=3 samples showed no
+    defect. Acceptance is therefore
+    P0 + P1 * P0**i, with P0=(1-p)**5 and
+    P1=5p(1-p)**4. At assumed 0.1/0.5/1/2/5/
+    10/20 percent defective acceptance reads
+    about 99.992/99.798/99.230/97.204/86.812/
+    65.803/34.209 percent, between the c=0 plan
+    (about 99.501/97.525/95.099/90.392/77.378/
+    59.049/32.768) and the c=1 plan (about
+    99.999/99.975/99.902/99.616/97.741/91.854/
+    73.728) on the same assumed n=5, but much
+    closer to c=1 at good quality and to c=0 at
+    bad quality only because clean history
+    becomes rare. With rectification of rejected
+    lots in an assumed lot of 1,000, outgoing
+    quality reads about 0.099/0.496/0.987/
+    1.934/4.319/6.547/6.808 percent and peaks
+    at an AOQL of about 7.169 percent near an
+    assumed 15.169 percent incoming: five units
+    plus history bound almost nothing. Chain
+    length trades producer against consumer
+    risk: at an assumed 1 percent defective,
+    i=0/1/3/10 accepts about 99.902/99.667/
+    99.230/98.005 percent, and at an assumed
+    5 percent about 97.741/93.134/86.812/
+    78.945. Sample size is the real lever: at
+    an assumed 5 percent, n=3/5/10/20 accepts
+    about 94.270/86.812/66.637/37.587 percent.
+    History is the exposure: the first lot after
+    a shift to an assumed 5/10 percent defective,
+    arriving with clean history, is accepted
+    about 97.741/91.854 percent of the time,
+    against about 77.378/59.049 once history is
+    broken; a stream averaging an assumed
+    1 percent as 1 lot in 10 at 10 percent and
+    the rest clean passes a bad lot about
+    91.854 percent of the time on clean history
+    against 59.049 under c=0. Lots without
+    recorded history have no chain to borrow:
+    treating missing history as clean silently
+    converts the plan to c=1. Imperfect
+    detection flatters the plan: at an assumed
+    1 percent defective, inspector sensitivity
+    of an assumed 90/50 percent raises
+    acceptance to about 99.370/99.798 percent.
+    Effective chain-sampling control multiplies
+    down: nominal 100 percent times assumed
+    recorded-history share of 80 percent times
+    assumed same-process share of 70 percent
+    times assumed acted-on share of 75 percent
+    reads 42 percent effective. No value states
+    any real lot or supplier.
+    """
+    for pct in assumed_defect_percents:
+        if not 0.0 < pct < 100.0:
+            raise ValueError("defect percent in (0, 100)")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _plan(p: float, n: int = 5, chain: int = 3,
+              sensitivity: float = 1.0) -> dict:
+        q = p * sensitivity
+        p0 = (1.0 - q) ** n
+        p1 = n * q * (1.0 - q) ** (n - 1)
+        accept = p0 + p1 * p0 ** chain
+        return {
+            "acceptance_percent": round(100.0 * accept, 6),
+            "c0_acceptance_percent": round(100.0 * p0, 6),
+            "c1_acceptance_percent": round(
+                100.0 * (p0 + p1), 6),
+            "clean_history_acceptance_percent": round(
+                100.0 * (p0 + p1), 6),
+            "broken_history_acceptance_percent": round(
+                100.0 * p0, 6),
+            "outgoing_defect_percent_lot_1000": round(
+                100.0 * p * accept * 995.0 / 1000.0, 6),
+            "mean_lots_to_rejection": round(
+                1.0 / (1.0 - accept), 6)}
+
+    aoql_p = max(
+        (k / 100000.0 for k in range(10, 50000)),
+        key=lambda p: p * _plan(p)["acceptance_percent"])
+    return {"chain_sampling": {
+        "assumed_rule": {
+            "sample_size": 5, "chain_length": 3,
+            "accept_on_one_if_previous_clean": True},
+        "acceptance_by_defect": {
+            f"defect_percent_{pct:g}": _plan(pct / 100.0)
+            for pct in assumed_defect_percents},
+        "aoql": {
+            "outgoing_defect_percent": round(
+                100.0 * aoql_p
+                * _plan(aoql_p)["acceptance_percent"]
+                / 100.0, 6),
+            "at_incoming_defect_percent": round(
+                100.0 * aoql_p, 6)},
+        "chain_variants": {
+            f"defect_percent_{pct:g}": {
+                f"chain_{chain}": _plan(
+                    pct / 100.0, chain=chain)
+                for chain in (0, 1, 2, 3, 5, 10)}
+            for pct in (1.0, 5.0)},
+        "sample_variants_at_5_percent": {
+            f"sample_{n}": _plan(0.05, n=n)
+            for n in (3, 5, 10, 20)},
+        "sensitivity_variants_at_1_percent": {
+            f"sensitivity_{sens:g}": _plan(
+                0.01, sensitivity=sens)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_chain_sampling_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -18867,6 +19000,8 @@ def run_all() -> dict[str, object]:
             skip_lot_inspection_sensitivity(),
         "continuous_sampling_sensitivity":
             continuous_sampling_sensitivity(),
+        "chain_sampling_sensitivity":
+            chain_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -163,6 +163,7 @@ from terrapnt_sim import (
     variables_sampling_sensitivity,
     skip_lot_inspection_sensitivity,
     continuous_sampling_sensitivity,
+    chain_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8504,6 +8505,46 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             continuous_sampling_sensitivity(
+                assumed_defect_percents=(101.0,))
+
+    def test_chain_sampling_history_is_not_sample_size(self):
+        block = chain_sampling_sensitivity()[
+            "chain_sampling"]
+        acc = block["acceptance_by_defect"]
+        self.assertAlmostEqual(
+            acc["defect_percent_1"]["acceptance_percent"],
+            99.230, places=3)
+        self.assertAlmostEqual(
+            acc["defect_percent_5"]["acceptance_percent"],
+            86.812, places=3)
+        self.assertAlmostEqual(
+            acc["defect_percent_5"][
+                "c1_acceptance_percent"], 97.741, places=3)
+        self.assertAlmostEqual(
+            acc["defect_percent_10"][
+                "clean_history_acceptance_percent"],
+            91.854, places=3)
+        self.assertAlmostEqual(
+            block["aoql"]["outgoing_defect_percent"],
+            7.169, places=3)
+        self.assertAlmostEqual(
+            block["chain_variants"]["defect_percent_5"][
+                "chain_10"]["acceptance_percent"],
+            78.945, places=3)
+        self.assertAlmostEqual(
+            block["sample_variants_at_5_percent"][
+                "sample_20"]["acceptance_percent"],
+            37.587, places=3)
+        self.assertAlmostEqual(
+            block["sensitivity_variants_at_1_percent"][
+                "sensitivity_0.5"]["acceptance_percent"],
+            99.798, places=3)
+        effective = block[
+            "effective_chain_sampling_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            chain_sampling_sensitivity(
                 assumed_defect_percents=(101.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

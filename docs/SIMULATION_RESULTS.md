@@ -10134,3 +10134,127 @@ qualidade, qualidade de saída com AOQL, defeitos que
 passam antes da amostragem pegar um, exposição a
 mudança e rajada, sensibilidade do inspetor e controle
 efetivo de amostragem contínua, tudo declarado.
+
+## Chain sampling: borrowing clean history is not a larger sample / Amostragem em cadeia: histórico limpo emprestado não é amostra maior
+
+Exact binomial arithmetic on assumed premises, not
+a claim about any real lot, supplier or delivery.
+
+Aritmética binomial exata sobre premissas assumidas,
+sem afirmar nada sobre lote, fornecedor ou entrega
+real.
+
+| Assumed defective / Defeitos assumidos | Acceptance / Aceitação | Outgoing defect / Defeito de saída |
+|---:|---:|---:|
+| 0.1% | 99.992% | 0.099% |
+| 0.5% | 99.798% | 0.496% |
+| 1% | 99.230% | 0.987% |
+| 2% | 97.204% | 1.934% |
+| 5% | 86.812% | 4.319% |
+| 10% | 65.803% | 6.547% |
+| 20% | 34.209% | 6.808% |
+
+Assumed ChSP-1-style rule: sample an assumed n=5 units from
+each lot, accept on zero defects, reject on two or more,
+accept on exactly one only if the previous assumed i=3
+samples showed no defect, so acceptance is P0 + P1 * P0**i.
+At assumed 0.1/0.5/1/2/5/10/20 percent defective acceptance
+reads about 99.992/99.798/99.230/97.204/86.812/65.803/34.209
+percent, between c=0 (about
+99.501/97.525/95.099/90.392/77.378/59.049/32.768) and c=1
+(about 99.999/99.975/99.902/99.616/97.741/91.854/73.728) on
+the same assumed n=5, closer to c=1 at good quality and to
+c=0 at bad quality only because clean history becomes rare.
+With rectification of rejected lots in an assumed lot of
+1,000, outgoing quality reads about
+0.099/0.496/0.987/1.934/4.319/6.547/6.808 percent and peaks
+at an AOQL of about 7.169 percent near an assumed 15.169
+percent incoming: five units plus history bound almost
+nothing. Chain length trades producer against consumer risk:
+at an assumed 1 percent defective, i=0/1/3/10 accepts about
+99.902/99.667/99.230/98.005 percent, and at an assumed 5
+percent about 97.741/93.134/86.812/78.945; sample size is
+the real lever, since at an assumed 5 percent n=3/5/10/20
+accepts about 94.270/86.812/66.637/37.587 percent. History
+is the exposure: the first lot after a shift to an assumed
+5/10 percent defective, arriving with clean history, is
+accepted about 97.741/91.854 percent of the time against
+about 77.378/59.049 once history is broken, and a stream
+averaging an assumed 1 percent as 1 lot in 10 at 10 percent
+and the rest clean passes a bad lot about 91.854 percent of
+the time on clean history against 59.049 under c=0. Lots
+without recorded history have no chain to borrow: treating
+missing history as clean silently converts the plan to c=1,
+so history must come from the same process, recorded and
+auditable. Imperfect detection flatters the plan: at an
+assumed 1 percent defective, inspector sensitivity of an
+assumed 90/50 percent raises acceptance to about
+99.370/99.798 percent. Effective chain-sampling control
+multiplies down: nominal 100 percent times assumed
+recorded-history share of 80 percent times assumed
+same-process share of 70 percent times assumed acted-on
+share of 75 percent reads 42 percent effective.
+
+Regra assumida estilo ChSP-1: amostrar n=5 unidades
+assumidas de cada lote, aceitar com zero defeitos, rejeitar
+com dois ou mais, aceitar com exatamente um só se as i=3
+amostras assumidas anteriores não mostraram defeito, de modo
+que a aceitação é P0 + P1 * P0**i. Com 0,1/0,5/1/2/5/10/20%
+assumidos de defeitos, a aceitação lê cerca de
+99,992/99,798/99,230/97,204/86,812/65,803/34,209%, entre c=0
+(cerca de 99,501/97,525/95,099/90,392/77,378/59,049/32,768%)
+e c=1 (cerca de
+99,999/99,975/99,902/99,616/97,741/91,854/73,728%) no mesmo
+n=5 assumido, mais perto de c=1 em qualidade boa e de c=0 em
+qualidade ruim só porque histórico limpo fica raro. Com
+retificação dos lotes rejeitados num lote assumido de 1.000,
+a qualidade de saída lê cerca de
+0,099/0,496/0,987/1,934/4,319/6,547/6,808% e tem pico AOQL
+de cerca de 7,169% perto de 15,169% assumidos de entrada:
+cinco unidades mais histórico quase nada limitam. O
+comprimento da cadeia troca risco do produtor por risco do
+consumidor: com 1% assumido de defeitos, i=0/1/3/10 aceita
+cerca de 99,902/99,667/99,230/98,005%, e com 5% assumidos
+cerca de 97,741/93,134/86,812/78,945%; o tamanho da amostra
+é a alavanca real, pois com 5% assumidos n=3/5/10/20 aceita
+cerca de 94,270/86,812/66,637/37,587%. O histórico é a
+exposição: o primeiro lote após mudança para 5/10% assumidos
+de defeitos, chegando com histórico limpo, é aceito cerca de
+97,741/91,854% das vezes contra cerca de 77,378/59,049% com
+histórico quebrado, e fluxo com média assumida de 1% como 1
+lote em 10 com 10% e o resto limpo passa um lote ruim cerca
+de 91,854% das vezes com histórico limpo contra 59,049% sob
+c=0. Lotes sem histórico registrado não têm cadeia para
+pegar emprestada: tratar histórico faltante como limpo
+converte o plano silenciosamente em c=1, logo o histórico
+deve vir do mesmo processo, registrado e auditável. Detecção
+imperfeita bajula o plano: com 1% assumido de defeitos,
+sensibilidade do inspetor assumida de 90/50% sobe a
+aceitação para cerca de 99,370/99,798%. Controle efetivo de
+amostragem em cadeia multiplica para baixo: 100% nominais
+vezes parcela assumida de histórico registrado de 80% vezes
+parcela assumida de mesmo processo de 70% vezes parcela
+assumida com ação de 75% lê 42% efetivo.
+
+Reading: chain sampling softens the c=0 plan at good
+quality by spending past clean samples, but five units
+plus history bound almost nothing, and a shift or a
+clustered bad lot arriving on clean history is accepted
+almost as under c=1. Consequences for the plan: sample
+size and chain length, acceptance beside c=0 and c=1,
+outgoing quality with AOQL, clean-history shift and
+clustering exposure, missing-history treatment,
+inspector sensitivity and effective chain-sampling
+control, all declared.
+
+Leitura: a amostragem em cadeia suaviza o plano c=0 em
+qualidade boa gastando amostras limpas passadas, mas
+cinco unidades mais histórico quase nada limitam, e
+mudança ou lote ruim agrupado chegando com histórico
+limpo é aceito quase como sob c=1. Consequências para
+o plano: tamanho de amostra e comprimento da cadeia,
+aceitação ao lado de c=0 e c=1, qualidade de saída com
+AOQL, exposição a mudança e agrupamento com histórico
+limpo, tratamento de histórico faltante, sensibilidade
+do inspetor e controle efetivo de amostragem em cadeia,
+tudo declarado.
