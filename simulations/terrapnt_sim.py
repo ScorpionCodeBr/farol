@@ -25970,6 +25970,174 @@ states any real lot or supplier.
 
 
 
+def differential_evolution_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Differential evolution: the difference is the assumption.
+Exact arithmetic on assumed premises, not a claim
+about any real lot, supplier, site, region or
+delivery. Differential evolution builds a mutant
+from a base vector plus a scaled difference of two
+others, crosses it with the target and keeps the
+winner, which installs the premises that the
+population spread is the right step size, that the
+crossover rate matches how separable the problem
+is, and that greedy selection reads true fitness.
+Under an assumed population standard deviation of
+1 per coordinate, the scaled difference alone has
+standard deviation about
+0.141421/0.707107/1.131371/1.414214/2.12132 at
+assumed scale factor F 0.1/0.5/0.8/1/1.5, and the
+mutant variance reads 1.02/1.5/2.28/3/5.5 times
+the population variance -- the step is rented from
+the spread, so if the population collapses to an
+assumed standard deviation of 0.01 the same assumed
+F 0.8 step shrinks from about 1.131371 to about
+0.011314 and exploration stops exactly where
+convergence was declared. Binomial crossover with
+one forced coordinate inherits an expected
+1.9/5.5/9.1 mutant coordinates of an assumed 10
+at assumed crossover rate 0.1/0.5/0.9 and
+10.9/50.5/90.1 of an assumed 100, while the chance
+only the forced coordinate changes reads about
+0.38742 at assumed rate 0.1 and dimension 10
+against about 0.00003 at dimension 100, and the
+chance every coordinate comes from the mutant
+reads the mirror image at assumed rate 0.9 -- one
+rate is coordinate-wise search in one dimension
+and near-cloning in another. The donor pool is
+combinatorially thin when small: ordered triples
+of distinct donors apart from the target number
+6/504/110544 at assumed population 4/10/50, and
+sampling donors with replacement would keep all
+three distinct and apart from the target with
+chance only about 0.09375/0.504/0.884352.
+Greedy selection under assumed noisy fitness
+accepts a trial that is truly worse by one noise
+standard deviation with chance about 0.23975,
+accepts a truly equal trial with chance 0.5, and
+accepts a trial truly better by 0.5/1/2 noise
+standard deviations with chance about
+0.638163/0.76025/0.92135 -- selection keeps the
+luckier reading, not the better vector. Bounds
+bite by dimension: under an assumed normal reading
+with assumed population standard deviation 0.25 in
+an assumed box of half-width 0.5, the chance a
+mutant leaves the box in at least one coordinate
+reads about 0.386418/0.871223/0.993295 at assumed
+dimension 10 for assumed F 0.1/0.8/1.5, and about
+0.992436 at assumed dimension 100 even for assumed
+F 0.1, so the repair rule is part of the algorithm.
+Diversity contraction compounds: an assumed spread
+multiplier of 0.9/0.99/0.999 a generation retains
+about 0.005154/0.605006/0.951206 of the spread
+after an assumed 50 generations. The evaluation
+bill scales with the population rule: an assumed
+population of five times the dimension over an
+assumed 100 generations costs 5000 evaluations at
+assumed dimension 10 and 50000 at assumed
+dimension 100, and ten times the dimension doubles
+both. Inspector sensitivity of an assumed 90/50
+percent recognises 45/25 of an assumed 50
+defective units in scope. Effective differential
+evolution control multiplies down: nominal 100
+percent times assumed spread-and-step evidence
+share of 80 percent times assumed
+crossover-and-boundary documented share of 70
+percent times assumed acted-on share of 75 percent
+reads 42 percent effective. No value states any
+real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import erf, sqrt
+
+    def phi(z: float) -> float:
+        return 0.5 * (1.0 + erf(z / sqrt(2.0)))
+
+    def keep(value: float) -> float:
+        rounded = round(value, 6)
+        return value if rounded in (0.0, 1.0) and value not in (0.0, 1.0) else rounded
+
+    return {"differential_evolution": {
+        "assumed_design": {
+            "mutant": "base plus F times donor difference",
+            "crossover": "binomial, one forced coordinate",
+            "selection": "greedy, trial against target",
+        },
+        "step_by_scale_factor_population_sd_1": {
+            f"f_{f:g}": {
+                "difference_sd": round(f * sqrt(2.0), 6),
+                "mutant_variance_ratio": round(1.0 + 2.0 * f * f, 6),
+            }
+            for f in (0.1, 0.5, 0.8, 1.0, 1.5)
+        },
+        "collapsed_population_step_f_0.8": {
+            "sd_1": round(0.8 * sqrt(2.0), 6),
+            "sd_0.01": round(0.8 * sqrt(2.0) * 0.01, 6),
+        },
+        "crossover_inheritance": {
+            f"cr_{cr:g}": {
+                f"dimension_{d:g}": {
+                    "expected_mutant_coordinates": round(
+                        1.0 + (d - 1) * cr, 6),
+                    "chance_only_forced_changes": keep(
+                        (1.0 - cr) ** (d - 1)),
+                    "chance_all_mutant": keep(cr ** (d - 1)),
+                }
+                for d in (10, 100)
+            }
+            for cr in (0.1, 0.5, 0.9)
+        },
+        "donor_triples": {
+            f"population_{n:g}": {
+                "ordered_distinct_triples": (n - 1) * (n - 2) * (n - 3),
+                "chance_distinct_if_sampled_with_replacement": round(
+                    (n - 1) / n * (n - 2) / n * (n - 3) / n, 6),
+            }
+            for n in (4, 10, 50)
+        },
+        "greedy_acceptance_noisy_fitness": {
+            f"true_gain_in_noise_sd_{delta:g}": round(
+                phi(delta / sqrt(2.0)), 6)
+            for delta in (-1.0, 0.0, 0.5, 1.0, 2.0)
+        },
+        "chance_mutant_leaves_box": {
+            f"f_{f:g}": {
+                f"dimension_{d:g}": keep(
+                    1.0 - (1.0 - 2.0 * (1.0 - phi(
+                        0.5 / (0.25 * sqrt(1.0 + 2.0 * f * f))))) ** d)
+                for d in (10, 100)
+            }
+            for f in (0.1, 0.8, 1.5)
+        },
+        "spread_retained_50_generations": {
+            f"multiplier_{r:g}": round(r ** 50, 6)
+            for r in (0.9, 0.99, 0.999)
+        },
+        "evaluations_100_generations": {
+            f"dimension_{d:g}": {
+                "population_5x_dimension": 5 * d * 100,
+                "population_10x_dimension": 10 * d * 100,
+            }
+            for d in (10, 100)
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_differential_evolution_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -26340,6 +26508,8 @@ def run_all() -> dict[str, object]:
             simulated_annealing_sensitivity(),
         "genetic_algorithm_sensitivity":
             genetic_algorithm_sensitivity(),
+        "differential_evolution_sensitivity":
+            differential_evolution_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

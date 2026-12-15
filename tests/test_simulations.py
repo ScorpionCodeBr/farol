@@ -200,6 +200,7 @@ from terrapnt_sim import (
     parallel_tempering_sensitivity,
     simulated_annealing_sensitivity,
     genetic_algorithm_sensitivity,
+    differential_evolution_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -10226,6 +10227,42 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             genetic_algorithm_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_differential_evolution_difference(self):
+        block = differential_evolution_sensitivity(
+        )["differential_evolution"]
+        self.assertAlmostEqual(
+            block["step_by_scale_factor_population_sd_1"]["f_0.8"]
+            ["difference_sd"], 1.131371, places=6)
+        self.assertAlmostEqual(
+            block["collapsed_population_step_f_0.8"]["sd_0.01"],
+            0.011314, places=6)
+        self.assertAlmostEqual(
+            block["crossover_inheritance"]["cr_0.1"]
+            ["dimension_10"]["chance_only_forced_changes"],
+            0.38742, places=6)
+        self.assertAlmostEqual(
+            block["crossover_inheritance"]["cr_0.9"]
+            ["dimension_100"]["expected_mutant_coordinates"],
+            90.1, places=6)
+        self.assertEqual(
+            block["donor_triples"]["population_10"]
+            ["ordered_distinct_triples"], 504)
+        self.assertAlmostEqual(
+            block["greedy_acceptance_noisy_fitness"]
+            ["true_gain_in_noise_sd_-1"], 0.23975, places=6)
+        self.assertAlmostEqual(
+            block["chance_mutant_leaves_box"]["f_0.8"]
+            ["dimension_10"], 0.871223, places=6)
+        self.assertAlmostEqual(
+            block["spread_retained_50_generations"]
+            ["multiplier_0.9"], 0.005154, places=6)
+        self.assertAlmostEqual(
+            block["effective_differential_evolution_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            differential_evolution_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
