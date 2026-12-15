@@ -67,6 +67,7 @@ from farol_sim import (
     eloran_pulse_group_budget_sensitivity,
     eloran_station_identification_sensitivity,
     eloran_notch_interference_sensitivity,
+    eloran_cross_rate_interference_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3592,6 +3593,60 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_notch_interference_sensitivity(
                 assumed_notch_counts=(20,))
+
+
+    def test_eloran_cross_rate_equal_intervals_fix_the_phase(self):
+        result = eloran_cross_rate_interference_sensitivity()
+        rows = {r["assumed_interferer_interval_ms"]: r
+                for r in result["interval_rows"]}
+        # Assumed wanted interval 100 ms: an assumed equal 100 ms
+        # interferer and an assumed exact submultiple of 50 ms
+        # never drift, so the relative phase is fixed forever.
+        self.assertTrue(rows[100.0]["fixed_phase"])
+        self.assertTrue(rows[50.0]["fixed_phase"])
+        self.assertIsNone(rows[100.0]["beat_period_s"])
+        # Near equality beats slowly: assumed 99.99 ms slips
+        # 0.01 ms a group, needs 100 groups (10 s) to cross the
+        # assumed 1 ms vulnerable window and beats over about
+        # 999.9 s, so an assumed 10 s averaging window covers
+        # only about 0.01 of the beat; assumed 99.9 ms beats
+        # over about 99.9 s and assumed 90 ms over about 0.9 s.
+        self.assertFalse(rows[99.99]["fixed_phase"])
+        self.assertAlmostEqual(
+            rows[99.99]["groups_to_cross_window"], 100.0, places=4)
+        self.assertAlmostEqual(
+            rows[99.99]["seconds_to_cross_window"], 10.0, places=4)
+        self.assertAlmostEqual(
+            rows[99.99]["beat_period_s"], 999.9, places=4)
+        self.assertAlmostEqual(
+            rows[99.99]["averaging_window_beat_fraction"], 0.01,
+            places=4)
+        self.assertAlmostEqual(
+            rows[99.9]["beat_period_s"], 99.9, places=4)
+        self.assertAlmostEqual(
+            rows[90.0]["beat_period_s"], 0.9, places=4)
+        # Rotating interference blanked at the assumed occupied
+        # fraction of 1.6% costs sigma about 1.0081 for one
+        # assumed chain and about 1.0666 for eight; a persistent
+        # fixed-phase hit blanked from every assumed 8-pulse
+        # group costs sigma about 1.069 and time about 1.1429.
+        blanking = {r["assumed_interfering_chain_count"]: r
+                    for r in result["blanking_rows"]}
+        self.assertAlmostEqual(
+            blanking[1]["blanked_fraction_percent"], 1.6, places=4)
+        self.assertAlmostEqual(
+            blanking[1]["sigma_multiplier"], 1.0081, places=4)
+        self.assertAlmostEqual(
+            blanking[8]["blanked_fraction_percent"], 12.1057,
+            places=4)
+        self.assertAlmostEqual(
+            blanking[8]["sigma_multiplier"], 1.0666, places=4)
+        self.assertAlmostEqual(
+            result["persistent_hit_sigma_multiplier"], 1.069,
+            places=4)
+        self.assertAlmostEqual(
+            result["persistent_hit_averaging_time_multiplier"],
+            1.1429, places=4)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

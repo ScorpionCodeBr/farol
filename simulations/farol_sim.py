@@ -7392,6 +7392,114 @@ def eloran_notch_interference_sensitivity(
     }
 
 
+def eloran_cross_rate_interference_sensitivity(
+    assumed_wanted_interval_ms: float = 100.0,
+    assumed_interferer_intervals_ms: tuple[float, ...] = (
+        100.0, 50.0, 99.99, 99.9, 99.0, 90.0),
+    assumed_vulnerable_window_ms: float = 1.0,
+    assumed_occupied_fraction: float = 0.016,
+    assumed_interfering_chain_counts: tuple[int, ...] = (1, 2, 4, 8),
+    assumed_pulses_per_group: int = 8,
+    assumed_averaging_window_s: float = 10.0,
+) -> dict[str, object]:
+    """Cross-rate interference: equal intervals make phase luck permanent.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real chain,
+    interval or receiver: a second chain sharing the band at a
+    different repetition interval drifts through the wanted
+    chain's sampling phase by the interval difference each group,
+    so its pulses contaminate each wanted pulse only in passing
+    and blanking them costs the interferer's occupied fraction on
+    average. An equal interval, or an exact submultiple, never
+    drifts: the relative phase is fixed forever, so the same
+    interferer either misses every group or hits the same pulse
+    of every group, where blanking loses that pulse permanently
+    and not blanking leaves a bias no averaging removes. Near
+    equality is the slow version of the same trap: the beat period
+    over which the phase cycles grows as the intervals converge,
+    and an averaging window covering only a small fraction of the
+    beat sees a persistent contaminant, not the long-run average.
+    The protocol must therefore declare interval choices against
+    every audible neighbouring chain, forbid equal and harmonic
+    intervals within mutual range, and budget blanking loss at the
+    beat timescale, not only on average. No value states any real
+    interval, chain count or network.
+    """
+    if assumed_wanted_interval_ms <= 0:
+        raise ValueError("wanted interval must be positive")
+    if any(t <= 0 for t in assumed_interferer_intervals_ms):
+        raise ValueError("interferer intervals must be positive")
+    if not 0 < assumed_vulnerable_window_ms < assumed_wanted_interval_ms:
+        raise ValueError("vulnerable window must lie in (0, wanted)")
+    if not 0 < assumed_occupied_fraction < 1:
+        raise ValueError("occupied fraction must lie in (0, 1)")
+    if any(n <= 0 for n in assumed_interfering_chain_counts):
+        raise ValueError("chain counts must be positive")
+    if assumed_pulses_per_group <= 1:
+        raise ValueError("pulses per group must exceed one")
+    if assumed_averaging_window_s <= 0:
+        raise ValueError("averaging window must be positive")
+
+    def is_integer_ratio(a: float, b: float) -> bool:
+        ratio = a / b
+        return abs(ratio - round(ratio)) < 1e-9 and round(ratio) >= 1
+
+    interval_rows = []
+    for interval in assumed_interferer_intervals_ms:
+        fixed = (is_integer_ratio(assumed_wanted_interval_ms, interval)
+                 or is_integer_ratio(interval, assumed_wanted_interval_ms))
+        slip = abs(assumed_wanted_interval_ms - interval)
+        if fixed or slip == 0:
+            interval_rows.append({
+                "assumed_interferer_interval_ms": interval,
+                "fixed_phase": True,
+                "slip_per_group_ms": round(slip, 4),
+                "groups_to_cross_window": None,
+                "seconds_to_cross_window": None,
+                "beat_period_s": None,
+                "averaging_window_beat_fraction": 0.0,
+            })
+        else:
+            groups = assumed_vulnerable_window_ms / slip
+            beat_s = (assumed_wanted_interval_ms * interval / slip
+                      / 1000.0)
+            interval_rows.append({
+                "assumed_interferer_interval_ms": interval,
+                "fixed_phase": False,
+                "slip_per_group_ms": round(slip, 4),
+                "groups_to_cross_window": round(groups, 4),
+                "seconds_to_cross_window": round(
+                    groups * assumed_wanted_interval_ms / 1000.0, 4),
+                "beat_period_s": round(beat_s, 4),
+                "averaging_window_beat_fraction": round(
+                    min(1.0, assumed_averaging_window_s / beat_s), 4),
+            })
+    blanking_rows = []
+    for count in assumed_interfering_chain_counts:
+        fraction = 1.0 - (1.0 - assumed_occupied_fraction) ** count
+        blanking_rows.append({
+            "assumed_interfering_chain_count": count,
+            "blanked_fraction_percent": round(fraction * 100.0, 4),
+            "sigma_multiplier": round(1.0 / math.sqrt(1.0 - fraction), 4),
+            "averaging_time_multiplier": round(1.0 / (1.0 - fraction), 4),
+            "loss_db": round(-10.0 * math.log10(1.0 - fraction), 4),
+        })
+    kept = assumed_pulses_per_group - 1
+    return {
+        "assumed_wanted_interval_ms": assumed_wanted_interval_ms,
+        "assumed_vulnerable_window_ms": assumed_vulnerable_window_ms,
+        "assumed_occupied_fraction": assumed_occupied_fraction,
+        "assumed_averaging_window_s": assumed_averaging_window_s,
+        "persistent_hit_sigma_multiplier": round(
+            math.sqrt(assumed_pulses_per_group / kept), 4),
+        "persistent_hit_averaging_time_multiplier": round(
+            assumed_pulses_per_group / kept, 4),
+        "interval_rows": interval_rows,
+        "blanking_rows": blanking_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -26883,6 +26991,8 @@ def run_all() -> dict[str, object]:
             eloran_station_identification_sensitivity(),
         "eloran_notch_interference_sensitivity":
             eloran_notch_interference_sensitivity(),
+        "eloran_cross_rate_interference_sensitivity":
+            eloran_cross_rate_interference_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
