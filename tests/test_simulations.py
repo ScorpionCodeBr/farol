@@ -192,6 +192,7 @@ from terrapnt_sim import (
     approximate_bayesian_computation_sensitivity,
     synthetic_likelihood_sensitivity,
     variational_inference_sensitivity,
+    laplace_approximation_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9906,6 +9907,41 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             variational_inference_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_laplace_approximation_curvature_is_assumption(self):
+        block = laplace_approximation_sensitivity(
+        )["laplace_approximation"]
+        self.assertAlmostEqual(
+            block["by_gamma_shape"]["a_2"]["sd_ratio"],
+            0.707107, places=6)
+        self.assertAlmostEqual(
+            block["by_gamma_shape"]["a_2"]
+            ["nominal_95_coverage_percent"], 79.479709, places=6)
+        self.assertAlmostEqual(
+            block["by_gamma_shape"]["a_2"]
+            ["log_scale_nominal_95_coverage_percent"],
+            90.671361, places=6)
+        self.assertAlmostEqual(
+            block["by_gamma_shape"]["a_10"]
+            ["nominal_95_coverage_percent"], 92.469519, places=6)
+        self.assertAlmostEqual(
+            block["by_gamma_shape"]["a_2"]["evidence_ratio_d_50"],
+            0.017369, places=6)
+        self.assertAlmostEqual(
+            block["student_t_tails"]["nu_3"]
+            ["nominal_95_coverage_percent"], 81.181465, places=6)
+        self.assertAlmostEqual(
+            block["half_normal_boundary"]["true_mean"],
+            0.797885, places=6)
+        self.assertAlmostEqual(
+            block["minor_mode_mixture"]
+            ["interval_true_mass_percent"], 85.713647, places=6)
+        self.assertAlmostEqual(
+            block["effective_laplace_approximation_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            laplace_approximation_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

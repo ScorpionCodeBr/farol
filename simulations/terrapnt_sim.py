@@ -24638,6 +24638,257 @@ supplier.
     }}
 
 
+def laplace_approximation_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Laplace approximation: the local curvature is the
+assumption. Exact arithmetic on assumed premises,
+not a claim about any real lot, supplier, site,
+region or delivery. The Laplace approximation
+replaces the posterior by a Gaussian centred at
+the mode with variance from the curvature of the
+log posterior at that single point, which buys a
+closed form and installs the premise that the
+posterior is symmetric and quadratic near its peak
+and that nothing outside that neighbourhood
+matters. For an assumed gamma posterior with
+integer shape a and unit rate, the mode is a-1 and
+the Laplace standard deviation is sqrt(a-1),
+against a true mean a and true standard deviation
+sqrt(a): at assumed a 2/5/10/25/100 the Laplace
+standard deviation is about 1/2/3/4.898979/9.949874
+against a true about 1.414214/2.236068/3.162278/5
+/10, a ratio of about 0.707107/0.894427/0.948683
+/0.979796/0.994987, and the nominal 95 percent
+interval covers only about 79.479709/89.569487
+/92.469519/94.040479/94.766926 percent -- the centre
+sits one unit below the mean, the width is read
+from curvature alone, and the skewness of about
+1.414214/0.894427/0.632456/0.4/0.2 is deleted, not
+averaged. At assumed a 2 the interval runs from
+-0.96 to 2.96, spending mass on impossible
+negative values. The answer depends on the
+parameterisation, which no exact method allows:
+the same assumed posterior read on the log scale
+has mode log a, Laplace standard deviation
+1/sqrt(a) on that scale, interval about 0.500183
+to 7.99708 at assumed a 2, and coverage about
+90.671361/93.220028/94.102677/94.63958/94.909998
+percent at the same assumed a -- better here, and
+different, so the transform is part of the result
+and must be declared. Heavy tails are invisible
+to curvature: an assumed Student-t posterior with
+nu degrees of freedom has Laplace standard
+deviation sqrt(nu/(nu+1)), about 0.866025/0.912871
+/0.953463/0.983739 at assumed nu 3/5/10/30 against
+a true about 1.732051/1.290994/1.118034/1.035098,
+and nominal 95 percent coverage of only about
+81.181465/86.640208/90.881041/93.664852 percent --
+the peak looks almost Gaussian while the tails
+carry the risk. A boundary breaks the centre: an
+assumed half-normal posterior has mode 0, Laplace
+standard deviation 1 and a symmetric interval
+whose lower half is impossible, against a true
+mean about 0.797885 and true standard deviation
+about 0.60281. A second mode is deleted, not
+weighted: an assumed mixture with weight 0.9 at 0
+and 0.1 at 4, each standard deviation 1, has true
+mean 0.4 and true standard deviation about
+1.56205, while the Laplace factor at the major
+mode reads standard deviation about 1.000298 and
+its nominal 95 percent interval holds only about
+85.713647 percent of the true mass. Evidence
+errors compound with dimension: the Laplace
+integral for the assumed gamma posterior is about
+0.922137/0.979424/0.990787 of the exact integral
+at assumed a 2/5/10, so across an assumed 10
+independent dimensions the ratio falls to about
+0.444585/0.812283/0.911599 and across an assumed
+50 to about 0.017369/0.35362/0.629535 -- a small
+per-dimension bias is a large model-comparison
+error. Imperfect classification scales the reading
+down together: inspector sensitivity of an assumed
+90/50 percent recognises 45/25 of an assumed 50
+defective units in scope. Effective Laplace
+approximation control multiplies down: nominal
+100 percent times assumed curvature-and-shape
+evidence share of 80 percent times assumed
+transform-and-mode documented share of 70 percent
+times assumed acted-on share of 75 percent reads
+42 percent effective. No value states any real
+lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import exp, factorial, gamma, lgamma, pi, sqrt
+    from statistics import NormalDist
+
+    nd = NormalDist()
+
+    def gamma_cdf_integer(shape: int, x: float) -> float:
+        if x <= 0.0:
+            return 0.0
+        return 1.0 - exp(-x) * sum(
+            x ** j / factorial(j) for j in range(shape))
+
+    def beta_continued_fraction(a: float, b: float,
+                                x: float) -> float:
+        qab, qap, qam = a + b, a + 1.0, a - 1.0
+        c, d = 1.0, 1.0 - qab * x / qap
+        if abs(d) < 1e-300:
+            d = 1e-300
+        d = 1.0 / d
+        h = d
+        for m in range(1, 201):
+            m2 = 2 * m
+            aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+            d = 1.0 + aa * d
+            if abs(d) < 1e-300:
+                d = 1e-300
+            c = 1.0 + aa / c
+            if abs(c) < 1e-300:
+                c = 1e-300
+            d = 1.0 / d
+            h *= d * c
+            aa = -(a + m) * (qab + m) * x / (
+                (a + m2) * (qap + m2))
+            d = 1.0 + aa * d
+            if abs(d) < 1e-300:
+                d = 1e-300
+            c = 1.0 + aa / c
+            if abs(c) < 1e-300:
+                c = 1e-300
+            d = 1.0 / d
+            delta = d * c
+            h *= delta
+            if abs(delta - 1.0) < 3e-14:
+                break
+        return h
+
+    def regularised_beta(x: float, a: float, b: float) -> float:
+        if x <= 0.0:
+            return 0.0
+        if x >= 1.0:
+            return 1.0
+        front = exp(lgamma(a + b) - lgamma(a) - lgamma(b)
+                    + a * __import__("math").log(x)
+                    + b * __import__("math").log(1.0 - x))
+        if x < (a + 1.0) / (a + b + 2.0):
+            return front * beta_continued_fraction(a, b, x) / a
+        return 1.0 - front * beta_continued_fraction(
+            b, a, 1.0 - x) / b
+
+    def student_t_coverage(nu: float, half_width: float) -> float:
+        x = nu / (nu + half_width ** 2)
+        return round((1.0 - regularised_beta(x, nu / 2.0, 0.5))
+                     * 100.0, 6)
+
+    def gamma_block(shape: int) -> dict[str, object]:
+        mode = float(shape - 1)
+        laplace_sd = sqrt(shape - 1)
+        low, high = mode - 1.96 * laplace_sd, mode + 1.96 * laplace_sd
+        log_low = shape * exp(-1.96 / sqrt(shape))
+        log_high = shape * exp(1.96 / sqrt(shape))
+        evidence_ratio = (
+            sqrt(2.0 * pi * (shape - 1))
+            * (shape - 1) ** (shape - 1)
+            * exp(-(shape - 1)) / gamma(shape))
+        return {
+            "mode": mode,
+            "laplace_sd": round(laplace_sd, 6),
+            "true_mean": float(shape),
+            "true_sd": round(sqrt(shape), 6),
+            "sd_ratio": round(laplace_sd / sqrt(shape), 6),
+            "skewness": round(2.0 / sqrt(shape), 6),
+            "interval_low": round(low, 6),
+            "interval_high": round(high, 6),
+            "nominal_95_coverage_percent": round(
+                (gamma_cdf_integer(shape, high)
+                 - gamma_cdf_integer(shape, low)) * 100.0, 6),
+            "log_scale_interval_low": round(log_low, 6),
+            "log_scale_interval_high": round(log_high, 6),
+            "log_scale_nominal_95_coverage_percent": round(
+                (gamma_cdf_integer(shape, log_high)
+                 - gamma_cdf_integer(shape, log_low)) * 100.0, 6),
+            "evidence_ratio": round(evidence_ratio, 6),
+            "evidence_ratio_d_10": round(evidence_ratio ** 10, 6),
+            "evidence_ratio_d_50": round(evidence_ratio ** 50, 6),
+        }
+
+    def mixture_pdf(x: float) -> float:
+        return 0.9 * nd.pdf(x) + 0.1 * nd.pdf(x - 4.0)
+
+    def mixture_log_derivative(x: float) -> float:
+        return (-0.9 * x * nd.pdf(x)
+                - 0.1 * (x - 4.0) * nd.pdf(x - 4.0)) / mixture_pdf(x)
+
+    lo_b, hi_b = -1.0, 1.0
+    for _ in range(100):
+        mid = (lo_b + hi_b) / 2.0
+        if mixture_log_derivative(mid) > 0.0:
+            lo_b = mid
+        else:
+            hi_b = mid
+    mixture_mode = (lo_b + hi_b) / 2.0
+    second = (0.9 * (mixture_mode ** 2 - 1.0) * nd.pdf(mixture_mode)
+              + 0.1 * ((mixture_mode - 4.0) ** 2 - 1.0)
+              * nd.pdf(mixture_mode - 4.0)) / mixture_pdf(mixture_mode)
+    mixture_laplace_sd = 1.0 / sqrt(-second)
+    mix_low = mixture_mode - 1.96 * mixture_laplace_sd
+    mix_high = mixture_mode + 1.96 * mixture_laplace_sd
+    mixture_mass = (
+        0.9 * (nd.cdf(mix_high) - nd.cdf(mix_low))
+        + 0.1 * (nd.cdf(mix_high - 4.0) - nd.cdf(mix_low - 4.0)))
+
+    return {"laplace_approximation": {
+        "assumed_design": {
+            "posterior": "gamma, integer shape a, unit rate",
+            "approximation": "Gaussian at the mode, curvature sd",
+        },
+        "by_gamma_shape": {
+            f"a_{a}": gamma_block(a)
+            for a in (2, 5, 10, 25, 100)
+        },
+        "student_t_tails": {
+            f"nu_{nu}": {
+                "laplace_sd": round(sqrt(nu / (nu + 1.0)), 6),
+                "true_sd": round(sqrt(nu / (nu - 2.0)), 6),
+                "nominal_95_coverage_percent":
+                    student_t_coverage(
+                        float(nu), 1.96 * sqrt(nu / (nu + 1.0))),
+            }
+            for nu in (3, 5, 10, 30)
+        },
+        "half_normal_boundary": {
+            "mode": 0.0,
+            "laplace_sd": 1.0,
+            "true_mean": round(sqrt(2.0 / pi), 6),
+            "true_sd": round(sqrt(1.0 - 2.0 / pi), 6),
+            "interval_true_mass_percent": round(
+                (2.0 * nd.cdf(1.96) - 1.0) * 100.0, 6),
+        },
+        "minor_mode_mixture": {
+            "true_mean": 0.4,
+            "true_sd": round(sqrt(2.44), 6),
+            "laplace_sd": round(mixture_laplace_sd, 6),
+            "interval_true_mass_percent": round(
+                mixture_mass * 100.0, 6),
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_laplace_approximation_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -24992,6 +25243,8 @@ def run_all() -> dict[str, object]:
             synthetic_likelihood_sensitivity(),
         "variational_inference_sensitivity":
             variational_inference_sensitivity(),
+        "laplace_approximation_sensitivity":
+            laplace_approximation_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

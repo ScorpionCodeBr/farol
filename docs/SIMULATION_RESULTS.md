@@ -13890,3 +13890,102 @@ real.
 Reading: variational inference replaces an assumed correlated posterior by independent factors and reads marginal sd about 0.43589 at rho 0.9 against a true 1, but the speed is rented from the factorisation: nominal 95 percent coverage falls to about 60.708569 percent, the evidence bound understates by a factor of about 0.43589, totals cover about 46.461476 percent while contrasts cover about 99.310085 percent, and a mode-locked factor on an equal mixture at -3 and +3 holds only about 14.91696 percent of the true mass. Consequences for the plan: factorisation evidence and deleted correlation, marginal against conditional width, evidence-bound gap, totals against contrasts, mode-locking and initialisation, skew after transformation, family richness, inspector sensitivity and effective control, all declared.
 
 Leitura: a inferência variacional troca uma posterior correlacionada assumida por fatores independentes e lê DP marginal cerca de 0,43589 com rho 0,9 contra 1 verdadeiro, mas a velocidade é alugada da fatorização: a cobertura nominal de 95% cai para cerca de 60,708569%, o limite de evidência subestima por fator cerca de 0,43589, totais cobrem cerca de 46,461476% enquanto contrastes cobrem cerca de 99,310085%, e fator travado num modo em mistura igual em -3 e +3 guarda só cerca de 14,91696% da massa verdadeira. Consequências para o plano: evidência de fatorização e correlação apagada, largura marginal contra condicional, lacuna do limite de evidência, totais contra contrastes, travamento em modo e inicialização, assimetria após transformação, riqueza da família, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Laplace approximation: the local curvature is the assumption / Aproximação de Laplace: a curvatura local é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Gamma posterior, shape a 2 / Posterior gama, forma a 2 | Laplace sd 1 against true about 1.414214, nominal 95 percent coverage about 79.479709 percent, interval -0.96 to 2.96 / DP de Laplace 1 contra cerca de 1,414214 verdadeiros, cobertura nominal de 95% cerca de 79,479709%, intervalo -0,96 a 2,96 | curvature at the peak is the posterior / curvatura no pico é a posterior |
+| Same posterior, log scale / Mesma posterior, escala log | coverage about 90.671361 percent, interval about 0.500183 to 7.99708 / cobertura cerca de 90,671361%, intervalo cerca de 0,500183 a 7,99708 | parameterisation does not matter / parametrização não importa |
+| Student-t posterior, nu 3 / Posterior t de Student, nu 3 | Laplace sd about 0.866025 against true about 1.732051, coverage about 81.181465 percent / DP de Laplace cerca de 0,866025 contra cerca de 1,732051 verdadeiros, cobertura cerca de 81,181465% | peak shape shows the tails / forma do pico mostra as caudas |
+| Half-normal boundary / Fronteira seminormal | mode 0, Laplace sd 1, true mean about 0.797885, true sd about 0.60281 / modo 0, DP de Laplace 1, média verdadeira cerca de 0,797885, DP verdadeiro cerca de 0,60281 | symmetric interval around the mode / intervalo simétrico em torno do modo |
+| Minor mode, weight 0.1 at 4 / Modo menor, peso 0,1 em 4 | true sd about 1.56205, Laplace sd about 1.000298, interval holds about 85.713647 percent / DP verdadeiro cerca de 1,56205, DP de Laplace cerca de 1,000298, intervalo guarda cerca de 85,713647% | major mode is the whole story / modo maior é a história inteira |
+| Evidence, a 2 across d 50 / Evidência, a 2 em d 50 | Laplace integral ratio about 0.922137 per dimension, about 0.017369 across 50 / razão da integral de Laplace cerca de 0,922137 por dimensão, cerca de 0,017369 em 50 | small bias stays small / viés pequeno fica pequeno |
+
+    Laplace approximation: the local curvature is the
+    assumption. Exact arithmetic on assumed premises,
+    not a claim about any real lot, supplier, site,
+    region or delivery. The Laplace approximation
+    replaces the posterior by a Gaussian centred at
+    the mode with variance from the curvature of the
+    log posterior at that single point, which buys a
+    closed form and installs the premise that the
+    posterior is symmetric and quadratic near its peak
+    and that nothing outside that neighbourhood
+    matters. For an assumed gamma posterior with
+    integer shape a and unit rate, the mode is a-1 and
+    the Laplace standard deviation is sqrt(a-1),
+    against a true mean a and true standard deviation
+    sqrt(a): at assumed a 2/5/10/25/100 the Laplace
+    standard deviation is about 1/2/3/4.898979/9.949874
+    against a true about 1.414214/2.236068/3.162278/5
+    /10, a ratio of about 0.707107/0.894427/0.948683
+    /0.979796/0.994987, and the nominal 95 percent
+    interval covers only about 79.479709/89.569487
+    /92.469519/94.040479/94.766926 percent -- the centre
+    sits one unit below the mean, the width is read
+    from curvature alone, and the skewness of about
+    1.414214/0.894427/0.632456/0.4/0.2 is deleted, not
+    averaged. At assumed a 2 the interval runs from
+    -0.96 to 2.96, spending mass on impossible
+    negative values. The answer depends on the
+    parameterisation, which no exact method allows:
+    the same assumed posterior read on the log scale
+    has mode log a, Laplace standard deviation
+    1/sqrt(a) on that scale, interval about 0.500183
+    to 7.99708 at assumed a 2, and coverage about
+    90.671361/93.220028/94.102677/94.63958/94.909998
+    percent at the same assumed a -- better here, and
+    different, so the transform is part of the result
+    and must be declared. Heavy tails are invisible
+    to curvature: an assumed Student-t posterior with
+    nu degrees of freedom has Laplace standard
+    deviation sqrt(nu/(nu+1)), about 0.866025/0.912871
+    /0.953463/0.983739 at assumed nu 3/5/10/30 against
+    a true about 1.732051/1.290994/1.118034/1.035098,
+    and nominal 95 percent coverage of only about
+    81.181465/86.640208/90.881041/93.664852 percent --
+    the peak looks almost Gaussian while the tails
+    carry the risk. A boundary breaks the centre: an
+    assumed half-normal posterior has mode 0, Laplace
+    standard deviation 1 and a symmetric interval
+    whose lower half is impossible, against a true
+    mean about 0.797885 and true standard deviation
+    about 0.60281. A second mode is deleted, not
+    weighted: an assumed mixture with weight 0.9 at 0
+    and 0.1 at 4, each standard deviation 1, has true
+    mean 0.4 and true standard deviation about
+    1.56205, while the Laplace factor at the major
+    mode reads standard deviation about 1.000298 and
+    its nominal 95 percent interval holds only about
+    85.713647 percent of the true mass. Evidence
+    errors compound with dimension: the Laplace
+    integral for the assumed gamma posterior is about
+    0.922137/0.979424/0.990787 of the exact integral
+    at assumed a 2/5/10, so across an assumed 10
+    independent dimensions the ratio falls to about
+    0.444585/0.812283/0.911599 and across an assumed
+    50 to about 0.017369/0.35362/0.629535 -- a small
+    per-dimension bias is a large model-comparison
+    error. Imperfect classification scales the reading
+    down together: inspector sensitivity of an assumed
+    90/50 percent recognises 45/25 of an assumed 50
+    defective units in scope. Effective Laplace
+    approximation control multiplies down: nominal
+    100 percent times assumed curvature-and-shape
+    evidence share of 80 percent times assumed
+    transform-and-mode documented share of 70 percent
+    times assumed acted-on share of 75 percent reads
+    42 percent effective. No value states any real
+    lot or supplier.
+
+Reading: the Laplace approximation replaces an assumed skewed posterior by a Gaussian read from curvature at the mode and reads sd 1 at gamma shape a 2 against a true about 1.414214, but the closed form is rented from the quadratic peak: nominal 95 percent coverage falls to about 79.479709 percent, the same posterior on the log scale covers about 90.671361 percent, a Student-t posterior at nu 3 covers about 81.181465 percent, and the evidence ratio compounds to about 0.017369 across an assumed 50 dimensions. Consequences for the plan: skewness and coverage against the true posterior, parameterisation, heavy tails, boundary and minor modes, evidence error by dimension, inspector sensitivity and effective control, all declared.
+
+Leitura: a aproximação de Laplace troca uma posterior assimétrica assumida por gaussiana lida da curvatura no modo e lê DP 1 com forma gama a 2 contra cerca de 1,414214 verdadeiros, mas a forma fechada é alugada do pico quadrático: a cobertura nominal de 95% cai para cerca de 79,479709%, a mesma posterior na escala log cobre cerca de 90,671361%, posterior t de Student com nu 3 cobre cerca de 81,181465%, e a razão de evidência compõe para cerca de 0,017369 em 50 dimensões assumidas. Consequências para o plano: assimetria e cobertura contra a posterior verdadeira, parametrização, caudas pesadas, fronteira e modos menores, erro de evidência por dimensão, sensibilidade do inspetor e controle efetivo, tudo declarado.
