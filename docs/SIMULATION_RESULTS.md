@@ -2177,6 +2177,27 @@ Reading: the phase code is not decoration on the pulse group, it is the differen
 
 Leitura: o código de fase não é enfeite sobre o grupo de pulsos, é a diferença entre ganhar cerca de 9,0309 dB e somar o sinal a zero, e sob sferics a falha barata é o blanking (cerca de 0,5799 dB por um pulso assumido) enquanto a cara é o sinal invertido (cerca de 2,4988 dB). Consequências para o plano: padrão e decodificação do código de fase, custo de erro de sinal contra blanking, orçamentos de erro e jitter de fase e ganho coerente cotado líquido dessas perdas declarados por receptor; nenhum valor afirma padrão de código, tamanho de grupo, erro de fase ou receptor reais.
 
+## eLoran receiver filter group delay / Atraso de grupo do filtro do receptor eLoran
+
+Exact single-resonator arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real filter, receiver or station: a bandpass resonator of assumed bandwidth B at an assumed 100,000 Hz carrier delays the envelope by 1/(pi*B) at band centre, so narrowing the bandwidth cuts the noise sigma and stretches the delay in the same proportion.
+
+Aritmética exata de ressonador único sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre filtro, receptor ou estação reais: um ressonador passa-faixa de largura assumida B numa portadora assumida de 100.000 Hz atrasa a envoltória de 1/(pi*B) no centro da faixa, logo estreitar a faixa corta o sigma de ruído e estica o atraso na mesma proporção.
+
+| Assumed bandwidth / Faixa assumida | Group delay / Atraso de grupo | Noise sigma vs 20,000 Hz / Sigma de ruído vs 20.000 Hz | Assumed 1% calibration residual / Resíduo de calibração assumido de 1% |
+|---:|---:|---:|---:|
+| 5,000 Hz / 5.000 Hz | about 63.662 µs / cerca de 63,662 µs | 0.5 | about 636.6198 ns / cerca de 636,6198 ns |
+| 10,000 Hz / 10.000 Hz | about 31.831 µs / cerca de 31,831 µs | about 0.7071 / cerca de 0,7071 | about 318.3099 ns / cerca de 318,3099 ns |
+| 20,000 Hz / 20.000 Hz | about 15.9155 µs / cerca de 15,9155 µs | 1 | about 159.1549 ns / cerca de 159,1549 ns |
+| 40,000 Hz / 40.000 Hz | about 7.9577 µs / cerca de 7,9577 µs | about 1.4142 / cerca de 1,4142 | about 79.5775 ns / cerca de 79,5775 ns |
+
+The delay itself is calibratable; the residual and the centre offset bill the budget. At the assumed 20,000 Hz reference (assumed Q of 5), an assumed 0.1% calibration residual is about 15.9155 ns, a centre offset by an assumed 1,000 Hz changes the delay by about -157.5792 ns, and an offset of half the assumed bandwidth, 10,000 Hz, halves the delay. Inverted, an assumed 10 ns budget allows a calibration residual of about 0.062832% and a centre offset up to about 250.7416 Hz; an assumed 100 ns budget allows about 0.628319% and about 795.1675 Hz.
+
+O atraso em si é calibrável; o resíduo e o deslocamento do centro cobram do orçamento. Na referência assumida de 20.000 Hz (Q assumido de 5), resíduo de calibração assumido de 0,1% são cerca de 15,9155 ns, centro deslocado de 1.000 Hz assumidos muda o atraso em cerca de −157,5792 ns, e deslocamento de metade da faixa assumida, 10.000 Hz, corta o atraso pela metade. Invertendo, orçamento assumido de 10 ns permite resíduo de calibração de cerca de 0,062832% e deslocamento de centro de até cerca de 250,7416 Hz; orçamento assumido de 100 ns permite cerca de 0,628319% e cerca de 795,1675 Hz.
+
+Reading: narrow is quiet and late in the same proportion, and the bill arrives as calibration: at the assumed 20,000 Hz the delay is about 15.9155 µs, about 4,771.35 m uncalibrated, so even an assumed 1% residual spends about 159.1549 ns of timing budget. Consequences for the plan: filter bandwidth and group-delay curve, calibration residual as a fraction of the delay, centre tolerance and drift against the carrier and the delay netted into the timing budget declared per receiver; no value states any real filter topology, bandwidth, centre error or receiver.
+
+Leitura: estreito é silencioso e atrasado na mesma proporção, e a conta chega como calibração: a 20.000 Hz assumidos o atraso é cerca de 15,9155 µs, cerca de 4.771,35 m sem calibrar, logo até resíduo assumido de 1% gasta cerca de 159,1549 ns do orçamento de tempo. Consequências para o plano: largura de faixa e curva de atraso de grupo do filtro, resíduo de calibração como fração do atraso, tolerância e deriva do centro contra a portadora e atraso líquido no orçamento de tempo declarados por receptor; nenhum valor afirma topologia de filtro, largura de faixa, erro de centro ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.

@@ -74,6 +74,7 @@ from farol_sim import (
     eloran_pulse_spectrum_sensitivity,
     eloran_threshold_time_walk_sensitivity,
     eloran_phase_code_sensitivity,
+    eloran_receiver_filter_group_delay_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4042,6 +4043,65 @@ class TimingAndPlanningTests(unittest.TestCase):
             budgets[1.0]["min_group_for_one_sign_error"], 19)
         with self.assertRaises(ValueError):
             eloran_phase_code_sensitivity(assumed_group_size=7)
+
+    def test_receiver_filter_group_delay_bills_calibration(self):
+        result = eloran_receiver_filter_group_delay_sensitivity()
+        rows = {r["assumed_bandwidth_hz"]: r
+                for r in result["bandwidth_rows"]}
+        # Single-resonator delay tau = 1/(pi*B): an assumed
+        # 20,000 Hz bandwidth delays about 15.9155 us (about
+        # 4,771.35 m uncalibrated); halving the bandwidth halves
+        # the noise sigma against the reference and doubles tau.
+        self.assertAlmostEqual(
+            rows[20_000.0]["group_delay_us"], 15.9155, places=4)
+        self.assertAlmostEqual(
+            rows[20_000.0]["group_delay_m"], 4771.35, places=2)
+        self.assertAlmostEqual(
+            rows[5_000.0]["group_delay_us"], 63.662, places=4)
+        self.assertAlmostEqual(
+            rows[5_000.0]["noise_sigma_vs_reference"], 0.5,
+            places=4)
+        self.assertAlmostEqual(
+            rows[40_000.0]["noise_sigma_vs_reference"], 1.4142,
+            places=4)
+        # What bills is the calibration residual: an assumed 1%
+        # of tau at the assumed 20,000 Hz is about 159.1549 ns,
+        # an assumed 0.1% about 15.9155 ns.
+        residuals = rows[20_000.0]["calibration_residual_ns"]
+        self.assertAlmostEqual(residuals["0.01"], 159.1549,
+                               places=4)
+        self.assertAlmostEqual(residuals["0.001"], 15.9155,
+                               places=4)
+        # Centre offset moves the delay: at the assumed reference
+        # Q of 5, an assumed 1,000 Hz offset changes it by about
+        # -157.5792 ns and an offset of half the assumed bandwidth
+        # (10,000 Hz) halves the delay outright.
+        offsets = {r["assumed_center_offset_hz"]: r
+                   for r in result["center_offset_rows"]}
+        self.assertAlmostEqual(
+            offsets[1_000.0]["delay_change_ns"], -157.5792,
+            places=4)
+        self.assertAlmostEqual(
+            offsets[10_000.0]["delay_factor"], 0.5, places=6)
+        # Inverted: an assumed 10 ns budget at the assumed
+        # 20,000 Hz reference allows a calibration residual of
+        # about 0.062832% and a centre offset of about
+        # 250.7416 Hz; an assumed 100 ns budget about 0.628319%
+        # and about 795.1675 Hz.
+        budgets = {r["assumed_delay_budget_ns"]: r
+                   for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budgets[10.0]["max_calibration_residual_percent"],
+            0.062832, places=6)
+        self.assertAlmostEqual(
+            budgets[10.0]["max_center_offset_hz"], 250.7416,
+            places=4)
+        self.assertAlmostEqual(
+            budgets[100.0]["max_center_offset_hz"], 795.1675,
+            places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_filter_group_delay_sensitivity(
+                assumed_bandwidths_hz=(200_000.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

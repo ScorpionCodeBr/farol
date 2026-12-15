@@ -8086,6 +8086,102 @@ def eloran_phase_code_sensitivity(
     }
 
 
+def eloran_receiver_filter_group_delay_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_bandwidths_hz: tuple[float, ...] = (
+        5_000.0, 10_000.0, 20_000.0, 40_000.0),
+    assumed_reference_bandwidth_hz: float = 20_000.0,
+    assumed_calibration_residuals: tuple[float, ...] = (0.001, 0.01),
+    assumed_center_offsets_hz: tuple[float, ...] = (
+        100.0, 500.0, 1_000.0, 10_000.0),
+    assumed_delay_budgets_ns: tuple[float, ...] = (10.0, 100.0),
+) -> dict[str, object]:
+    """eLoran receiver filter group delay: narrow is quiet and late.
+
+    Exact single-resonator arithmetic under assumed premises, an
+    emulation of the receiver-design space, not a claim about any
+    real filter, receiver or station: a bandpass resonator of
+    assumed bandwidth B at an assumed carrier delays the envelope
+    by tau = 1 / (pi * B) at band centre, so halving the bandwidth
+    halves the noise sigma (noise power scales with B) and doubles
+    the delay. The delay itself is calibratable; what bills the
+    timing budget is the calibration residual, a fraction of tau,
+    and the delay change when the filter centre sits off the
+    carrier: tau(delta) = tau / (1 + (2 * Q * delta / f0)^2) with
+    Q = f0 / B, so at an offset of half the bandwidth the delay has
+    already halved. No value states any real filter topology,
+    bandwidth, centre error or receiver; a multi-pole design must
+    declare its own group-delay curve, not borrow this one.
+    """
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(b <= 0 or b >= assumed_carrier_hz
+           for b in assumed_bandwidths_hz):
+        raise ValueError("bandwidths must lie below the carrier")
+    if assumed_reference_bandwidth_hz <= 0:
+        raise ValueError("reference bandwidth must be positive")
+    if any(not 0 <= r < 1 for r in assumed_calibration_residuals):
+        raise ValueError("calibration residuals must lie in [0, 1)")
+    if any(d < 0 for d in assumed_center_offsets_hz):
+        raise ValueError("centre offsets must be non-negative")
+    if any(b <= 0 for b in assumed_delay_budgets_ns):
+        raise ValueError("delay budgets must be positive")
+
+    speed_of_light = 299_792_458.0
+    bandwidth_rows = []
+    for bandwidth in assumed_bandwidths_hz:
+        tau_s = 1.0 / (math.pi * bandwidth)
+        bandwidth_rows.append({
+            "assumed_bandwidth_hz": bandwidth,
+            "quality_factor": round(
+                assumed_carrier_hz / bandwidth, 4),
+            "group_delay_us": round(tau_s * 1e6, 4),
+            "group_delay_m": round(tau_s * speed_of_light, 2),
+            "noise_sigma_vs_reference": round(math.sqrt(
+                bandwidth / assumed_reference_bandwidth_hz), 4),
+            "calibration_residual_ns": {
+                str(r): round(tau_s * r * 1e9, 4)
+                for r in assumed_calibration_residuals
+            },
+        })
+    reference_tau_s = 1.0 / (
+        math.pi * assumed_reference_bandwidth_hz)
+    reference_q = (
+        assumed_carrier_hz / assumed_reference_bandwidth_hz)
+    offset_rows = []
+    for offset in assumed_center_offsets_hz:
+        x = 2.0 * reference_q * offset / assumed_carrier_hz
+        factor = 1.0 / (1.0 + x ** 2)
+        offset_rows.append({
+            "assumed_center_offset_hz": offset,
+            "delay_factor": round(factor, 6),
+            "delay_change_ns": round(
+                reference_tau_s * (factor - 1.0) * 1e9, 4),
+            "delay_change_m": round(
+                reference_tau_s * (factor - 1.0)
+                * speed_of_light, 4),
+        })
+    budget_rows = []
+    for budget_ns in assumed_delay_budgets_ns:
+        budget_s = budget_ns * 1e-9
+        # Delay change budget: tau * x^2 / (1 + x^2) = budget, so
+        # x = sqrt(budget / (tau - budget)) and the centre offset
+        # follows from x = 2 * Q * delta / f0.
+        x = math.sqrt(budget_s / (reference_tau_s - budget_s))
+        budget_rows.append({
+            "assumed_delay_budget_ns": budget_ns,
+            "max_calibration_residual_percent": round(
+                budget_s / reference_tau_s * 100.0, 6),
+            "max_center_offset_hz": round(
+                x * assumed_carrier_hz / (2.0 * reference_q), 4),
+        })
+    return {
+        "bandwidth_rows": bandwidth_rows,
+        "center_offset_rows": offset_rows,
+        "budget_rows": budget_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -27591,6 +27687,8 @@ def run_all() -> dict[str, object]:
             eloran_threshold_time_walk_sensitivity(),
         "eloran_phase_code_sensitivity":
             eloran_phase_code_sensitivity(),
+        "eloran_receiver_filter_group_delay_sensitivity":
+            eloran_receiver_filter_group_delay_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
