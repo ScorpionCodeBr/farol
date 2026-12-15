@@ -21371,6 +21371,229 @@ real lot or supplier.
     }}
 
 
+def latin_hypercube_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Latin hypercube sampling: the margin is
+the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed inputs uniform on
+[0, 1] and assumed N = 10 scenarios, each
+input margin split into 10 equal strata with
+exactly one scenario per stratum and random
+pairing across inputs. For an assumed purely
+additive response f(x) = x (mean 0.5,
+variance 1/12), the Latin hypercube mean has
+standard error about 0.009129 against about
+0.091287 for simple random sampling of the
+same 10 scenarios -- variance factor 0.01,
+relative precision 100, bought entirely by
+stratifying the margin. Bigger designs buy
+more on paper (N = 5 standard error about
+0.025820, factor 0.04; N = 20 about 0.003227,
+factor 0.0025; N = 50 about 0.000816, factor
+0.0004), and a two-input additive response
+f = (x + y) / 2 keeps the same factor (about
+0.006455 against about 0.064550). The gain
+is rented from additivity: a non-monotone
+assumed response f = (x - 0.5) squared keeps
+only part of it (standard error about
+0.005249 against about 0.023570, variance
+factor about 0.0496), and a pure-interaction
+assumed response f = (x - 0.5)(y - 0.5), with
+no main effects to stratify, is slightly
+worse than simple random sampling (about
+0.027750 against about 0.026352, variance
+factor about 1.109) -- the hypercube
+stratifies margins, not the joint space:
+with N = 10 in 2 inputs only 10 of 100 joint
+cells are occupied (10 percent), and in 5
+inputs 10 of 100,000 (0.01 percent). What it
+does guarantee is marginal coverage: simple
+random sampling of 10 misses the top decile
+of an input entirely with probability about
+34.868 percent and the top 5 percent with
+about 59.874 percent, where the hypercube
+misses neither by construction. Pairing is a
+design choice with teeth: random pairing
+leaves sample correlation between inputs
+with standard deviation about 0.333 at
+N = 10, sorted pairing forces correlation 1
+and reads the interaction response at about
+0.083333 against a true mean of 0, and
+anti-sorted pairing reads about -0.0825;
+correlation control and maximin spacing are
+extra promises, not defaults. Centered
+(midpoint) strata remove jitter but reopen
+bias: exact for f(x) = x, yet the midpoint
+mean of (x - 0.5) squared reads 0.0825
+against a true 0.083333, 1 percent low. A
+single hypercube also carries no unbiased
+standard-error estimate of its own:
+replicating 5 hypercubes of 10 (50 scenarios)
+reads standard error about 0.004082 for
+f(x) = x against about 0.000816 for one
+hypercube of 50 -- variance 25 times larger,
+the price of an error bar with 4 degrees of
+freedom (t multiplier about 2.776 against
+1.96). A target standard error of an assumed
+0.01 for f(x) = x needs N of about 9.410
+(10 whole scenarios) against about 833.333
+simple random scenarios (834 whole).
+Imperfect classification scales the reading
+down together: inspector sensitivity of an
+assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope.
+Effective Latin-hypercube control multiplies
+down: nominal 100 percent times assumed
+additivity-evidence share of 80 percent
+times assumed pairing-and-strata documented
+share of 70 percent times assumed acted-on
+share of 75 percent reads 42 percent
+effective. No value states any real lot or
+supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, sqrt
+
+    sigma2 = 1.0 / 12.0
+    n = 10
+
+    def _design(k: int) -> dict[str, float]:
+        return {
+            "scenarios": k,
+            "lhs_standard_error": round(
+                sqrt(sigma2 / k ** 3), 6),
+            "srs_standard_error": round(
+                sqrt(sigma2 / k), 6),
+            "variance_factor_vs_srs": round(
+                1.0 / k ** 2, 6),
+            "relative_precision": round(float(k ** 2), 6),
+        }
+
+    # Pure interaction, exact over jitter and random pairing.
+    mids = [(i + 0.5) / n - 0.5 for i in range(n)]
+    s2 = sum(x * x for x in mids)
+    sa = sum(x * x + 1.0 / (12.0 * n * n) for x in mids)
+    var_inter_lhs = (sa ** 2 / n - s2 ** 2 / n
+                     + s2 ** 2 / (n - 1)) / n ** 2
+    var_inter_srs = (1.0 / 144.0) / n
+
+    # Non-monotone f = (x - 0.5)^2, exact stratum moments.
+    var_nonmono_lhs = 0.0
+    for i in range(n):
+        a, b = i / n, (i + 1) / n
+        eg = (((b - 0.5) ** 3 - (a - 0.5) ** 3) / 3.0) / (b - a)
+        eg2 = (((b - 0.5) ** 5 - (a - 0.5) ** 5) / 5.0) / (b - a)
+        var_nonmono_lhs += eg2 - eg * eg
+    var_nonmono_lhs /= n ** 2
+    var_nonmono_srs = (1.0 / 180.0) / n
+    midpoint_nonmono = sum(x * x for x in mids) / n
+
+    return {"latin_hypercube_sampling": {
+        "assumed_design": {
+            "input_distribution": "uniform_0_1",
+            "scenarios": n,
+            "strata_per_input": n,
+        },
+        "additive_f_x": {
+            "lhs_standard_error": round(
+                sqrt(sigma2 / n ** 3), 6),
+            "srs_standard_error": round(
+                sqrt(sigma2 / n), 6),
+            "variance_factor_vs_srs": round(1.0 / n ** 2, 6),
+            "relative_precision": float(n ** 2),
+        },
+        "size_sensitivity_additive": {
+            f"n_{k}": _design(k) for k in (5, 10, 20, 50)},
+        "additive_two_inputs": {
+            "lhs_standard_error": round(
+                sqrt(1.0 / (24.0 * n ** 3)), 6),
+            "srs_standard_error": round(
+                sqrt(1.0 / (24.0 * n)), 6),
+            "variance_factor_vs_srs": round(1.0 / n ** 2, 6),
+        },
+        "nonmonotone_f": {
+            "lhs_standard_error": round(
+                sqrt(var_nonmono_lhs), 6),
+            "srs_standard_error": round(
+                sqrt(var_nonmono_srs), 6),
+            "variance_factor_vs_srs": round(
+                var_nonmono_lhs / var_nonmono_srs, 6),
+        },
+        "pure_interaction_f": {
+            "lhs_standard_error": round(
+                sqrt(var_inter_lhs), 6),
+            "srs_standard_error": round(
+                sqrt(var_inter_srs), 6),
+            "variance_factor_vs_srs": round(
+                var_inter_lhs / var_inter_srs, 6),
+            "true_mean": 0.0,
+        },
+        "joint_cell_coverage": {
+            "inputs_2_cells": 100,
+            "inputs_2_occupied_percent": 10.0,
+            "inputs_5_cells": 100000,
+            "inputs_5_occupied_percent": 0.01,
+        },
+        "srs_marginal_miss_probability_percent": {
+            "top_decile": round(0.9 ** n * 100.0, 6),
+            "top_5_percent": round(0.95 ** n * 100.0, 6),
+            "top_quartile": round(0.75 ** n * 100.0, 6),
+            "lhs_by_construction": 0.0,
+        },
+        "pairing": {
+            "random_pairing_correlation_sd": round(
+                1.0 / sqrt(n - 1), 6),
+            "sorted_pairing_interaction_reading": round(
+                sa / n, 6),
+            "anti_sorted_pairing_interaction_reading": round(
+                sum(mids[i] * mids[n - 1 - i]
+                    for i in range(n)) / n, 6),
+        },
+        "centered_midpoint": {
+            "nonmonotone_reading": round(midpoint_nonmono, 6),
+            "nonmonotone_true_mean": round(1.0 / 12.0, 6),
+            "nonmonotone_bias_percent": round(
+                (midpoint_nonmono - 1.0 / 12.0)
+                / (1.0 / 12.0) * 100.0, 6),
+        },
+        "replication_price": {
+            "replicates": 5,
+            "replicated_standard_error": round(
+                sqrt(sigma2 / n ** 3) / sqrt(5), 6),
+            "single_n50_standard_error": round(
+                sqrt(sigma2 / 50 ** 3), 6),
+            "variance_ratio": 25.0,
+            "degrees_of_freedom": 4,
+            "t_multiplier": 2.776,
+        },
+        "target_standard_error_0_01": {
+            "lhs_scenarios_exact": round(
+                (sigma2 / 0.01 ** 2) ** (1.0 / 3.0), 6),
+            "lhs_scenarios_whole": ceil(
+                (sigma2 / 0.01 ** 2) ** (1.0 / 3.0)),
+            "srs_scenarios_exact": round(
+                sigma2 / 0.01 ** 2, 6),
+            "srs_scenarios_whole": ceil(sigma2 / 0.01 ** 2),
+        },
+        "inspector_sensitivity_recognised_of_50": {
+            f"sensitivity_{sens:g}": round(50.0 * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_latin_hypercube_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -21693,6 +21916,8 @@ def run_all() -> dict[str, object]:
             adaptive_cluster_sampling_sensitivity(),
         "ranked_set_sampling_sensitivity":
             ranked_set_sampling_sensitivity(),
+        "latin_hypercube_sampling_sensitivity":
+            latin_hypercube_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

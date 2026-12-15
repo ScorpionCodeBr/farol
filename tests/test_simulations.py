@@ -176,6 +176,7 @@ from terrapnt_sim import (
     snowball_rds_sensitivity,
     adaptive_cluster_sampling_sensitivity,
     ranked_set_sampling_sensitivity,
+    latin_hypercube_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9189,6 +9190,55 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             ranked_set_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_latin_hypercube_margin_is_assumption(self):
+        block = latin_hypercube_sampling_sensitivity()[
+            "latin_hypercube_sampling"]
+        add = block["additive_f_x"]
+        self.assertAlmostEqual(
+            add["lhs_standard_error"], 0.009129, places=6)
+        self.assertAlmostEqual(
+            add["srs_standard_error"], 0.091287, places=6)
+        self.assertAlmostEqual(
+            add["relative_precision"], 100.0, places=6)
+        sizes = block["size_sensitivity_additive"]
+        self.assertAlmostEqual(
+            sizes["n_50"]["lhs_standard_error"],
+            0.000816, places=6)
+        self.assertAlmostEqual(
+            block["nonmonotone_f"]["variance_factor_vs_srs"],
+            0.0496, places=6)
+        inter = block["pure_interaction_f"]
+        self.assertGreater(
+            inter["lhs_standard_error"],
+            inter["srs_standard_error"])
+        self.assertAlmostEqual(
+            inter["variance_factor_vs_srs"], 1.1089, places=6)
+        self.assertAlmostEqual(
+            block["joint_cell_coverage"]
+            ["inputs_5_occupied_percent"], 0.01, places=6)
+        self.assertAlmostEqual(
+            block["srs_marginal_miss_probability_percent"]
+            ["top_decile"], 34.867844, places=6)
+        self.assertAlmostEqual(
+            block["pairing"]
+            ["sorted_pairing_interaction_reading"],
+            0.083333, places=6)
+        self.assertAlmostEqual(
+            block["centered_midpoint"]
+            ["nonmonotone_bias_percent"], -1.0, places=6)
+        self.assertAlmostEqual(
+            block["replication_price"]["variance_ratio"],
+            25.0, places=6)
+        self.assertEqual(
+            block["target_standard_error_0_01"]
+            ["lhs_scenarios_whole"], 10)
+        self.assertAlmostEqual(
+            block["effective_latin_hypercube_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            latin_hypercube_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

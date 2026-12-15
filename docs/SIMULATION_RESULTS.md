@@ -12027,3 +12027,141 @@ contra medição, unidades medidas contra triadas,
 leituras com ordenação imperfeita e com o mesmo
 orçamento, sensibilidade do inspetor e controle efetivo,
 tudo declarado.
+
+## Latin hypercube sampling: the margin is the assumption / Amostragem por hipercubo latino: a margem é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | True mean / Média verdadeira |
+|---|---:|---:|
+| Latin hypercube N = 10, additive f(x) = x / Hipercubo latino N = 10, aditiva f(x) = x | standard error about 0.009129 / erro-padrão de cerca de 0,009129 | 0.5 / 0,5 |
+| Simple random sampling of 10 / Amostragem aleatória simples de 10 | standard error about 0.091287 / erro-padrão de cerca de 0,091287 | 0.5 / 0,5 |
+| Latin hypercube N = 50, additive / Hipercubo latino N = 50, aditiva | standard error about 0.000816 / erro-padrão de cerca de 0,000816 | 0.5 / 0,5 |
+| Non-monotone f = (x - 0.5) squared / Não monotônica f = (x - 0,5) ao quadrado | standard error about 0.005249, variance factor about 0.0496 / erro-padrão de cerca de 0,005249, fator de variância de cerca de 0,0496 | 0.083333 / 0,083333 |
+| Pure interaction f = (x - 0.5)(y - 0.5) / Interação pura f = (x - 0,5)(y - 0,5) | standard error about 0.027750, worse than simple random about 0.026352 / erro-padrão de cerca de 0,027750, pior que aleatória simples de cerca de 0,026352 | 0 / 0 |
+| Sorted pairing, interaction / Emparelhamento ordenado, interação | reads about 0.083333 / lê cerca de 0,083333 | 0 / 0 |
+| Replicated 5 x 10 against one N = 50 / Replicado 5 x 10 contra um N = 50 | standard error about 0.004082 against about 0.000816 / erro-padrão de cerca de 0,004082 contra cerca de 0,000816 | 0.5 / 0,5 |
+
+    Latin hypercube sampling: the margin is
+    the assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed inputs uniform on
+    [0, 1] and assumed N = 10 scenarios, each
+    input margin split into 10 equal strata with
+    exactly one scenario per stratum and random
+    pairing across inputs. For an assumed purely
+    additive response f(x) = x (mean 0.5,
+    variance 1/12), the Latin hypercube mean has
+    standard error about 0.009129 against about
+    0.091287 for simple random sampling of the
+    same 10 scenarios -- variance factor 0.01,
+    relative precision 100, bought entirely by
+    stratifying the margin. Bigger designs buy
+    more on paper (N = 5 standard error about
+    0.025820, factor 0.04; N = 20 about 0.003227,
+    factor 0.0025; N = 50 about 0.000816, factor
+    0.0004), and a two-input additive response
+    f = (x + y) / 2 keeps the same factor (about
+    0.006455 against about 0.064550). The gain
+    is rented from additivity: a non-monotone
+    assumed response f = (x - 0.5) squared keeps
+    only part of it (standard error about
+    0.005249 against about 0.023570, variance
+    factor about 0.0496), and a pure-interaction
+    assumed response f = (x - 0.5)(y - 0.5), with
+    no main effects to stratify, is slightly
+    worse than simple random sampling (about
+    0.027750 against about 0.026352, variance
+    factor about 1.109) -- the hypercube
+    stratifies margins, not the joint space:
+    with N = 10 in 2 inputs only 10 of 100 joint
+    cells are occupied (10 percent), and in 5
+    inputs 10 of 100,000 (0.01 percent). What it
+    does guarantee is marginal coverage: simple
+    random sampling of 10 misses the top decile
+    of an input entirely with probability about
+    34.868 percent and the top 5 percent with
+    about 59.874 percent, where the hypercube
+    misses neither by construction. Pairing is a
+    design choice with teeth: random pairing
+    leaves sample correlation between inputs
+    with standard deviation about 0.333 at
+    N = 10, sorted pairing forces correlation 1
+    and reads the interaction response at about
+    0.083333 against a true mean of 0, and
+    anti-sorted pairing reads about -0.0825;
+    correlation control and maximin spacing are
+    extra promises, not defaults. Centered
+    (midpoint) strata remove jitter but reopen
+    bias: exact for f(x) = x, yet the midpoint
+    mean of (x - 0.5) squared reads 0.0825
+    against a true 0.083333, 1 percent low. A
+    single hypercube also carries no unbiased
+    standard-error estimate of its own:
+    replicating 5 hypercubes of 10 (50 scenarios)
+    reads standard error about 0.004082 for
+    f(x) = x against about 0.000816 for one
+    hypercube of 50 -- variance 25 times larger,
+    the price of an error bar with 4 degrees of
+    freedom (t multiplier about 2.776 against
+    1.96). A target standard error of an assumed
+    0.01 for f(x) = x needs N of about 9.410
+    (10 whole scenarios) against about 833.333
+    simple random scenarios (834 whole).
+    Imperfect classification scales the reading
+    down together: inspector sensitivity of an
+    assumed 90/50 percent recognises 45/25 of
+    an assumed 50 defective units in scope.
+    Effective Latin-hypercube control multiplies
+    down: nominal 100 percent times assumed
+    additivity-evidence share of 80 percent
+    times assumed pairing-and-strata documented
+    share of 70 percent times assumed acted-on
+    share of 75 percent reads 42 percent
+    effective. No value states any real lot or
+    supplier.
+
+
+
+Reading: Latin hypercube sampling buys precision by
+stratifying margins -- variance factor 0.01 here at the
+same 10 scenarios for an additive response -- but the
+gain is rented from additivity: a non-monotone response
+keeps only part of it, a pure interaction is slightly
+worse than simple random sampling, joint cells stay
+mostly empty as inputs multiply, pairing choices can
+force correlation and bias, centered strata reopen
+bias, and a single hypercube carries no error bar of
+its own. Consequences for the plan: additivity evidence,
+scenarios and strata, distribution and stratum cut,
+pairing and correlation control, jittered or centered
+strata, joint against marginal coverage, replication
+and degrees of freedom, non-monotone and interaction
+readings, inspector sensitivity and effective control,
+all declared.
+
+Leitura: a amostragem por hipercubo latino compra
+precisão estratificando margens — fator de variância
+0,01 aqui com os mesmos 10 cenários para uma resposta
+aditiva — mas o ganho é alugado da aditividade: uma
+resposta não monotônica guarda só parte dele, uma
+interação pura é ligeiramente pior que a amostragem
+aleatória simples, as células conjuntas ficam quase
+todas vazias quando os insumos se multiplicam, escolhas
+de emparelhamento podem forçar correlação e viés,
+estratos centrados reabrem viés e um único hipercubo
+não carrega barra de erro própria. Consequências para o
+plano: evidência de aditividade, cenários e estratos,
+distribuição e corte dos estratos, emparelhamento e
+controle de correlação, estratos sorteados ou centrados,
+cobertura conjunta contra marginal, replicação e graus
+de liberdade, leituras não monotônica e de interação,
+sensibilidade do inspetor e controle efetivo, tudo
+declarado.
