@@ -24889,6 +24889,183 @@ lot or supplier.
     }}
 
 
+def hamiltonian_monte_carlo_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Hamiltonian Monte Carlo: the step size and the
+trajectory are the assumption. Exact arithmetic on
+assumed premises, not a claim about any real lot,
+supplier, site, region or delivery. Hamiltonian
+Monte Carlo follows the gradient of the log
+posterior along a leapfrog trajectory of step size
+epsilon and length L, then accepts or rejects on
+the energy error, which buys near-independent
+draws in high dimension and installs the premises
+that one step size resolves every curvature in the
+posterior and that the trajectory length moves
+rather than returns. For an assumed one-dimensional
+standard normal posterior, starting at q 0 with
+momentum 1 and aiming at trajectory time pi/2, the
+energy error reads about 0.001252/0.007901/0.033234
+/0.125/0.632812 at assumed epsilon 0.1/0.25/0.5/1
+/1.5, so the acceptance probability of that
+trajectory reads about 99.8749/99.213/96.7313
+/88.2497/53.1096 percent, and at assumed epsilon
+1.9, near the stability limit 2 for unit curvature,
+about 19.6123 percent -- the same sampler is exact
+in the limit and a coin flip near the limit, and
+the step size, not the posterior, decides which.
+Trajectory length is a second dial with a trap:
+exact dynamics on the assumed standard normal give
+lag-one correlation cos(T), about 0.995004/0.877583
+/0.540302 at assumed trajectory time T 0.1/0.5/1,
+about 0 at pi/2, -1 at pi and back to 1 at 2 pi,
+where the trajectory returns to its start and the
+draw does not move at all -- longer is not better,
+and a fixed length can resonate. Curvature that
+varies breaks one step size: in an assumed funnel
+with log-scale v normal mean 0 sd 3 and conditional
+sd exp(v/2), the stability limit 2 exp(v/2) reads
+about 2/0.735759/0.270671/0.099574/0.022218 at
+assumed v 0/-2/-4/-6/-9, so an assumed epsilon 0.25
+is unstable wherever v falls below about -4.158883,
+about 8.282852 percent of the assumed mass, and
+even epsilon 0.1 is unstable below about -5.991465,
+about 2.290418 percent -- divergences there are the
+sampler reporting that it never visited the neck,
+and deleting that region inflates the marginal
+variance of the funnel coordinate by a factor of
+about 1.090302 while discarding the mass. Dimension
+taxes the step size: holding acceptance fixed as
+dimension grows needs epsilon to shrink like
+d to the -1/4 under the standard product-target
+scaling premise, a factor of about 1/0.562341
+/0.316228/0.177828/0.1 at assumed d 1/10/100/1000
+/10000, so the gradient bill per trajectory grows
+like d to the 1/4 at fixed trajectory time.
+Unequal scales tax it again: an assumed condition
+number kappa 10/100/1000/10000 in the posterior
+covariance means sd ratios about 3.162278/10
+/31.622777/100, the step size is set by the
+narrowest direction and the trajectory must run
+that many times longer to cross the widest, so an
+identity mass matrix pays the ratio in gradient
+evaluations and a fitted mass matrix is a declared
+premise, not a default. The bill is countable: at
+assumed trajectory time pi/2 the gradient
+evaluations per draw read about 4/7/16/32/158 at
+assumed epsilon 0.5/0.25/0.1/0.05/0.01 before
+warmup, adaptation or replication. Imperfect
+classification scales the reading down together:
+inspector sensitivity of an assumed 90/50 percent
+recognises 45/25 of an assumed 50 defective units
+in scope. Effective Hamiltonian Monte Carlo
+control multiplies down: nominal 100 percent times
+assumed step-size-and-divergence evidence share of
+80 percent times assumed trajectory-and-mass-matrix
+documented share of 70 percent times assumed
+acted-on share of 75 percent reads 42 percent
+effective. No value states any real lot or
+supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, cos, exp, log, pi, sqrt
+    from statistics import NormalDist
+
+    nd = NormalDist()
+
+    def leapfrog(epsilon: float, steps: int) -> tuple[float, float]:
+        q, p = 0.0, 1.0
+        p -= 0.5 * epsilon * q
+        for i in range(steps):
+            q += epsilon * p
+            if i < steps - 1:
+                p -= epsilon * q
+        p -= 0.5 * epsilon * q
+        return q, p
+
+    def step_block(epsilon: float) -> dict[str, object]:
+        steps = max(1, round((pi / 2.0) / epsilon))
+        q, p = leapfrog(epsilon, steps)
+        energy_error = 0.5 * (q * q + p * p) - 0.5
+        return {
+            "steps": steps,
+            "trajectory_time": round(epsilon * steps, 6),
+            "energy_error": round(energy_error, 6),
+            "acceptance_percent": round(
+                min(1.0, exp(-energy_error)) * 100.0, 6),
+            "gradient_evaluations": ceil((pi / 2.0) / epsilon),
+        }
+
+    def funnel_block(v: float) -> dict[str, object]:
+        sd = exp(v / 2.0)
+        return {
+            "conditional_sd": round(sd, 6),
+            "stability_limit_epsilon": round(2.0 * sd, 6),
+            "mass_below_percent": round(
+                nd.cdf(v / 3.0) * 100.0, 6),
+        }
+
+    def unstable_block(epsilon: float) -> dict[str, object]:
+        threshold = 2.0 * log(epsilon / 2.0)
+        kept = nd.cdf(-threshold / 3.0)
+        return {
+            "v_threshold": round(threshold, 6),
+            "unstable_mass_percent": round(
+                nd.cdf(threshold / 3.0) * 100.0, 6),
+            "truncated_variance_ratio": round(
+                nd.cdf((9.0 - threshold) / 3.0) / kept, 6),
+        }
+
+    return {"hamiltonian_monte_carlo": {
+        "assumed_design": {
+            "posterior": "standard normal; funnel v normal sd 3",
+            "integrator": "leapfrog, trajectory time near pi/2",
+        },
+        "by_step_size": {
+            f"epsilon_{eps:g}": step_block(eps)
+            for eps in (0.1, 0.25, 0.5, 1.0, 1.5, 1.9)
+        },
+        "trajectory_correlation": {
+            f"T_{t:g}": round(cos(t), 6)
+            for t in (0.1, 0.5, 1.0)
+        } | {
+            "T_pi_over_2": round(cos(pi / 2.0), 6),
+            "T_pi": round(cos(pi), 6),
+            "T_2pi": round(cos(2.0 * pi), 6),
+        },
+        "funnel_curvature": {
+            f"v_{v:g}": funnel_block(float(v))
+            for v in (0, -2, -4, -6, -9)
+        },
+        "unstable_region": {
+            f"epsilon_{eps:g}": unstable_block(eps)
+            for eps in (0.25, 0.1)
+        },
+        "dimension_step_factor": {
+            f"d_{d}": round(d ** -0.25, 6)
+            for d in (1, 10, 100, 1000, 10000)
+        },
+        "condition_number_sd_ratio": {
+            f"kappa_{k}": round(sqrt(k), 6)
+            for k in (10, 100, 1000, 10000)
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_hamiltonian_monte_carlo_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -25245,6 +25422,8 @@ def run_all() -> dict[str, object]:
             variational_inference_sensitivity(),
         "laplace_approximation_sensitivity":
             laplace_approximation_sensitivity(),
+        "hamiltonian_monte_carlo_sensitivity":
+            hamiltonian_monte_carlo_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

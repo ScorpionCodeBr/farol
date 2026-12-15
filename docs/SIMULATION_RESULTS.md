@@ -13989,3 +13989,74 @@ real.
 Reading: the Laplace approximation replaces an assumed skewed posterior by a Gaussian read from curvature at the mode and reads sd 1 at gamma shape a 2 against a true about 1.414214, but the closed form is rented from the quadratic peak: nominal 95 percent coverage falls to about 79.479709 percent, the same posterior on the log scale covers about 90.671361 percent, a Student-t posterior at nu 3 covers about 81.181465 percent, and the evidence ratio compounds to about 0.017369 across an assumed 50 dimensions. Consequences for the plan: skewness and coverage against the true posterior, parameterisation, heavy tails, boundary and minor modes, evidence error by dimension, inspector sensitivity and effective control, all declared.
 
 Leitura: a aproximação de Laplace troca uma posterior assimétrica assumida por gaussiana lida da curvatura no modo e lê DP 1 com forma gama a 2 contra cerca de 1,414214 verdadeiros, mas a forma fechada é alugada do pico quadrático: a cobertura nominal de 95% cai para cerca de 79,479709%, a mesma posterior na escala log cobre cerca de 90,671361%, posterior t de Student com nu 3 cobre cerca de 81,181465%, e a razão de evidência compõe para cerca de 0,017369 em 50 dimensões assumidas. Consequências para o plano: assimetria e cobertura contra a posterior verdadeira, parametrização, caudas pesadas, fronteira e modos menores, erro de evidência por dimensão, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Hamiltonian Monte Carlo: the step size and the trajectory are the assumption / Monte Carlo Hamiltoniano: o tamanho do passo e a trajetória são a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Standard normal, epsilon 0.1 to 1.9 / Normal padrão, epsilon 0,1 a 1,9 | acceptance about 99.874877 percent at epsilon 0.1, about 53.109599 at 1.5, about 19.612315 at 1.9 near stability limit 2 / aceitação cerca de 99,874877% com epsilon 0,1, cerca de 53,109599% com 1,5, cerca de 19,612315% com 1,9 perto do limite de estabilidade 2 | gradient following is exact / seguir o gradiente é exato |
+| Trajectory time T / Tempo de trajetória T | lag-one correlation cos(T) about 0.995004 at T 0.1, about 0 at pi/2, 1 at 2 pi where the draw does not move / correlação de defasagem um cos(T) cerca de 0,995004 com T 0,1, cerca de 0 em pi/2, 1 em 2 pi onde o sorteio não se move | longer trajectory is better / trajetória mais longa é melhor |
+| Funnel neck, v -6 / Pescoço do funil, v -6 | conditional sd about 0.049787, stability limit epsilon about 0.099574 / DP condicional cerca de 0,049787, limite de estabilidade de epsilon cerca de 0,099574 | one step size fits all curvature / um passo serve para toda curvatura |
+| Epsilon 0.25 in the funnel / Epsilon 0,25 no funil | unstable below v about -4.158883, about 8.282852 percent of mass, truncated variance ratio about 1.090302 / instável abaixo de v cerca de -4,158883, cerca de 8,282852% da massa, razão de variância truncada cerca de 1,090302 | divergences are harmless warnings / divergências são avisos inofensivos |
+| Dimension d 10000 / Dimensão d 10000 | step-size factor about 0.1 under d to the -1/4 scaling premise / fator de passo cerca de 0,1 sob premissa de escala d elevado a -1/4 | dimension is free / dimensão é grátis |
+| Condition number kappa 10000 / Número de condição kappa 10000 | sd ratio 100 paid in gradient evaluations under identity mass matrix / razão de DP 100 paga em avaliações de gradiente sob matriz de massa identidade | identity mass matrix is neutral / matriz de massa identidade é neutra |
+
+    Hamiltonian Monte Carlo: the step size and the
+    trajectory are the assumption. Exact arithmetic on
+    assumed premises, not a claim about any real lot,
+    supplier, site, region or delivery. Hamiltonian
+    Monte Carlo follows the gradient of the log
+    posterior along a leapfrog trajectory of step size
+    epsilon and length L, then accepts or rejects on
+    the energy error, which buys near-independent
+    draws in high dimension and installs the premises
+    that one step size resolves every curvature in the
+    posterior and that the trajectory length moves
+    rather than returns. For an assumed one-dimensional
+    standard normal posterior, starting at q 0 with
+    momentum 1 and aiming at trajectory time pi/2, the
+    energy error reads about 0.001252/0.007901/0.033234
+    /0.125/0.632812 at assumed epsilon 0.1/0.25/0.5/1
+    /1.5, so the acceptance probability of that
+    trajectory reads about 99.874877/99.213005/96.731253
+    /88.24969/53.109599 percent, and at assumed epsilon
+    1.9, near the stability limit 2 for unit curvature,
+    about 19.612315 percent. Trajectory length is a
+    second dial with a trap: exact dynamics give
+    lag-one correlation cos(T), about 0.995004/0.877583
+    /0.540302 at assumed T 0.1/0.5/1, about 0 at pi/2,
+    -1 at pi and back to 1 at 2 pi, where the draw does
+    not move at all. In an assumed funnel with
+    log-scale v normal mean 0 sd 3 and conditional sd
+    exp(v/2), the stability limit 2 exp(v/2) reads about
+    2/0.735759/0.270671/0.099574/0.022218 at assumed v
+    0/-2/-4/-6/-9, so assumed epsilon 0.25 is unstable
+    below v about -4.158883, about 8.282852 percent of
+    the assumed mass, and deleting that region inflates
+    the marginal variance by a factor of about 1.090302.
+    Holding acceptance fixed needs epsilon to shrink
+    like d to the -1/4 under the standard product-target
+    scaling premise, a factor of about 0.1 at assumed
+    d 10000, and an assumed condition number kappa
+    10000 means an sd ratio of 100 paid in gradient
+    evaluations under an identity mass matrix.
+    Inspector sensitivity of an assumed 90/50 percent
+    recognises 45/25 of an assumed 50 defective units
+    in scope. Effective Hamiltonian Monte Carlo control
+    multiplies down: nominal 100 percent times assumed
+    step-size-and-divergence evidence share of 80
+    percent times assumed trajectory-and-mass-matrix
+    documented share of 70 percent times assumed
+    acted-on share of 75 percent reads 42 percent
+    effective. No value states any real lot or supplier.
+
+Reading: Hamiltonian Monte Carlo follows the gradient of an assumed standard normal posterior and accepts about 99.874877 percent of trajectories at epsilon 0.1, but the near-independence is rented from the step size and the trajectory: acceptance falls to about 19.612315 percent near the stability limit, a trajectory of length 2 pi returns to its start, and in an assumed funnel epsilon 0.25 is unstable across about 8.282852 percent of the mass, inflating the truncated variance by a factor of about 1.090302. Consequences for the plan: step size against stability and acceptance, trajectory length against resonance, divergences and the region they delete, dimension and condition number against the gradient bill, mass matrix, inspector sensitivity and effective control, all declared.
+
+Leitura: o Monte Carlo Hamiltoniano segue o gradiente de posterior normal padrão assumida e aceita cerca de 99,874877% das trajetórias com epsilon 0,1, mas a quase independência é alugada do tamanho do passo e da trajetória: a aceitação cai para cerca de 19,612315% perto do limite de estabilidade, trajetória de comprimento 2 pi retorna ao início, e em funil assumido epsilon 0,25 é instável em cerca de 8,282852% da massa, inflando a variância truncada por fator cerca de 1,090302. Consequências para o plano: tamanho do passo contra estabilidade e aceitação, comprimento da trajetória contra ressonância, divergências e a região que apagam, dimensão e número de condição contra a conta de gradientes, matriz de massa, sensibilidade do inspetor e controle efetivo, tudo declarado.

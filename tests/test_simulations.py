@@ -193,6 +193,7 @@ from terrapnt_sim import (
     synthetic_likelihood_sensitivity,
     variational_inference_sensitivity,
     laplace_approximation_sensitivity,
+    hamiltonian_monte_carlo_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9942,6 +9943,43 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             laplace_approximation_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_hamiltonian_monte_carlo_step_and_trajectory(self):
+        block = hamiltonian_monte_carlo_sensitivity(
+        )["hamiltonian_monte_carlo"]
+        self.assertAlmostEqual(
+            block["by_step_size"]["epsilon_0.1"]
+            ["acceptance_percent"], 99.874877, places=6)
+        self.assertAlmostEqual(
+            block["by_step_size"]["epsilon_1.5"]
+            ["acceptance_percent"], 53.109599, places=6)
+        self.assertAlmostEqual(
+            block["by_step_size"]["epsilon_1.9"]
+            ["energy_error"], 1.629012, places=6)
+        self.assertAlmostEqual(
+            block["trajectory_correlation"]["T_0.5"],
+            0.877583, places=6)
+        self.assertAlmostEqual(
+            block["trajectory_correlation"]["T_2pi"],
+            1.0, places=6)
+        self.assertAlmostEqual(
+            block["funnel_curvature"]["v_-6"]
+            ["stability_limit_epsilon"], 0.099574, places=6)
+        self.assertAlmostEqual(
+            block["unstable_region"]["epsilon_0.25"]
+            ["unstable_mass_percent"], 8.282852, places=6)
+        self.assertAlmostEqual(
+            block["unstable_region"]["epsilon_0.25"]
+            ["truncated_variance_ratio"], 1.090302, places=6)
+        self.assertAlmostEqual(
+            block["dimension_step_factor"]["d_10000"],
+            0.1, places=6)
+        self.assertAlmostEqual(
+            block["effective_hamiltonian_monte_carlo_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            hamiltonian_monte_carlo_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
