@@ -6860,6 +6860,105 @@ def eloran_data_channel_sensitivity(
     }
 
 
+def eloran_cycle_selection_sensitivity(
+    assumed_carrier_khz: float = 100.0,
+    assumed_envelope_sigmas_us: tuple[float, ...] = (0.5, 1.0, 1.5, 2.0, 3.0),
+    assumed_ecd_biases_us: tuple[float, ...] = (0.0, 1.0, 2.0, 3.0),
+    assumed_target_probabilities: tuple[float, ...] = (1e-4, 1e-6, 1e-8),
+    assumed_single_pulse_sigma_us: float = 2.0,
+    assumed_pulse_counts: tuple[int, ...] = (1, 4, 16, 64),
+    assumed_reference_bias_us: float = 2.0,
+) -> dict[str, object]:
+    """Cycle selection is a cliff: one wrong cycle is about 3 km.
+
+    Exact Gaussian-tail arithmetic under assumed premises, an
+    emulation of the receiver design space, not a claim about any
+    real transmitter, standard or receiver: at an assumed carrier
+    near 100 kHz one cycle lasts about 10 us, so the precise phase
+    measurement only becomes a range after the coarse envelope
+    timing picks which cycle it belongs to. The envelope estimate
+    must land within half a cycle (about 5 us) of the truth; outside
+    that window the receiver locks one whole cycle early or late
+    and the range is wrong by c times the period, about 2,998 m,
+    however small the phase noise inside the cycle is. With assumed
+    envelope sigma and assumed envelope-to-cycle-difference bias b,
+    the wrong-cycle probability is Q((half-b)/sigma) +
+    Q((half+b)/sigma): it is a cliff in sigma, and bias eats the
+    half-cycle margin directly, so averaging pulses (sigma over
+    sqrt(N)) cannot rescue a biased envelope -- the bias must be
+    calibrated and monitored, not averaged. Inverting against
+    assumed target probabilities gives a sufficient sigma bound,
+    (half-b)/z with z the two-sided Gaussian quantile, which the
+    receiver specification must state jointly for sigma and bias.
+    No value states any real carrier, sigma, bias or receiver.
+    """
+    if assumed_carrier_khz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(s <= 0 for s in assumed_envelope_sigmas_us):
+        raise ValueError("envelope sigmas must be positive")
+    period_us = 1000.0 / assumed_carrier_khz
+    half_us = period_us / 2.0
+    if any(abs(b) >= half_us for b in assumed_ecd_biases_us):
+        raise ValueError("ECD biases must be inside half a cycle")
+    if abs(assumed_reference_bias_us) >= half_us:
+        raise ValueError("reference bias must be inside half a cycle")
+    if any(not 0.0 < p < 1.0 for p in assumed_target_probabilities):
+        raise ValueError("target probabilities must lie in (0, 1)")
+    if assumed_single_pulse_sigma_us <= 0:
+        raise ValueError("single-pulse sigma must be positive")
+    if any(n <= 0 for n in assumed_pulse_counts):
+        raise ValueError("pulse counts must be positive")
+
+    def q(x: float) -> float:
+        return 0.5 * math.erfc(x / math.sqrt(2.0))
+
+    def wrong_cycle_probability(sigma_us: float, bias_us: float) -> float:
+        return (q((half_us - bias_us) / sigma_us)
+                + q((half_us + bias_us) / sigma_us))
+
+    rows = []
+    for sigma in assumed_envelope_sigmas_us:
+        rows.append({
+            "assumed_envelope_sigma_us": sigma,
+            "wrong_cycle_probability_by_bias_us": {
+                str(bias): wrong_cycle_probability(sigma, bias)
+                for bias in assumed_ecd_biases_us
+            },
+        })
+    max_sigma_rows = []
+    for target in assumed_target_probabilities:
+        z = statistics.NormalDist().inv_cdf(1.0 - target / 2.0)
+        max_sigma_rows.append({
+            "assumed_target_probability": target,
+            "sufficient_max_sigma_us_by_bias_us": {
+                str(bias): round((half_us - abs(bias)) / z, 4)
+                for bias in assumed_ecd_biases_us
+            },
+        })
+    averaging_rows = []
+    for count in assumed_pulse_counts:
+        sigma = assumed_single_pulse_sigma_us / math.sqrt(count)
+        averaging_rows.append({
+            "assumed_pulse_count": count,
+            "averaged_sigma_us": round(sigma, 4),
+            "wrong_cycle_probability_unbiased":
+                wrong_cycle_probability(sigma, 0.0),
+            "wrong_cycle_probability_at_reference_bias":
+                wrong_cycle_probability(sigma, assumed_reference_bias_us),
+        })
+    return {
+        "assumed_carrier_khz": assumed_carrier_khz,
+        "cycle_period_us": round(period_us, 4),
+        "half_cycle_margin_us": round(half_us, 4),
+        "wrong_cycle_range_error_m": round(
+            SPEED_OF_LIGHT_M_S * period_us * 1e-6, 1),
+        "assumed_reference_bias_us": assumed_reference_bias_us,
+        "rows": rows,
+        "max_sigma_rows": max_sigma_rows,
+        "averaging_rows": averaging_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -26341,6 +26440,8 @@ def run_all() -> dict[str, object]:
             eloran_differential_correction_age_sensitivity(),
         "eloran_data_channel_sensitivity":
             eloran_data_channel_sensitivity(),
+        "eloran_cycle_selection_sensitivity":
+            eloran_cycle_selection_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

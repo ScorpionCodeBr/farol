@@ -62,6 +62,7 @@ from farol_sim import (
     brazilian_pricing_uncertainty_sensitivity,
     eloran_differential_correction_age_sensitivity,
     eloran_data_channel_sensitivity,
+    eloran_cycle_selection_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3300,6 +3301,65 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_data_channel_sensitivity(
                 assumed_fec_overhead_factor=0.5)
+
+    def test_eloran_cycle_selection_is_a_cliff(self):
+        result = eloran_cycle_selection_sensitivity()
+        # Assumed 100 kHz carrier: 10 us cycle, 5 us half-cycle
+        # margin, one wrong cycle is about 2,998 m of range.
+        self.assertAlmostEqual(result["cycle_period_us"], 10.0)
+        self.assertAlmostEqual(result["half_cycle_margin_us"], 5.0)
+        self.assertAlmostEqual(
+            result["wrong_cycle_range_error_m"], 2997.9, places=1)
+        rows = {r["assumed_envelope_sigma_us"]: r
+                for r in result["rows"]}
+        # The cliff: unbiased wrong-cycle probability jumps from
+        # about 5.7e-7 at assumed sigma 1.0 us to about 0.0124 at
+        # assumed sigma 2.0 us and about 0.0956 at 3.0 us.
+        self.assertAlmostEqual(
+            rows[1.0]["wrong_cycle_probability_by_bias_us"]["0.0"],
+            5.733e-7, delta=1e-9)
+        self.assertAlmostEqual(
+            rows[2.0]["wrong_cycle_probability_by_bias_us"]["0.0"],
+            0.012419, places=6)
+        self.assertAlmostEqual(
+            rows[3.0]["wrong_cycle_probability_by_bias_us"]["0.0"],
+            0.095581, places=6)
+        # Bias eats the margin: at assumed sigma 1.0 us an assumed
+        # 2 us ECD bias raises the probability to about 0.00135,
+        # over 2,000 times the unbiased value.
+        biased = rows[1.0]["wrong_cycle_probability_by_bias_us"]["2.0"]
+        self.assertAlmostEqual(biased, 0.00135, places=5)
+        self.assertGreater(
+            biased,
+            2000 * rows[1.0]["wrong_cycle_probability_by_bias_us"]["0.0"])
+        # Sufficient sigma bound for an assumed 1e-6 target:
+        # about 1.02 us unbiased, about 0.61 us at 2 us bias.
+        max_sigma = {r["assumed_target_probability"]: r
+                     for r in result["max_sigma_rows"]}
+        self.assertAlmostEqual(
+            max_sigma[1e-6]["sufficient_max_sigma_us_by_bias_us"]["0.0"],
+            1.0222, places=4)
+        self.assertAlmostEqual(
+            max_sigma[1e-6]["sufficient_max_sigma_us_by_bias_us"]["2.0"],
+            0.6133, places=4)
+        # Averaging assumed 16 pulses brings assumed sigma 2.0 us
+        # to 0.5 us, but the assumed 2 us bias keeps the
+        # probability near 9.9e-10, far above the unbiased value.
+        averaging = {r["assumed_pulse_count"]: r
+                     for r in result["averaging_rows"]}
+        self.assertAlmostEqual(averaging[16]["averaged_sigma_us"], 0.5)
+        self.assertAlmostEqual(
+            averaging[16]["wrong_cycle_probability_at_reference_bias"],
+            9.866e-10, delta=1e-12)
+        self.assertGreater(
+            averaging[16]["wrong_cycle_probability_at_reference_bias"],
+            1e6 * averaging[16]["wrong_cycle_probability_unbiased"])
+        with self.assertRaises(ValueError):
+            eloran_cycle_selection_sensitivity(
+                assumed_envelope_sigmas_us=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_cycle_selection_sensitivity(
+                assumed_ecd_biases_us=(5.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
