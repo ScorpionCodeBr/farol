@@ -12844,3 +12844,131 @@ real.
 Reading: Markov chain Monte Carlo buys draws from a hard target with a chain that must mix — 10000 draws here — but the information is rented from the mixing: at rho 0.99 the effective size is about 50.251 and a nominal 95 percent naive interval covers about 11.05 percent, burn-in and thinning cannot manufacture independence, a chain that never leaves one of two modes reports mean -3 against a true 0 while R-hat reads about 1.0, and proposal scale only trades tiny steps against repeated points. Consequences for the plan: mixing and modes evidence, autocorrelation time and effective sample size, burn-in against autocorrelation, thinning, mode-switch, stuck-chain and diagnostic blind-spot readings, proposal scale and acceptance against dimension, inspector sensitivity and effective control, all declared.
 
 Leitura: o Monte Carlo por cadeias de Markov compra sorteios de um alvo difícil com uma cadeia que precisa misturar — 10000 sorteios aqui — mas a informação é alugada da mistura: com rho 0,99 o tamanho efetivo é de cerca de 50,251 e um intervalo ingênuo nominal de 95% cobre cerca de 11,05%, burn-in e thinning não fabricam independência, uma cadeia que nunca sai de um de dois modos reporta média -3 contra 0 verdadeiro enquanto o R-hat lê cerca de 1,0, e a escala da proposta só troca passos minúsculos por pontos repetidos. Consequências para o plano: evidência de mistura e modos, tempo de autocorrelação e tamanho efetivo de amostra, burn-in contra a autocorrelação, leituras de thinning, troca de modo, cadeia presa e ponto cego do diagnóstico, escala da proposta e aceitação contra a dimensão, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+
+## Sequential Monte Carlo: the degeneracy is the assumption / Monte Carlo sequencial: a degenerescência é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| 1000 particles, top weight 0.5 / 1000 partículas, maior peso 0,5 | effective size about 3.996 / tamanho efetivo de cerca de 3,996 | effective size 1000 / tamanho efetivo 1000 |
+| Log-weight sd 2 / Desvio do log-peso 2 | effective size about 18.316 / tamanho efetivo de cerca de 18,316 | effective size 1000 / tamanho efetivo 1000 |
+| 20 steps, per-step log-weight sd 0.5 / 20 passos, desvio do log-peso de 0,5 por passo | effective size about 6.738 / tamanho efetivo de cerca de 6,738 | effective size 1000 / tamanho efetivo 1000 |
+| Bootstrap ratio 3, innovation offset 3 sd / Bootstrap razão 3, inovação deslocada 3 desvios | effective size about 9.398 / tamanho efetivo de cerca de 9,398 | sharp measurement, better estimate / medição nítida, estimativa melhor |
+| Multinomial resampling, equal weights / Reamostragem multinomial, pesos iguais | about 632.305 distinct kept / cerca de 632,305 distintas mantidas | all 1000 kept / todas as 1000 mantidas |
+| 20 equal-weight resamplings / 20 reamostragens de pesos iguais | about 231.868 distinct ancestors / cerca de 231,868 ancestrais distintos | 1000 lineages / 1000 linhagens |
+
+    Sequential Monte Carlo: the degeneracy is the
+    assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. An assumed particle
+    filter carries 1000 particles, but the count
+    is not the information: with normalised
+    weights the effective sample size is
+    1/sum(w^2), so if one assumed particle holds
+    weight 0.01/0.1/0.5/0.9/0.99 and the rest
+    share the remainder equally, the effective
+    size reads about 925/92.5/3.996/1.235/1.02 --
+    1000 particles, one opinion. Log-weight
+    spread is the tax rate: under the declared
+    lognormal approximation effective size is
+    about N exp(-sigma^2) for log-weight
+    standard deviation sigma, reading about
+    778.801/367.879/105.399/18.316 at assumed
+    sigma 0.5/1/1.5/2, and the approximation
+    falls below the floor of 1 at sigma 3, which
+    means collapse onto about one particle, not
+    a fractional one; holding an effective size
+    of an assumed 500 then needs about
+    1359/27299/4051542 particles at sigma 1/2/3,
+    so particle count must be bought against
+    measured weight spread, not declared alone.
+    Degeneracy compounds without resampling: an
+    assumed per-step log-weight standard
+    deviation of 0.5 accumulates variance, and
+    effective size reads about 367.879/135.335/
+    49.787/6.738 after an assumed 4/8/12/20
+    steps; dimension does the same in one step,
+    an assumed log-weight variance of 0.25 a
+    measurement dimension reading effective size
+    about 778.801/367.879/82.085/6.738 at an
+    assumed 1/4/10/20 dimensions, again below
+    the floor by 40. The bootstrap proposal is
+    where the spread is born: proposing from the
+    dynamics and weighting by the measurement,
+    with assumed proposal-to-measurement
+    standard-deviation ratio r, the exact
+    Gaussian effective-size ratio
+    sqrt(1+2r^2)/(1+r^2) reads effective size
+    about 866.025/435.89/140.371/47.101 at r
+    1/3/10/30 even when the measurement lands
+    dead centre, and an assumed innovation
+    offset of 1/2/3/5 proposal standard
+    deviations at r 3 cuts it to about
+    284.597/79.212/9.398 and below the floor --
+    a sharp measurement arriving where few
+    particles are is precisely the informative
+    case the bootstrap filter handles worst, so
+    proposal, auxiliary or optimal-proposal
+    evidence is a premise, not a detail.
+    Resampling restores equal weights and taxes
+    diversity: multinomial resampling of 1000
+    equal particles keeps only about 632.305
+    distinct particles in expectation, loses
+    about 367.695, and leaves a given particle
+    with no copy about 36.77 percent of the
+    time, while systematic resampling of equal
+    weights keeps all 1000 distinct in the ideal
+    case, so the resampling scheme is declared,
+    not assumed; and ancestry still coalesces,
+    a declared conditional-expectation recurrence
+    reading about 632.305/502.426/360.596/
+    285.001/231.868 distinct original ancestors
+    after an assumed 1/2/5/10/20 equal-weight
+    resamplings, so smoothed trajectories and
+    early-state estimates rest on far fewer
+    lineages than the current effective size
+    suggests. Tempering buys the spread back at
+    a price: an assumed total log-weight
+    variance of 4 split into 1/2/4/8/16 bridging
+    steps reads per-step effective size about
+    18.316/135.335/367.879/606.531/778.801, at
+    the cost of that many resampling and
+    rejuvenation rounds whose mixing is itself
+    an assumption. Collapse also falsifies the
+    reported spread: one surviving particle
+    reports standard deviation 0 against an
+    assumed true 1, and duplicated particles are
+    copies, not independent confirmations; and
+    the arithmetic itself has a floor, weights
+    computed outside log space underflowing to
+    exactly 0 below a log weight of about
+    -744.44, so log-sum-exp normalisation is
+    required, not hygiene. Imperfect
+    classification scales the reading down
+    together: inspector sensitivity of an
+    assumed 90/50 percent recognises 45/25 of
+    an assumed 50 defective units in scope.
+    Effective sequential Monte Carlo control
+    multiplies down: nominal 100 percent times
+    assumed degeneracy-and-proposal evidence
+    share of 80 percent times assumed
+    resampling-and-ancestry documented share of
+    70 percent times assumed acted-on share of
+    75 percent reads 42 percent effective. No
+    value states any real lot or supplier.
+        
+
+
+
+Reading: sequential Monte Carlo buys a running posterior from 1000 assumed particles, but the information is rented from the weight spread: one particle at weight 0.5 leaves an effective size of about 3.996, log-weight standard deviation 2 leaves about 18.316, degeneracy compounds over steps and dimensions, a sharp measurement arriving where few particles are cuts the bootstrap filter to about 9.398, and resampling itself keeps only about 632.305 distinct particles and about 231.868 ancestors after 20 rounds. Consequences for the plan: degeneracy and proposal evidence, effective sample size, weight spread against particle count, step and dimension accumulation, innovation, resampling scheme and distinct ancestors, tempering, collapse and log-space arithmetic, inspector sensitivity and effective control, all declared.
+
+Leitura: o Monte Carlo sequencial compra um posterior corrente de 1000 partículas assumidas, mas a informação é alugada do espalhamento dos pesos: uma partícula com peso 0,5 deixa tamanho efetivo de cerca de 3,996, desvio do log-peso de 2 deixa cerca de 18,316, a degenerescência compõe por passos e dimensões, medição nítida chegando onde há poucas partículas corta o filtro bootstrap para cerca de 9,398, e a própria reamostragem mantém só cerca de 632,305 partículas distintas e cerca de 231,868 ancestrais após 20 rodadas. Consequências para o plano: evidência de degenerescência e proposta, tamanho efetivo de amostra, espalhamento de pesos contra contagem de partículas, acúmulo por passo e dimensão, inovação, esquema de reamostragem e ancestrais distintos, tempering, colapso e aritmética em espaço log, sensibilidade do inspetor e controle efetivo, tudo declarado.

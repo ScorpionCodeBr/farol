@@ -183,6 +183,7 @@ from terrapnt_sim import (
     rejection_sampling_sensitivity,
     quasi_monte_carlo_sensitivity,
     markov_chain_monte_carlo_sensitivity,
+    sequential_monte_carlo_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9523,6 +9524,48 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             markov_chain_monte_carlo_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_sequential_monte_carlo_degeneracy_is_assumption(self):
+        block = sequential_monte_carlo_sensitivity()[
+            "sequential_monte_carlo"]
+        top = block["top_weight_effective_sample_size"]
+        self.assertAlmostEqual(top["top_weight_0.01"], 925.0, places=6)
+        self.assertAlmostEqual(top["top_weight_0.5"], 3.996, places=3)
+        self.assertAlmostEqual(
+            block["lognormal_weight_spread"]["sigma_2"]
+            ["approx_effective_sample_size"], 18.315639, places=6)
+        self.assertLess(
+            block["lognormal_weight_spread"]["sigma_3"]
+            ["approx_effective_sample_size"], 1.0)
+        self.assertAlmostEqual(
+            block["degeneracy_over_steps"]["steps_20"],
+            6.737947, places=6)
+        self.assertAlmostEqual(
+            block["bootstrap_proposal_effective_sample_size"]
+            ["ratio_3"], 435.889894, places=6)
+        self.assertLess(
+            block["innovation_offset_ratio_3"]["offset_3"],
+            block["innovation_offset_ratio_3"]["offset_0"] / 10.0)
+        self.assertAlmostEqual(
+            block["multinomial_resampling_equal_weights"]
+            ["expected_distinct"], 632.304575, places=6)
+        self.assertLess(
+            block["distinct_ancestors_recurrence"]
+            ["resamplings_20"],
+            block["distinct_ancestors_recurrence"]
+            ["resamplings_1"])
+        self.assertGreater(
+            block["tempering_total_log_variance_4"]
+            ["bridging_steps_16"],
+            block["tempering_total_log_variance_4"]
+            ["bridging_steps_1"])
+        self.assertAlmostEqual(
+            block["effective_sequential_monte_carlo"
+                  "_control_percent"]["scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            sequential_monte_carlo_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

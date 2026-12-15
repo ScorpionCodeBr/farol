@@ -22795,6 +22795,215 @@ lot or supplier.
         },
     }}
 
+def sequential_monte_carlo_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Sequential Monte Carlo: the degeneracy is the
+assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. An assumed particle
+filter carries 1000 particles, but the count
+is not the information: with normalised
+weights the effective sample size is
+1/sum(w^2), so if one assumed particle holds
+weight 0.01/0.1/0.5/0.9/0.99 and the rest
+share the remainder equally, the effective
+size reads about 925/92.5/3.996/1.235/1.02 --
+1000 particles, one opinion. Log-weight
+spread is the tax rate: under the declared
+lognormal approximation effective size is
+about N exp(-sigma^2) for log-weight
+standard deviation sigma, reading about
+778.801/367.879/105.399/18.316 at assumed
+sigma 0.5/1/1.5/2, and the approximation
+falls below the floor of 1 at sigma 3, which
+means collapse onto about one particle, not
+a fractional one; holding an effective size
+of an assumed 500 then needs about
+1359/27299/4051542 particles at sigma 1/2/3,
+so particle count must be bought against
+measured weight spread, not declared alone.
+Degeneracy compounds without resampling: an
+assumed per-step log-weight standard
+deviation of 0.5 accumulates variance, and
+effective size reads about 367.879/135.335/
+49.787/6.738 after an assumed 4/8/12/20
+steps; dimension does the same in one step,
+an assumed log-weight variance of 0.25 a
+measurement dimension reading effective size
+about 778.801/367.879/82.085/6.738 at an
+assumed 1/4/10/20 dimensions, again below
+the floor by 40. The bootstrap proposal is
+where the spread is born: proposing from the
+dynamics and weighting by the measurement,
+with assumed proposal-to-measurement
+standard-deviation ratio r, the exact
+Gaussian effective-size ratio
+sqrt(1+2r^2)/(1+r^2) reads effective size
+about 866.025/435.89/140.371/47.101 at r
+1/3/10/30 even when the measurement lands
+dead centre, and an assumed innovation
+offset of 1/2/3/5 proposal standard
+deviations at r 3 cuts it to about
+284.597/79.212/9.398 and below the floor --
+a sharp measurement arriving where few
+particles are is precisely the informative
+case the bootstrap filter handles worst, so
+proposal, auxiliary or optimal-proposal
+evidence is a premise, not a detail.
+Resampling restores equal weights and taxes
+diversity: multinomial resampling of 1000
+equal particles keeps only about 632.305
+distinct particles in expectation, loses
+about 367.695, and leaves a given particle
+with no copy about 36.77 percent of the
+time, while systematic resampling of equal
+weights keeps all 1000 distinct in the ideal
+case, so the resampling scheme is declared,
+not assumed; and ancestry still coalesces,
+a declared conditional-expectation recurrence
+reading about 632.305/502.426/360.596/
+285.001/231.868 distinct original ancestors
+after an assumed 1/2/5/10/20 equal-weight
+resamplings, so smoothed trajectories and
+early-state estimates rest on far fewer
+lineages than the current effective size
+suggests. Tempering buys the spread back at
+a price: an assumed total log-weight
+variance of 4 split into 1/2/4/8/16 bridging
+steps reads per-step effective size about
+18.316/135.335/367.879/606.531/778.801, at
+the cost of that many resampling and
+rejuvenation rounds whose mixing is itself
+an assumption. Collapse also falsifies the
+reported spread: one surviving particle
+reports standard deviation 0 against an
+assumed true 1, and duplicated particles are
+copies, not independent confirmations; and
+the arithmetic itself has a floor, weights
+computed outside log space underflowing to
+exactly 0 below a log weight of about
+-744.44, so log-sum-exp normalisation is
+required, not hygiene. Imperfect
+classification scales the reading down
+together: inspector sensitivity of an
+assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope.
+Effective sequential Monte Carlo control
+multiplies down: nominal 100 percent times
+assumed degeneracy-and-proposal evidence
+share of 80 percent times assumed
+resampling-and-ancestry documented share of
+70 percent times assumed acted-on share of
+75 percent reads 42 percent effective. No
+value states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import exp, sqrt
+
+    n = 1000
+    top = {}
+    for p in (0.01, 0.1, 0.5, 0.9, 0.99):
+        top[f"top_weight_{p:g}"] = round(
+            1.0 / (p * p + (1.0 - p) ** 2 / (n - 1)), 6)
+
+    lognormal = {}
+    for sigma in (0.5, 1.0, 1.5, 2.0, 3.0):
+        lognormal[f"sigma_{sigma:g}"] = {
+            "approx_effective_sample_size": round(
+                n * exp(-sigma * sigma), 6),
+            "particles_for_ess_500": round(
+                500.0 * exp(sigma * sigma), 6),
+        }
+
+    steps = {}
+    for t in (4, 8, 12, 20):
+        steps[f"steps_{t}"] = round(n * exp(-t * 0.25), 6)
+
+    dimensions = {}
+    for d in (1, 4, 10, 20, 40):
+        dimensions[f"dimensions_{d}"] = round(
+            n * exp(-d * 0.25), 6)
+
+    bootstrap = {}
+    for r in (1.0, 3.0, 10.0, 30.0):
+        bootstrap[f"ratio_{r:g}"] = round(
+            n * sqrt(1.0 + 2.0 * r * r) / (1.0 + r * r), 6)
+
+    innovation = {}
+    r = 3.0
+    sm = 1.0 / r
+    for k in (0.0, 1.0, 2.0, 3.0, 5.0):
+        ew = sqrt(sm * sm / (sm * sm + 1.0)) * exp(
+            -k * k / (2.0 * (sm * sm + 1.0)))
+        a = sm * sm / 2.0
+        ew2 = sqrt(a / (a + 1.0)) * exp(
+            -k * k / (2.0 * (a + 1.0)))
+        innovation[f"offset_{k:g}"] = round(
+            n * ew * ew / ew2, 6)
+
+    ancestors = {}
+    k_distinct = float(n)
+    for t in range(1, 21):
+        k_distinct = k_distinct * (
+            1.0 - (1.0 - 1.0 / k_distinct) ** n)
+        if t in (1, 2, 5, 10, 20):
+            ancestors[f"resamplings_{t}"] = round(
+                k_distinct, 6)
+
+    tempering = {}
+    for m in (1, 2, 4, 8, 16):
+        tempering[f"bridging_steps_{m}"] = round(
+            n * exp(-4.0 / m), 6)
+
+    return {"sequential_monte_carlo": {
+        "assumed_design": {
+            "particles": n,
+            "per_step_log_weight_sd": 0.5,
+            "log_weight_variance_per_dimension": 0.25,
+        },
+        "top_weight_effective_sample_size": top,
+        "lognormal_weight_spread": lognormal,
+        "degeneracy_over_steps": steps,
+        "degeneracy_over_dimensions": dimensions,
+        "bootstrap_proposal_effective_sample_size":
+            bootstrap,
+        "innovation_offset_ratio_3": innovation,
+        "multinomial_resampling_equal_weights": {
+            "expected_distinct": round(
+                n * (1.0 - (1.0 - 1.0 / n) ** n), 6),
+            "expected_lost": round(
+                n * (1.0 - 1.0 / n) ** n, 6),
+            "no_copy_percent": round(
+                (1.0 - 1.0 / n) ** n * 100.0, 6),
+            "systematic_distinct_ideal": n,
+        },
+        "distinct_ancestors_recurrence": ancestors,
+        "tempering_total_log_variance_4": tempering,
+        "collapse": {
+            "reported_sd_one_particle": 0.0,
+            "assumed_true_sd": 1.0,
+            "log_weight_underflow_below": -744.44,
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_sequential_monte_carlo"
+        "_control_percent": {
+            f"scope_{scope:g}": round(
+                scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -23132,6 +23341,8 @@ def run_all() -> dict[str, object]:
             quasi_monte_carlo_sensitivity(),
         "markov_chain_monte_carlo_sensitivity":
             markov_chain_monte_carlo_sensitivity(),
+        "sequential_monte_carlo_sensitivity":
+            sequential_monte_carlo_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
