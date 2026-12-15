@@ -152,6 +152,7 @@ from terrapnt_sim import (
     warranty_defect_period_sensitivity,
     acceptance_testing_sensitivity,
     handover_documentation_sensitivity,
+    calibration_traceability_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7771,6 +7772,85 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             handover_documentation_sensitivity(
                 assumed_retrieval_means_minutes=(0.0,))
+    def test_calibrated_label_is_not_traceable_measurement(self):
+        block = calibration_traceability_sensitivity()[
+            "calibration_traceability"]
+        rss = block["chain_rss_ns"]
+        self.assertAlmostEqual(
+            rss["link_uncertainty_10"]["links_3"],
+            17.321, places=3)
+        self.assertAlmostEqual(
+            rss["link_uncertainty_10"]["links_10"],
+            31.623, places=3)
+        linear = block["chain_worst_case_linear_ns"]
+        self.assertAlmostEqual(
+            linear["link_uncertainty_10"]["links_5"],
+            50.0, places=6)
+        expanded = block["chain_expanded_k2_ns"]
+        self.assertAlmostEqual(
+            expanded["link_uncertainty_10"]["links_3"],
+            34.641, places=3)
+        dominant = block["dominant_link"]
+        self.assertAlmostEqual(
+            dominant["dominant_variance_share_percent"],
+            69.231, places=3)
+        self.assertAlmostEqual(
+            dominant["halve_dominant_link_total_ns"],
+            25.0, places=6)
+        drift = block["end_of_interval_drift_ns"]
+        self.assertAlmostEqual(
+            drift["drift_rate_2"]["interval_months_24"],
+            48.0, places=6)
+        out = block[
+            "interval_share_out_of_tolerance_percent"]
+        self.assertAlmostEqual(
+            out["drift_rate_2"]["interval_months_12"],
+            16.667, places=3)
+        self.assertAlmostEqual(
+            out["drift_rate_2"]["interval_months_24"],
+            58.333, places=3)
+        caps = block["max_interval_months_for_20ns"]
+        self.assertAlmostEqual(
+            caps["drift_rate_5"], 4.0, places=6)
+        recall = block["recall_scope_measurements"]
+        self.assertEqual(
+            recall["interval_days_365"]["suspect"], 365000)
+        acceptance = block["acceptance_percent"]
+        self.assertAlmostEqual(
+            acceptance["true_value_110"][
+                "accept_limit_100"], 15.866, places=3)
+        self.assertAlmostEqual(
+            acceptance["true_value_110"][
+                "accept_limit_80"], 0.135, places=3)
+        self.assertAlmostEqual(
+            acceptance["true_value_90"][
+                "accept_limit_80"], 15.866, places=3)
+        width = block["guard_band_acceptance_width"]
+        self.assertAlmostEqual(
+            width["uncertainty_50"], 0.0, places=6)
+        turnaround = block[
+            "turnaround_unavailable_percent"]
+        self.assertAlmostEqual(
+            turnaround["turnaround_days_30"],
+            7.595, places=3)
+        fleet = block["fleet_at_least_one_out_percent"]
+        self.assertAlmostEqual(
+            fleet["out_probability_0.02"][
+                "instruments_100"], 86.738, places=3)
+        effective = block[
+            "effective_traceability_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 61.2, places=6)
+        with self.assertRaises(ValueError):
+            calibration_traceability_sensitivity(
+                assumed_link_uncertainties_ns=(0.0,))
+        with self.assertRaises(ValueError):
+            calibration_traceability_sensitivity(
+                assumed_chain_lengths=(0,))
+        with self.assertRaises(ValueError):
+            calibration_traceability_sensitivity(
+                assumed_out_of_tolerance_probabilities=(
+                    1.5,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
         high = delayed_orders_scenario(productivity_loss_fraction=0.50)

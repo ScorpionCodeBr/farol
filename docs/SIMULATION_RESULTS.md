@@ -8780,3 +8780,132 @@ defasagem máxima com marca de desatualizado,
 recuperação cronometrada, cópias em destinos
 independentes, formatos abertos com migração
 programada e operabilidade efetiva, tudo declarado.
+
+## Calibration traceability: a calibrated label is not a traceable measurement / Rastreabilidade de calibração: selo de calibrado não é medição rastreável
+
+Exact arithmetic on assumed premises, not a claim
+about any real laboratory or instrument.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre laboratório ou instrumento real.
+
+| Assumed links / Elos assumidos | Root-sum-square at assumed 10 ns a link / Raiz da soma dos quadrados com 10 ns assumidos por elo | Worst-case linear sum / Soma linear de pior caso |
+|---:|---:|---:|
+| 1 | 10 ns | 10 ns |
+| 2 | 14.142 ns | 20 ns |
+| 3 | 17.321 ns | 30 ns |
+| 5 | 22.361 ns | 50 ns |
+| 10 | 31.623 ns | 100 ns |
+
+An assumed coverage factor of 2 doubles the
+three-link figure to about 34.641 ns. One dominant
+link rules the chain: an assumed 30 ns link beside
+four assumed 10 ns links holds about 69.231
+percent of the variance (total about 36.056 ns);
+halving the four small links cuts the total only
+about 12.29 percent, halving the dominant link
+about 30.66 percent. At an assumed drift of 2 ns a
+month, an assumed 6/12/24-month interval ends at
+12/24/48 ns of drift (mean 6/12/24 ns), and
+against an assumed 20 ns tolerance the instrument
+spends 0/about 16.667/about 58.333 percent of the
+interval out of tolerance; holding end-of-interval
+drift within that tolerance caps the interval at an
+assumed 40/20/10/4 months for assumed drift rates
+of 0.5/1/2/5 ns a month. At an assumed 1,000
+measurements a day, assumed 90/180/365-day
+intervals put 90,000/180,000/365,000 past
+measurements under suspicion when an
+out-of-tolerance finding lands, about half of them
+expected affected if the failure time is uniform.
+With an assumed tolerance of 100 units and assumed
+calibration uncertainty of 10 units, a unit truly
+at 110 is accepted about 15.866 percent of the
+time against the bare limit, about 2.275 percent
+with a one-uncertainty guard band and about 0.135
+percent with two, while a conforming unit truly at
+90 is then accepted only about 15.866 percent of
+the time under the two-uncertainty band. Assumed
+uncertainty of 50 units against the assumed 100
+tolerance leaves a two-uncertainty guard band of
+zero acceptance width. Assumed turnaround of
+14/30/60 days against an assumed 365-day interval
+is about 3.694/7.595/14.118 percent of the cycle
+unavailable without a spare or a staggered fleet.
+Assumed out-of-tolerance probability of 0.02 a
+calibration over an assumed 50/100 instruments
+leaves at least one out of tolerance about
+63.583/86.738 percent of the time (about
+92.306/99.408 percent at an assumed 0.05). Nominal
+100 percent times assumed chain completeness of
+90 percent times assumed in-date share of 85
+percent times assumed within-tolerance share of
+80 percent reads 61.2 percent effective
+traceability.
+
+Fator de cobertura assumido de 2 dobra o caso de
+três elos para cerca de 34,641 ns. Um elo
+dominante manda na cadeia: elo assumido de 30 ns
+ao lado de quatro assumidos de 10 ns detém cerca
+de 69,231% da variância (total cerca de
+36,056 ns); reduzir à metade os quatro elos
+pequenos corta o total só cerca de 12,29%,
+reduzir o dominante cerca de 30,66%. Com deriva
+assumida de 2 ns por mês, intervalo assumido de
+6/12/24 meses termina com deriva de 12/24/48 ns
+(média de 6/12/24 ns) e, contra tolerância
+assumida de 20 ns, o instrumento passa 0/cerca de
+16,667/cerca de 58,333% do intervalo fora de
+tolerância; manter a deriva de fim de intervalo
+dentro dessa tolerância limita o intervalo a
+40/20/10/4 meses assumidos para taxas assumidas
+de 0,5/1/2/5 ns por mês. Com 1.000 medições por
+dia assumidas, intervalos assumidos de
+90/180/365 dias põem 90.000/180.000/365.000
+medições passadas sob suspeita quando surge
+achado fora de tolerância, cerca de metade
+esperada afetada se o instante da falha for
+uniforme. Com tolerância assumida de 100 unidades
+e incerteza de calibração assumida de 10 unidades,
+unidade verdadeiramente em 110 é aceita cerca de
+15,866% das vezes contra o limite nu, cerca de
+2,275% com banda de guarda de uma incerteza e
+cerca de 0,135% com duas, enquanto unidade
+conforme verdadeiramente em 90 só é aceita cerca
+de 15,866% das vezes sob a banda de duas
+incertezas. Incerteza assumida de 50 unidades
+contra tolerância assumida de 100 deixa banda de
+guarda de duas incertezas com largura de
+aceitação zero. Retorno assumido de 14/30/60 dias
+contra intervalo assumido de 365 dias é cerca de
+3,694/7,595/14,118% do ciclo indisponível sem
+sobressalente ou frota escalonada. Probabilidade
+assumida de fora de tolerância de 0,02 por
+calibração em 50/100 instrumentos assumidos deixa
+pelo menos um fora de tolerância cerca de
+63,583/86,738% das vezes (cerca de
+92,306/99,408% com 0,05 assumido). Cem por cento
+nominais vezes completude assumida da cadeia de
+90% vezes parcela assumida dentro do prazo de 85%
+vezes parcela assumida dentro da tolerância de
+80% lê 61,2% de rastreabilidade efetiva.
+
+Reading: a chain accumulates, one link dominates,
+drift spends the interval, an out-of-tolerance
+finding recalls it, and acceptance without a guard
+band passes the border. Consequences for the plan:
+chain link by link with coverage factor, dominant
+link, measured drift and derived interval, recall
+rule, declared guard band, spare or staggering,
+fleet risk and effective traceability, all
+declared.
+
+Leitura: cadeia acumula, um elo domina, a deriva
+gasta o intervalo, achado fora de tolerância o
+recolhe e aceitação sem banda de guarda aprova a
+fronteira. Consequências para o plano: cadeia elo
+a elo com fator de cobertura, elo dominante,
+deriva medida e intervalo derivado, regra de
+recolhimento, banda de guarda declarada,
+sobressalente ou escalonamento, risco da frota e
+rastreabilidade efetiva, tudo declarado.

@@ -16447,6 +16447,194 @@ def handover_documentation_sensitivity(
     }}
 
 
+def calibration_traceability_sensitivity(
+    assumed_link_uncertainties_ns: tuple[float, ...] = (
+        5.0, 10.0, 25.0),
+    assumed_chain_lengths: tuple[int, ...] = (
+        1, 2, 3, 5, 10),
+    assumed_drift_rates_ns_per_month: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0),
+    assumed_intervals_months: tuple[float, ...] = (
+        6.0, 12.0, 24.0),
+    assumed_turnaround_days: tuple[float, ...] = (
+        14.0, 30.0, 60.0),
+    assumed_out_of_tolerance_probabilities: tuple[
+        float, ...] = (0.02, 0.05),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Calibration traceability: a calibrated label is
+    not a traceable measurement, and traceable time is
+    only as good as the weakest link and the longest
+    interval.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real laboratory or instrument. Chain
+    uncertainty accumulates: with an assumed standard
+    uncertainty of 10 ns a link, root-sum-square over
+    an assumed 1/2/3/5/10 links reads about
+    10/14.142/17.321/22.361/31.623 ns, against a
+    worst-case linear sum of 10/20/30/50/100 ns, and
+    an assumed coverage factor of 2 doubles the
+    three-link figure to about 34.641 ns. One dominant
+    link rules the chain: an assumed 30 ns link beside
+    four assumed 10 ns links holds about 69.231
+    percent of the variance (total about 36.056 ns);
+    halving the four small links cuts the total only
+    about 12.29 percent, halving the dominant link
+    about 30.66 percent. Drift between calibrations is
+    the silent term: at an assumed 2 ns a month, an
+    assumed 6/12/24-month interval ends at 12/24/48 ns
+    of drift (mean 6/12/24 ns over the interval), and
+    against an assumed 20 ns tolerance the instrument
+    spends 0/about 16.667/about 58.333 percent of the
+    interval out of tolerance; holding end-of-interval
+    drift within that tolerance caps the interval at
+    an assumed 40/20/10/4 months for assumed drift
+    rates of 0.5/1/2/5 ns a month. An out-of-tolerance
+    finding recalls the whole interval: at an assumed
+    1,000 measurements a day, assumed 90/180/365-day
+    intervals put 90,000/180,000/365,000 past
+    measurements under suspicion, about half of them
+    expected affected if the failure time is uniform.
+    Acceptance without a guard band passes the border:
+    with an assumed tolerance of 100 units and assumed
+    calibration uncertainty of 10 units, a unit truly
+    at 110 is accepted about 15.866 percent of the
+    time against the bare limit, about 2.275 percent
+    with a one-uncertainty guard band and about 0.135
+    percent with two, while a conforming unit truly at
+    90 is then accepted only about 15.866 percent of
+    the time under the two-uncertainty band -- the
+    guard band trades false accepts for false rejects
+    and must be declared, not improvised. A coarse
+    calibration cannot guard at all: assumed
+    uncertainty of 50 units against the assumed 100
+    tolerance leaves a two-uncertainty guard band of
+    zero acceptance width. Calibration itself takes
+    the instrument away: assumed turnaround of
+    14/30/60 days against an assumed 365-day interval
+    is about 3.694/7.595/14.118 percent of the cycle
+    unavailable without a spare or a staggered fleet.
+    Fleet risk compounds: assumed out-of-tolerance
+    probability of 0.02 a calibration over an assumed
+    50/100 instruments leaves at least one out of
+    tolerance about 63.583/86.738 percent of the time
+    (about 92.306/99.408 percent at an assumed 0.05).
+    Effective traceability multiplies down: nominal
+    100 percent times assumed chain completeness of
+    90 percent times assumed in-date share of 85
+    percent times assumed within-tolerance share of
+    80 percent reads 61.2 percent effective. No value
+    states any real laboratory, instrument or interval.
+    """
+    import math as _math
+    for unc in assumed_link_uncertainties_ns:
+        if unc <= 0.0:
+            raise ValueError("link uncertainty must be > 0")
+    for n in assumed_chain_lengths:
+        if n <= 0:
+            raise ValueError("chain length must be > 0")
+    for rate in assumed_drift_rates_ns_per_month:
+        if rate < 0.0:
+            raise ValueError("drift rate must be >= 0")
+    for months in assumed_intervals_months:
+        if months <= 0.0:
+            raise ValueError("interval must be > 0")
+    for days in assumed_turnaround_days:
+        if days < 0.0:
+            raise ValueError("turnaround must be >= 0")
+    for prob in assumed_out_of_tolerance_probabilities:
+        if not 0.0 <= prob <= 1.0:
+            raise ValueError(
+                "out-of-tolerance probability in [0, 1]")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _phi(x: float) -> float:
+        return 0.5 * (1.0 + _math.erf(x / _math.sqrt(2.0)))
+
+    return {"calibration_traceability": {
+        "chain_rss_ns": {
+            f"link_uncertainty_{unc:g}": {
+                f"links_{n}": round(
+                    unc * _math.sqrt(n), 6)
+                for n in assumed_chain_lengths}
+            for unc in assumed_link_uncertainties_ns},
+        "chain_worst_case_linear_ns": {
+            f"link_uncertainty_{unc:g}": {
+                f"links_{n}": round(unc * n, 6)
+                for n in assumed_chain_lengths}
+            for unc in assumed_link_uncertainties_ns},
+        "chain_expanded_k2_ns": {
+            f"link_uncertainty_{unc:g}": {
+                f"links_{n}": round(
+                    2.0 * unc * _math.sqrt(n), 6)
+                for n in assumed_chain_lengths}
+            for unc in assumed_link_uncertainties_ns},
+        "dominant_link": {
+            "total_ns": round(
+                _math.sqrt(30.0 ** 2 + 4 * 10.0 ** 2), 6),
+            "dominant_variance_share_percent": round(
+                100.0 * 900.0 / 1300.0, 6),
+            "halve_small_links_total_ns": round(
+                _math.sqrt(900.0 + 4 * 25.0), 6),
+            "halve_dominant_link_total_ns": round(
+                _math.sqrt(225.0 + 400.0), 6)},
+        "end_of_interval_drift_ns": {
+            f"drift_rate_{rate:g}": {
+                f"interval_months_{months:g}": round(
+                    rate * months, 6)
+                for months in assumed_intervals_months}
+            for rate in assumed_drift_rates_ns_per_month},
+        "interval_share_out_of_tolerance_percent": {
+            f"drift_rate_{rate:g}": {
+                f"interval_months_{months:g}": round(
+                    100.0 * max(
+                        0.0, 1.0 - 20.0 / (rate * months))
+                    if rate * months > 0.0 else 0.0, 6)
+                for months in assumed_intervals_months}
+            for rate in assumed_drift_rates_ns_per_month},
+        "max_interval_months_for_20ns": {
+            f"drift_rate_{rate:g}": round(20.0 / rate, 6)
+            if rate > 0.0 else None
+            for rate in assumed_drift_rates_ns_per_month},
+        "recall_scope_measurements": {
+            f"interval_days_{days}": {
+                "suspect": 1000 * days,
+                "expected_affected_uniform_failure":
+                    1000 * days // 2}
+            for days in (90, 180, 365)},
+        "acceptance_percent": {
+            f"true_value_{true}": {
+                f"accept_limit_{limit}": round(
+                    100.0 * _phi((limit - true) / 10.0), 6)
+                for limit in (100, 90, 80)}
+            for true in (90, 100, 110, 120)},
+        "guard_band_acceptance_width": {
+            f"uncertainty_{unc:g}": round(
+                100.0 - 2.0 * unc, 6)
+            for unc in (5.0, 10.0, 25.0, 50.0)},
+        "turnaround_unavailable_percent": {
+            f"turnaround_days_{days:g}": round(
+                100.0 * days / (365.0 + days), 6)
+            for days in assumed_turnaround_days},
+        "fleet_at_least_one_out_percent": {
+            f"out_probability_{prob:g}": {
+                f"instruments_{n}": round(
+                    100.0 * (1.0 - (1.0 - prob) ** n), 6)
+                for n in (20, 50, 100)}
+            for prob in
+            assumed_out_of_tolerance_probabilities},
+        "effective_traceability_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.90 * 0.85 * 0.80
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -16721,6 +16909,8 @@ def run_all() -> dict[str, object]:
             acceptance_testing_sensitivity(),
         "handover_documentation_sensitivity":
             handover_documentation_sensitivity(),
+        "calibration_traceability_sensitivity":
+            calibration_traceability_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
