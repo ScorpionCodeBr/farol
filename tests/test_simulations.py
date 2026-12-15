@@ -172,6 +172,7 @@ from terrapnt_sim import (
     quota_sampling_sensitivity,
     pps_sampling_sensitivity,
     two_phase_sampling_sensitivity,
+    capture_recapture_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8997,6 +8998,48 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             two_phase_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_capture_recapture_overlap_is_assumption(self):
+        block = capture_recapture_sensitivity()[
+            "capture_recapture"]
+        design = block["assumed_design"]
+        self.assertAlmostEqual(design["union_seen"], 580.0, places=6)
+        self.assertAlmostEqual(
+            design["seen_by_neither"], 420.0, places=6)
+        est = block["estimators"]
+        self.assertAlmostEqual(
+            est["lincoln_petersen"], 1000.0, places=6)
+        self.assertAlmostEqual(est["chapman"], 996.529, places=3)
+        self.assertAlmostEqual(
+            est["chapman_standard_error"], 58.359, places=3)
+        small = block["small_overlap"]
+        self.assertAlmostEqual(
+            small["zero_overlap_percent"], 7.198, places=3)
+        self.assertAlmostEqual(
+            small["at_most_two_percent"], 53.750, places=3)
+        self.assertAlmostEqual(
+            small["chapman_by_overlap"]["overlap_0"],
+            2600.0, places=6)
+        dep = block["dependence_odds_ratio"]
+        self.assertAlmostEqual(
+            dep["odds_ratio_2"]["estimate"], 772.311, places=3)
+        self.assertAlmostEqual(
+            dep["odds_ratio_0.5"]["estimate"], 1386.546, places=3)
+        het = block["heterogeneity"]
+        self.assertAlmostEqual(
+            het["pooled_estimate"], 640.0, places=6)
+        self.assertAlmostEqual(
+            het["hard_standard_error"], 144.571, places=3)
+        self.assertAlmostEqual(
+            block["lower_bound_without_independence"],
+            580.0, places=6)
+        self.assertAlmostEqual(
+            block["effective_capture_recapture_control_percent"][
+                "scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            capture_recapture_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

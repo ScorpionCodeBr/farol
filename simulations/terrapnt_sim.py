@@ -20554,6 +20554,200 @@ def two_phase_sampling_sensitivity(
             for scope in assumed_scope_shares_percent},
     }}
 
+def capture_recapture_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Capture-recapture (dual-system) estimation:
+the overlap is the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed true total 1,000
+defective or missing units and two assumed
+independent lists capturing 40 and 30 percent:
+the lists hold 400 and 300, the overlap is
+120, the union seen is 580 and 420 are seen
+by neither -- two lists that together see
+most of the total still leave over two fifths
+unseen. Lincoln-Petersen (400 x 300 / 120)
+reads exactly 1,000 and Chapman about 996.529
+with standard error about 58.359, about 5.836
+percent, so even the textbook case carries
+roughly plus or minus 11 percent at two
+standard errors. Small overlap breaks it:
+assumed capture 5 percent in each list gives
+lists of 50 and expected overlap 2.5, the
+chance of zero overlap is about 7.198 percent
+and of at most two about 53.750 percent;
+overlap 0 makes Lincoln-Petersen infinite
+(Chapman 2,600), overlap 1 reads 2,500 and
+overlap 3 reads about 833.333 -- one matched
+pair moves the estimate by hundreds. Positive
+dependence is the silent failure: at assumed
+odds ratio 2 between lists the overlap rises
+to about 155.378 and the estimate falls to
+about 772.311, about 22.769 percent low, and
+at odds ratio 4 to about 632.768; negative
+dependence at odds ratio 0.5 inflates it to
+about 1,386.546 and at 0.25 to about
+2,073.610. Two lists alone cannot estimate
+that dependence: without an independence
+argument the data bound the total only below,
+at the 580 seen, with no upper bound.
+Heterogeneity acts like positive dependence
+even when lists are independent within each
+group: assumed half easy units captured at
+70 percent in each list and half hard at 10
+percent keep the same 400 and 300 list sizes
+but overlap 250, reading 640, about 36
+percent low; estimating per stratum recovers
+500 plus 500, but the hard stratum alone
+carries standard error about 144.571 against
+about 9.533 for the easy one, so the repair
+is paid for in variance where capture is
+rare. Matching errors divide straight
+through: inflating the overlap by assumed
+10/25/50 percent false matches reads about
+909.091/800/666.667, missing assumed
+10/25/50 percent of true matches reads about
+1,111.111/1,333.333/2,000, and assumed 10
+percent false positives in each list read
+1,210. The population must stay closed:
+assumed 10 percent turnover between lists
+reads about 1,111.111, and capture changing
+behaviour -- marked units recaptured at
+assumed 45 percent against 30 unmarked --
+reads 800, while marked units avoiding
+recapture at assumed 15 percent read 1,600.
+Equal sensitivity loss in both lists does not
+bias the ratio under independence (assumed
+90/50 percent sensitivity still reads 1,000)
+but the union seen falls from 580 to about
+532.8/320, so a correct total can hide a
+shrinking seen set. Effective capture-
+recapture control multiplies down: nominal
+100 percent times assumed independence-
+defended share of 80 percent times assumed
+matching-audited share of 70 percent times
+assumed acted-on share of 75 percent reads
+42 percent effective. No value states any
+real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import comb, sqrt
+
+    total, p1, p2 = 1000.0, 0.40, 0.30
+    n1, n2 = total * p1, total * p2
+    overlap = total * p1 * p2
+
+    def _chapman(a: float, b: float, m: float) -> float:
+        return (a + 1.0) * (b + 1.0) / (m + 1.0) - 1.0
+
+    def _chapman_se(a: float, b: float, m: float) -> float:
+        var = ((a + 1.0) * (b + 1.0) * (a - m) * (b - m)
+               / ((m + 1.0) ** 2 * (m + 2.0)))
+        return sqrt(var)
+
+    def _p11(odds_ratio: float) -> float:
+        lo = max(0.0, p1 + p2 - 1.0) + 1e-12
+        hi = min(p1, p2) - 1e-12
+        for _ in range(200):
+            mid = (lo + hi) / 2.0
+            ratio = (mid * (1.0 - p1 - p2 + mid)
+                     / ((p1 - mid) * (p2 - mid)))
+            if ratio < odds_ratio:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2.0
+
+    def _hypergeom(k: int) -> float:
+        return (comb(50, k) * comb(950, 50 - k)
+                / comb(1000, 50))
+
+    return {"capture_recapture": {
+        "assumed_design": {
+            "true_total": total,
+            "list1_capture_percent": 40.0,
+            "list2_capture_percent": 30.0,
+            "list1_size": n1,
+            "list2_size": n2,
+            "overlap": overlap,
+            "union_seen": n1 + n2 - overlap,
+            "seen_by_neither": total - (n1 + n2 - overlap)},
+        "estimators": {
+            "lincoln_petersen": round(n1 * n2 / overlap, 6),
+            "chapman": round(_chapman(n1, n2, overlap), 6),
+            "chapman_standard_error": round(
+                _chapman_se(n1, n2, overlap), 6),
+            "chapman_cv_percent": round(
+                100.0 * _chapman_se(n1, n2, overlap) / total, 6)},
+        "small_overlap": {
+            "list_sizes": [50, 50],
+            "expected_overlap": 2.5,
+            "zero_overlap_percent": round(
+                100.0 * _hypergeom(0), 6),
+            "at_most_two_percent": round(
+                100.0 * sum(_hypergeom(k) for k in range(3)), 6),
+            "lincoln_petersen_by_overlap": {
+                f"overlap_{m}": round(2500.0 / m, 6)
+                for m in (1, 2, 3, 5)},
+            "chapman_by_overlap": {
+                f"overlap_{m}": round(
+                    _chapman(50.0, 50.0, float(m)), 6)
+                for m in (0, 1, 2, 3, 5)}},
+        "dependence_odds_ratio": {
+            f"odds_ratio_{theta:g}": {
+                "overlap": round(total * _p11(theta), 6),
+                "estimate": round(
+                    n1 * n2 / (total * _p11(theta)), 6)}
+            for theta in (0.25, 0.5, 1.0, 2.0, 4.0)},
+        "heterogeneity": {
+            "overlap": 250.0,
+            "pooled_estimate": round(400.0 * 400.0 / 250.0, 6),
+            "easy_stratum_estimate": round(
+                350.0 * 350.0 / 245.0, 6),
+            "hard_stratum_estimate": round(
+                50.0 * 50.0 / 5.0, 6),
+            "easy_standard_error": round(
+                _chapman_se(350.0, 350.0, 245.0), 6),
+            "hard_standard_error": round(
+                _chapman_se(50.0, 50.0, 5.0), 6)},
+        "matching_and_list_errors": {
+            "false_match_inflation_percent": {
+                f"inflation_{f:g}": round(total / (1.0 + f), 6)
+                for f in (0.10, 0.25, 0.50)},
+            "missed_match_percent": {
+                f"missed_{f:g}": round(total / (1.0 - f), 6)
+                for f in (0.10, 0.25, 0.50)},
+            "false_positives_10_percent_each_list": round(
+                total * 1.10 * 1.10, 6)},
+        "open_population_and_behaviour": {
+            "turnover_10_percent_estimate": round(
+                400.0 * 300.0 / 108.0, 6),
+            "trap_happy_estimate": round(
+                400.0 * 360.0 / 180.0, 6),
+            "trap_shy_estimate": round(
+                400.0 * 240.0 / 60.0, 6)},
+        "sensitivity_variants": {
+            f"sensitivity_{sens:g}": {
+                "union_seen": round(
+                    total * (p1 * sens + p2 * sens
+                             - p1 * p2 * sens * sens), 6),
+                "estimate": round(total, 6)}
+            for sens in (1.0, 0.9, 0.5)},
+        "lower_bound_without_independence": n1 + n2 - overlap,
+        "effective_capture_recapture_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -20869,6 +21063,8 @@ def run_all() -> dict[str, object]:
             pps_sampling_sensitivity(),
         "two_phase_sampling_sensitivity":
             two_phase_sampling_sensitivity(),
+        "capture_recapture_sensitivity":
+            capture_recapture_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

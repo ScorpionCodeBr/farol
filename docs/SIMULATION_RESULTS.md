@@ -11469,3 +11469,137 @@ deriva e recalibração, razão de custo, erro-padrão
 contra só padrão-ouro sob triagem informativa e inútil,
 leituras de atalho, sensibilidade do inspetor e
 controle efetivo, tudo declarado.
+
+## Capture-recapture: the overlap is the assumption / Captura-recaptura: a sobreposição é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Estimate / Estimativa | True total / Total verdadeiro |
+|---|---:|---:|
+| Independent lists 40%/30%, overlap 120 / Listas independentes 40%/30%, sobreposição 120 | 1,000 (Chapman about 996.529) / 1.000 (Chapman cerca de 996,529) | 1,000 / 1.000 |
+| Union seen / União vista | 580 seen, 420 unseen / 580 vistos, 420 não vistos | 1,000 / 1,000 |
+| Dependence odds ratio 2 / Dependência, razão de chances 2 | about 772.311 / cerca de 772,311 | 1,000 / 1.000 |
+| Dependence odds ratio 0.5 / Dependência, razão de chances 0,5 | about 1,386.546 / cerca de 1.386,546 | 1,000 / 1.000 |
+| Heterogeneity, pooled / Heterogeneidade, junto | 640 / 640 | 1,000 / 1,000 |
+| Heterogeneity, per stratum / Heterogeneidade, por estrato | 500 + 500 / 500 + 500 | 1,000 / 1.000 |
+| False matches +25% / Pareamentos falsos +25% | 800 / 800 | 1,000 / 1.000 |
+| Missed matches 25% / Pareamentos perdidos 25% | about 1,333.333 / cerca de 1.333,333 | 1,000 / 1.000 |
+| Turnover 10% between lists / Rotatividade de 10% entre listas | about 1,111.111 / cerca de 1.111,111 | 1,000 / 1.000 |
+| Trap-shy recapture 15% / Recaptura evitada, 15% | 1,600 / 1.600 | 1,000 / 1.000 |
+
+    Capture-recapture (dual-system) estimation:
+    the overlap is the assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed true total 1,000
+    defective or missing units and two assumed
+    independent lists capturing 40 and 30 percent:
+    the lists hold 400 and 300, the overlap is
+    120, the union seen is 580 and 420 are seen
+    by neither -- two lists that together see
+    most of the total still leave over two fifths
+    unseen. Lincoln-Petersen (400 x 300 / 120)
+    reads exactly 1,000 and Chapman about 996.529
+    with standard error about 58.359, about 5.836
+    percent, so even the textbook case carries
+    roughly plus or minus 11 percent at two
+    standard errors. Small overlap breaks it:
+    assumed capture 5 percent in each list gives
+    lists of 50 and expected overlap 2.5, the
+    chance of zero overlap is about 7.198 percent
+    and of at most two about 53.750 percent;
+    overlap 0 makes Lincoln-Petersen infinite
+    (Chapman 2,600), overlap 1 reads 2,500 and
+    overlap 3 reads about 833.333 -- one matched
+    pair moves the estimate by hundreds. Positive
+    dependence is the silent failure: at assumed
+    odds ratio 2 between lists the overlap rises
+    to about 155.378 and the estimate falls to
+    about 772.311, about 22.769 percent low, and
+    at odds ratio 4 to about 632.768; negative
+    dependence at odds ratio 0.5 inflates it to
+    about 1,386.546 and at 0.25 to about
+    2,073.610. Two lists alone cannot estimate
+    that dependence: without an independence
+    argument the data bound the total only below,
+    at the 580 seen, with no upper bound.
+    Heterogeneity acts like positive dependence
+    even when lists are independent within each
+    group: assumed half easy units captured at
+    70 percent in each list and half hard at 10
+    percent keep the same 400 and 300 list sizes
+    but overlap 250, reading 640, about 36
+    percent low; estimating per stratum recovers
+    500 plus 500, but the hard stratum alone
+    carries standard error about 144.571 against
+    about 9.533 for the easy one, so the repair
+    is paid for in variance where capture is
+    rare. Matching errors divide straight
+    through: inflating the overlap by assumed
+    10/25/50 percent false matches reads about
+    909.091/800/666.667, missing assumed
+    10/25/50 percent of true matches reads about
+    1,111.111/1,333.333/2,000, and assumed 10
+    percent false positives in each list read
+    1,210. The population must stay closed:
+    assumed 10 percent turnover between lists
+    reads about 1,111.111, and capture changing
+    behaviour -- marked units recaptured at
+    assumed 45 percent against 30 unmarked --
+    reads 800, while marked units avoiding
+    recapture at assumed 15 percent read 1,600.
+    Equal sensitivity loss in both lists does not
+    bias the ratio under independence (assumed
+    90/50 percent sensitivity still reads 1,000)
+    but the union seen falls from 580 to about
+    532.8/320, so a correct total can hide a
+    shrinking seen set. Effective capture-
+    recapture control multiplies down: nominal
+    100 percent times assumed independence-
+    defended share of 80 percent times assumed
+    matching-audited share of 70 percent times
+    assumed acted-on share of 75 percent reads
+    42 percent effective. No value states any
+    real lot or supplier.
+
+Reading: two lists estimate the unseen only through
+the overlap, and the overlap is exactly where
+dependence, heterogeneity, matching error, turnover
+and behaviour change all hide; positive dependence
+and heterogeneity shrink the estimate silently, small
+overlap makes one matched pair worth hundreds, and
+without an independence argument the honest statement
+is a lower bound at the union seen, not a total.
+Consequences for the plan: the two lists and the
+independence argument, capture shares and overlap,
+matching rule with false-match and missed-match rates,
+false positives, closure, behaviour change,
+heterogeneity and stratification, lower bound,
+estimator and standard error, small-overlap behaviour,
+dependence sensitivity, inspector sensitivity and
+effective control, all declared.
+
+Leitura: duas listas estimam o não visto só pela
+sobreposição, e a sobreposição é exatamente onde
+dependência, heterogeneidade, erro de pareamento,
+rotatividade e mudança de comportamento se escondem;
+dependência positiva e heterogeneidade encolhem a
+estimativa em silêncio, sobreposição pequena faz um
+par pareado valer centenas, e sem argumento de
+independência a afirmação honesta é um limite inferior
+na união vista, não um total. Consequências para o
+plano: as duas listas e o argumento de independência,
+parcelas de captura e sobreposição, regra de
+pareamento com taxas de pareamento falso e perdido,
+falsos positivos, fechamento, mudança de
+comportamento, heterogeneidade e estratificação,
+limite inferior, estimador e erro-padrão,
+comportamento com sobreposição pequena, sensibilidade
+à dependência, sensibilidade do inspetor e controle
+efetivo, tudo declarado.
