@@ -6763,6 +6763,103 @@ def eloran_differential_correction_age_sensitivity(
         "max_age_rows": max_age_rows,
     }
 
+def eloran_data_channel_sensitivity(
+    assumed_bit_rates_bps: tuple[float, ...] = (10.0, 50.0, 100.0, 250.0),
+    assumed_station_counts: tuple[int, ...] = (4, 12, 24),
+    assumed_header_bytes: int = 6,
+    assumed_bytes_per_station: int = 4,
+    assumed_auth_tag_bytes: int = 16,
+    assumed_alert_payload_bytes: int = 8,
+    assumed_fec_overhead_factor: float = 2.0,
+    assumed_update_windows_s: tuple[float, ...] = (60.0, 300.0, 900.0),
+) -> dict[str, object]:
+    """The eLoran data channel is slow: frame size sets update cadence.
+
+    Exact frame arithmetic under assumed premises, an emulation of the
+    protocol design space, not a claim about any real transmitter,
+    standard or receiver: a differential-correction frame carries an
+    assumed header, an assumed per-station correction record and an
+    assumed authentication tag, expanded by an assumed forward-error-
+    correction overhead factor, and is sent at an assumed bit rate.
+    Transmission time is frame bits divided by rate, so at low assumed
+    rates the tag and the error correction -- not the corrections
+    themselves -- dominate the frame, and a national correction set
+    cannot refresh inside a short update window. The same arithmetic
+    applied to a small assumed integrity-alert frame shows the alert
+    alone taking tens of seconds at the lowest assumed rate, longer
+    than the latency budgets the time-to-alert analysis allows: the
+    integrity flag therefore cannot ride only on the slow data
+    channel and needs an in-signal or otherwise faster path, with the
+    data channel carrying the authenticated detail behind it. No
+    value states any real rate, frame format or standard.
+    """
+    if any(r <= 0 for r in assumed_bit_rates_bps):
+        raise ValueError("bit rates must be positive")
+    if any(n <= 0 for n in assumed_station_counts):
+        raise ValueError("station counts must be positive")
+    if assumed_header_bytes < 0 or assumed_bytes_per_station <= 0:
+        raise ValueError("header must be non-negative, record positive")
+    if assumed_auth_tag_bytes < 0 or assumed_alert_payload_bytes <= 0:
+        raise ValueError("tag must be non-negative, alert positive")
+    if assumed_fec_overhead_factor < 1.0:
+        raise ValueError("FEC overhead factor must be at least 1")
+    if any(w <= 0 for w in assumed_update_windows_s):
+        raise ValueError("update windows must be positive")
+
+    def frame_bits(payload_bytes: float) -> float:
+        return payload_bytes * 8.0 * assumed_fec_overhead_factor
+
+    rows = []
+    for stations in assumed_station_counts:
+        payload = (assumed_header_bytes
+                   + stations * assumed_bytes_per_station
+                   + assumed_auth_tag_bytes)
+        bits = frame_bits(payload)
+        rows.append({
+            "assumed_station_count": stations,
+            "frame_payload_bytes": payload,
+            "frame_bits_with_fec": round(bits, 4),
+            "auth_and_header_share": round(
+                (assumed_header_bytes + assumed_auth_tag_bytes)
+                / payload, 4),
+            "tx_seconds_by_rate": {
+                str(rate): round(bits / rate, 4)
+                for rate in assumed_bit_rates_bps
+            },
+            "fits_window_s_by_rate": {
+                str(rate): [w for w in assumed_update_windows_s
+                            if bits / rate <= w]
+                for rate in assumed_bit_rates_bps
+            },
+        })
+    alert_bits = frame_bits(assumed_alert_payload_bytes
+                            + assumed_auth_tag_bytes)
+    max_stations_rows = []
+    for rate in assumed_bit_rates_bps:
+        for window in assumed_update_windows_s:
+            budget_bytes = (rate * window
+                            / (8.0 * assumed_fec_overhead_factor))
+            max_stations = int(
+                (budget_bytes - assumed_header_bytes
+                 - assumed_auth_tag_bytes)
+                // assumed_bytes_per_station)
+            max_stations_rows.append({
+                "assumed_bit_rate_bps": rate,
+                "assumed_update_window_s": window,
+                "max_stations_per_frame": max(0, max_stations),
+            })
+    return {
+        "assumed_fec_overhead_factor": assumed_fec_overhead_factor,
+        "rows": rows,
+        "alert_frame_bits_with_fec": round(alert_bits, 4),
+        "alert_tx_seconds_by_rate": {
+            str(rate): round(alert_bits / rate, 4)
+            for rate in assumed_bit_rates_bps
+        },
+        "max_stations_rows": max_stations_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -26242,6 +26339,8 @@ def run_all() -> dict[str, object]:
             brazilian_pricing_uncertainty_sensitivity(),
         "eloran_differential_correction_age_sensitivity":
             eloran_differential_correction_age_sensitivity(),
+        "eloran_data_channel_sensitivity":
+            eloran_data_channel_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

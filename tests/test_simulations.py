@@ -61,6 +61,7 @@ from farol_sim import (
     seasonal_remeasurement_sensitivity,
     brazilian_pricing_uncertainty_sensitivity,
     eloran_differential_correction_age_sensitivity,
+    eloran_data_channel_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3268,6 +3269,37 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_differential_correction_age_sensitivity(
                 assumed_ages_minutes=(-1.0,))
+
+    def test_eloran_data_channel_frame_sets_update_cadence(self):
+        result = eloran_data_channel_sensitivity()
+        rows = {r["assumed_station_count"]: r for r in result["rows"]}
+        # Assumed frame: 6 B header + 4 B/station + 16 B auth tag,
+        # FEC factor 2. A 24-station frame is 118 B = 1,888 bits.
+        self.assertEqual(rows[24]["frame_payload_bytes"], 118)
+        self.assertAlmostEqual(rows[24]["frame_bits_with_fec"], 1888.0)
+        self.assertAlmostEqual(
+            rows[24]["tx_seconds_by_rate"]["10.0"], 188.8, places=4)
+        self.assertAlmostEqual(
+            rows[24]["tx_seconds_by_rate"]["50.0"], 37.76, places=4)
+        # At the lowest assumed rate no frame fits a 60 s window;
+        # header plus tag dominate the smallest frame.
+        self.assertNotIn(60.0, rows[4]["fits_window_s_by_rate"]["10.0"])
+        self.assertGreater(rows[4]["auth_and_header_share"], 0.5)
+        # The authenticated alert alone takes 38.4 s at 10 bps: too
+        # slow to be the only integrity path.
+        self.assertAlmostEqual(
+            result["alert_tx_seconds_by_rate"]["10.0"], 38.4, places=4)
+        max_stations = {(r["assumed_bit_rate_bps"],
+                         r["assumed_update_window_s"]):
+                        r["max_stations_per_frame"]
+                        for r in result["max_stations_rows"]}
+        self.assertEqual(max_stations[(10.0, 60.0)], 3)
+        self.assertEqual(max_stations[(50.0, 60.0)], 41)
+        with self.assertRaises(ValueError):
+            eloran_data_channel_sensitivity(assumed_bit_rates_bps=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_data_channel_sensitivity(
+                assumed_fec_overhead_factor=0.5)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

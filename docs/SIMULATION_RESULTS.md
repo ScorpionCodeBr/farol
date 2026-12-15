@@ -1893,6 +1893,26 @@ Reading: update cadence is not an operations detail but a term in the error budg
 
 Leitura: cadência de atualização não é detalhe de operação, é termo do orçamento de erro, definido pela rapidez com que o atraso variável decorrelaciona em trajetos reais. Consequências para o plano: o protocolo diferencial declara intervalo de difusão mais latência como idade máxima garantida da correção, carrega época e tempo de correlação estimado por classe de trajeto, bioma e estação do ano, exige que receptores decaiam correções vencidas rumo à média em vez de segurá-las em peso cheio, e o piloto mede sigma e tau da parte variável antes de qualquer cadência ou precisão ser prometida.
 
+## eLoran data channel / Canal de dados eLoran
+
+Exact frame arithmetic under stated premises, an emulation of the protocol design space, not a claim about any real transmitter, standard or receiver: a differential-correction frame carries an assumed 6-byte header, an assumed 4-byte record per station and an assumed 16-byte authentication tag, expanded by an assumed forward-error-correction factor of 2, sent at assumed bit rates. Transmission time is frame bits divided by rate.
+
+Aritmética exata de quadro sob premissas declaradas, emulação do espaço de desenho do protocolo, não afirmação sobre transmissor, padrão ou receptor reais: um quadro de correção diferencial carrega cabeçalho assumido de 6 bytes, registro assumido de 4 bytes por estação e etiqueta de autenticação assumida de 16 bytes, expandidos por fator assumido de correção de erros de 2, enviados a taxas de bits assumidas. O tempo de transmissão é bits do quadro divididos pela taxa.
+
+| Assumed stations / Estações assumidas | Frame / Quadro | Tx at 10 / 50 / 100 / 250 bps / Tx a 10 / 50 / 100 / 250 bps | Header+tag share / Parcela cabeçalho+etiqueta |
+|---:|---:|---:|---:|
+| 4 | 38 B = 608 bits | 60.8 / 12.2 / 6.1 / 2.4 s | 58% |
+| 12 | 70 B = 1,120 bits | 112.0 / 22.4 / 11.2 / 4.5 s | 31% |
+| 24 | 118 B = 1,888 bits | 188.8 / 37.8 / 18.9 / 7.6 s | 19% |
+
+At the lowest assumed rate no frame fits a 60-second update window — at most 3 stations per frame — while at 50 bps a 60-second window already carries 41 stations. A small assumed integrity-alert frame (8-byte payload plus the same tag and error correction, 384 bits) alone takes 38.4 s at 10 bps and 7.7 s at 50 bps.
+
+Na menor taxa assumida nenhum quadro cabe numa janela de atualização de 60 segundos — no máximo 3 estações por quadro — enquanto a 50 bps uma janela de 60 segundos já carrega 41 estações. Um quadro pequeno assumido de alerta de integridade (carga de 8 bytes mais a mesma etiqueta e correção de erros, 384 bits) sozinho leva 38,4 s a 10 bps e 7,7 s a 50 bps.
+
+Reading: at low data rates the authentication tag and error correction, not the corrections, dominate the frame, so update cadence is a protocol-design choice with an error-budget price, not a detail. Consequences for the plan: the eLoran protocol declares frame format, tag size, error-correction overhead and guaranteed update interval together; regional correction subsets refresh faster than the national set; and the integrity flag cannot ride only on the slow data channel — it needs an in-signal or otherwise faster path, with the data channel carrying the authenticated detail behind it. No value states any real rate, frame format or standard.
+
+Leitura: em taxas de dados baixas, a etiqueta de autenticação e a correção de erros, não as correções, dominam o quadro, logo a cadência de atualização é escolha de desenho do protocolo com preço no orçamento de erro, não detalhe. Consequências para o plano: o protocolo eLoran declara formato de quadro, tamanho de etiqueta, sobrecarga de correção de erros e intervalo garantido de atualização em conjunto; subconjuntos regionais de correção atualizam mais rápido que o conjunto nacional; e a bandeira de integridade não pode viajar só pelo canal de dados lento — precisa de caminho no próprio sinal ou outro mais rápido, com o canal de dados carregando o detalhe autenticado atrás dela. Nenhum valor afirma taxa, formato de quadro ou padrão reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.
