@@ -21594,6 +21594,217 @@ supplier.
     }}
 
 
+def antithetic_variates_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Antithetic variates: the reflection is
+the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed input uniform on
+[0, 1] and assumed 20 evaluations arranged
+as 10 antithetic pairs (U, 1 - U), compared
+with simple random sampling of the same 20
+evaluations. For an assumed linear response
+f(x) = x (mean 0.5, variance 1/12) every
+pair mean is exactly 0.5, so the antithetic
+standard error is 0 against about 0.064550
+for simple random sampling -- perfect
+cancellation, bought entirely by the
+reflection. A monotone nonlinear assumed
+response f(x) = x squared (mean about
+0.333333, variance about 0.088889) keeps
+most of it: pair correlation about -0.875,
+variance factor 1 + rho = 0.125, standard
+error about 0.023570 against about 0.066667.
+More pairs buy the usual square root (5
+pairs about 0.033333, 25 pairs about
+0.014907, 50 pairs about 0.010541, always
+factor 0.125 for this response). The gain
+is rented from monotonicity: a symmetric
+assumed response f(x) = (x - 0.5) squared
+reflects onto itself, pair correlation 1,
+so 20 evaluations carry only 10 independent
+values and the standard error is about
+0.023570 against about 0.016667 for simple
+random sampling -- variance factor 2, worse
+than doing nothing. Between the poles the
+factor is exactly 1 + rho: rho of an
+assumed -0.5 halves the variance, rho 0
+breaks even, rho of an assumed 0.5 inflates
+variance by factor 1.5 (standard error
+about 1.225 times). Treating the 20
+evaluations as independent then lies about
+the error bar: in the symmetric case the
+naive standard error understates the true
+one by factor sqrt(2) and a nominal 95
+percent interval covers only about 83.423
+percent; the pair, not the evaluation, is
+the sampling unit. Reflection must also
+respect the distribution: for an assumed
+exponential response -ln(U) (mean 1,
+variance 1) the antithetic mate -ln(1 - U)
+gives pair correlation about -0.644934,
+variance factor about 0.355066 and standard
+error about 0.133241 against about 0.223607
+-- good, not perfect, because the response
+is monotone but skewed. Reflecting about
+the wrong centre breaks support: an assumed
+reflection 1.2 - U leaves [0, 1] for 20
+percent of draws, and clipping it back
+reads pair mean 0.59 against a true 0.5,
+18 percent high, before any response is
+applied. Rare events barely notice the
+trick: for an assumed indicator x above
+0.99 (mean 0.01) the antithetic standard
+error is about 0.022136 against about
+0.022249 simple random, variance factor
+about 0.989899, still a relative standard
+error of about 221.359 percent -- reflection
+does not manufacture tail observations. A
+target standard error of an assumed 0.01
+for f(x) = x squared needs about 111.111
+antithetic evaluations (112 whole, 56
+pairs) against about 888.889 simple random
+(889 whole). Imperfect classification
+scales the reading down together: inspector
+sensitivity of an assumed 90/50 percent
+recognises 45/25 of an assumed 50 defective
+units in scope. Effective antithetic
+control multiplies down: nominal 100
+percent times assumed monotonicity-evidence
+share of 80 percent times assumed
+pairing-and-reflection documented share of
+70 percent times assumed acted-on share of
+75 percent reads 42 percent effective. No
+value states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, pi, sqrt
+    from statistics import NormalDist
+
+    pairs = 10
+    evals = 2 * pairs
+
+    def _se(variance: float, factor: float,
+            n_evals: int) -> float:
+        return round(sqrt(variance * factor / n_evals), 6)
+
+    var_x = 1.0 / 12.0
+    var_x2 = 4.0 / 45.0
+    rho_x2 = -0.875
+    var_sym = 1.0 / 180.0
+    exp_factor = 2.0 - pi ** 2 / 6.0
+    p_rare = 0.01
+    rare_anti_var = 0.00049
+    rare_srs_var = p_rare * (1.0 - p_rare) / evals
+
+    return {"antithetic_variates": {
+        "assumed_design": {
+            "input_distribution": "uniform_0_1",
+            "pairs": pairs,
+            "evaluations": evals,
+            "pairing": "u_and_1_minus_u",
+        },
+        "linear_f_x": {
+            "antithetic_standard_error": 0.0,
+            "srs_standard_error": _se(var_x, 1.0, evals),
+            "variance_factor_vs_srs": 0.0,
+            "pair_correlation": -1.0,
+            "true_mean": 0.5,
+        },
+        "monotone_f_x_squared": {
+            "antithetic_standard_error": _se(
+                var_x2, 1.0 + rho_x2, evals),
+            "srs_standard_error": _se(var_x2, 1.0, evals),
+            "variance_factor_vs_srs": round(1.0 + rho_x2, 6),
+            "pair_correlation": rho_x2,
+            "true_mean": round(1.0 / 3.0, 6),
+        },
+        "size_sensitivity_x_squared": {
+            f"pairs_{m}": {
+                "pairs": m,
+                "antithetic_standard_error": _se(
+                    var_x2, 1.0 + rho_x2, 2 * m),
+                "srs_standard_error": _se(
+                    var_x2, 1.0, 2 * m),
+                "variance_factor_vs_srs": round(
+                    1.0 + rho_x2, 6),
+            } for m in (5, 10, 25, 50)},
+        "symmetric_f": {
+            "antithetic_standard_error": _se(
+                var_sym, 2.0, evals),
+            "srs_standard_error": _se(var_sym, 1.0, evals),
+            "variance_factor_vs_srs": 2.0,
+            "pair_correlation": 1.0,
+            "independent_values": pairs,
+            "true_mean": round(1.0 / 12.0, 6),
+        },
+        "correlation_factor_rule": {
+            f"rho_{rho:g}": {
+                "variance_factor_vs_srs": round(1.0 + rho, 6),
+                "standard_error_ratio": round(
+                    sqrt(1.0 + rho), 6),
+            } for rho in (-0.5, 0.0, 0.5)},
+        "naive_independence_error_bar": {
+            "understatement_factor": round(sqrt(2.0), 6),
+            "nominal_coverage_percent": 95.0,
+            "actual_coverage_percent": round(
+                (2.0 * NormalDist().cdf(1.96 / sqrt(2.0))
+                 - 1.0) * 100.0, 6),
+        },
+        "exponential_response": {
+            "antithetic_standard_error": _se(
+                1.0, exp_factor, evals),
+            "srs_standard_error": _se(1.0, 1.0, evals),
+            "variance_factor_vs_srs": round(exp_factor, 6),
+            "pair_correlation": round(exp_factor - 1.0, 6),
+            "true_mean": 1.0,
+        },
+        "wrong_centre_reflection": {
+            "reflection": "1.2_minus_u",
+            "out_of_support_percent": 20.0,
+            "clipped_pair_mean": 0.59,
+            "true_mean": 0.5,
+            "bias_percent": 18.0,
+        },
+        "rare_event_indicator": {
+            "threshold": 0.99,
+            "antithetic_standard_error": round(
+                sqrt(rare_anti_var), 6),
+            "srs_standard_error": round(
+                sqrt(rare_srs_var), 6),
+            "variance_factor_vs_srs": round(
+                rare_anti_var / rare_srs_var, 6),
+            "relative_standard_error_percent": round(
+                sqrt(rare_anti_var) / p_rare * 100.0, 6),
+            "true_mean": p_rare,
+        },
+        "target_standard_error_0_01_x_squared": {
+            "antithetic_evaluations_exact": round(
+                var_x2 * (1.0 + rho_x2) / 0.01 ** 2, 6),
+            "antithetic_evaluations_whole": 112,
+            "antithetic_pairs_whole": 56,
+            "srs_evaluations_exact": round(
+                var_x2 / 0.01 ** 2, 6),
+            "srs_evaluations_whole": ceil(var_x2 / 0.01 ** 2),
+        },
+        "inspector_sensitivity_recognised_of_50": {
+            f"sensitivity_{sens:g}": round(50.0 * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_antithetic_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -21918,6 +22129,8 @@ def run_all() -> dict[str, object]:
             ranked_set_sampling_sensitivity(),
         "latin_hypercube_sampling_sensitivity":
             latin_hypercube_sampling_sensitivity(),
+        "antithetic_variates_sensitivity":
+            antithetic_variates_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

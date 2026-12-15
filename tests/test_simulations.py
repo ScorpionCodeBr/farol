@@ -177,6 +177,7 @@ from terrapnt_sim import (
     adaptive_cluster_sampling_sensitivity,
     ranked_set_sampling_sensitivity,
     latin_hypercube_sampling_sensitivity,
+    antithetic_variates_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9239,6 +9240,51 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             latin_hypercube_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_antithetic_reflection_is_assumption(self):
+        block = antithetic_variates_sensitivity()[
+            "antithetic_variates"]
+        lin = block["linear_f_x"]
+        self.assertAlmostEqual(
+            lin["antithetic_standard_error"], 0.0, places=6)
+        self.assertAlmostEqual(
+            lin["srs_standard_error"], 0.064550, places=6)
+        mono = block["monotone_f_x_squared"]
+        self.assertAlmostEqual(
+            mono["antithetic_standard_error"],
+            0.023570, places=6)
+        self.assertAlmostEqual(
+            mono["variance_factor_vs_srs"], 0.125, places=6)
+        self.assertAlmostEqual(
+            mono["pair_correlation"], -0.875, places=6)
+        sym = block["symmetric_f"]
+        self.assertGreater(
+            sym["antithetic_standard_error"],
+            sym["srs_standard_error"])
+        self.assertAlmostEqual(
+            sym["variance_factor_vs_srs"], 2.0, places=6)
+        self.assertEqual(sym["independent_values"], 10)
+        self.assertAlmostEqual(
+            block["naive_independence_error_bar"]
+            ["actual_coverage_percent"], 83.423150, places=6)
+        self.assertAlmostEqual(
+            block["exponential_response"]
+            ["variance_factor_vs_srs"], 0.355066, places=6)
+        self.assertAlmostEqual(
+            block["wrong_centre_reflection"]["bias_percent"],
+            18.0, places=6)
+        self.assertAlmostEqual(
+            block["rare_event_indicator"]
+            ["variance_factor_vs_srs"], 0.989899, places=6)
+        self.assertEqual(
+            block["target_standard_error_0_01_x_squared"]
+            ["antithetic_evaluations_whole"], 112)
+        self.assertAlmostEqual(
+            block["effective_antithetic_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            antithetic_variates_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

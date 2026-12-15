@@ -12165,3 +12165,141 @@ cobertura conjunta contra marginal, replicação e graus
 de liberdade, leituras não monotônica e de interação,
 sensibilidade do inspetor e controle efetivo, tudo
 declarado.
+
+## Antithetic variates: the reflection is the assumption / Variáveis antitéticas: a reflexão é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | True mean / Média verdadeira |
+|---|---:|---:|
+| Antithetic 10 pairs, linear f(x) = x / Antitético 10 pares, linear f(x) = x | standard error 0 / erro-padrão 0 | 0.5 / 0,5 |
+| Simple random sampling of 20 / Amostragem aleatória simples de 20 | standard error about 0.064550 / erro-padrão de cerca de 0,064550 | 0.5 / 0,5 |
+| Antithetic, monotone f(x) = x squared / Antitético, monotônica f(x) = x ao quadrado | standard error about 0.023570, variance factor 0.125 / erro-padrão de cerca de 0,023570, fator de variância 0,125 | 0.333333 / 0,333333 |
+| Symmetric f(x) = (x - 0.5) squared / Simétrica f(x) = (x - 0,5) ao quadrado | standard error about 0.023570, worse than simple random about 0.016667 / erro-padrão de cerca de 0,023570, pior que aleatória simples de cerca de 0,016667 | 0.083333 / 0,083333 |
+| Exponential response -ln(U) / Resposta exponencial -ln(U) | standard error about 0.133241, variance factor about 0.355066 / erro-padrão de cerca de 0,133241, fator de variância de cerca de 0,355066 | 1 / 1 |
+| Rare indicator x above 0.99 / Indicador raro x acima de 0,99 | standard error about 0.022136, variance factor about 0.989899 / erro-padrão de cerca de 0,022136, fator de variância de cerca de 0,989899 | 0.01 / 0,01 |
+| Wrong-centre reflection 1.2 - U, clipped / Reflexão de centro errado 1,2 - U, cortada | pair mean 0.59, 18 percent high / média de par 0,59, 18% alto | 0.5 / 0,5 |
+
+    Antithetic variates: the reflection is
+    the assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed input uniform on
+    [0, 1] and assumed 20 evaluations arranged
+    as 10 antithetic pairs (U, 1 - U), compared
+    with simple random sampling of the same 20
+    evaluations. For an assumed linear response
+    f(x) = x (mean 0.5, variance 1/12) every
+    pair mean is exactly 0.5, so the antithetic
+    standard error is 0 against about 0.064550
+    for simple random sampling -- perfect
+    cancellation, bought entirely by the
+    reflection. A monotone nonlinear assumed
+    response f(x) = x squared (mean about
+    0.333333, variance about 0.088889) keeps
+    most of it: pair correlation about -0.875,
+    variance factor 1 + rho = 0.125, standard
+    error about 0.023570 against about 0.066667.
+    More pairs buy the usual square root (5
+    pairs about 0.033333, 25 pairs about
+    0.014907, 50 pairs about 0.010541, always
+    factor 0.125 for this response). The gain
+    is rented from monotonicity: a symmetric
+    assumed response f(x) = (x - 0.5) squared
+    reflects onto itself, pair correlation 1,
+    so 20 evaluations carry only 10 independent
+    values and the standard error is about
+    0.023570 against about 0.016667 for simple
+    random sampling -- variance factor 2, worse
+    than doing nothing. Between the poles the
+    factor is exactly 1 + rho: rho of an
+    assumed -0.5 halves the variance, rho 0
+    breaks even, rho of an assumed 0.5 inflates
+    variance by factor 1.5 (standard error
+    about 1.225 times). Treating the 20
+    evaluations as independent then lies about
+    the error bar: in the symmetric case the
+    naive standard error understates the true
+    one by factor sqrt(2) and a nominal 95
+    percent interval covers only about 83.423
+    percent; the pair, not the evaluation, is
+    the sampling unit. Reflection must also
+    respect the distribution: for an assumed
+    exponential response -ln(U) (mean 1,
+    variance 1) the antithetic mate -ln(1 - U)
+    gives pair correlation about -0.644934,
+    variance factor about 0.355066 and standard
+    error about 0.133241 against about 0.223607
+    -- good, not perfect, because the response
+    is monotone but skewed. Reflecting about
+    the wrong centre breaks support: an assumed
+    reflection 1.2 - U leaves [0, 1] for 20
+    percent of draws, and clipping it back
+    reads pair mean 0.59 against a true 0.5,
+    18 percent high, before any response is
+    applied. Rare events barely notice the
+    trick: for an assumed indicator x above
+    0.99 (mean 0.01) the antithetic standard
+    error is about 0.022136 against about
+    0.022249 simple random, variance factor
+    about 0.989899, still a relative standard
+    error of about 221.359 percent -- reflection
+    does not manufacture tail observations. A
+    target standard error of an assumed 0.01
+    for f(x) = x squared needs about 111.111
+    antithetic evaluations (112 whole, 56
+    pairs) against about 888.889 simple random
+    (889 whole). Imperfect classification
+    scales the reading down together: inspector
+    sensitivity of an assumed 90/50 percent
+    recognises 45/25 of an assumed 50 defective
+    units in scope. Effective antithetic
+    control multiplies down: nominal 100
+    percent times assumed monotonicity-evidence
+    share of 80 percent times assumed
+    pairing-and-reflection documented share of
+    70 percent times assumed acted-on share of
+    75 percent reads 42 percent effective. No
+    value states any real lot or supplier.
+
+
+
+
+Reading: antithetic variates buy precision by
+reflection -- exact cancellation for a linear
+response and variance factor 0.125 here for a monotone
+quadratic at the same 20 evaluations -- but the gain is
+rented from monotonicity: a symmetric response reflects
+onto itself and is worse than simple random sampling by
+variance factor 2, treating evaluations as independent
+lies about the error bar, a wrong reflection centre
+breaks support and biases the mean, and rare events
+barely notice the trick. Consequences for the plan:
+monotonicity evidence, pairs against evaluations,
+reflection rule and centre, distribution respected, pair
+correlation achieved, symmetric and rare-event readings,
+pair-unit error bar, inspector sensitivity and effective
+control, all declared.
+
+Leitura: as variáveis antitéticas compram precisão por
+reflexão — cancelamento exato para uma resposta linear
+e fator de variância 0,125 aqui para uma quadrática
+monotônica nas mesmas 20 avaliações — mas o ganho é
+alugado da monotonicidade: uma resposta simétrica
+reflete sobre si mesma e é pior que a amostragem
+aleatória simples por fator de variância 2, tratar
+avaliações como independentes mente sobre a barra de
+erro, um centro de reflexão errado quebra o suporte e
+viesa a média, e eventos raros mal percebem o truque.
+Consequências para o plano: evidência de
+monotonicidade, pares contra avaliações, regra e centro
+da reflexão, distribuição respeitada, correlação do par
+alcançada, leituras simétrica e de evento raro, barra
+de erro por unidade de par, sensibilidade do inspetor e
+controle efetivo, tudo declarado.
