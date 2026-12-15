@@ -9183,6 +9183,84 @@ def eloran_receiver_compression_sensitivity(
     }
 
 
+
+def eloran_receiver_intermodulation_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_tone_powers_dbm: tuple[float, ...] = (-60.0, -50.0, -40.0, -30.0),
+    assumed_iip3_values_dbm: tuple[float, ...] = (-20.0, 0.0, 20.0),
+    assumed_floor_dbm: float = -124.9649,
+    assumed_margin_below_floor_db: float = 10.0,
+    assumed_unequal_pairs_dbm: tuple[tuple[float, float], ...] = ((-40.0, -50.0), (-40.0, -60.0), (-30.0, -50.0)),
+    assumed_reference_iip3_dbm: float = -20.0,
+    assumed_timing_budget_ns: float = 10.0,
+    assumed_wanted_powers_dbm: tuple[float, ...] = (-110.0, -100.0, -90.0),
+) -> dict[str, object]:
+    """eLoran receiver intermodulation: two neighbours invent a third.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real amplifier,
+    mixer, neighbour or receiver: under an assumed memoryless
+    cubic nonlinearity, two equal assumed tones at Pin each
+    deposit third-order products at 2*f1-f2 and 2*f2-f1 with
+    input-referred power 3*Pin - 2*IIP3, so each assumed 1 dB
+    rise in both tones raises the product 3 dB and preselection
+    attenuating each tone by A lowers the product by 3*A, not
+    by A. Unequal assumed tones split the products:
+    2*P1 + P2 - 2*IIP3 against P1 + 2*P2 - 2*IIP3, so the
+    stronger tone, squared, writes the larger product. Keeping
+    the product an assumed margin below an assumed floor
+    requires IIP3 >= (3*Pin - (floor - margin)) / 2, and the
+    spurious-free dynamic range against that floor is
+    2/3 * (IIP3 - floor), reached at tone power
+    (2*IIP3 + floor) / 3. If the product lands in band as a
+    coherent vector against the wanted signal, an assumed
+    timing budget confines its amplitude ratio to
+    sin(2*pi*f_carrier*budget). No value states any real
+    amplifier, mixer, neighbour or receiver.
+    """
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if assumed_margin_below_floor_db < 0:
+        raise ValueError("margin below floor must be non-negative")
+    if assumed_timing_budget_ns <= 0:
+        raise ValueError("timing budget must be positive")
+    if not assumed_tone_powers_dbm or not assumed_iip3_values_dbm:
+        raise ValueError("tone and IIP3 grids must be non-empty")
+    target_dbm = assumed_floor_dbm - assumed_margin_below_floor_db
+    def degradation_db(product_dbm: float) -> float:
+        return 10.0 * math.log10(1.0 + 10.0 ** ((product_dbm - assumed_floor_dbm) / 10.0))
+    equal_rows = []
+    for pin in assumed_tone_powers_dbm:
+        equal_rows.append({
+            "assumed_tone_power_dbm": pin,
+            "im3_by_iip3_dbm": {str(i): round(3.0*pin-2.0*i,4) for i in assumed_iip3_values_dbm},
+            "floor_degradation_by_iip3_db": {str(i): round(degradation_db(3.0*pin-2.0*i),4) for i in assumed_iip3_values_dbm},
+            "required_iip3_dbm": round((3.0*pin-target_dbm)/2.0,4),
+            "required_preselection_each_tone_by_iip3_db": {str(i): round(max(0.0,(3.0*pin-2.0*i-target_dbm)/3.0),4) for i in assumed_iip3_values_dbm},
+        })
+    unequal_rows = []
+    for p1,p2 in assumed_unequal_pairs_dbm:
+        lower=2.0*p1+p2-2.0*assumed_reference_iip3_dbm
+        upper=p1+2.0*p2-2.0*assumed_reference_iip3_dbm
+        unequal_rows.append({"assumed_tone1_dbm":p1,"assumed_tone2_dbm":p2,
+            "im3_2f1_minus_f2_dbm":round(lower,4),"im3_2f2_minus_f1_dbm":round(upper,4),
+            "floor_degradation_2f1_minus_f2_db":round(degradation_db(lower),4),
+            "floor_degradation_2f2_minus_f1_db":round(degradation_db(upper),4)})
+    sfdr_rows=[{"assumed_iip3_dbm":i,
+        "max_tone_power_im3_at_floor_dbm":round((2.0*i+assumed_floor_dbm)/3.0,4),
+        "spurious_free_dynamic_range_db":round(2.0/3.0*(i-assumed_floor_dbm),4)}
+        for i in assumed_iip3_values_dbm]
+    max_ratio=math.sin(2.0*math.pi*assumed_carrier_hz*assumed_timing_budget_ns*1e-9)
+    return {"target_product_dbm":round(target_dbm,4),
+        "im3_slope_db_per_db_both_tones":3.0,
+        "preselection_product_relief_db_per_db_each_tone":3.0,
+        "equal_tone_rows":equal_rows,"unequal_tone_rows":unequal_rows,
+        "sfdr_rows":sfdr_rows,
+        "max_coherent_product_amplitude_ratio":round(max_ratio,6),
+        "max_coherent_product_below_wanted_db":round(20.0*math.log10(max_ratio),4),
+        "max_coherent_product_by_wanted_dbm":{str(w):round(w+20.0*math.log10(max_ratio),4) for w in assumed_wanted_powers_dbm}}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -28706,6 +28784,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_dc_offset_sensitivity(),
         "eloran_receiver_compression_sensitivity":
             eloran_receiver_compression_sensitivity(),
+        "eloran_receiver_intermodulation_sensitivity":
+            eloran_receiver_intermodulation_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

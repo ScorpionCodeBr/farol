@@ -83,6 +83,7 @@ from farol_sim import (
     eloran_receiver_aliasing_sensitivity,
     eloran_receiver_dc_offset_sensitivity,
     eloran_receiver_compression_sensitivity,
+    eloran_receiver_intermodulation_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4696,6 +4697,32 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_compression_sensitivity(
                 assumed_blocker_relative_to_iip3_db=(-3.0,))
+
+
+    def test_receiver_intermodulation_two_neighbours_invent_a_third(self):
+        result = eloran_receiver_intermodulation_sensitivity()
+        rows = {r["assumed_tone_power_dbm"]: r for r in result["equal_tone_rows"]}
+        # Assumed -40 dBm tones, assumed IIP3 -20 dBm: IM3 -80 dBm,
+        # floor degradation about 44.965 dB; IIP3 0 dBm: -120, 6.1667.
+        self.assertAlmostEqual(rows[-40.0]["im3_by_iip3_dbm"]["-20.0"], -80.0, places=4)
+        self.assertAlmostEqual(rows[-40.0]["floor_degradation_by_iip3_db"]["-20.0"], 44.965, places=4)
+        self.assertAlmostEqual(rows[-40.0]["floor_degradation_by_iip3_db"]["0.0"], 6.1667, places=4)
+        self.assertAlmostEqual(rows[-60.0]["floor_degradation_by_iip3_db"]["-20.0"], 0.1341, places=4)
+        self.assertAlmostEqual(result["im3_slope_db_per_db_both_tones"], 3.0, places=4)
+        self.assertAlmostEqual(rows[-40.0]["required_iip3_dbm"], 7.4825, places=4)
+        self.assertAlmostEqual(rows[-50.0]["required_iip3_dbm"], -7.5175, places=4)
+        self.assertAlmostEqual(rows[-40.0]["required_preselection_each_tone_by_iip3_db"]["-20.0"], 18.3216, places=4)
+        unequal = {(r["assumed_tone1_dbm"], r["assumed_tone2_dbm"]): r for r in result["unequal_tone_rows"]}
+        self.assertAlmostEqual(unequal[(-40.0,-50.0)]["im3_2f1_minus_f2_dbm"], -90.0, places=4)
+        self.assertAlmostEqual(unequal[(-40.0,-50.0)]["floor_degradation_2f1_minus_f2_db"], 34.9663, places=4)
+        self.assertAlmostEqual(unequal[(-40.0,-50.0)]["floor_degradation_2f2_minus_f1_db"], 24.9787, places=4)
+        sfdr = {r["assumed_iip3_dbm"]: r for r in result["sfdr_rows"]}
+        self.assertAlmostEqual(sfdr[-20.0]["spurious_free_dynamic_range_db"], 69.9766, places=4)
+        self.assertAlmostEqual(sfdr[-20.0]["max_tone_power_im3_at_floor_dbm"], -54.9883, places=4)
+        self.assertAlmostEqual(result["max_coherent_product_below_wanted_db"], -44.0365, places=4)
+        self.assertAlmostEqual(result["max_coherent_product_by_wanted_dbm"]["-100.0"], -144.0365, places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_intermodulation_sensitivity(assumed_margin_below_floor_db=-1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
