@@ -52,6 +52,10 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - Telecommunications technological-development fund: innovation, training, jobs and small-firm capital objective, resources exclusively in the telecommunications sector's interest, council-approved priority programmes (Law 10,052/2000, arts. 1, 2, 3 and 6): https://www.planalto.gov.br/ccivil_03/leis/l10052.htm
 - National scientific and technological development fund: accounting-and-financial nature, science/technology/innovation object including research infrastructure, and protection against commitment and financial-execution limits (Law 11,540/2007, arts. 1 and 11, as worded by Complementary Law 177/2021): https://portaldalegislacao.presidencia.gov.br/ccivil_03/leis/lcp/lcp177.htm
 
+- Maritime aids-to-navigation competence: maritime authority implements waterway-traffic safety, issues rules for establishment and operation of navigation signals and aids, commander reports signal alterations, damage to nautical signals repaired or compensated (Law 9,537/1997, arts. 3, 4, I, l, 8, V, and 19): https://www.planalto.gov.br/ccivil_03/leis/l9537.htm
+- Aeronautical infrastructure and flight protection: air navigation, traffic and infrastructure under the aeronautical authority, ground structures supporting air navigation, aeronautical telecommunications and aids including supervision of ground aid equipment, en-route aid tariffs (Law 7,565/1986, Brazilian Aeronautics Code, arts. 2, 12, 14, paragraph 4, 25 and 47): https://www.planalto.gov.br/ccivil_03/leis/l7565compilado.htm
+- Civil-aviation authority: agency regulates and inspects civil aviation and aeronautical/airport infrastructure, international representation excluding the airspace-control system (Law 11,182/2005, arts. 2, 5 and 8, II and X): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2004-2006/2005/lei/l11182.htm
+
 ## Risks: space weather, interference, EMP, dependence
 
 - Ionospheric scintillation and position errors during the May 2024 solar storm: https://par.nsf.gov/servlets/purl/10612854
