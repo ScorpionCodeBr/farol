@@ -75,6 +75,7 @@ from farol_sim import (
     eloran_threshold_time_walk_sensitivity,
     eloran_phase_code_sensitivity,
     eloran_receiver_filter_group_delay_sensitivity,
+    eloran_receiver_sampling_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4102,6 +4103,72 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_filter_group_delay_sensitivity(
                 assumed_bandwidths_hz=(200_000.0,))
+
+    def test_receiver_sampling_grid_is_not_the_timing(self):
+        result = eloran_receiver_sampling_sensitivity()
+        rows = {r["assumed_sample_rate_hz"]: r
+                for r in result["sample_rows"]}
+        # Raw-grid quantisation sigma 1/(fs*sqrt(12)): an assumed
+        # 1,000,000 Hz rate still leaves about 288.6751 ns (about
+        # 86.5426 m) if the pulse time is read off the grid, and
+        # even an assumed 10,000,000 Hz leaves about 28.8675 ns.
+        self.assertAlmostEqual(
+            rows[1_000_000.0]["grid_timing_sigma_ns"], 288.6751,
+            places=4)
+        self.assertAlmostEqual(
+            rows[1_000_000.0]["grid_timing_sigma_m"], 86.5426,
+            places=4)
+        self.assertAlmostEqual(
+            rows[10_000_000.0]["grid_timing_sigma_ns"], 28.8675,
+            places=4)
+        self.assertAlmostEqual(
+            rows[250_000.0]["samples_per_carrier_cycle"], 2.5,
+            places=4)
+        # Aperture jitter caps SNR at -20*log10(2*pi*f*sigma_j):
+        # at the assumed 100,000 Hz carrier an assumed 1 ns caps
+        # about 64.0364 dB, an assumed 100 ns only about
+        # 24.0364 dB.
+        jitter = {r["assumed_aperture_jitter_ns"]: r
+                  for r in result["jitter_rows"]}
+        self.assertAlmostEqual(
+            jitter[1.0]["jitter_snr_cap_db"], 64.0364, places=4)
+        self.assertAlmostEqual(
+            jitter[100.0]["jitter_snr_cap_db"], 24.0364, places=4)
+        self.assertAlmostEqual(
+            jitter[100.0]["phase_sigma_deg"], 3.6, places=4)
+        # Headroom is paid in bits: an assumed 12-bit converter
+        # offers about 74.0081 dB at full scale, and an assumed
+        # 40 dB of headroom leaves about 34.0081 dB and about
+        # 5.3561 effective bits for the signal.
+        bits = {r["assumed_bit_depth"]: r
+                for r in result["bit_rows"]}
+        self.assertAlmostEqual(
+            bits[12]["full_scale_quantisation_snr_db"], 74.0081,
+            places=4)
+        self.assertAlmostEqual(
+            bits[12]["signal_snr_by_headroom_db"]["40.0"],
+            34.0081, places=4)
+        self.assertAlmostEqual(
+            bits[12]["effective_bits_by_headroom"]["40.0"],
+            5.3561, places=4)
+        # Inverted: an assumed 60 dB SNR budget allows aperture
+        # jitter of about 1.5915 ns and needs at least 10 bits at
+        # full scale; an assumed 10 ns timing sigma from the raw
+        # grid alone would need about 28,867,513.4595 Hz.
+        budgets = {r["assumed_snr_budget_db"]: r
+                   for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budgets[60.0]["max_aperture_jitter_ns"], 1.5915,
+            places=4)
+        self.assertEqual(budgets[60.0]["min_bit_depth"], 10)
+        grid = {r["assumed_timing_sigma_budget_ns"]: r
+                for r in result["grid_budget_rows"]}
+        self.assertAlmostEqual(
+            grid[10.0]["min_sample_rate_for_raw_grid_hz"],
+            28867513.4595, places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_sampling_sensitivity(
+                assumed_sample_rates_hz=(150_000.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

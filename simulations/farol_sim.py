@@ -8182,6 +8182,125 @@ def eloran_receiver_filter_group_delay_sensitivity(
     }
 
 
+
+def eloran_receiver_sampling_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_sample_rates_hz: tuple[float, ...] = (
+        250_000.0, 500_000.0, 1_000_000.0, 2_000_000.0,
+        10_000_000.0),
+    assumed_aperture_jitters_ns: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_bit_depths: tuple[int, ...] = (8, 12, 16, 24),
+    assumed_headrooms_db: tuple[float, ...] = (0.0, 20.0, 40.0),
+    assumed_snr_budgets_db: tuple[float, ...] = (40.0, 60.0),
+    assumed_timing_sigma_budgets_ns: tuple[float, ...] = (
+        10.0, 100.0),
+) -> dict[str, object]:
+    """eLoran receiver sampling: the grid is not the timing.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real converter,
+    clock or receiver: reading a pulse time off the raw sample
+    grid of an assumed sample rate fs quantises it uniformly over
+    1/fs, a sigma of 1/(fs*sqrt(12)), so interpolation or matched
+    filtering is not refinement but the mechanism that earns the
+    timing. Aperture jitter sigma_j at an assumed carrier f caps
+    the sampled signal-to-noise ratio at
+    -20*log10(2*pi*f*sigma_j), forgiving at a low carrier and
+    ruinous once the jitter approaches a carrier cycle. An assumed
+    N-bit converter offers 6.0206*N + 1.7609 dB of ideal
+    quantisation signal-to-noise at full scale, and every assumed
+    decibel of headroom held for impulses or strong neighbours is
+    a decibel taken from the signal, about one bit per 6.0206 dB.
+    No value states any real sample rate, jitter, converter or
+    receiver; the specification must declare the estimator that
+    beats the grid, not just the grid.
+    """
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(fs <= 2 * assumed_carrier_hz
+           for fs in assumed_sample_rates_hz):
+        raise ValueError("sample rates must exceed twice the carrier")
+    if any(j <= 0 for j in assumed_aperture_jitters_ns):
+        raise ValueError("aperture jitters must be positive")
+    if any(n <= 0 for n in assumed_bit_depths):
+        raise ValueError("bit depths must be positive")
+    if any(h < 0 for h in assumed_headrooms_db):
+        raise ValueError("headrooms must be non-negative")
+    if any(s <= 0 for s in assumed_snr_budgets_db):
+        raise ValueError("SNR budgets must be positive")
+    if any(s <= 0 for s in assumed_timing_sigma_budgets_ns):
+        raise ValueError("timing sigma budgets must be positive")
+
+    speed_of_light = 299_792_458.0
+    sample_rows = []
+    for fs in assumed_sample_rates_hz:
+        interval_s = 1.0 / fs
+        sigma_s = interval_s / math.sqrt(12.0)
+        sample_rows.append({
+            "assumed_sample_rate_hz": fs,
+            "samples_per_carrier_cycle": round(
+                fs / assumed_carrier_hz, 4),
+            "sample_interval_us": round(interval_s * 1e6, 4),
+            "grid_timing_sigma_ns": round(sigma_s * 1e9, 4),
+            "grid_timing_sigma_m": round(
+                sigma_s * speed_of_light, 4),
+        })
+    jitter_rows = []
+    for jitter_ns in assumed_aperture_jitters_ns:
+        jitter_s = jitter_ns * 1e-9
+        jitter_rows.append({
+            "assumed_aperture_jitter_ns": jitter_ns,
+            "jitter_snr_cap_db": round(
+                -20.0 * math.log10(
+                    2.0 * math.pi * assumed_carrier_hz * jitter_s),
+                4),
+            "phase_sigma_deg": round(
+                360.0 * assumed_carrier_hz * jitter_s, 4),
+        })
+    bit_rows = []
+    for bits in assumed_bit_depths:
+        full_scale_snr_db = 6.0206 * bits + 1.7609
+        bit_rows.append({
+            "assumed_bit_depth": bits,
+            "full_scale_quantisation_snr_db": round(
+                full_scale_snr_db, 4),
+            "signal_snr_by_headroom_db": {
+                str(h): round(full_scale_snr_db - h, 4)
+                for h in assumed_headrooms_db
+            },
+            "effective_bits_by_headroom": {
+                str(h): round(bits - h / 6.0206, 4)
+                for h in assumed_headrooms_db
+            },
+        })
+    budget_rows = []
+    for snr_db in assumed_snr_budgets_db:
+        budget_rows.append({
+            "assumed_snr_budget_db": snr_db,
+            "max_aperture_jitter_ns": round(
+                10.0 ** (-snr_db / 20.0)
+                / (2.0 * math.pi * assumed_carrier_hz) * 1e9, 4),
+            "min_bit_depth": math.ceil(
+                (snr_db - 1.7609) / 6.0206),
+        })
+    grid_budget_rows = []
+    for sigma_ns in assumed_timing_sigma_budgets_ns:
+        # Grid sigma 1/(fs*sqrt(12)) = budget, so the raw grid
+        # alone would need fs = 1/(budget*sqrt(12)).
+        grid_budget_rows.append({
+            "assumed_timing_sigma_budget_ns": sigma_ns,
+            "min_sample_rate_for_raw_grid_hz": round(
+                1.0 / (sigma_ns * 1e-9 * math.sqrt(12.0)), 4),
+        })
+    return {
+        "sample_rows": sample_rows,
+        "jitter_rows": jitter_rows,
+        "bit_rows": bit_rows,
+        "budget_rows": budget_rows,
+        "grid_budget_rows": grid_budget_rows,
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -27689,6 +27808,8 @@ def run_all() -> dict[str, object]:
             eloran_phase_code_sensitivity(),
         "eloran_receiver_filter_group_delay_sensitivity":
             eloran_receiver_filter_group_delay_sensitivity(),
+        "eloran_receiver_sampling_sensitivity":
+            eloran_receiver_sampling_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
