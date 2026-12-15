@@ -80,6 +80,7 @@ from farol_sim import (
     eloran_receiver_agc_sensitivity,
     eloran_receiver_phase_noise_sensitivity,
     eloran_receiver_image_rejection_sensitivity,
+    eloran_receiver_aliasing_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4473,6 +4474,73 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_image_rejection_sensitivity(
                 assumed_imbalance_pairs=((-0.1, 1.0),))
+
+    def test_receiver_aliasing_sampler_folds_spectrum(self):
+        result = eloran_receiver_aliasing_sensitivity()
+        # Sampling at an assumed 1,000,000 Hz folds assumed
+        # neighbours at 900,000/1,100,000/1,900,000/2,100,000
+        # Hz exactly onto the assumed 100,000 Hz carrier; no
+        # digital filter after the sampler can unfold them.
+        self.assertEqual(
+            result["alias_frequencies_hz"],
+            [900000.0, 1100000.0, 1900000.0, 2100000.0])
+        # Keeping the folded assumed -40 dBm neighbour an
+        # assumed 10 dB below the assumed -124.9649 dBm floor
+        # needs about 94.9649 dB of analogue attenuation
+        # before the sampler.
+        self.assertAlmostEqual(
+            result["required_attenuation_db"], 94.9649,
+            places=4)
+        cut = {r["assumed_cutoff_hz"]: r
+               for r in result["cutoff_rows"]}
+        # Where the cutoff sits decides the order: assumed
+        # cutoff at the 110,000 Hz band edge needs order
+        # about 5.2016, at 200,000 Hz about 7.2691, and at
+        # the 500,000 Hz Nyquist frequency about 18.6007.
+        self.assertAlmostEqual(
+            cut[110000.0]["required_order_for_margin"],
+            5.2016, places=4)
+        self.assertAlmostEqual(
+            cut[200000.0]["required_order_for_margin"],
+            7.2691, places=4)
+        self.assertAlmostEqual(
+            cut[500000.0]["required_order_for_margin"],
+            18.6007, places=4)
+        # Assumed order 4 at the band-edge cutoff attenuates
+        # the first alias by about 73.028 dB, leaking at
+        # about -113.028 dBm and degrading the floor by
+        # about 12.2064 dB, while drooping the band edge
+        # itself by about 3.0103 dB.
+        self.assertAlmostEqual(
+            cut[110000.0]["attenuation_by_order_db"]["4"],
+            73.028, places=4)
+        self.assertAlmostEqual(
+            cut[110000.0]["band_edge_droop_by_order_db"]["4"],
+            3.0103, places=4)
+        self.assertAlmostEqual(
+            result["reference_order_4_band_edge_cutoff_leak_dbm"],
+            -113.028, places=4)
+        self.assertAlmostEqual(
+            result["reference_floor_degradation_db"],
+            12.2064, places=4)
+        # Oversampling alone barely helps when the cutoff
+        # follows Nyquist: required order falls only from
+        # about 59.9668 at an assumed 250,000 Hz to about
+        # 16.3713 at an assumed 4,000,000 Hz.
+        over = {r["assumed_sample_rate_hz"]: r
+                for r in result["oversampling_rows"]}
+        self.assertAlmostEqual(
+            over[250000.0]["required_order_nyquist_cutoff"],
+            59.9668, places=4)
+        self.assertAlmostEqual(
+            over[4000000.0]["required_order_nyquist_cutoff"],
+            16.3713, places=4)
+        self.assertAlmostEqual(
+            over[1000000.0]["transition_width_hz"],
+            780000.0, places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_aliasing_sensitivity(
+                assumed_sample_rates_hz=(200000.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

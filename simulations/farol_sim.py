@@ -8797,6 +8797,134 @@ def eloran_receiver_image_rejection_sensitivity(
     }
 
 
+def eloran_receiver_aliasing_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_bandwidth_hz: float = 20_000.0,
+    assumed_sample_rates_hz: tuple[float, ...] = (
+        250_000.0, 500_000.0, 1_000_000.0, 2_000_000.0,
+        4_000_000.0),
+    assumed_reference_sample_rate_hz: float = 1_000_000.0,
+    assumed_alias_neighbour_dbm: float = -40.0,
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_filter_orders: tuple[int, ...] = (1, 2, 3, 4, 6),
+    assumed_cutoffs_hz: tuple[float, ...] = (
+        110_000.0, 200_000.0, 500_000.0),
+    assumed_leak_margin_below_floor_db: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver aliasing: the sampler folds the spectrum.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real sampler,
+    neighbour, filter or receiver: sampling at an assumed rate
+    fs folds every assumed neighbour at k*fs +/- f_carrier
+    exactly onto the assumed carrier, and no digital filter
+    after the sampler can tell the fold from the signal, so
+    only analogue attenuation before the sampler counts. An
+    assumed Butterworth low-pass of order n and cutoff fc
+    attenuates the first alias frequency fs - f_carrier by
+    10*log10(1 + ((fs-f_carrier)/fc)**(2n)) decibels. Where
+    the cutoff sits decides everything: a cutoff that follows
+    the Nyquist frequency fs/2 sees a ratio below 2 however
+    fast the sampler runs, so oversampling alone barely eases
+    the order, while a cutoff near the assumed band edge sees
+    a ratio near 8 and a modest order suffices -- at the price
+    of droop at the band edge itself, 10*log10(1+(f_edge/fc)
+    **(2n)), which the timing discriminator then reads as
+    envelope shape. Inverted, keeping the folded leak an
+    assumed margin below the assumed floor against the assumed
+    neighbour demands a total attenuation whose required order
+    is log10(10**(A/10)-1) / (2*log10(alias/fc)). No value
+    states any real sampler, neighbour, filter or receiver.
+    """
+    if assumed_carrier_hz <= 0 or assumed_bandwidth_hz <= 0:
+        raise ValueError("carrier and bandwidth must be positive")
+    if any(fs <= 2.0 * (assumed_carrier_hz
+                        + assumed_bandwidth_hz / 2.0)
+           for fs in assumed_sample_rates_hz):
+        raise ValueError("sample rate must clear the band edge")
+    if assumed_reference_sample_rate_hz <= 2.0 * (
+            assumed_carrier_hz + assumed_bandwidth_hz / 2.0):
+        raise ValueError("reference sample rate must clear band")
+    if any(n < 1 for n in assumed_filter_orders):
+        raise ValueError("filter orders must be positive")
+    if any(fc <= 0 for fc in assumed_cutoffs_hz):
+        raise ValueError("cutoffs must be positive")
+    if assumed_leak_margin_below_floor_db < 0:
+        raise ValueError("leak margin must be non-negative")
+
+    band_edge = assumed_carrier_hz + assumed_bandwidth_hz / 2.0
+    required = (assumed_alias_neighbour_dbm
+                - (assumed_noise_floor_dbm
+                   - assumed_leak_margin_below_floor_db))
+
+    def degradation(leak_dbm: float) -> float:
+        return 10.0 * math.log10(1.0 + 10.0 ** (
+            (leak_dbm - assumed_noise_floor_dbm) / 10.0))
+
+    def attenuation(frequency: float, cutoff: float,
+                    order: int) -> float:
+        return 10.0 * math.log10(
+            1.0 + (frequency / cutoff) ** (2 * order))
+
+    def required_order(alias_hz: float, cutoff: float) -> float:
+        return (math.log10(10.0 ** (required / 10.0) - 1.0)
+                / (2.0 * math.log10(alias_hz / cutoff)))
+
+    alias_frequencies = [
+        assumed_reference_sample_rate_hz - assumed_carrier_hz,
+        assumed_reference_sample_rate_hz + assumed_carrier_hz,
+        2.0 * assumed_reference_sample_rate_hz
+        - assumed_carrier_hz,
+        2.0 * assumed_reference_sample_rate_hz
+        + assumed_carrier_hz,
+    ]
+    cutoff_rows = []
+    for cutoff in assumed_cutoffs_hz:
+        alias = (assumed_reference_sample_rate_hz
+                 - assumed_carrier_hz)
+        cutoff_rows.append({
+            "assumed_cutoff_hz": cutoff,
+            "alias_to_cutoff_ratio": round(alias / cutoff, 4),
+            "attenuation_by_order_db": {
+                str(n): round(attenuation(alias, cutoff, n), 4)
+                for n in assumed_filter_orders},
+            "band_edge_droop_by_order_db": {
+                str(n): round(attenuation(band_edge, cutoff, n), 4)
+                for n in assumed_filter_orders},
+            "required_order_for_margin": round(
+                required_order(alias, cutoff), 4),
+        })
+    oversampling_rows = []
+    for rate in assumed_sample_rates_hz:
+        alias = rate - assumed_carrier_hz
+        oversampling_rows.append({
+            "assumed_sample_rate_hz": rate,
+            "first_alias_hz": round(alias, 4),
+            "transition_width_hz": round(
+                alias - assumed_bandwidth_hz / 2.0 - band_edge, 4),
+            "nyquist_cutoff_attenuation_order_4_db": round(
+                attenuation(alias, rate / 2.0, 4), 4),
+            "required_order_nyquist_cutoff": round(
+                required_order(alias, rate / 2.0), 4),
+        })
+    reference_attenuation = attenuation(
+        assumed_reference_sample_rate_hz - assumed_carrier_hz,
+        assumed_cutoffs_hz[0], 4)
+    reference_leak = (assumed_alias_neighbour_dbm
+                      - reference_attenuation)
+    return {
+        "band_edge_hz": round(band_edge, 4),
+        "alias_frequencies_hz": alias_frequencies,
+        "required_attenuation_db": round(required, 4),
+        "cutoff_rows": cutoff_rows,
+        "oversampling_rows": oversampling_rows,
+        "reference_order_4_band_edge_cutoff_leak_dbm": round(
+            reference_leak, 4),
+        "reference_floor_degradation_db": round(
+            degradation(reference_leak), 4),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -28314,6 +28442,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_phase_noise_sensitivity(),
         "eloran_receiver_image_rejection_sensitivity":
             eloran_receiver_image_rejection_sensitivity(),
+        "eloran_receiver_aliasing_sensitivity":
+            eloran_receiver_aliasing_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

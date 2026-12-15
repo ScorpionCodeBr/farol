@@ -2304,6 +2304,26 @@ Reading: the mirror is a second front door, so image rejection is specified as a
 
 Leitura: o espelho é uma segunda porta da frente, logo a rejeição de imagem se especifica como total dividido — frequência imagem e vizinho assumido mais forte nela, atenuação de pré-seleção, desbalanceamento residual após calibração — nunca como número só; nenhum valor afirma misturador, vizinho, filtro ou receptor reais.
 
+## eLoran receiver aliasing / Aliasing do receptor eLoran
+
+Exact arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real sampler, neighbour, filter or receiver: sampling at an assumed 1,000,000 Hz folds assumed neighbours at 900,000, 1,100,000, 1,900,000 and 2,100,000 Hz exactly onto the assumed 100,000 Hz carrier, and only analogue attenuation before the sampler counts, an assumed Butterworth low-pass of order n and cutoff fc attenuating the first alias at 900,000 Hz by 10*log10(1 + (900,000/fc)**(2n)) decibels.
+
+Aritmética exata sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre amostrador, vizinho, filtro ou receptor reais: amostrar a 1.000.000 Hz assumidos dobra vizinhos assumidos em 900.000, 1.100.000, 1.900.000 e 2.100.000 Hz exatamente sobre a portadora assumida de 100.000 Hz, e só atenuação analógica antes do amostrador conta, passa-baixas assumido de Butterworth de ordem n e corte fc atenuando o primeiro alias em 900.000 Hz em 10*log10(1 + (900.000/fc)**(2n)) decibéis.
+
+| Assumed analogue cutoff / Corte analógico assumido | Alias-to-cutoff ratio / Razão alias-corte | Attenuation at assumed order 4 / Atenuação à ordem assumida de 4 | Band-edge droop at assumed order 4 / Droop na borda da faixa à ordem assumida de 4 | Required order for assumed margin / Ordem requerida para a margem assumida |
+|---:|---:|---:|---:|---:|
+| 110,000 Hz / 110.000 Hz | about 8.1818 / cerca de 8,1818 | about 73.028 dB / cerca de 73,028 dB | about 3.0103 dB / cerca de 3,0103 dB | about 5.2016 / cerca de 5,2016 |
+| 200,000 Hz / 200.000 Hz | about 4.5 / cerca de 4,5 | about 52.257 dB / cerca de 52,257 dB | about 0.0362 dB / cerca de 0,0362 dB | about 7.2691 / cerca de 7,2691 |
+| 500,000 Hz / 500.000 Hz | about 1.8 / cerca de 1,8 | about 20.461 dB / cerca de 20,461 dB | about 0 dB / cerca de 0 dB | about 18.6007 / cerca de 18,6007 |
+
+Keeping the folded assumed -40 dBm neighbour an assumed 10 dB below the assumed -124.9649 dBm floor requires about 94.9649 dB of analogue attenuation; assumed order 4 at the band-edge cutoff leaks at about -113.028 dBm and degrades the floor by about 12.2064 dB. Oversampling alone barely helps when the cutoff follows Nyquist: the required order falls only from about 59.9668 at an assumed 250,000 Hz to about 16.3713 at an assumed 4,000,000 Hz, despite a transition width of about 780,000 Hz at an assumed 1,000,000 Hz.
+
+Manter o vizinho assumido de -40 dBm dobrado 10 dB assumidos abaixo do piso assumido de -124,9649 dBm pede cerca de 94,9649 dB de atenuação analógica; ordem assumida de 4 no corte da borda da faixa vaza a cerca de -113,028 dBm e degrada o piso em cerca de 12,2064 dB. Sobreamostrar sozinho quase não ajuda quando o corte segue Nyquist: a ordem requerida cai só de cerca de 59,9668 a 250.000 Hz assumidos para cerca de 16,3713 a 4.000.000 Hz assumidos, apesar de largura de transição de cerca de 780.000 Hz a 1.000.000 Hz assumidos.
+
+Reading: the fold is decided before the sampler, so aliasing is specified as sample rate, alias frequencies and strongest assumed neighbour at them, analogue cutoff and order, and band-edge droop — never as sample rate alone; no value states any real sampler, neighbour, filter or receiver.
+
+Leitura: a dobra se decide antes do amostrador, logo aliasing se especifica como taxa de amostragem, frequências alias e vizinho assumido mais forte nelas, corte e ordem analógicos e droop na borda da faixa — nunca como taxa de amostragem só; nenhum valor afirma amostrador, vizinho, filtro ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.
