@@ -168,6 +168,7 @@ from terrapnt_sim import (
     finite_lot_sampling_sensitivity,
     stratified_sampling_sensitivity,
     cluster_sampling_sensitivity,
+    systematic_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8759,6 +8760,72 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             cluster_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_systematic_interval_is_a_hypothesis(self):
+        block = systematic_sampling_sensitivity()[
+            "systematic_sampling"]
+        periods = block["period_variants"]
+        period10 = periods["period_10_one_defective"]
+        self.assertAlmostEqual(
+            period10["true_percent"], 10.0, places=6)
+        self.assertEqual(
+            period10["estimates_by_start_percent"],
+            [100.0] + [0.0] * 9)
+        self.assertAlmostEqual(
+            period10[
+                "sd_over_starts_percentage_points"],
+            30.0, places=6)
+        self.assertAlmostEqual(
+            period10["variance_ratio_vs_simple_random"],
+            100.0, places=6)
+        self.assertAlmostEqual(
+            periods["period_5_one_defective"][
+                "sd_over_starts_percentage_points"],
+            40.0, places=6)
+        self.assertAlmostEqual(
+            periods["period_20_two_adjacent"][
+                "sd_over_starts_percentage_points"],
+            20.0, places=6)
+        self.assertAlmostEqual(
+            periods["period_9_one_defective"][
+                "sd_over_starts_percentage_points"],
+            0.4, places=6)
+        self.assertAlmostEqual(
+            periods[
+                "first_half_clean_second_half_defective"][
+                "sd_over_starts_percentage_points"],
+            0.0, places=6)
+        limit = block["period_10_against_8_percent_limit"]
+        self.assertAlmostEqual(
+            limit["systematic_pass_percent_of_starts"],
+            90.0, places=6)
+        self.assertAlmostEqual(
+            limit[
+                "simple_random_pass_probability_percent"],
+            32.087, places=3)
+        trend = block["trend_variant"]
+        self.assertAlmostEqual(
+            trend["sd_over_starts"], 0.002872, places=6)
+        self.assertAlmostEqual(
+            block["replicated_start_variants_period_10"][
+                "subsamples_5"][
+                "zero_estimate_probability_percent"],
+            59.049, places=3)
+        self.assertAlmostEqual(
+            block["jittered_block_variant_period_10"][
+                "at_most_5_percent_probability_percent"],
+            5.758, places=3)
+        self.assertEqual(
+            block["nondivisible_list_variant"][
+                "sample_sizes_by_start"],
+            [103] * 5 + [102] * 5)
+        effective = block[
+            "effective_systematic_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            systematic_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

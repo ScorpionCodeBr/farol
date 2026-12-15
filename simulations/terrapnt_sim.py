@@ -19722,6 +19722,230 @@ def cluster_sampling_sensitivity(
     }}
 
 
+def systematic_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Systematic sampling: the interval is a hypothesis.
+
+    Exact enumeration over every random start of an
+    assumed ordered list (exact binomial where a
+    jittered block sample is stated), on assumed
+    premises, not a claim about any real lot,
+    supplier, site, region or delivery. Assumed
+    list of 1,000 units, assumed sample of 100,
+    interval 10, start uniform over the first 10
+    positions. If the list hides a period equal to
+    the interval -- assumed one defective in every
+    10, true rate 10 percent -- the sample is all
+    defective for 1 start in 10 and all clean for
+    the other 9: the estimate reads 100 or 0
+    percent, standard deviation over starts exactly
+    30 percentage points, variance 100 times simple
+    random sampling's assumed 3-point standard
+    error, and against an assumed 8 percent limit
+    a truly 10 percent list passes 90 percent of
+    starts, where simple random sampling of 100
+    passes only about 32.087 percent (exact
+    binomial). Shorter periods alias the same way:
+    assumed one defective in every 5 (true 20
+    percent) reads 100 for 2 starts in 10 and 0
+    otherwise, standard deviation 40 points; an
+    assumed period of 20 with 2 adjacent defectives
+    (true 10 percent) reads 50 for 2 starts and 0
+    for 8, standard deviation 20 points; an assumed
+    period of 15 (true 6.7 percent) reads 34 or 33
+    for 2 starts and 0 for 8, standard deviation
+    about 13.402 points. Periods coprime to the
+    interval behave oppositely: assumed one
+    defective in every 9 (true 11.2 percent) reads
+    11 or 12 percent for every start, standard
+    deviation 0.4 points, and every 11 (true 9.1
+    percent) reads 9 or 10, standard deviation 0.3
+    points -- the same design is 100 times worse
+    or about 62 times better in variance than
+    simple random sampling depending only on a
+    period nobody declared. A smooth trend is the
+    favourable extreme: assumed values rising
+    evenly from 0 to about 1 across the list read
+    a systematic mean between 0.495 and 0.504 for
+    every start, standard deviation about 0.002872
+    against simple random sampling's about
+    0.028867, and an assumed first half clean and
+    second half defective reads exactly 50 percent
+    for every start. None of this is visible from
+    inside one sample: under the period-10 pattern
+    the realised sample is homogeneous, so any
+    within-sample variance estimate reads 0 while
+    the true standard deviation over starts is 30
+    points, and a single systematic sample carries
+    no design-based variance estimate at all. A
+    fixed or predictable start is worse than a
+    random one: inclusion probability is 100
+    percent for the chosen phase and 0 for the
+    other nine tenths of the list against a nominal
+    10 percent, and whoever knows the start can
+    place defectives in an unsampled phase and read
+    exactly 0. Replicated starts repair the
+    variance estimate and only part of the damage:
+    splitting into an assumed 5 independent
+    systematic subsamples under the period-10
+    pattern cuts the standard deviation to about
+    13.416 points and 10 subsamples to about 9.487,
+    but the estimate still reads exactly 0 about
+    59.049 and about 34.868 percent of the time.
+    Jittering the position inside each block of 10
+    removes the alias: one uniform random unit per
+    block under the same period-10 pattern is
+    exactly binomial with 100 trials at 10 percent,
+    standard error 3 points, zero defectives about
+    0.003 percent of the time and at most 5 percent
+    defective about 5.758 percent. A list length
+    not divisible by the interval changes the
+    sample size by start: assumed 1,025 units at
+    interval 10 read 103 units for 5 starts and 102
+    for the other 5, so totals scaled by a nominal
+    size misstate by about 1 percent before any
+    defect is counted. Imperfect detection scales
+    the whole design down together: inspector
+    sensitivity of an assumed 90/50 percent reads
+    an overall about 9/5 percent against the true
+    10, and no interval repairs a detector that
+    misses half the defects. Effective systematic
+    control multiplies down: nominal 100 percent
+    times assumed recorded-order share of 80
+    percent times assumed random-start share of 70
+    percent times assumed acted-on share of 75
+    percent reads 42 percent effective. No value
+    states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import comb, sqrt
+
+    total = 1000
+    interval = 10
+    sample_n = total // interval
+
+    def _enumerate(defective) -> dict[str, object]:
+        true_rate = 100.0 * sum(
+            1 for i in range(total) if defective(i)) / total
+        estimates = []
+        for start in range(interval):
+            idx = range(start, total, interval)
+            estimates.append(100.0 * sum(
+                1 for i in idx if defective(i)) / sample_n)
+        mean = sum(estimates) / interval
+        variance = sum(
+            (e - mean) ** 2 for e in estimates) / interval
+        srs_se = 100.0 * sqrt(
+            (true_rate / 100.0)
+            * (1.0 - true_rate / 100.0) / sample_n)
+        return {
+            "true_percent": round(true_rate, 6),
+            "estimates_by_start_percent": [
+                round(e, 6) for e in estimates],
+            "mean_estimate_percent": round(mean, 6),
+            "sd_over_starts_percentage_points": round(
+                sqrt(variance), 6),
+            "simple_random_standard_error_"
+            "percentage_points": round(srs_se, 6),
+            "variance_ratio_vs_simple_random": round(
+                variance / srs_se ** 2, 6) if srs_se else 0.0,
+        }
+
+    def _binom_cdf(n: int, p: float, upto: int) -> float:
+        return sum(comb(n, i) * p ** i * (1.0 - p) ** (n - i)
+                   for i in range(upto + 1))
+
+    trend_values = [i / total for i in range(total)]
+    trend_estimates = [
+        sum(trend_values[s::interval]) / sample_n
+        for s in range(interval)]
+    trend_mean = sum(trend_estimates) / interval
+    trend_var = sum(
+        (e - trend_mean) ** 2 for e in trend_estimates) / interval
+    pop_mean = sum(trend_values) / total
+    pop_var = sum(
+        (v - pop_mean) ** 2 for v in trend_values) / total
+
+    return {"systematic_sampling": {
+        "assumed_design": {
+            "list_units": total,
+            "sample_units": sample_n,
+            "interval": interval,
+            "starts": interval},
+        "period_variants": {
+            "period_10_one_defective": _enumerate(
+                lambda i: i % 10 == 0),
+            "period_5_one_defective": _enumerate(
+                lambda i: i % 5 == 0),
+            "period_20_two_adjacent": _enumerate(
+                lambda i: i % 20 < 2),
+            "period_15_one_defective": _enumerate(
+                lambda i: i % 15 == 0),
+            "period_9_one_defective": _enumerate(
+                lambda i: i % 9 == 0),
+            "period_11_one_defective": _enumerate(
+                lambda i: i % 11 == 0),
+            "first_half_clean_second_half_defective":
+                _enumerate(lambda i: i >= 500),
+        },
+        "period_10_against_8_percent_limit": {
+            "systematic_pass_percent_of_starts": 90.0,
+            "simple_random_pass_probability_percent": round(
+                100.0 * _binom_cdf(100, 0.10, 8), 6),
+            "within_sample_variance_estimate_percent": 0.0,
+            "true_sd_over_starts_percentage_points": 30.0,
+        },
+        "trend_variant": {
+            "true_mean": round(pop_mean, 6),
+            "estimate_range": [
+                round(min(trend_estimates), 6),
+                round(max(trend_estimates), 6)],
+            "sd_over_starts": round(sqrt(trend_var), 6),
+            "simple_random_standard_error": round(
+                sqrt(pop_var / sample_n), 6),
+        },
+        "fixed_start_inclusion_percent": {
+            "chosen_phase": 100.0,
+            "other_phases": 0.0,
+            "nominal": 10.0},
+        "replicated_start_variants_period_10": {
+            f"subsamples_{r}": {
+                "sd_percentage_points": round(
+                    30.0 / sqrt(r), 6),
+                "zero_estimate_probability_percent": round(
+                    100.0 * 0.9 ** r, 6)}
+            for r in (2, 5, 10, 20)},
+        "jittered_block_variant_period_10": {
+            "standard_error_percentage_points": 3.0,
+            "zero_defectives_probability_percent": round(
+                100.0 * 0.9 ** 100, 6),
+            "at_most_5_percent_probability_percent": round(
+                100.0 * _binom_cdf(100, 0.10, 5), 6),
+            "at_least_15_percent_probability_percent": round(
+                100.0 * (1.0 - _binom_cdf(100, 0.10, 14)), 6),
+        },
+        "nondivisible_list_variant": {
+            "list_units": 1025,
+            "interval": 10,
+            "sample_sizes_by_start": [
+                len(range(s, 1025, 10)) for s in range(10)]},
+        "sensitivity_variants": {
+            f"sensitivity_{sens:g}": round(
+                100.0 * sens * 0.10, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_systematic_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -20028,6 +20252,8 @@ def run_all() -> dict[str, object]:
             stratified_sampling_sensitivity(),
         "cluster_sampling_sensitivity":
             cluster_sampling_sensitivity(),
+        "systematic_sampling_sensitivity":
+            systematic_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

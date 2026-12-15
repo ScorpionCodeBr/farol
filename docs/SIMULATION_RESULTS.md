@@ -10888,3 +10888,159 @@ ponderação, incerteza da estimativa de
 variância, tratamento de conglomerado omitido,
 sensibilidade do inspetor e controle efetivo,
 tudo declarado.
+
+## Systematic sampling: the interval is a hypothesis / Amostragem sistemática: o intervalo é uma hipótese
+
+Exact enumeration over every random start of an
+assumed ordered list (exact binomial where a
+jittered block sample is stated), on assumed
+premises, not a claim about any real lot,
+supplier, site, region or delivery.
+
+Enumeração exata sobre todos os inícios
+aleatórios de uma lista ordenada assumida
+(binomial exata onde se declara amostra de
+bloco sorteado), sobre premissas assumidas, sem
+afirmar nada sobre lote, fornecedor, sítio,
+região ou entrega real.
+
+| Assumed pattern / Padrão assumido | True rate / Taxa verdadeira | Estimates by start / Estimativas por início | SD over starts / Desvio-padrão sobre inícios | Variance vs simple random / Variância contra aleatória simples |
+|---|---:|---|---:|---:|
+| Period 10, one defective / Período 10, um defeituoso | 10% | 100% once, 0% nine times / 100% uma vez, 0% nove vezes | 30 pp | 100x |
+| Period 5, one defective / Período 5, um defeituoso | 20% | 100% twice, 0% eight times / 100% duas vezes, 0% oito vezes | 40 pp | 100x |
+| Period 20, two adjacent / Período 20, dois adjacentes | 10% | 50% twice, 0% eight times / 50% duas vezes, 0% oito vezes | 20 pp | 44.444x |
+| Period 9, one defective / Período 9, um defeituoso | 11.2% | 11% or 12% / 11% ou 12% | 0.4 pp | 0.016x |
+| Period 11, one defective / Período 11, um defeituoso | 9.1% | 9% or 10% / 9% ou 10% | 0.3 pp | 0.011x |
+| Smooth trend / Tendência suave | mean 0.4995 / média 0,4995 | 0.495 to 0.504 / 0,495 a 0,504 | 0.002872 | about 0.01x / cerca de 0,01x |
+
+    Exact enumeration over every random start of an
+    assumed ordered list (exact binomial where a
+    jittered block sample is stated), on assumed
+    premises, not a claim about any real lot,
+    supplier, site, region or delivery. Assumed
+    list of 1,000 units, assumed sample of 100,
+    interval 10, start uniform over the first 10
+    positions. If the list hides a period equal to
+    the interval -- assumed one defective in every
+    10, true rate 10 percent -- the sample is all
+    defective for 1 start in 10 and all clean for
+    the other 9: the estimate reads 100 or 0
+    percent, standard deviation over starts exactly
+    30 percentage points, variance 100 times simple
+    random sampling's assumed 3-point standard
+    error, and against an assumed 8 percent limit
+    a truly 10 percent list passes 90 percent of
+    starts, where simple random sampling of 100
+    passes only about 32.087 percent (exact
+    binomial). Shorter periods alias the same way:
+    assumed one defective in every 5 (true 20
+    percent) reads 100 for 2 starts in 10 and 0
+    otherwise, standard deviation 40 points; an
+    assumed period of 20 with 2 adjacent defectives
+    (true 10 percent) reads 50 for 2 starts and 0
+    for 8, standard deviation 20 points; an assumed
+    period of 15 (true 6.7 percent) reads 34 or 33
+    for 2 starts and 0 for 8, standard deviation
+    about 13.402 points. Periods coprime to the
+    interval behave oppositely: assumed one
+    defective in every 9 (true 11.2 percent) reads
+    11 or 12 percent for every start, standard
+    deviation 0.4 points, and every 11 (true 9.1
+    percent) reads 9 or 10, standard deviation 0.3
+    points -- the same design is 100 times worse
+    or about 62 times better in variance than
+    simple random sampling depending only on a
+    period nobody declared. A smooth trend is the
+    favourable extreme: assumed values rising
+    evenly from 0 to about 1 across the list read
+    a systematic mean between 0.495 and 0.504 for
+    every start, standard deviation about 0.002872
+    against simple random sampling's about
+    0.028867, and an assumed first half clean and
+    second half defective reads exactly 50 percent
+    for every start. None of this is visible from
+    inside one sample: under the period-10 pattern
+    the realised sample is homogeneous, so any
+    within-sample variance estimate reads 0 while
+    the true standard deviation over starts is 30
+    points, and a single systematic sample carries
+    no design-based variance estimate at all. A
+    fixed or predictable start is worse than a
+    random one: inclusion probability is 100
+    percent for the chosen phase and 0 for the
+    other nine tenths of the list against a nominal
+    10 percent, and whoever knows the start can
+    place defectives in an unsampled phase and read
+    exactly 0. Replicated starts repair the
+    variance estimate and only part of the damage:
+    splitting into an assumed 5 independent
+    systematic subsamples under the period-10
+    pattern cuts the standard deviation to about
+    13.416 points and 10 subsamples to about 9.487,
+    but the estimate still reads exactly 0 about
+    59.049 and about 34.868 percent of the time.
+    Jittering the position inside each block of 10
+    removes the alias: one uniform random unit per
+    block under the same period-10 pattern is
+    exactly binomial with 100 trials at 10 percent,
+    standard error 3 points, zero defectives about
+    0.003 percent of the time and at most 5 percent
+    defective about 5.758 percent. A list length
+    not divisible by the interval changes the
+    sample size by start: assumed 1,025 units at
+    interval 10 read 103 units for 5 starts and 102
+    for the other 5, so totals scaled by a nominal
+    size misstate by about 1 percent before any
+    defect is counted. Imperfect detection scales
+    the whole design down together: inspector
+    sensitivity of an assumed 90/50 percent reads
+    an overall about 9/5 percent against the true
+    10, and no interval repairs a detector that
+    misses half the defects. Effective systematic
+    control multiplies down: nominal 100 percent
+    times assumed recorded-order share of 80
+    percent times assumed random-start share of 70
+    percent times assumed acted-on share of 75
+    percent reads 42 percent effective. No value
+    states any real lot or supplier.
+
+Reading: a systematic sample's precision is set
+by the relation between its interval and the
+list's hidden period, not by its size; the same
+design can be far worse or far better than
+simple random sampling, one realised sample
+cannot estimate its own variance, and a
+predictable start hands the unsampled phases to
+whoever arranges the list.
+Consequences for the plan: interval and its
+choice, random-start mechanism and
+predictability, list ordering and known cycles,
+estimate and standard deviation over starts,
+aliasing periods, coprime-period and trend
+behaviour, threshold-pass probability,
+within-sample variance blindness, fixed-start
+inclusion probabilities, replicated-start or
+jittered-block repair, nondivisible-list
+treatment, inspector sensitivity and effective
+control, all declared.
+
+Leitura: a precisão de uma amostra sistemática
+é fixada pela relação entre seu intervalo e o
+período oculto da lista, não pelo seu tamanho;
+o mesmo desenho pode ser muito pior ou muito
+melhor que a amostragem aleatória simples, uma
+amostra realizada não estima a própria
+variância, e início previsível entrega as fases
+não amostradas a quem arranja a lista.
+Consequências para o plano: intervalo e sua
+escolha, mecanismo de início aleatório e
+previsibilidade, ordenação da lista e ciclos
+conhecidos, estimativa e desvio-padrão sobre os
+inícios, períodos de aliasing, comportamento
+sob período coprimo e tendência, probabilidade
+de passar no limiar, cegueira da variância
+dentro da amostra, probabilidades de inclusão
+com início fixo, reparo por inícios replicados
+ou bloco sorteado, tratamento de lista não
+divisível, sensibilidade do inspetor e controle
+efetivo, tudo declarado.
