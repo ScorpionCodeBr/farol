@@ -2262,6 +2262,27 @@ Reading: one time constant cannot serve two masters, so the gain control is a me
 
 Leitura: uma constante de tempo só não serve a dois senhores, logo o controle de ganho é mecanismo, não compromisso: rápido o bastante para acomodar entre grupos entorta o pulso que mede, lento o bastante para deixar o pulso em paz gasta grupos inteiros com ganho errado e cego após impulsos, e de qualquer jeito o laço obedece à potência total mais forte, não à estação desejada. Consequências para o plano: hold de ganho durante o pulso, blanking ou laço de duas taxas declarados, dessensibilização contra o interferidor assumido mais forte e fração cega sob taxas de impulso assumidas por receptor; nenhum valor afirma degrau, taxa, laço ou receptor reais.
 
+## eLoran receiver phase noise and reciprocal mixing / Ruído de fase e mistura recíproca do receptor eLoran
+
+Exact arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real oscillator, neighbour, station or receiver: a flat assumed single-sideband phase-noise density L over an assumed 20,000 Hz bandwidth integrates to phase variance 2*10**(L/10)*B at an assumed 100,000 Hz carrier, and an assumed strong neighbour deposits reciprocal noise P + L + 10*log10(B) inside the band.
+
+Aritmética exata sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre oscilador, vizinho, estação ou receptor reais: densidade unilateral plana assumida de ruído de fase L sobre largura de faixa assumida de 20.000 Hz integra para variância de fase 2*10**(L/10)*B na portadora assumida de 100.000 Hz, e vizinho forte assumido deposita ruído recíproco P + L + 10*log10(B) dentro da faixa.
+
+| Assumed phase noise / Ruído de fase assumido | Sigma phase / Sigma de fase | Sigma timing / Sigma de tempo | Reciprocal noise from assumed -40 dBm neighbour / Ruído recíproco do vizinho assumido de -40 dBm | Degradation of assumed -124.9649 dBm floor / Degradação do piso assumido de -124,9649 dBm |
+|---:|---:|---:|---:|---:|
+| -80 dBc/Hz | 0.02 rad / 0,02 rad | about 31.831 ns / cerca de 31,831 ns | about -76.9897 dBm / cerca de -76,9897 dBm | about 47.9753 dB / cerca de 47,9753 dB |
+| -100 dBc/Hz | 0.002 rad / 0,002 rad | about 3.1831 ns / cerca de 3,1831 ns | about -96.9897 dBm / cerca de -96,9897 dBm | about 27.9821 dB / cerca de 27,9821 dB |
+| -120 dBc/Hz | 0.0002 rad / 0,0002 rad | about 0.3183 ns / cerca de 0,3183 ns | about -116.9897 dBm / cerca de -116,9897 dBm | about 8.6175 dB / cerca de 8,6175 dB |
+| -140 dBc/Hz | 0.00002 rad / 0,00002 rad | about 0.0318 ns / cerca de 0,0318 ns | about -136.9897 dBm / cerca de -136,9897 dBm | about 0.2643 dB / cerca de 0,2643 dB |
+
+Offset helps only as declared: an assumed slope of 20 dB per decade from an assumed -100 dBc/Hz at an assumed 10,000 Hz offset reaches about -120 dBc/Hz at 100,000 Hz and about -140 dBc/Hz at 1,000,000 Hz for the same assumed -40 dBm neighbour. Inverted, an assumed 10 ns timing budget allows L up to about -90.057 dBc/Hz, but keeping reciprocal noise an assumed 10 dB below the assumed floor against that neighbour requires L of at most about -137.9752 dBc/Hz — the neighbour binds harder by about 47.9182 dB.
+
+O deslocamento ajuda só como declarado: inclinação assumida de 20 dB por década a partir de -100 dBc/Hz assumidos num deslocamento assumido de 10.000 Hz alcança cerca de -120 dBc/Hz a 100.000 Hz e cerca de -140 dBc/Hz a 1.000.000 Hz para o mesmo vizinho assumido de -40 dBm. Invertendo, orçamento de tempo assumido de 10 ns permite L até cerca de -90,057 dBc/Hz, mas manter o ruído recíproco 10 dB assumidos abaixo do piso assumido contra esse vizinho pede L de no máximo cerca de -137,9752 dBc/Hz — o vizinho amarra mais forte por cerca de 47,9182 dB.
+
+Reading: jitter is the small bill and reciprocal mixing the large one, so the oscillator is specified by the neighbour it must survive, not by the clock it keeps alone: phase noise against offset, strongest assumed neighbour and its offset, bandwidth and floor declared together, reciprocal degradation as a budget line; no value states any real oscillator, neighbour, floor or receiver.
+
+Leitura: o jitter é a conta pequena e a mistura recíproca a grande, logo o oscilador se especifica pelo vizinho que precisa sobreviver, não pelo relógio que mantém sozinho: ruído de fase contra deslocamento, vizinho assumido mais forte e seu deslocamento, largura de faixa e piso declarados juntos, degradação recíproca como linha de orçamento; nenhum valor afirma oscilador, vizinho, piso ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.

@@ -78,6 +78,7 @@ from farol_sim import (
     eloran_receiver_sampling_sensitivity,
     eloran_receiver_front_end_sensitivity,
     eloran_receiver_agc_sensitivity,
+    eloran_receiver_phase_noise_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4339,6 +4340,79 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_agc_sensitivity(
                 assumed_time_constants_ms=(0.0,))
+
+
+    def test_receiver_phase_noise_neighbour_mixes_itself_in(self):
+        result = eloran_receiver_phase_noise_sensitivity()
+        # Flat assumed L over an assumed 20,000 Hz bandwidth at
+        # an assumed 100,000 Hz carrier: L of -80 dBc/Hz
+        # integrates to sigma phase 0.02 rad, about 31.831 ns
+        # and about 9.5427 m; -100 gives about 3.1831 ns.
+        jitter = {r["assumed_phase_noise_dbc_per_hz"]: r
+                  for r in result["jitter_rows"]}
+        self.assertAlmostEqual(
+            jitter[-80.0]["sigma_phase_rad"], 0.02, places=6)
+        self.assertAlmostEqual(
+            jitter[-80.0]["sigma_timing_ns"], 31.831, places=4)
+        self.assertAlmostEqual(
+            jitter[-80.0]["sigma_range_m"], 9.5427, places=4)
+        self.assertAlmostEqual(
+            jitter[-100.0]["sigma_timing_ns"], 3.1831, places=4)
+        self.assertAlmostEqual(
+            jitter[-120.0]["sigma_timing_ns"], 0.3183, places=4)
+        # Reciprocal mixing is the large bill: an assumed
+        # -40 dBm neighbour where the skirt is an assumed
+        # -100 dBc/Hz deposits about -96.9897 dBm in band,
+        # degrading the assumed -124.9649 dBm floor by about
+        # 27.9821 dB; -120 still costs about 8.6175 dB and
+        # only -140 falls to about 0.2643 dB.
+        recip = {r["assumed_neighbour_dbm"]: r
+                 for r in result["reciprocal_rows"]}
+        self.assertAlmostEqual(
+            recip[-40.0]["by_phase_noise"]["-100.0"]
+            ["reciprocal_noise_dbm"], -96.9897, places=4)
+        self.assertAlmostEqual(
+            recip[-40.0]["by_phase_noise"]["-100.0"]
+            ["floor_degradation_db"], 27.9821, places=4)
+        self.assertAlmostEqual(
+            recip[-40.0]["by_phase_noise"]["-120.0"]
+            ["floor_degradation_db"], 8.6175, places=4)
+        self.assertAlmostEqual(
+            recip[-40.0]["by_phase_noise"]["-140.0"]
+            ["floor_degradation_db"], 0.2643, places=4)
+        self.assertAlmostEqual(
+            recip[-20.0]["by_phase_noise"]["-100.0"]
+            ["floor_degradation_db"], 47.9753, places=4)
+        # Offset helps only as declared: an assumed slope of
+        # 20 dB per decade from -100 dBc/Hz at an assumed
+        # 10,000 Hz offset reaches -140 at 1,000,000 Hz.
+        offsets = {r["assumed_offset_hz"]: r
+                   for r in result["offset_rows"]}
+        self.assertAlmostEqual(
+            offsets[1000000.0]["phase_noise_dbc_per_hz"],
+            -140.0, places=4)
+        self.assertAlmostEqual(
+            offsets[100000.0]["floor_degradation_db"],
+            8.6175, places=4)
+        # Inverted, an assumed 10 ns timing budget allows L
+        # up to about -90.057 dBc/Hz, but keeping reciprocal
+        # noise an assumed 10 dB below the assumed floor
+        # against the assumed -40 dBm neighbour needs at most
+        # about -137.9752 -- the neighbour binds harder by
+        # about 47.9182 dB.
+        self.assertAlmostEqual(
+            result["max_phase_noise_for_timing_budget_dbc_per_hz"],
+            -90.057, places=4)
+        self.assertAlmostEqual(
+            result[
+                "max_phase_noise_for_reciprocal_margin_dbc_per_hz"],
+            -137.9752, places=4)
+        self.assertAlmostEqual(
+            result["reciprocal_binds_harder_by_db"], 47.9182,
+            places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_phase_noise_sensitivity(
+                assumed_bandwidth_hz=0.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

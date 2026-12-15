@@ -8587,6 +8587,127 @@ def eloran_receiver_agc_sensitivity(
     }
 
 
+def eloran_receiver_phase_noise_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_bandwidth_hz: float = 20_000.0,
+    assumed_phase_noise_dbc_per_hz: tuple[float, ...] = (
+        -80.0, -100.0, -120.0, -140.0),
+    assumed_neighbour_powers_dbm: tuple[float, ...] = (
+        -60.0, -40.0, -20.0),
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_reference_offset_hz: float = 10_000.0,
+    assumed_reference_phase_noise_dbc_per_hz: float = -100.0,
+    assumed_slope_db_per_decade: float = 20.0,
+    assumed_neighbour_offsets_hz: tuple[float, ...] = (
+        10_000.0, 100_000.0, 1_000_000.0),
+    assumed_offset_neighbour_dbm: float = -40.0,
+    assumed_timing_budget_ns: float = 10.0,
+    assumed_reciprocal_margin_below_floor_db: float = 10.0,
+    assumed_reciprocal_neighbour_dbm: float = -40.0,
+) -> dict[str, object]:
+    """eLoran receiver phase noise: the neighbour mixes itself in.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real oscillator,
+    neighbour, station or receiver: a flat assumed single-sideband
+    phase-noise density L over an assumed bandwidth integrates to
+    phase variance 2*10**(L/10)*B, a timing sigma of
+    sigma_phi/(2*pi*f) at the assumed carrier. That jitter is the
+    small bill. The large one is reciprocal mixing: an assumed
+    strong neighbour at an offset where the oscillator skirt is L
+    deposits noise P_neighbour + L + 10*log10(B) inside the band,
+    raising the assumed floor by
+    10*log10(1 + 10**((noise-floor)/10)) decibels however clean
+    the wanted signal is, and only the declared slope of L against
+    offset moves that noise. Inverted, an assumed timing budget
+    allows a far noisier oscillator than keeping reciprocal noise
+    an assumed margin below the assumed floor against the assumed
+    neighbour does: the neighbour, not the jitter, sets the
+    oscillator specification. No value states any real phase
+    noise, neighbour, floor or receiver.
+    """
+    if assumed_carrier_hz <= 0 or assumed_bandwidth_hz <= 0:
+        raise ValueError("carrier and bandwidth must be positive")
+    if assumed_reference_offset_hz <= 0:
+        raise ValueError("reference offset must be positive")
+    if any(o <= 0 for o in assumed_neighbour_offsets_hz):
+        raise ValueError("neighbour offsets must be positive")
+    if assumed_slope_db_per_decade < 0:
+        raise ValueError("slope must be non-negative")
+    if assumed_timing_budget_ns <= 0:
+        raise ValueError("timing budget must be positive")
+    if assumed_reciprocal_margin_below_floor_db < 0:
+        raise ValueError("reciprocal margin must be non-negative")
+
+    bandwidth_dbhz = 10.0 * math.log10(assumed_bandwidth_hz)
+    jitter_rows = []
+    for level in assumed_phase_noise_dbc_per_hz:
+        sigma_phi = math.sqrt(
+            2.0 * 10.0 ** (level / 10.0) * assumed_bandwidth_hz)
+        sigma_ns = sigma_phi / (
+            2.0 * math.pi * assumed_carrier_hz) * 1e9
+        jitter_rows.append({
+            "assumed_phase_noise_dbc_per_hz": level,
+            "sigma_phase_rad": round(sigma_phi, 6),
+            "sigma_phase_degrees": round(
+                math.degrees(sigma_phi), 4),
+            "sigma_timing_ns": round(sigma_ns, 4),
+            "sigma_range_m": round(
+                SPEED_OF_LIGHT_M_S * sigma_ns * 1e-9, 4),
+        })
+    reciprocal_rows = []
+    for power in assumed_neighbour_powers_dbm:
+        reciprocal_rows.append({
+            "assumed_neighbour_dbm": power,
+            "by_phase_noise": {
+                str(level): {
+                    "reciprocal_noise_dbm": round(
+                        power + level + bandwidth_dbhz, 4),
+                    "floor_degradation_db": round(
+                        10.0 * math.log10(1.0 + 10.0 ** (
+                            (power + level + bandwidth_dbhz
+                             - assumed_noise_floor_dbm) / 10.0)), 4),
+                }
+                for level in assumed_phase_noise_dbc_per_hz
+            },
+        })
+    offset_rows = []
+    for offset in assumed_neighbour_offsets_hz:
+        level = (assumed_reference_phase_noise_dbc_per_hz
+                 - assumed_slope_db_per_decade * math.log10(
+                     offset / assumed_reference_offset_hz))
+        noise = assumed_offset_neighbour_dbm + level + bandwidth_dbhz
+        offset_rows.append({
+            "assumed_offset_hz": offset,
+            "phase_noise_dbc_per_hz": round(level, 4),
+            "reciprocal_noise_dbm": round(noise, 4),
+            "floor_degradation_db": round(
+                10.0 * math.log10(1.0 + 10.0 ** (
+                    (noise - assumed_noise_floor_dbm) / 10.0)), 4),
+        })
+    phi_budget = (2.0 * math.pi * assumed_carrier_hz
+                  * assumed_timing_budget_ns * 1e-9)
+    max_level_jitter = 10.0 * math.log10(
+        phi_budget ** 2 / (2.0 * assumed_bandwidth_hz))
+    max_level_reciprocal = (
+        assumed_noise_floor_dbm
+        - assumed_reciprocal_margin_below_floor_db
+        - assumed_reciprocal_neighbour_dbm - bandwidth_dbhz)
+    return {
+        "bandwidth_dbhz": round(bandwidth_dbhz, 4),
+        "jitter_rows": jitter_rows,
+        "reciprocal_rows": reciprocal_rows,
+        "offset_rows": offset_rows,
+        "max_phase_noise_for_timing_budget_dbc_per_hz": round(
+            max_level_jitter, 4),
+        "max_phase_noise_for_reciprocal_margin_dbc_per_hz": round(
+            max_level_reciprocal, 4),
+        "reciprocal_binds_harder_by_db": round(
+            max_level_jitter - max_level_reciprocal, 4),
+    }
+
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -28100,6 +28221,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_front_end_sensitivity(),
         "eloran_receiver_agc_sensitivity":
             eloran_receiver_agc_sensitivity(),
+        "eloran_receiver_phase_noise_sensitivity":
+            eloran_receiver_phase_noise_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
