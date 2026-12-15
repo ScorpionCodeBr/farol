@@ -76,6 +76,7 @@ from farol_sim import (
     eloran_phase_code_sensitivity,
     eloran_receiver_filter_group_delay_sensitivity,
     eloran_receiver_sampling_sensitivity,
+    eloran_receiver_front_end_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4169,6 +4170,92 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_sampling_sensitivity(
                 assumed_sample_rates_hz=(150_000.0,))
+
+    def test_receiver_front_end_gain_early_saturate_late(self):
+        result = eloran_receiver_front_end_sensitivity()
+        # Thermal density k*T at an assumed 290 K is about
+        # -173.9752 dBm/Hz; in an assumed 20,000 Hz bandwidth the
+        # floor is about -130.9649 dBm before any noise figure,
+        # and an assumed 6 dB figure lifts it to about
+        # -124.9649 dBm.
+        self.assertAlmostEqual(
+            result["thermal_noise_density_dbm_per_hz"], -173.9752,
+            places=4)
+        self.assertAlmostEqual(
+            result["reference_noise_floor_dbm"], -124.9649, places=4)
+        rows = {r["assumed_bandwidth_hz"]: r
+                for r in result["bandwidth_rows"]}
+        self.assertAlmostEqual(
+            rows[20_000.0]["thermal_noise_floor_dbm"], -130.9649,
+            places=4)
+        self.assertAlmostEqual(
+            rows[5_000.0]["thermal_noise_floor_dbm"], -136.9855,
+            places=4)
+        # An assumed -110 dBm signal stands about 14.9649 dB over
+        # that floor; an assumed -120 dBm one only about 4.9649 dB.
+        signals = {r["assumed_signal_dbm"]: r
+                   for r in result["signal_rows"]}
+        self.assertAlmostEqual(signals[-110.0]["snr_db"], 14.9649,
+                               places=4)
+        self.assertAlmostEqual(signals[-120.0]["snr_db"], 4.9649,
+                               places=4)
+        # Friis: assumed first stage 3 dB, second 10 dB. No first
+        # gain leaves about 10.4121 dB total; an assumed 20 dB of
+        # first gain brings it to about 3.1916 dB.
+        friis = {r["assumed_first_stage_gain_db"]: r
+                 for r in result["friis_rows"]}
+        self.assertAlmostEqual(
+            friis[0.0]["total_noise_figure_db"], 10.4121, places=4)
+        self.assertAlmostEqual(
+            friis[20.0]["total_noise_figure_db"], 3.1916, places=4)
+        # Gain spends the window from the top: an assumed 80 dB
+        # of total gain against assumed 0 dBm saturation caps the
+        # input at -80 dBm, a usable window of about 44.9649 dB
+        # over the assumed floor, while the assumed -110 dBm
+        # reference signal still arrives 30 dB below saturation.
+        gains = {r["assumed_total_gain_db"]: r
+                 for r in result["gain_rows"]}
+        self.assertAlmostEqual(
+            gains[80.0]["max_input_before_saturation_dbm"], -80.0,
+            places=4)
+        self.assertAlmostEqual(
+            gains[80.0]["usable_window_db"], 44.9649, places=4)
+        self.assertAlmostEqual(
+            gains[100.0]["usable_window_db"], 24.9649, places=4)
+        # Intermodulation referred to the input, 3*P - 2*IIP3:
+        # assumed -40 dBm tones at an assumed -20 dBm intercept
+        # land at -80 dBm, far over the floor; at an assumed
+        # +20 dBm intercept they fall to -160 dBm, under it.
+        tones = {r["assumed_tone_dbm"]: r
+                 for r in result["intermod_rows"]}
+        self.assertAlmostEqual(
+            tones[-40.0]["im3_by_iip3_dbm"]["-20.0"], -80.0,
+            places=4)
+        self.assertAlmostEqual(
+            tones[-40.0]["im3_by_iip3_dbm"]["20.0"], -160.0,
+            places=4)
+        sfdr = {r["assumed_iip3_dbm"]: r for r in result["sfdr_rows"]}
+        self.assertAlmostEqual(
+            sfdr[-20.0]["spurious_free_dynamic_range_db"], 69.9766,
+            places=4)
+        # Inverted: an assumed -120 dBm sensitivity target at an
+        # assumed 10 dB required SNR in the assumed bandwidth
+        # allows a noise figure of only about 0.9649 dB, and
+        # keeping the cascade within an assumed 0.5 dB of the
+        # first stage needs about 15.6782 dB of first gain.
+        sens = {r["assumed_sensitivity_target_dbm"]: r
+                for r in result["sensitivity_rows"]}
+        self.assertAlmostEqual(
+            sens[-120.0]["max_noise_figure_db"], 0.9649, places=4)
+        budgets = {r["assumed_excess_over_first_stage_db"]: r
+                   for r in result["friis_budget_rows"]}
+        self.assertAlmostEqual(
+            budgets[0.5]["min_first_stage_gain_db"], 15.6782,
+            places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_front_end_sensitivity(
+                assumed_bandwidths_hz=(0.0,))
+
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

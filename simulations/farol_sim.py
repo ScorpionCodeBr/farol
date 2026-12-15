@@ -8301,6 +8301,161 @@ def eloran_receiver_sampling_sensitivity(
         "grid_budget_rows": grid_budget_rows,
     }
 
+def eloran_receiver_front_end_sensitivity(
+    assumed_temperature_k: float = 290.0,
+    assumed_bandwidths_hz: tuple[float, ...] = (
+        5_000.0, 10_000.0, 20_000.0, 40_000.0),
+    assumed_reference_bandwidth_hz: float = 20_000.0,
+    assumed_noise_figures_db: tuple[float, ...] = (
+        0.0, 3.0, 6.0, 10.0),
+    assumed_reference_noise_figure_db: float = 6.0,
+    assumed_signal_levels_dbm: tuple[float, ...] = (
+        -120.0, -110.0, -100.0),
+    assumed_first_stage_noise_figure_db: float = 3.0,
+    assumed_second_stage_noise_figure_db: float = 10.0,
+    assumed_first_stage_gains_db: tuple[float, ...] = (
+        0.0, 10.0, 20.0, 30.0),
+    assumed_total_gains_db: tuple[float, ...] = (
+        40.0, 60.0, 80.0, 100.0),
+    assumed_saturation_dbm: float = 0.0,
+    assumed_reference_signal_dbm: float = -110.0,
+    assumed_tone_levels_dbm: tuple[float, ...] = (
+        -80.0, -60.0, -40.0),
+    assumed_iip3_dbm: tuple[float, ...] = (-20.0, 0.0, 20.0),
+    assumed_sensitivity_targets_dbm: tuple[float, ...] = (
+        -120.0, -110.0, -100.0),
+    assumed_required_snr_db: float = 10.0,
+    assumed_friis_excess_budgets_db: tuple[float, ...] = (0.5, 1.0),
+) -> dict[str, object]:
+    """eLoran receiver front end: gain early, saturate late.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real amplifier,
+    converter or receiver: thermal noise density k*T at an assumed
+    temperature sets a floor no design beats, an assumed noise
+    figure adds to it decibel for decibel, and Friis cascade
+    arithmetic makes the first stage's gain decide whether later
+    stages matter. The same gain that lifts an assumed weak signal
+    toward an assumed saturation level lowers the strongest input
+    the chain survives by the same decibels, so the usable window
+    between noise floor and saturation is spent from both ends.
+    Two assumed equal tones at an assumed input intercept point
+    put third-order intermodulation at 3*P_tone - 2*IIP3 referred
+    to the input, harmless while it sits under the noise floor and
+    dominant once strong neighbours arrive. No value states any
+    real temperature, noise figure, gain, intercept or receiver;
+    the specification must declare the window, not just the
+    sensitivity.
+    """
+    if assumed_temperature_k <= 0:
+        raise ValueError("temperature must be positive")
+    if any(b <= 0 for b in assumed_bandwidths_hz):
+        raise ValueError("bandwidths must be positive")
+    if assumed_reference_bandwidth_hz <= 0:
+        raise ValueError("reference bandwidth must be positive")
+    if any(nf < 0 for nf in assumed_noise_figures_db):
+        raise ValueError("noise figures must be non-negative")
+    if assumed_reference_noise_figure_db < 0:
+        raise ValueError("reference noise figure must be non-negative")
+    if assumed_first_stage_noise_figure_db < 0:
+        raise ValueError("first-stage noise figure must be non-negative")
+    if assumed_second_stage_noise_figure_db < 0:
+        raise ValueError("second-stage noise figure must be non-negative")
+    if any(g < 0 for g in assumed_first_stage_gains_db):
+        raise ValueError("first-stage gains must be non-negative")
+    if any(g < 0 for g in assumed_total_gains_db):
+        raise ValueError("total gains must be non-negative")
+    if any(e <= 0 for e in assumed_friis_excess_budgets_db):
+        raise ValueError("Friis excess budgets must be positive")
+
+    boltzmann = 1.380649e-23  # exact SI constant, J/K
+    density_dbm_per_hz = 10.0 * math.log10(
+        boltzmann * assumed_temperature_k * 1_000.0)
+    bandwidth_rows = []
+    for bandwidth in assumed_bandwidths_hz:
+        floor_dbm = density_dbm_per_hz + 10.0 * math.log10(bandwidth)
+        bandwidth_rows.append({
+            "assumed_bandwidth_hz": bandwidth,
+            "thermal_noise_floor_dbm": round(floor_dbm, 4),
+            "floor_by_noise_figure_dbm": {
+                str(nf): round(floor_dbm + nf, 4)
+                for nf in assumed_noise_figures_db
+            },
+        })
+    reference_floor_dbm = (
+        density_dbm_per_hz
+        + 10.0 * math.log10(assumed_reference_bandwidth_hz))
+    reference_noise_dbm = (
+        reference_floor_dbm + assumed_reference_noise_figure_db)
+    signal_rows = [{
+        "assumed_signal_dbm": level,
+        "snr_db": round(level - reference_noise_dbm, 4),
+    } for level in assumed_signal_levels_dbm]
+    f1 = 10.0 ** (assumed_first_stage_noise_figure_db / 10.0)
+    f2 = 10.0 ** (assumed_second_stage_noise_figure_db / 10.0)
+    friis_rows = []
+    for gain_db in assumed_first_stage_gains_db:
+        total_f = f1 + (f2 - 1.0) / 10.0 ** (gain_db / 10.0)
+        friis_rows.append({
+            "assumed_first_stage_gain_db": gain_db,
+            "total_noise_figure_db": round(
+                10.0 * math.log10(total_f), 4),
+        })
+    gain_rows = []
+    for gain_db in assumed_total_gains_db:
+        max_input_dbm = assumed_saturation_dbm - gain_db
+        gain_rows.append({
+            "assumed_total_gain_db": gain_db,
+            "max_input_before_saturation_dbm": round(max_input_dbm, 4),
+            "usable_window_db": round(
+                max_input_dbm - reference_noise_dbm, 4),
+            "reference_signal_at_saturation_point_dbm": round(
+                assumed_reference_signal_dbm + gain_db, 4),
+        })
+    intermod_rows = []
+    for tone_dbm in assumed_tone_levels_dbm:
+        intermod_rows.append({
+            "assumed_tone_dbm": tone_dbm,
+            "im3_by_iip3_dbm": {
+                str(iip3): round(3.0 * tone_dbm - 2.0 * iip3, 4)
+                for iip3 in assumed_iip3_dbm
+            },
+        })
+    sfdr_rows = [{
+        "assumed_iip3_dbm": iip3,
+        "spurious_free_dynamic_range_db": round(
+            2.0 / 3.0 * (iip3 - reference_noise_dbm), 4),
+    } for iip3 in assumed_iip3_dbm]
+    sensitivity_rows = [{
+        "assumed_sensitivity_target_dbm": target,
+        "max_noise_figure_db": round(
+            target - assumed_required_snr_db - reference_floor_dbm, 4),
+    } for target in assumed_sensitivity_targets_dbm]
+    friis_budget_rows = []
+    for excess_db in assumed_friis_excess_budgets_db:
+        # (F2-1)/G1 <= F1*(10**(excess/10)-1), solved for G1.
+        min_gain = (f2 - 1.0) / (
+            f1 * (10.0 ** (excess_db / 10.0) - 1.0))
+        friis_budget_rows.append({
+            "assumed_excess_over_first_stage_db": excess_db,
+            "min_first_stage_gain_db": round(
+                10.0 * math.log10(min_gain), 4),
+        })
+    return {
+        "thermal_noise_density_dbm_per_hz": round(
+            density_dbm_per_hz, 4),
+        "reference_noise_floor_dbm": round(reference_noise_dbm, 4),
+        "bandwidth_rows": bandwidth_rows,
+        "signal_rows": signal_rows,
+        "friis_rows": friis_rows,
+        "gain_rows": gain_rows,
+        "intermod_rows": intermod_rows,
+        "sfdr_rows": sfdr_rows,
+        "sensitivity_rows": sensitivity_rows,
+        "friis_budget_rows": friis_budget_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -27810,6 +27965,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_filter_group_delay_sensitivity(),
         "eloran_receiver_sampling_sensitivity":
             eloran_receiver_sampling_sensitivity(),
+        "eloran_receiver_front_end_sensitivity":
+            eloran_receiver_front_end_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
