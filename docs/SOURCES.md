@@ -31,6 +31,10 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - National time-and-frequency reference designation, five-year term from June 2022, extendable by amendment (Inmetro Designation Term 4/2022): https://www.gov.br/observatorio/pt-br/assuntos/noticias/on-mcti-e-referencia-nacional-em-metrologia-de-tempo-e-frequencia
 - Personal-data protection law: location as personal data, art. 6 principles, art. 7 hypotheses, public-authority chapter (arts. 23, 26 and 27), security-purpose exclusion with specific-legislation requirement (art. 4, III and paragraph 1), impact report, officer and security duties (arts. 37, 38, 41 and 46) (Law 13,709/2018, LGPD): http://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709.htm
 
+- Official geodetic reference: SIRGAS2000 (2000.4 realisation) sole officially adopted frame since 25 February 2015, end of SAD 69/Corrego Alegre concurrent use, ~65 m mean SAD 69 shift and null practical transformation to the satellite world frame (Presidency Resolutions 1/2005 and 1/2015): https://www.ibge.gov.br/geociencias/informacoes-sobre-posicionamento-geodesico/sirgas/16691-projeto-mudanca-do-referencial-geodesico-pmrg.html?=&t=o-que-e
+- End of the SIRGAS2000 transition period, exclusive adoption and geodetic-database coordinates referred only to SIRGAS2000 (Presidency Resolution 1/2015, art. 1): https://geoftp.ibge.gov.br/metodos_e_outros_documentos_de_referencia/normas/rpr_01_2015_sirgas2000.pdf
+- Guidelines and bases of Brazilian cartography, single National Cartographic System (Decree-Law 243/1967): https://www.planalto.gov.br/ccivil_03/decreto-lei/1965-1988/del0243.htm
+
 ## Risks: space weather, interference, EMP, dependence
 
 - Ionospheric scintillation and position errors during the May 2024 solar storm: https://par.nsf.gov/servlets/purl/10612854
