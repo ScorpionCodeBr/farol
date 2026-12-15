@@ -70,6 +70,7 @@ from farol_sim import (
     eloran_cross_rate_interference_sensitivity,
     eloran_hfield_orientation_sensitivity,
     eloran_antenna_q_sensitivity,
+    eloran_sferic_impulse_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3797,6 +3798,76 @@ class TimingAndPlanningTests(unittest.TestCase):
             places=4)
         with self.assertRaises(ValueError):
             eloran_antenna_q_sensitivity(assumed_q_values=(0.0,))
+
+    def test_eloran_sferic_impulses_own_the_variance(self):
+        result = eloran_sferic_impulse_sensitivity()
+        rates = {r["assumed_rate_per_s"]: r
+                 for r in result["rate_rows"]}
+        # Assumed 200 us pulse window, assumed 8-pulse group:
+        # assumed 100 impulses/s contaminate about 1.9801% of
+        # pulses and about 14.7856% of groups; blanking them
+        # costs sigma about 1.0101, assumed 1,000/s about 1.1052.
+        self.assertAlmostEqual(
+            rates[100.0]["contaminated_pulse_percent"], 1.9801,
+            places=4)
+        self.assertAlmostEqual(
+            rates[100.0]["group_with_contamination_percent"],
+            14.7856, places=4)
+        self.assertAlmostEqual(
+            rates[100.0]["expected_clean_pulses_per_group"],
+            7.8416, places=4)
+        self.assertAlmostEqual(
+            rates[100.0]["blanked_sigma_multiplier"], 1.0101,
+            places=4)
+        self.assertAlmostEqual(
+            rates[1000.0]["blanked_sigma_multiplier"], 1.1052,
+            places=4)
+        # Unblanked, the same assumed rate at assumed amplitude
+        # ratio 100 multiplies variance by about 198.9935 and
+        # sigma by about 14.1065; even assumed 1/s at ratio 100
+        # already multiplies sigma by about 1.7319.
+        mixture = {(r["assumed_rate_per_s"],
+                    r["assumed_amplitude_ratio"]): r
+                   for r in result["mixture_rows"]}
+        self.assertAlmostEqual(
+            mixture[(100.0, 100.0)][
+                "unblanked_variance_multiplier"], 198.9935,
+            places=4)
+        self.assertAlmostEqual(
+            mixture[(100.0, 100.0)]["unblanked_sigma_multiplier"],
+            14.1065, places=4)
+        self.assertAlmostEqual(
+            mixture[(100.0, 100.0)]["unblanked_loss_db"], 22.9884,
+            places=4)
+        self.assertAlmostEqual(
+            mixture[(1.0, 100.0)]["unblanked_sigma_multiplier"],
+            1.7319, places=4)
+        self.assertAlmostEqual(
+            mixture[(10.0, 10.0)]["unblanked_sigma_multiplier"],
+            1.0944, places=4)
+        # Inverted at assumed sigma budget 1.1: blanking
+        # tolerates about 953.1 assumed impulses/s, unblanked
+        # only about 10.6173/s at ratio 10 and about 0.105/s
+        # at ratio 100.
+        budgets = result["budget_rows"]
+        blanked = [r for r in budgets
+                   if r["assumed_sigma_multiplier_budget"] == 1.1
+                   and "blanked_max_rate_per_s" in r][0]
+        self.assertAlmostEqual(
+            blanked["blanked_max_rate_per_s"], 953.1018, places=4)
+        unblanked = {(r["assumed_sigma_multiplier_budget"],
+                      r.get("assumed_amplitude_ratio")): r
+                     for r in budgets
+                     if "unblanked_max_rate_per_s" in r}
+        self.assertAlmostEqual(
+            unblanked[(1.1, 10.0)]["unblanked_max_rate_per_s"],
+            10.6173, places=4)
+        self.assertAlmostEqual(
+            unblanked[(1.1, 100.0)]["unblanked_max_rate_per_s"],
+            0.105, places=4)
+        with self.assertRaises(ValueError):
+            eloran_sferic_impulse_sensitivity(
+                assumed_amplitude_ratios=(0.5,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

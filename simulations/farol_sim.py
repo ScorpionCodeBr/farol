@@ -7672,6 +7672,107 @@ def eloran_antenna_q_sensitivity(
         "budget_rows": budget_rows,
     }
 
+def eloran_sferic_impulse_sensitivity(
+    assumed_rates_per_s: tuple[float, ...] = (1.0, 10.0, 100.0, 1000.0),
+    assumed_pulse_window_us: float = 200.0,
+    assumed_pulses_per_group: int = 8,
+    assumed_amplitude_ratios: tuple[float, ...] = (10.0, 100.0),
+    assumed_sigma_multiplier_budgets: tuple[float, ...] = (1.01, 1.1, 1.5),
+) -> dict[str, object]:
+    """Sferic impulse noise: rare strong impulses own the variance.
+
+    Exact Poisson-arrival plus Gaussian-mixture arithmetic under
+    assumed premises, an emulation of the receiver-design space,
+    not a claim about any real storm rate, site or receiver: the
+    atmospheric-noise section prices stationary Gaussian noise,
+    but lightning impulses are not stationary -- a pulse window
+    of assumed width is contaminated with probability
+    1 - exp(-rate * window) at an assumed Poisson arrival rate.
+    Left unblanked, a contaminated fraction eps whose amplitude
+    is an assumed ratio k above the background multiplies noise
+    variance by (1 - eps) + eps * k^2, so a fraction too small
+    to notice in a median still owns the variance when k is
+    large. Blanking the contaminated pulses instead costs only
+    the lost pulses: sigma grows as 1/sqrt(1 - eps). The
+    receiver specification must therefore declare impulse
+    blanking or clipping, the contaminated fraction and
+    amplitude ratio it survives, and the sigma penalty at that
+    operating point -- sensitivity quoted against Gaussian
+    noise alone overstates every receiver under a storm. No
+    value states any real lightning rate, amplitude, season,
+    site or Brazilian measurement.
+    """
+    if any(r < 0 for r in assumed_rates_per_s):
+        raise ValueError("rates must be non-negative")
+    if assumed_pulse_window_us <= 0:
+        raise ValueError("pulse window must be positive")
+    if assumed_pulses_per_group <= 0:
+        raise ValueError("pulses per group must be positive")
+    if any(k < 1 for k in assumed_amplitude_ratios):
+        raise ValueError("amplitude ratios must be at least 1")
+    if any(s <= 1 for s in assumed_sigma_multiplier_budgets):
+        raise ValueError("sigma budgets must exceed 1")
+
+    window_s = assumed_pulse_window_us * 1e-6
+    rate_rows = []
+    for rate in assumed_rates_per_s:
+        eps = 1.0 - math.exp(-rate * window_s)
+        rate_rows.append({
+            "assumed_rate_per_s": rate,
+            "contaminated_pulse_percent": round(eps * 100.0, 4),
+            "group_with_contamination_percent": round(
+                (1.0 - (1.0 - eps) ** assumed_pulses_per_group)
+                * 100.0, 4),
+            "expected_clean_pulses_per_group": round(
+                assumed_pulses_per_group * (1.0 - eps), 4),
+            "blanked_sigma_multiplier": round(
+                1.0 / math.sqrt(1.0 - eps), 4) if eps < 1 else None,
+            "blanked_averaging_time_multiplier": round(
+                1.0 / (1.0 - eps), 4) if eps < 1 else None,
+        })
+    mixture_rows = []
+    for rate in assumed_rates_per_s:
+        eps = 1.0 - math.exp(-rate * window_s)
+        for ratio in assumed_amplitude_ratios:
+            variance = (1.0 - eps) + eps * ratio * ratio
+            mixture_rows.append({
+                "assumed_rate_per_s": rate,
+                "assumed_amplitude_ratio": ratio,
+                "unblanked_variance_multiplier": round(variance, 4),
+                "unblanked_sigma_multiplier": round(
+                    math.sqrt(variance), 4),
+                "unblanked_loss_db": round(
+                    10.0 * math.log10(variance), 4),
+            })
+    budget_rows = []
+    for budget in assumed_sigma_multiplier_budgets:
+        # Blanking: 1/sqrt(1-eps) = budget.
+        eps_blanked = 1.0 - 1.0 / (budget * budget)
+        budget_rows.append({
+            "assumed_sigma_multiplier_budget": budget,
+            "blanked_max_contaminated_percent": round(
+                eps_blanked * 100.0, 4),
+            "blanked_max_rate_per_s": round(
+                -math.log(1.0 - eps_blanked) / window_s, 4),
+        })
+        for ratio in assumed_amplitude_ratios:
+            # Unblanked: (1-eps) + eps*k^2 = budget^2.
+            eps_unblanked = ((budget * budget - 1.0)
+                             / (ratio * ratio - 1.0))
+            budget_rows.append({
+                "assumed_sigma_multiplier_budget": budget,
+                "assumed_amplitude_ratio": ratio,
+                "unblanked_max_contaminated_percent": round(
+                    eps_unblanked * 100.0, 6),
+                "unblanked_max_rate_per_s": round(
+                    -math.log(1.0 - eps_unblanked) / window_s, 4),
+            })
+    return {
+        "rate_rows": rate_rows,
+        "mixture_rows": mixture_rows,
+        "budget_rows": budget_rows,
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -27169,6 +27270,8 @@ def run_all() -> dict[str, object]:
             eloran_hfield_orientation_sensitivity(),
         "eloran_antenna_q_sensitivity":
             eloran_antenna_q_sensitivity(),
+        "eloran_sferic_impulse_sensitivity":
+            eloran_sferic_impulse_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
