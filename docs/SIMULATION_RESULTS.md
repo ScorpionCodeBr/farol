@@ -9992,3 +9992,145 @@ e fração inspecionada, parcela inspecionada em regime
 contra qualidade, exposição à mudança já qualificado,
 agrupamento entre lotes, seleção aleatória não anunciada
 e controle skip-lot efetivo, tudo declarado.
+
+## Continuous sampling: inspecting a stream at a fraction is not inspecting it / Amostragem contínua: inspecionar um fluxo numa fração não é inspecioná-lo
+
+Exact Markov-chain arithmetic on assumed premises, not
+a claim about any real stream, line or delivery.
+
+Aritmética exata de cadeia de Markov sobre premissas
+assumidas, sem afirmar nada sobre fluxo, linha ou
+entrega real.
+
+| Assumed defective / Defeitos assumidos | Average inspected / Média inspecionada | Outgoing defect / Defeito de saída |
+|---:|---:|---:|
+| 0.1% | 10.459% | 0.090% |
+| 0.5% | 12.492% | 0.438% |
+| 1% | 15.516% | 0.845% |
+| 2% | 23.378% | 1.532% |
+| 5% | 59.084% | 2.046% |
+| 10% | 95.567% | 0.443% |
+
+Assumed CSP-1-style rule: 100-percent inspection until
+an assumed 50 consecutive units show no defect, then an
+assumed fraction 0.1 inspected at random, any sampled
+defect returns to 100 percent and a fresh clearance
+run, found defects assumed removed. The average
+fraction inspected reads about 10.459/12.492/15.516/
+23.378/59.084/95.567 percent at assumed 0.1/0.5/1/2/
+5/10 percent defective, never the nominal 10, because
+every sampled defect buys a fresh clearance run whose
+expected length grows from about 51.3 units at an
+assumed 0.1 percent to about 65.3 at 1, 87.3 at 2 and
+239.9 at 5. Outgoing quality reads about 0.090/0.438/
+0.845/1.532/2.046/0.443 percent: at an assumed 1
+percent defective about 84.5 percent of defects pass,
+because in the sampling phase 9 units in 10 are never
+looked at, and the outgoing curve peaks at an AOQL of
+about 2.157 percent near an assumed 4.075 percent
+incoming, so the plan bounds the worst average, not
+the defect share at good quality. At an assumed 1
+percent, clearance 10/50/200 gives average inspected
+about 10.942/15.516/45.335 percent and outgoing about
+0.891/0.845/0.547 percent, while a clearance run itself
+succeeds only about 77.831/60.501/36.417/7.694 percent
+of the time at assumed 0.5/1/2/5 percent. Fraction
+trades harder: at an assumed 1 percent, fraction
+0.5/0.1/0.02 gives average inspected about 62.305/
+15.516/3.263 percent and outgoing about 0.377/0.845/
+0.967 percent, and expected defects passed before one
+is sampled is (1-f)/f, about 1/3/9/19/49 at assumed
+fraction 0.5/0.25/0.1/0.05/0.02 whatever the defect
+share. A shift while already sampling is the exposure:
+at assumed fraction 0.1 a shift to an assumed 2/5/10
+percent defective waits on average about 500/200/100
+units for the sampled defect that ends sampling,
+against about 50/20/10 under 100-percent inspection,
+and survives 100 units uncaught about 81.857/60.577/
+36.603 percent of the time; an assumed burst of 20
+consecutive defects escapes sampling entirely about
+12.158 percent of the time at assumed fraction 0.1 and
+about 0.317 percent at 0.25. Imperfect detection
+flatters the plan: at an assumed 1 percent defective,
+inspector sensitivity of an assumed 90/50 percent
+lowers average inspected to about 14.866/12.492
+percent while outgoing rises to about 0.866/0.938
+percent, because missed defects count toward
+clearance. Nominal 100 percent times assumed random-
+selection share of 80 percent times assumed burst-
+monitoring share of 70 percent times assumed acted-on
+share of 75 percent reads 42 percent effective
+continuous-sampling control.
+
+Regra assumida estilo CSP-1: inspeção de 100% até 50
+unidades assumidas consecutivas sem defeito, depois
+fração assumida de 0,1 inspecionada ao acaso, qualquer
+defeito amostrado volta a 100% e a nova liberação,
+defeitos encontrados assumidos removidos. A fração
+média inspecionada lê cerca de 10,459/12,492/15,516/
+23,378/59,084/95,567% com 0,1/0,5/1/2/5/10% assumidos
+de defeitos, nunca os 10 nominais, porque cada defeito
+amostrado compra nova liberação cujo comprimento
+esperado cresce de cerca de 51,3 unidades com 0,1%
+assumido para cerca de 65,3 com 1%, 87,3 com 2% e
+239,9 com 5%. A qualidade de saída lê cerca de 0,090/
+0,438/0,845/1,532/2,046/0,443%: com 1% assumido de
+defeitos cerca de 84,5% dos defeitos passam, porque na
+fase de amostragem 9 em 10 unidades nunca são olhadas,
+e a curva de saída tem pico AOQL de cerca de 2,157%
+perto de 4,075% assumidos de entrada, de modo que o
+plano limita a pior média, não a parcela de defeitos em
+qualidade boa. Com 1% assumido, liberação 10/50/200 dá
+média inspecionada de cerca de 10,942/15,516/45,335% e
+saída de cerca de 0,891/0,845/0,547%, enquanto uma
+liberação em si só tem sucesso cerca de 77,831/60,501/
+36,417/7,694% das vezes com 0,5/1/2/5% assumidos. A
+fração troca mais forte: com 1% assumido, fração
+0,5/0,1/0,02 dá média inspecionada de cerca de 62,305/
+15,516/3,263% e saída de cerca de 0,377/0,845/0,967%, e
+os defeitos esperados que passam antes de um ser
+amostrado são (1-f)/f, cerca de 1/3/9/19/49 com fração
+assumida de 0,5/0,25/0,1/0,05/0,02 qualquer que seja a
+parcela de defeitos. Mudança já amostrando é a
+exposição: com fração assumida de 0,1, mudança para
+2/5/10% assumidos de defeitos espera em média cerca de
+500/200/100 unidades pelo defeito amostrado que encerra
+a amostragem, contra cerca de 50/20/10 sob inspeção de
+100%, e sobrevive 100 unidades sem ser pega cerca de
+81,857/60,577/36,603% das vezes; rajada assumida de 20
+defeitos consecutivos escapa totalmente da amostragem
+cerca de 12,158% das vezes com fração assumida de 0,1 e
+cerca de 0,317% com 0,25. Detecção imperfeita bajula o
+plano: com 1% assumido de defeitos, sensibilidade do
+inspetor assumida de 90/50% baixa a média inspecionada
+para cerca de 14,866/12,492% enquanto a saída sobe para
+cerca de 0,866/0,938%, porque defeitos perdidos contam
+para a liberação. Cem por cento nominais vezes parcela
+assumida de seleção aleatória de 80% vezes parcela
+assumida de monitoramento de rajadas de 70% vezes
+parcela assumida com ação de 75% lê 42% de controle
+efetivo de amostragem contínua.
+
+Reading: continuous sampling bounds the worst outgoing
+average while letting most defects pass at good
+quality; the average inspected is set by clearance
+runs, not by the nominal fraction, and shifts, bursts
+and missed defects exploit the sampling phase.
+Consequences for the plan: clearance number and
+sampling fraction, average fraction inspected against
+quality, outgoing quality with AOQL, defects passed
+before sampling catches one, shift and burst exposure,
+inspector sensitivity and effective continuous-
+sampling control, all declared.
+
+Leitura: amostragem contínua limita a pior média de
+saída deixando a maioria dos defeitos passar em
+qualidade boa; a média inspecionada é definida pelas
+liberações, não pela fração nominal, e mudanças,
+rajadas e defeitos perdidos exploram a fase de
+amostragem. Consequências para o plano: número de
+liberação e fração, fração média inspecionada contra
+qualidade, qualidade de saída com AOQL, defeitos que
+passam antes da amostragem pegar um, exposição a
+mudança e rajada, sensibilidade do inspetor e controle
+efetivo de amostragem contínua, tudo declarado.

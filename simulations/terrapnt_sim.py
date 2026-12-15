@@ -18387,6 +18387,190 @@ def skip_lot_inspection_sensitivity(
     }}
 
 
+def continuous_sampling_sensitivity(
+    assumed_defect_percents: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0, 5.0, 10.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Continuous sampling: inspecting a
+    stream at a fraction is not inspecting
+    it, and the fraction is not the average
+    inspected either.
+
+    Exact Markov-chain arithmetic on assumed
+    premises, not a claim about any real
+    stream, line or delivery. Assumed
+    CSP-1-style rule: inspect 100 percent
+    until an assumed clearance number of 50
+    consecutive units show no defect, then
+    inspect an assumed fraction 0.1 of units
+    at random; any sampled defect returns
+    the stream to 100 percent inspection and
+    a fresh clearance run. Found defects are
+    assumed removed. In steady state at
+    assumed 0.1/0.5/1/2/5/10 percent
+    defective the average fraction inspected
+    reads about 10.459/12.492/15.516/23.378/
+    59.084/95.567 percent, never the nominal
+    10, because every sampled defect buys a
+    fresh 100-percent clearance run whose
+    expected length grows from about 51.3
+    units at an assumed 0.1 percent to about
+    65.3 at 1, 87.3 at 2 and 239.9 at 5.
+    Outgoing quality reads about 0.090/
+    0.438/0.845/1.532/2.046/0.443 percent:
+    at an assumed 1 percent defective about
+    84.5 percent of defects pass, because in
+    the sampling phase 9 units in 10 are
+    never looked at, and the outgoing curve
+    peaks at an AOQL of about 2.157 percent
+    near an assumed 4.075 percent incoming,
+    so the plan bounds the worst average,
+    not the defect share at good quality.
+    Clearance length trades the two: at an
+    assumed 1 percent, clearance 10/50/200
+    gives average inspected about 10.942/
+    15.516/45.335 percent and outgoing about
+    0.891/0.845/0.547 percent, while a
+    clearance run itself succeeds only about
+    77.831/60.501/36.417/7.694 percent of
+    the time at assumed 0.5/1/2/5 percent.
+    Fraction trades harder: at an assumed
+    1 percent, fraction 0.5/0.1/0.02 gives
+    average inspected about 62.305/15.516/
+    3.263 percent and outgoing about 0.377/
+    0.845/0.967 percent, and the expected
+    defects passed before one is sampled is
+    (1-f)/f, about 1/3/9/19/49 at assumed
+    fraction 0.5/0.25/0.1/0.05/0.02 whatever
+    the defect share. A shift while already
+    sampling is the exposure: at assumed
+    fraction 0.1 a shift to an assumed 2/5/
+    10 percent defective waits on average
+    about 500/200/100 units for the sampled
+    defect that ends sampling, against about
+    50/20/10 under 100 percent inspection,
+    and survives 100 units uncaught about
+    81.857/60.577/36.603 percent of the time.
+    Bursts break the average: an assumed
+    burst of 20 consecutive defects in the
+    sampling phase escapes sampling entirely
+    about 12.158 percent of the time at
+    assumed fraction 0.1 and about 0.317
+    percent at 0.25. Imperfect detection
+    flatters the plan: at an assumed 1
+    percent defective, inspector sensitivity
+    of an assumed 90/50 percent lowers the
+    average inspected to about 14.866/12.492
+    percent while outgoing rises to about
+    0.866/0.938 percent, because missed
+    defects count toward clearance. Effective
+    continuous-sampling control multiplies
+    down: nominal 100 percent times assumed
+    random-selection share of 80 percent
+    times assumed burst-monitoring share of
+    70 percent times assumed acted-on share
+    of 75 percent reads 42 percent effective.
+    No value states any real stream or line.
+    """
+    for pct in assumed_defect_percents:
+        if not 0.0 < pct < 100.0:
+            raise ValueError("defect percent in (0, 100)")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _steady(p: float, clearance: int = 50,
+                fraction: float = 0.1,
+                sensitivity: float = 1.0) -> dict:
+        q = 1.0 - p * sensitivity
+        weights = [q ** k for k in range(clearance)]
+        weights.append(
+            weights[-1] * q / (fraction * p * sensitivity))
+        total = sum(weights)
+        pi = [w / total for w in weights]
+        full_share = sum(pi[:clearance])
+        inspected = full_share + fraction * pi[clearance]
+        outgoing = p * ((1.0 - sensitivity) * full_share
+                        + (1.0 - fraction * sensitivity)
+                        * pi[clearance])
+        return {
+            "average_fraction_inspected_percent": round(
+                100.0 * inspected, 6),
+            "sampling_phase_share_percent": round(
+                100.0 * pi[clearance], 6),
+            "outgoing_defect_percent": round(
+                100.0 * outgoing, 6),
+            "defects_passing_percent": round(
+                100.0 * outgoing / p, 6),
+            "clearance_run_success_percent": round(
+                100.0 * q ** clearance, 6),
+            "expected_units_to_clear": round(
+                (1.0 - q ** clearance)
+                / (p * sensitivity * q ** clearance), 6)}
+
+    def _shift(p: float, fraction: float) -> dict:
+        per_unit = fraction * p
+        return {
+            "mean_units_to_sampled_defect": round(
+                1.0 / per_unit, 6),
+            "percent_surviving_100_units": round(
+                100.0 * (1.0 - per_unit) ** 100, 6),
+            "percent_surviving_500_units": round(
+                100.0 * (1.0 - per_unit) ** 500, 6)}
+
+    aoql_p = max(
+        (k / 100000.0 for k in range(10, 20000)),
+        key=lambda p: _steady(p)["outgoing_defect_percent"])
+    return {"continuous_sampling": {
+        "assumed_rule": {
+            "clearance_consecutive_good": 50,
+            "sampling_fraction": 0.1},
+        "steady_state_by_defect": {
+            f"defect_percent_{pct:g}": _steady(pct / 100.0)
+            for pct in assumed_defect_percents},
+        "aoql": {
+            "outgoing_defect_percent": _steady(
+                aoql_p)["outgoing_defect_percent"],
+            "at_incoming_defect_percent": round(
+                100.0 * aoql_p, 6)},
+        "clearance_variants_at_1_percent": {
+            f"clearance_{clearance}": _steady(
+                0.01, clearance=clearance)
+            for clearance in (10, 25, 50, 100, 200)},
+        "fraction_variants_at_1_percent": {
+            f"fraction_{fraction:g}": _steady(
+                0.01, fraction=fraction)
+            for fraction in (0.5, 0.25, 0.1, 0.05, 0.02)},
+        "expected_defects_passed_before_sampled": {
+            f"fraction_{fraction:g}": round(
+                (1.0 - fraction) / fraction, 6)
+            for fraction in (0.5, 0.25, 0.1, 0.05, 0.02)},
+        "shift_from_sampling_phase": {
+            f"defect_percent_{pct:g}": {
+                f"fraction_{fraction:g}": _shift(
+                    pct / 100.0, fraction)
+                for fraction in (1.0, 0.25, 0.1, 0.05)}
+            for pct in (1.0, 2.0, 5.0, 10.0)},
+        "burst_escape_percent": {
+            f"burst_{burst}": {
+                f"fraction_{fraction:g}": round(
+                    100.0 * (1.0 - fraction) ** burst, 6)
+                for fraction in (0.25, 0.1, 0.05)}
+            for burst in (5, 10, 20, 50)},
+        "sensitivity_variants_at_1_percent": {
+            f"sensitivity_{sens:g}": _steady(
+                0.01, sensitivity=sens)
+            for sens in (1.0, 0.9, 0.8, 0.5)},
+        "effective_continuous_sampling_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -18681,6 +18865,8 @@ def run_all() -> dict[str, object]:
             variables_sampling_sensitivity(),
         "skip_lot_inspection_sensitivity":
             skip_lot_inspection_sensitivity(),
+        "continuous_sampling_sensitivity":
+            continuous_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

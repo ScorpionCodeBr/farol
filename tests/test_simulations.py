@@ -162,6 +162,7 @@ from terrapnt_sim import (
     sequential_sampling_sensitivity,
     variables_sampling_sensitivity,
     skip_lot_inspection_sensitivity,
+    continuous_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8449,6 +8450,60 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             skip_lot_inspection_sensitivity(
+                assumed_defect_percents=(101.0,))
+
+    def test_continuous_sampling_fraction_is_not_average(self):
+        block = continuous_sampling_sensitivity()[
+            "continuous_sampling"]
+        steady = block["steady_state_by_defect"]
+        self.assertAlmostEqual(
+            steady["defect_percent_1"][
+                "average_fraction_inspected_percent"],
+            15.516, places=3)
+        self.assertAlmostEqual(
+            steady["defect_percent_1"][
+                "outgoing_defect_percent"], 0.845, places=3)
+        self.assertAlmostEqual(
+            steady["defect_percent_5"][
+                "average_fraction_inspected_percent"],
+            59.084, places=3)
+        self.assertAlmostEqual(
+            block["aoql"]["outgoing_defect_percent"],
+            2.157, places=3)
+        self.assertAlmostEqual(
+            block["clearance_variants_at_1_percent"][
+                "clearance_200"][
+                "average_fraction_inspected_percent"],
+            45.335, places=3)
+        self.assertAlmostEqual(
+            block["fraction_variants_at_1_percent"][
+                "fraction_0.02"]["outgoing_defect_percent"],
+            0.967, places=3)
+        self.assertAlmostEqual(
+            block["expected_defects_passed_before_sampled"][
+                "fraction_0.1"], 9.0, places=6)
+        shift = block["shift_from_sampling_phase"][
+            "defect_percent_5"]["fraction_0.1"]
+        self.assertAlmostEqual(
+            shift["mean_units_to_sampled_defect"],
+            200.0, places=6)
+        self.assertAlmostEqual(
+            shift["percent_surviving_100_units"],
+            60.577, places=3)
+        self.assertAlmostEqual(
+            block["burst_escape_percent"]["burst_20"][
+                "fraction_0.1"], 12.158, places=3)
+        self.assertAlmostEqual(
+            block["sensitivity_variants_at_1_percent"][
+                "sensitivity_0.5"][
+                "average_fraction_inspected_percent"],
+            12.492, places=3)
+        effective = block[
+            "effective_continuous_sampling_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            continuous_sampling_sensitivity(
                 assumed_defect_percents=(101.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
