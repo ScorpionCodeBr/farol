@@ -11174,3 +11174,161 @@ ponderação de volta às margens, viés que não encolhe
 com n, erro-padrão nominal contra distância da verdade,
 sensibilidade do inspetor e controle efetivo, tudo
 declarado.
+
+## PPS sampling: size is a prediction / Amostragem PPS: tamanho é uma previsão
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading or standard error / Leitura ou erro-padrão | True rate / Taxa verdadeira |
+|---|---:|---:|
+| Unweighted mean of cluster rates / Média não ponderada das taxas | 16.5% / 16,5% | 6% |
+| PPS Hansen-Hurwitz, n = 20 / PPS Hansen-Hurwitz, n = 20 | SE about 1.565 pp / EP cerca de 1,565 p.p. | 6% |
+| Equal-probability clusters, expansion / Conglomerados com probabilidades iguais, expansão | SE about 0.447 pp / EP cerca de 0,447 p.p. | 6% |
+| Constant 6% rate, PPS / Taxa constante de 6%, PPS | SE exactly 0 / EP exatamente 0 | 6% |
+| Constant 6% rate, equal probability / Taxa constante de 6%, probabilidades iguais | SE about 2.012 pp / EP cerca de 2,012 p.p. | 6% |
+| Fixed fraction 10% second stage, unweighted / Segundo estágio com fração fixa de 10%, não ponderado | about 2.769% / cerca de 2,769% | 6% |
+| Stale size (large recorded 200), unweighted / Tamanho desatualizado (grande registrado 200), não ponderado | about 8.333% / cerca de 8,333% | 6% |
+| Zero-recorded size, 10% of units / Tamanho zero registrado, 10% das unidades | 3% (bound 2.7-12.7% / limite 2,7-12,7%) | 5.7% / 5,7% |
+
+    PPS sampling: size is a prediction.
+
+        Exact arithmetic on assumed premises, not a
+        claim about any real lot, supplier, site,
+        region or delivery. Assumed 100 clusters:
+        80 small of assumed size 25 units at an
+        assumed 20 percent defect rate (5 defective
+        each) and 20 large of assumed size 400 at
+        an assumed 2.5 percent rate (10 defective
+        each): 10,000 units, 600 defective, true
+        rate 6 percent, while the unweighted mean
+        of cluster rates reads 16.5 percent.
+        Probability-proportional-to-size selection
+        with replacement, assumed n = 20 draws,
+        gives each small cluster an assumed 0.25
+        percent draw probability and each large
+        one 4 percent (group shares 20/80), and
+        the Hansen-Hurwitz estimator is unbiased,
+        but its standard error is about 1.565
+        points against about 0.447 points for
+        equal-probability cluster selection with
+        expansion weighting -- about 3.5 times
+        worse -- because defect count barely
+        follows size here (5 against 10 while size
+        differs 16-fold). Reverse the premise and
+        the verdict reverses: at an assumed
+        constant 6 percent rate in every cluster,
+        defective count proportional to size, PPS
+        Hansen-Hurwitz variance is exactly zero
+        while equal-probability selection reads a
+        standard error of about 2.012 points. PPS
+        is a bet that size predicts the total, and
+        the bet is declared, not assumed. The
+        self-weighting second stage is equally
+        conditional: an assumed fixed take of 10
+        units per selected cluster makes every
+        unit's inclusion probability exactly 2
+        percent, but an assumed fixed fraction of
+        10 percent per cluster instead gives units
+        in small clusters about 0.5 percent and in
+        large ones about 8 percent inclusion -- a
+        16-fold ratio -- and the unweighted unit
+        sample reads about 2.769 percent against
+        the 6 percent truth. A stale size measure
+        rewrites the design silently: large
+        clusters recorded at an assumed 200 instead
+        of 400 move the group draw share to about
+        66.7 percent and an unweighted mean of
+        cluster rates reads about 8.333 percent,
+        while correct weighting by the actual
+        selection probabilities stays unbiased
+        with standard error about 0.949 points --
+        here the error helps, because it moves
+        selection toward equal probability where
+        size mispredicts. A minimum recorded size
+        does the opposite damage: flooring small
+        clusters at an assumed recorded 100 makes
+        the group draw shares 50/50 and the
+        unweighted reading 11.25 percent. With
+        replacement, duplicates spend the sample:
+        assumed 20 PPS draws visit only about
+        15.066 distinct clusters in expectation
+        (about 3.906 small and 11.160 large)
+        against about 18.209 under equal
+        probability; a given small cluster is
+        never drawn about 95.117 percent of the
+        time, a given large one about 44.200
+        percent, and about 1.153 percent of
+        samples contain no small cluster at all.
+        A cluster holding an assumed 40 percent of
+        all units breaks the without-replacement
+        formula outright: n times its share is 8,
+        above any inclusion probability, it is hit
+        an expected 8 times in 20 with-replacement
+        draws, and it must be taken as a certainty
+        stratum with the rest sampled separately.
+        Clusters recorded with size zero are never
+        selected at all: an assumed 10 percent of
+        units in zero-recorded clusters at 30
+        percent defective with the rest reading
+        3 percent is a true 5.7 percent, and
+        knowing only the zero-recorded share
+        bounds the truth between 2.7 and 12.7
+        percent, width equal to the share.
+        Unequal weights shrink the sample that
+        counts: at the expected composition the
+        Hansen-Hurwitz weights (20 for small,
+        1.25 for large) give a Kish design effect
+        of 3.25, an effective sample of about
+        6.154 of the assumed 20 draws. Imperfect
+        detection scales the reading down together:
+        inspector sensitivity of an assumed 90/50
+        percent reads 5.4/3.0 percent against the
+        true 6. Effective PPS control multiplies
+        down: nominal 100 percent times assumed
+        current-size-measure share of 80 percent
+        times assumed correct-weighting share of
+        70 percent times assumed acted-on share of
+        75 percent reads 42 percent effective. No
+        value states any real lot or supplier.
+
+
+Reading: PPS accuracy is set by whether the size measure
+predicts the defective total, not by how faithfully
+selection follows size; the same design is exact when
+count follows size and about 3.5 times worse than equal
+probability when it does not, self-weighting holds only
+for a fixed take with a current size measure, duplicates
+and certainty units spend or break the draw count, and
+zero-recorded size bounds the truth by its share alone.
+Consequences for the plan: size measure and its age,
+evidence that size predicts the total, replacement and
+duplicate handling, certainty units, second-stage take
+against fraction, zero-size units and their bounds,
+weighting by actual probabilities, weight variation and
+effective sample size, standard error under both
+premises, stale-measure behaviour, inspector sensitivity
+and effective control, all declared.
+
+Leitura: a precisão PPS é fixada por a medida de tamanho
+prever ou não o total de defeitos, não por quão fielmente
+a seleção acompanha o tamanho; o mesmo desenho é exato
+quando a contagem acompanha o tamanho e cerca de 3,5
+vezes pior que probabilidades iguais quando não
+acompanha, a autoponderação só vale com retirada fixa e
+medida atualizada, duplicatas e unidades de certeza
+gastam ou quebram a contagem de sorteios, e tamanho zero
+registrado limita a verdade só pela sua parcela.
+Consequências para o plano: medida de tamanho e sua
+idade, evidência de que o tamanho prevê o total,
+reposição e tratamento de duplicatas, unidades de
+certeza, retirada contra fração no segundo estágio,
+unidades com tamanho zero e seus limites, ponderação
+pelas probabilidades reais, variação de pesos e tamanho
+efetivo da amostra, erro-padrão sob as duas premissas,
+comportamento com medida desatualizada, sensibilidade do
+inspetor e controle efetivo, tudo declarado.

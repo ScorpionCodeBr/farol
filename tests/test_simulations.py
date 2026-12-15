@@ -170,6 +170,7 @@ from terrapnt_sim import (
     cluster_sampling_sensitivity,
     systematic_sampling_sensitivity,
     quota_sampling_sensitivity,
+    pps_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8893,6 +8894,60 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             quota_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_pps_size_is_a_prediction(self):
+        block = pps_sampling_sensitivity()["pps_sampling"]
+        design = block["assumed_design"]
+        self.assertAlmostEqual(design["true_percent"], 6.0, places=6)
+        self.assertAlmostEqual(
+            design["unweighted_cluster_mean_percent"],
+            16.5, places=6)
+        se = block["standard_errors_percentage_points"]
+        self.assertAlmostEqual(
+            se["pps_hansen_hurwitz"], 1.565, places=3)
+        self.assertAlmostEqual(
+            se["equal_probability_expansion"], 0.447, places=3)
+        self.assertAlmostEqual(
+            se["pps_to_equal_probability_ratio"], 3.5, places=6)
+        self.assertAlmostEqual(
+            se["pps_constant_rate_6_percent"], 0.0, places=6)
+        self.assertAlmostEqual(
+            se["equal_probability_constant_rate"],
+            2.012, places=3)
+        second = block["second_stage"]
+        self.assertAlmostEqual(
+            second["unit_inclusion_percent_fixed_take"],
+            2.0, places=6)
+        self.assertAlmostEqual(
+            second["unweighted_reading_fixed_fraction_percent"],
+            2.769, places=3)
+        stale = block["stale_size_measure"]
+        self.assertAlmostEqual(
+            stale["unweighted_cluster_mean_reading_percent"],
+            8.333, places=3)
+        self.assertAlmostEqual(
+            stale["correctly_weighted_se_percentage_points"],
+            0.949, places=3)
+        dup = block["duplicates_with_replacement"]
+        self.assertAlmostEqual(
+            dup["expected_distinct_clusters"], 15.066, places=3)
+        self.assertAlmostEqual(
+            dup["no_small_cluster_percent"], 1.153, places=3)
+        self.assertEqual(
+            block["certainty_cluster"]["n_times_share"], 8.0)
+        self.assertEqual(
+            block["zero_recorded_size_bound"]["bound_percent"],
+            [2.7, 12.7])
+        self.assertAlmostEqual(
+            block["weight_variation"][
+                "kish_design_effect_expected_composition"],
+            3.25, places=6)
+        self.assertAlmostEqual(
+            block["effective_pps_control_percent"]["scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            pps_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

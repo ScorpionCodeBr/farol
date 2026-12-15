@@ -20150,6 +20150,235 @@ def quota_sampling_sensitivity(
     }}
 
 
+def pps_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """PPS sampling: size is a prediction.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed 100 clusters:
+    80 small of assumed size 25 units at an
+    assumed 20 percent defect rate (5 defective
+    each) and 20 large of assumed size 400 at
+    an assumed 2.5 percent rate (10 defective
+    each): 10,000 units, 600 defective, true
+    rate 6 percent, while the unweighted mean
+    of cluster rates reads 16.5 percent.
+    Probability-proportional-to-size selection
+    with replacement, assumed n = 20 draws,
+    gives each small cluster an assumed 0.25
+    percent draw probability and each large
+    one 4 percent (group shares 20/80), and
+    the Hansen-Hurwitz estimator is unbiased,
+    but its standard error is about 1.565
+    points against about 0.447 points for
+    equal-probability cluster selection with
+    expansion weighting -- about 3.5 times
+    worse -- because defect count barely
+    follows size here (5 against 10 while size
+    differs 16-fold). Reverse the premise and
+    the verdict reverses: at an assumed
+    constant 6 percent rate in every cluster,
+    defective count proportional to size, PPS
+    Hansen-Hurwitz variance is exactly zero
+    while equal-probability selection reads a
+    standard error of about 2.012 points. PPS
+    is a bet that size predicts the total, and
+    the bet is declared, not assumed. The
+    self-weighting second stage is equally
+    conditional: an assumed fixed take of 10
+    units per selected cluster makes every
+    unit's inclusion probability exactly 2
+    percent, but an assumed fixed fraction of
+    10 percent per cluster instead gives units
+    in small clusters about 0.5 percent and in
+    large ones about 8 percent inclusion -- a
+    16-fold ratio -- and the unweighted unit
+    sample reads about 2.769 percent against
+    the 6 percent truth. A stale size measure
+    rewrites the design silently: large
+    clusters recorded at an assumed 200 instead
+    of 400 move the group draw share to about
+    66.7 percent and an unweighted mean of
+    cluster rates reads about 8.333 percent,
+    while correct weighting by the actual
+    selection probabilities stays unbiased
+    with standard error about 0.949 points --
+    here the error helps, because it moves
+    selection toward equal probability where
+    size mispredicts. A minimum recorded size
+    does the opposite damage: flooring small
+    clusters at an assumed recorded 100 makes
+    the group draw shares 50/50 and the
+    unweighted reading 11.25 percent. With
+    replacement, duplicates spend the sample:
+    assumed 20 PPS draws visit only about
+    15.066 distinct clusters in expectation
+    (about 3.906 small and 11.160 large)
+    against about 18.209 under equal
+    probability; a given small cluster is
+    never drawn about 95.117 percent of the
+    time, a given large one about 44.200
+    percent, and about 1.153 percent of
+    samples contain no small cluster at all.
+    A cluster holding an assumed 40 percent of
+    all units breaks the without-replacement
+    formula outright: n times its share is 8,
+    above any inclusion probability, it is hit
+    an expected 8 times in 20 with-replacement
+    draws, and it must be taken as a certainty
+    stratum with the rest sampled separately.
+    Clusters recorded with size zero are never
+    selected at all: an assumed 10 percent of
+    units in zero-recorded clusters at 30
+    percent defective with the rest reading
+    3 percent is a true 5.7 percent, and
+    knowing only the zero-recorded share
+    bounds the truth between 2.7 and 12.7
+    percent, width equal to the share.
+    Unequal weights shrink the sample that
+    counts: at the expected composition the
+    Hansen-Hurwitz weights (20 for small,
+    1.25 for large) give a Kish design effect
+    of 3.25, an effective sample of about
+    6.154 of the assumed 20 draws. Imperfect
+    detection scales the reading down together:
+    inspector sensitivity of an assumed 90/50
+    percent reads 5.4/3.0 percent against the
+    true 6. Effective PPS control multiplies
+    down: nominal 100 percent times assumed
+    current-size-measure share of 80 percent
+    times assumed correct-weighting share of
+    70 percent times assumed acted-on share of
+    75 percent reads 42 percent effective. No
+    value states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import sqrt
+
+    # (clusters, size, defect rate) assumed
+    groups = ((80, 25, 0.20), (20, 400, 0.025))
+    total_units = sum(c * s for c, s, p in groups)
+    total_defects = sum(c * s * p for c, s, p in groups)
+    n_draws = 20
+
+    def _hh_se_pp(rates: tuple[float, float]) -> float:
+        var_per_draw = 0.0
+        for (count, size, _), rate in zip(groups, rates):
+            p_draw = size / total_units
+            z = size * rate / p_draw
+            var_per_draw += count * p_draw * (
+                z - sum(c * s * r for (c, s, _), r
+                        in zip(groups, rates))) ** 2
+        return 100.0 * sqrt(var_per_draw / n_draws) / total_units
+
+    def _epsem_se_pp(rates: tuple[float, float]) -> float:
+        ys = [size * rate for (_, size, _), rate
+              in zip(groups, rates)]
+        mean_y = sum(c * y for (c, _, _), y
+                     in zip(groups, ys)) / 100.0
+        var_y = sum(c * (y - mean_y) ** 2
+                    for (c, _, _), y in zip(groups, ys)) / 100.0
+        return 100.0 * 100.0 * sqrt(var_y / n_draws) / total_units
+
+    rates = (0.20, 0.025)
+    distinct = {
+        label: round(count * (1.0 - (1.0 - size / total_units)
+                              ** n_draws), 6)
+        for label, (count, size, _) in
+        zip(("small", "large"), groups)}
+    weights = [20.0] * 4 + [1.25] * 16
+    kish = (len(weights) * sum(w * w for w in weights)
+            / sum(weights) ** 2)
+
+    return {"pps_sampling": {
+        "assumed_design": {
+            "small_clusters": 80, "small_size": 25,
+            "small_rate_percent": 20.0,
+            "large_clusters": 20, "large_size": 400,
+            "large_rate_percent": 2.5,
+            "total_units": total_units,
+            "true_percent": round(
+                100.0 * total_defects / total_units, 6),
+            "unweighted_cluster_mean_percent": round(
+                100.0 * (80 * 0.20 + 20 * 0.025) / 100.0, 6)},
+        "draw_probabilities_percent": {
+            "each_small": 0.25, "each_large": 4.0,
+            "small_group": 20.0, "large_group": 80.0},
+        "standard_errors_percentage_points": {
+            "pps_hansen_hurwitz": round(_hh_se_pp(rates), 6),
+            "equal_probability_expansion": round(
+                _epsem_se_pp(rates), 6),
+            "pps_to_equal_probability_ratio": round(
+                _hh_se_pp(rates) / _epsem_se_pp(rates), 6),
+            "pps_constant_rate_6_percent": round(
+                _hh_se_pp((0.06, 0.06)), 6),
+            "equal_probability_constant_rate": round(
+                _epsem_se_pp((0.06, 0.06)), 6)},
+        "second_stage": {
+            "fixed_take_units_per_cluster": 10,
+            "unit_inclusion_percent_fixed_take": round(
+                100.0 * n_draws * 10 / total_units, 6),
+            "unit_inclusion_percent_fixed_fraction_10": {
+                "small": round(100.0 * n_draws * 0.0025 * 0.10, 6),
+                "large": round(100.0 * n_draws * 0.04 * 0.10, 6)},
+            "unweighted_reading_fixed_fraction_percent": round(
+                100.0 * (0.2 * 2.5 * 0.20 + 0.8 * 40 * 0.025)
+                / (0.2 * 2.5 + 0.8 * 40), 6)},
+        "stale_size_measure": {
+            "large_recorded_size": 200,
+            "large_group_draw_share_percent": round(
+                100.0 * 4000 / 6000, 6),
+            "unweighted_cluster_mean_reading_percent": round(
+                (2.0 / 3.0) * 2.5 + (1.0 / 3.0) * 20.0, 6),
+            "correctly_weighted_se_percentage_points": round(
+                100.0 * sqrt(((1.0 / 3.0) * 600.0 ** 2
+                              + (2.0 / 3.0) * 300.0 ** 2)
+                             / n_draws) / total_units, 6),
+            "small_floored_at_recorded_100_reading_percent":
+                11.25},
+        "duplicates_with_replacement": {
+            "expected_distinct_clusters": round(
+                sum(distinct.values()), 6),
+            "expected_distinct_by_group": distinct,
+            "expected_distinct_equal_probability": round(
+                100.0 * (1.0 - 0.99 ** n_draws), 6),
+            "given_small_never_drawn_percent": round(
+                100.0 * (1.0 - 0.0025) ** n_draws, 6),
+            "given_large_never_drawn_percent": round(
+                100.0 * (1.0 - 0.04) ** n_draws, 6),
+            "no_small_cluster_percent": round(
+                100.0 * 0.8 ** n_draws, 6)},
+        "certainty_cluster": {
+            "share_of_units_percent": 40.0,
+            "n_times_share": round(n_draws * 0.40, 6),
+            "expected_hits_with_replacement": round(
+                n_draws * 0.40, 6)},
+        "zero_recorded_size_bound": {
+            "zero_recorded_share_percent": 10.0,
+            "accessible_reading_percent": 3.0,
+            "true_percent": round(0.10 * 30.0 + 0.90 * 3.0, 6),
+            "bound_percent": [2.7, 12.7]},
+        "weight_variation": {
+            "kish_design_effect_expected_composition": round(
+                kish, 6),
+            "effective_draws_of_20": round(n_draws / kish, 6)},
+        "sensitivity_variants_percent": {
+            f"sensitivity_{sens:g}": round(6.0 * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_pps_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -20460,6 +20689,8 @@ def run_all() -> dict[str, object]:
             systematic_sampling_sensitivity(),
         "quota_sampling_sensitivity":
             quota_sampling_sensitivity(),
+        "pps_sampling_sensitivity":
+            pps_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
