@@ -25066,6 +25066,169 @@ supplier.
     }}
 
 
+def gibbs_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Gibbs sampling: the conditional structure is the
+assumption. Exact arithmetic on assumed premises,
+not a claim about any real lot, supplier, site,
+region or delivery. Gibbs sampling redraws each
+coordinate from its full conditional in turn, which
+needs no tuning and no rejection, and installs the
+premises that the conditionals belong to one joint
+posterior, that no coordinate is nearly determined
+by the others, and that the chain can cross between
+every region carrying mass. For an assumed bivariate
+normal posterior with unit marginals and correlation
+rho, one full sweep multiplies correlation by rho
+squared, so lag-one autocorrelation reads about
+0/0.25/0.81/0.9801/0.998001 at assumed rho
+0/0.5/0.9/0.99/0.999 and the effective sample size
+of an assumed 10000 sweeps reads about
+10000/6000/1049.72/100.5/10 -- the same sweep count
+is ten thousand draws or ten, and the conditional
+structure, not the budget, decides which. The
+conditional sd sqrt(1-rho^2) reads about
+1/0.866025/0.43589/0.141067/0.04471 on the same
+grid, and at rho exactly 1 it reads 0: a
+deterministic relation freezes the chain wherever
+it started, forever, with every conditional draw
+accepted. Burn-in inherits the same rate: starting
+an assumed 5 sd from the mean, the remaining bias
+after an assumed 100 sweeps reads about 0 at rho
+0.9, about 0.669898 sd at rho 0.99 and about
+4.093244 sd at rho 0.999, so a fixed burn-in is a
+premise about rho, not a ritual. Blocking is the
+declared escape: drawing the pair jointly at
+assumed rho 0.99 restores effective size 10000
+against about 100.5 componentwise, a factor of
+about 99.502513, so which coordinates are blocked
+together is part of the result. Thinning is not an
+escape: at assumed rho 0.99 keeping every
+1/10/100-th sweep reads effective size per sweep
+about 0.01005/0.010017/0.007637 -- thinning only
+discards information and dresses the remainder as
+independence. Separated modes trap the sweep: if
+the per-sweep crossing chance between two assumed
+modes reads Phi(-sep) at separation sep, it reads
+about 0.02275/0.00135/0.000032 at assumed sep
+2/3/4, an expected wait of about 43.96/740.8/
+31574.39 sweeps, so a chain can report one mode
+with perfect within-mode diagnostics. Conditionals
+need not belong to any joint: assumed conditionals
+x given y normal mean 0.9y sd 1 and y given x
+normal mean 0.5x sd 1 are incompatible (unit
+conditional variances force equal coefficients in
+any joint), yet the sweep still runs and settles
+at stationary variances about 2.269592 and
+1.567398 with correlation about 0.747925 -- a
+stationary distribution that is the posterior of
+nothing declared; and assumed coefficients 1.2 and
+0.9 multiply to 1.08, above 1, so the sweep
+diverges instead. Imperfect classification scales
+the reading down together: inspector sensitivity
+of an assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope. Effective
+Gibbs sampling control multiplies down: nominal
+100 percent times assumed conditional-compatibility
+and blocking evidence share of 80 percent times
+assumed autocorrelation-and-mode-crossing
+documented share of 70 percent times assumed
+acted-on share of 75 percent reads 42 percent
+effective. No value states any real lot or
+supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import log, sqrt
+    from statistics import NormalDist
+
+    nd = NormalDist()
+
+    def rho_block(rho: float) -> dict[str, object]:
+        lag_one = rho * rho
+        ess_fraction = (1.0 - lag_one) / (1.0 + lag_one)
+        return {
+            "lag_one_autocorrelation": round(lag_one, 6),
+            "conditional_sd": round(sqrt(1.0 - lag_one), 6),
+            "ess_of_10000_sweeps": round(10000.0 * ess_fraction, 6),
+            "integrated_autocorrelation_time": round(
+                1.0 / ess_fraction, 6),
+            "sweeps_to_1_percent_correlation": round(
+                log(0.01) / log(lag_one), 6) if lag_one else 0.0,
+            "bias_after_100_sweeps_from_5_sd": round(
+                5.0 * lag_one ** 100, 6),
+        }
+
+    def thinning_block(k: int) -> dict[str, object]:
+        kept_lag = 0.99 ** (2 * k)
+        ess_per_kept = (1.0 - kept_lag) / (1.0 + kept_lag)
+        return {
+            "lag_one_of_kept": round(kept_lag, 6),
+            "ess_per_sweep": round(ess_per_kept / k, 6),
+        }
+
+    def mode_block(sep: float) -> dict[str, object]:
+        crossing = nd.cdf(-sep)
+        return {
+            "crossing_chance_per_sweep": round(crossing, 6),
+            "expected_wait_sweeps": round(1.0 / crossing, 6),
+        }
+
+    var_x = (1.0 + 0.9 ** 2) / (1.0 - (0.9 * 0.5) ** 2)
+    var_y = 0.5 ** 2 * var_x + 1.0
+    cov_xy = 0.9 * var_y
+
+    return {"gibbs_sampling": {
+        "assumed_design": {
+            "posterior": "bivariate normal, unit marginals",
+            "sweep": "componentwise full conditionals",
+        },
+        "by_correlation": {
+            f"rho_{rho:g}": rho_block(rho)
+            for rho in (0.0, 0.5, 0.9, 0.99, 0.999)
+        },
+        "deterministic_limit": {
+            "rho_1_conditional_sd": 0.0,
+            "rho_1_lag_one_autocorrelation": 1.0,
+        },
+        "blocking_at_rho_0.99": {
+            "componentwise_ess_of_10000": round(
+                10000.0 * (1.0 - 0.9801) / (1.0 + 0.9801), 6),
+            "blocked_ess_of_10000": 10000.0,
+            "factor": round(10000.0 / (10000.0 * (1.0 - 0.9801) / (1.0 + 0.9801)), 6),
+        },
+        "thinning_at_rho_0.99": {
+            f"keep_every_{k}": thinning_block(k)
+            for k in (1, 10, 100)
+        },
+        "separated_modes": {
+            f"sep_{sep:g}": mode_block(float(sep))
+            for sep in (2, 3, 4)
+        },
+        "incompatible_conditionals": {
+            "assumed_coefficients": [0.9, 0.5],
+            "stationary_var_x": round(var_x, 6),
+            "stationary_var_y": round(var_y, 6),
+            "stationary_correlation": round(
+                cov_xy / sqrt(var_x * var_y), 6),
+            "diverging_coefficient_product": round(1.2 * 0.9, 6),
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_gibbs_sampling_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -25424,6 +25587,8 @@ def run_all() -> dict[str, object]:
             laplace_approximation_sensitivity(),
         "hamiltonian_monte_carlo_sensitivity":
             hamiltonian_monte_carlo_sensitivity(),
+        "gibbs_sampling_sensitivity":
+            gibbs_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

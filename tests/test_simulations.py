@@ -194,6 +194,7 @@ from terrapnt_sim import (
     variational_inference_sensitivity,
     laplace_approximation_sensitivity,
     hamiltonian_monte_carlo_sensitivity,
+    gibbs_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9980,6 +9981,41 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             hamiltonian_monte_carlo_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_gibbs_sampling_conditional_structure(self):
+        block = gibbs_sampling_sensitivity()["gibbs_sampling"]
+        self.assertAlmostEqual(
+            block["by_correlation"]["rho_0.9"]
+            ["lag_one_autocorrelation"], 0.81, places=6)
+        self.assertAlmostEqual(
+            block["by_correlation"]["rho_0.99"]
+            ["ess_of_10000_sweeps"], 100.499975, places=6)
+        self.assertAlmostEqual(
+            block["by_correlation"]["rho_0.999"]
+            ["bias_after_100_sweeps_from_5_sd"], 4.093244, places=6)
+        self.assertAlmostEqual(
+            block["deterministic_limit"]["rho_1_conditional_sd"],
+            0.0, places=6)
+        self.assertAlmostEqual(
+            block["blocking_at_rho_0.99"]["factor"], 99.502513, places=6)
+        self.assertAlmostEqual(
+            block["thinning_at_rho_0.99"]["keep_every_100"]
+            ["ess_per_sweep"], 0.007637, places=6)
+        self.assertAlmostEqual(
+            block["separated_modes"]["sep_3"]
+            ["expected_wait_sweeps"], 740.796695, places=6)
+        self.assertAlmostEqual(
+            block["incompatible_conditionals"]["stationary_var_x"],
+            2.269592, places=6)
+        self.assertAlmostEqual(
+            block["incompatible_conditionals"]
+            ["stationary_correlation"], 0.747925, places=6)
+        self.assertAlmostEqual(
+            block["effective_gibbs_sampling_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            gibbs_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

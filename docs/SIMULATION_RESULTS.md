@@ -14060,3 +14060,69 @@ real.
 Reading: Hamiltonian Monte Carlo follows the gradient of an assumed standard normal posterior and accepts about 99.874877 percent of trajectories at epsilon 0.1, but the near-independence is rented from the step size and the trajectory: acceptance falls to about 19.612315 percent near the stability limit, a trajectory of length 2 pi returns to its start, and in an assumed funnel epsilon 0.25 is unstable across about 8.282852 percent of the mass, inflating the truncated variance by a factor of about 1.090302. Consequences for the plan: step size against stability and acceptance, trajectory length against resonance, divergences and the region they delete, dimension and condition number against the gradient bill, mass matrix, inspector sensitivity and effective control, all declared.
 
 Leitura: o Monte Carlo Hamiltoniano segue o gradiente de posterior normal padrão assumida e aceita cerca de 99,874877% das trajetórias com epsilon 0,1, mas a quase independência é alugada do tamanho do passo e da trajetória: a aceitação cai para cerca de 19,612315% perto do limite de estabilidade, trajetória de comprimento 2 pi retorna ao início, e em funil assumido epsilon 0,25 é instável em cerca de 8,282852% da massa, inflando a variância truncada por fator cerca de 1,090302. Consequências para o plano: tamanho do passo contra estabilidade e aceitação, comprimento da trajetória contra ressonância, divergências e a região que apagam, dimensão e número de condição contra a conta de gradientes, matriz de massa, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Gibbs sampling: the conditional structure is the assumption / Amostragem de Gibbs: a estrutura condicional é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Bivariate normal, rho 0.99 / Normal bivariada, rho 0,99 | lag-one autocorrelation 0.9801, effective size about 100.499975 of 10000 sweeps / autocorrelação de defasagem um 0,9801, tamanho efetivo cerca de 100,499975 de 10000 varreduras | 10000 sweeps are 10000 draws / 10000 varreduras são 10000 sorteios |
+| Rho 0.999 / Rho 0,999 | effective size about 10.005 of 10000 sweeps, bias about 4.093244 sd after 100 sweeps from 5 sd / tamanho efetivo cerca de 10,005 de 10000 varreduras, viés cerca de 4,093244 DP após 100 varreduras de 5 DP | fixed burn-in suffices / aquecimento fixo basta |
+| Rho exactly 1 / Rho exatamente 1 | conditional sd 0, chain frozen where it started / DP condicional 0, cadeia congelada onde começou | every draw accepted means mixing / todo sorteio aceito significa mistura |
+| Blocking at rho 0.99 / Bloqueio com rho 0,99 | joint draw restores effective size 10000, factor about 99.502513 / desenho conjunto restaura tamanho efetivo 10000, fator cerca de 99,502513 | componentwise is the method / por componente é o método |
+| Thinning at rho 0.99 / Desbaste com rho 0,99 | effective size per sweep about 0.01005/0.010017/0.007637 keeping every 1/10/100-th / tamanho efetivo por varredura cerca de 0,01005/0,010017/0,007637 guardando cada 1/10/100-ésima | thinning creates independence / desbaste cria independência |
+| Separated modes, sep 3 / Modos separados, sep 3 | crossing chance about 0.00135 per sweep, expected wait about 740.796695 sweeps / chance de cruzamento cerca de 0,00135 por varredura, espera esperada cerca de 740,796695 varreduras | within-mode diagnostics see all mass / diagnósticos dentro do modo veem toda a massa |
+| Incompatible conditionals 0.9/0.5 / Condicionais incompatíveis 0,9/0,5 | stationary variances about 2.269592/1.567398, correlation about 0.747925, posterior of nothing declared / variâncias estacionárias cerca de 2,269592/1,567398, correlação cerca de 0,747925, posterior de nada declarado | conditionals always define a joint / condicionais sempre definem uma conjunta |
+
+    Gibbs sampling: the conditional structure is the
+    assumption. Exact arithmetic on assumed premises,
+    not a claim about any real lot, supplier, site,
+    region or delivery. Gibbs sampling redraws each
+    coordinate from its full conditional in turn,
+    which needs no tuning and no rejection, and
+    installs the premises that the conditionals belong
+    to one joint posterior, that no coordinate is
+    nearly determined by the others, and that the chain
+    can cross between every region carrying mass. For
+    an assumed bivariate normal posterior with unit
+    marginals and correlation rho, one full sweep
+    multiplies correlation by rho squared, so lag-one
+    autocorrelation reads about 0.81/0.9801/0.998001 at
+    assumed rho 0.9/0.99/0.999 and the effective sample
+    size of an assumed 10000 sweeps reads about
+    1049.723757/100.499975/10.005. The conditional sd
+    reads about 0.141067 at rho 0.99 and 0 at rho
+    exactly 1, where a deterministic relation freezes
+    the chain wherever it started. Starting an assumed
+    5 sd from the mean, bias after an assumed 100
+    sweeps reads about 0.669898 sd at rho 0.99 and
+    about 4.093244 sd at rho 0.999. Blocking the pair
+    jointly at assumed rho 0.99 restores effective size
+    10000, a factor of about 99.502513, while thinning
+    only discards information. Separated modes trap the
+    sweep for an expected wait of about 740.796695
+    sweeps at assumed separation 3. Incompatible
+    assumed conditionals with coefficients 0.9 and 0.5
+    settle at stationary variances about 2.269592 and
+    1.567398 with correlation about 0.747925, and
+    coefficients 1.2 and 0.9 multiply to 1.08 so the
+    sweep diverges. Inspector sensitivity of an assumed
+    90/50 percent recognises 45/25 of an assumed 50
+    defective units in scope. Effective Gibbs sampling
+    control multiplies down: nominal 100 percent times
+    assumed conditional-compatibility and blocking
+    evidence share of 80 percent times assumed
+    autocorrelation-and-mode-crossing documented share
+    of 70 percent times assumed acted-on share of 75
+    percent reads 42 percent effective. No value states
+    any real lot or supplier.
+
+Reading: Gibbs sampling redraws each coordinate of an assumed bivariate normal posterior from its full conditional with no tuning and no rejection, but the near-independence is rented from the conditional structure: at assumed rho 0.99 the effective size of 10000 sweeps reads about 100.499975, at rho exactly 1 the chain never moves, and incompatible assumed conditionals settle at a stationary distribution that is the posterior of nothing declared. Consequences for the plan: autocorrelation and effective size against correlation, conditional sd against the deterministic limit, burn-in, blocking, thinning, mode crossing, conditional compatibility, inspector sensitivity and effective control, all declared.
+
+Leitura: a amostragem de Gibbs redesenha cada coordenada de posterior normal bivariada assumida da sua condicional completa sem ajuste e sem rejeição, mas a quase independência é alugada da estrutura condicional: com rho assumido 0,99 o tamanho efetivo de 10000 varreduras lê cerca de 100,499975, com rho exatamente 1 a cadeia nunca se move, e condicionais assumidas incompatíveis assentam em distribuição estacionária que é posterior de nada declarado. Consequências para o plano: autocorrelação e tamanho efetivo contra a correlação, DP condicional contra o limite determinístico, aquecimento, bloqueio, desbaste, cruzamento de modos, compatibilidade condicional, sensibilidade do inspetor e controle efetivo, tudo declarado.
