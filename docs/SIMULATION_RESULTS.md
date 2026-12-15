@@ -9303,3 +9303,117 @@ frota, taxas das regras de sequência, tamanho da
 linha de base, tratamento de autocorrelação, atraso
 de rampa, capacidade separada do controle e
 monitoramento efetivo, tudo declarado.
+
+## EWMA/CUSUM: memory detects small shifts slowly / EWMA/CUSUM: a memória detecta deslocamentos pequenos devagar
+
+Exact arithmetic on assumed premises, not a claim
+about any real station, residual or network.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre estação, resíduo ou rede real.
+
+| Assumed lambda / Lambda assumido | Steady sigma / Sigma estacionário | Mean age (points) / Idade média (pontos) | Points to 90% of step / Pontos até 90% do degrau | Steady exceedance, 0.5-sigma shift / Excedência estacionária, deslocamento de 0,5 sigma |
+|---:|---:|---:|---:|---:|
+| 0.05 | 0.160 | 19 | 44.89 | 54.875% |
+| 0.1 | 0.229 | 9 | 21.85 | 20.595% |
+| 0.2 | 0.333 | 4 | 10.32 | 6.681% |
+| 0.4 | 0.500 | 1.5 | 4.51 | 2.278% |
+| 1 | 1 | 0 | 1 | 0.644% |
+
+An EWMA with assumed lambda of 0.05/0.1/0.2/0.4/1
+has steady sigma of about 0.160/0.229/0.333/0.500/1
+point-sigma, mean data age of about 19/9/4/1.5/0
+points, and its mean reaches 90 percent of a step
+only after about 44.89/21.85/10.32/4.51/1 points.
+In steady state at an assumed 3-EWMA-sigma limit,
+an assumed sustained 0.5-sigma shift exceeds about
+54.875/20.595/6.681/2.278/0.644 percent of points
+and an assumed 1-sigma shift about
+99.941/91.291/50/15.866/2.278 percent, but
+consecutive EWMA points are correlated, so these
+are not independent detection chances and 1/p is
+not a run length. An assumed 0.5-sigma shift
+mean-crosses the limit only at lambda 0.05, after
+about 63.13 points, and never at lambda 0.1 or
+above. At assumed lambda 0.1 the start-up sigma is
+only about 43.59/58.64/80.70/93.72/99.26 percent of
+steady after an assumed 1/2/5/10/20 points.
+Assumed autocorrelation of 0.3/0.5/0.8/0.9 at
+lambda 0.1 raises the steady false exceedance to
+about 2.294/6.465/22.612/33.106 percent. About
+90/59.05/34.87/9.85/0.97 percent of the EWMA
+displacement remains an assumed 1/5/10/22/44 points
+after the shift ends. CUSUM at assumed k of
+0.25 sigma and h of 4 sigma crosses noise-free in
+16/about 5.33/about 2.29 points for assumed shifts
+of 0.5/1/2 sigma; at assumed k of 0.5 sigma an
+assumed 0.5-sigma shift never crosses by drift.
+A head start at h/2 halves crossing times.
+Nominal 100 percent times assumed charted share of
+90 percent times assumed tuned share of 80 percent
+times assumed acted-on share of 75 percent reads
+54 percent effective small-shift monitoring.
+
+EWMA com lambda assumido de 0,05/0,1/0,2/0,4/1 tem
+sigma estacionário de cerca de
+0,160/0,229/0,333/0,500/1 sigma-ponto, idade média
+dos dados de cerca de 19/9/4/1,5/0 pontos, e sua
+média só alcança 90% de um degrau após cerca de
+44,89/21,85/10,32/4,51/1 pontos. Em regime
+estacionário com limite assumido de 3 sigma-EWMA,
+deslocamento sustentado assumido de 0,5 sigma
+excede cerca de 54,875/20,595/6,681/2,278/0,644%
+dos pontos e deslocamento assumido de 1 sigma
+cerca de 99,941/91,291/50/15,866/2,278%, mas pontos
+EWMA consecutivos são correlacionados, logo isso
+não é chance independente de detecção e 1/p não é
+comprimento de corrida. Deslocamento assumido de
+0,5 sigma só cruza o limite pela média com lambda
+0,05, após cerca de 63,13 pontos, e nunca com
+lambda 0,1 ou acima. Com lambda assumido de 0,1 o
+sigma de partida é só cerca de
+43,59/58,64/80,70/93,72/99,26% do estacionário após
+1/2/5/10/20 pontos assumidos. Autocorrelação
+assumida de 0,3/0,5/0,8/0,9 com lambda 0,1 eleva a
+falsa excedência estacionária a cerca de
+2,294/6,465/22,612/33,106%. Cerca de
+90/59,05/34,87/9,85/0,97% do deslocamento EWMA
+resta 1/5/10/22/44 pontos assumidos depois que o
+deslocamento termina. CUSUM com k assumido de
+0,25 sigma e h assumido de 4 sigma cruza sem ruído
+em 16/cerca de 5,33/cerca de 2,29 pontos para
+deslocamentos assumidos de 0,5/1/2 sigma; com k
+assumido de 0,5 sigma deslocamento assumido de
+0,5 sigma nunca cruza por deriva. Partida
+adiantada em h/2 corta os tempos de cruzamento
+pela metade. Cem por cento nominais vezes parcela
+assumida cartada de 90% vezes parcela assumida
+sintonizada de 80% vezes parcela assumida com ação
+de 75% lê 54% de monitoramento efetivo de
+deslocamentos pequenos.
+
+Reading: memory buys small-shift visibility with
+delay, tuning decides which shift can ever cross,
+start-up and autocorrelation move the real limits,
+and the chart echoes after repair. Consequences
+for the plan: lambda with steady sigma, mean age
+and step response, tuned shift with steady
+exceedance and mean-crossing behaviour, start-up
+limits, autocorrelation handling, echo and reset,
+CUSUM k and h against the smallest shift that
+must cross, restart head start and effective
+monitoring, all declared.
+
+Leitura: a memória compra visibilidade de
+deslocamentos pequenos com atraso, a sintonia
+decide qual deslocamento pode cruzar, partida e
+autocorrelação movem os limites reais e a carta
+ecoa depois do reparo. Consequências para o
+plano: lambda com sigma estacionário, idade média
+e resposta ao degrau, deslocamento sintonizado
+com excedência estacionária e cruzamento da
+média, limites de partida, tratamento de
+autocorrelação, eco e reinício, k e h do CUSUM
+contra o menor deslocamento que precisa cruzar,
+partida adiantada no reinício e monitoramento
+efetivo, tudo declarado.

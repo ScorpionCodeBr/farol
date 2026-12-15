@@ -17250,6 +17250,184 @@ def control_chart_sensitivity(
 
 
 
+
+def ewma_cusum_sensitivity(
+    assumed_lambdas: tuple[float, ...] = (
+        0.05, 0.1, 0.2, 0.4, 1.0),
+    assumed_shift_sigmas: tuple[float, ...] = (
+        0.5, 1.0, 2.0),
+    assumed_autocorrelations: tuple[float, ...] = (
+        0.3, 0.5, 0.8, 0.9),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """EWMA/CUSUM: memory detects small shifts slowly,
+    and tuning decides which shift is visible.
+
+    Exact arithmetic on assumed premises (steady-state
+    normal exceedance where stated), not a claim about
+    any real station or residual. An EWMA with assumed
+    weight lambda has steady sigma sqrt(lambda/(2-lambda))
+    in units of the point sigma: assumed lambda of
+    0.05/0.1/0.2/0.4/1 reads about
+    0.160/0.229/0.333/0.500/1, mean data age about
+    19/9/4/1.5/0 points, and its mean reaches 50/90
+    percent of a step after about 13.51/44.89,
+    6.58/21.85, 3.11/10.32, 1.36/4.51 points (1 for
+    lambda 1, the Shewhart limit). Memory buys small-
+    shift visibility only in steady state: at an assumed
+    3-EWMA-sigma limit the steady exceedance for an
+    assumed sustained 0.5-sigma shift reads about
+    54.875/20.595/6.681/2.278/0.644 percent per point
+    across those lambdas, and for an assumed 1-sigma
+    shift about 99.941/91.291/50/15.866/2.278 percent;
+    consecutive EWMA points are correlated, so these
+    are not independent per-point detection chances
+    and 1/p is not a run length. The mean itself may
+    never cross: an assumed 0.5-sigma shift mean-crosses
+    an assumed 3-sigma limit only at lambda 0.05, after
+    about 63.13 points, and never at lambda 0.1 or
+    above, where alarms rely on noise riding the shift;
+    an assumed 1-sigma shift mean-crosses after about
+    12.76/11.06 points at lambda 0.05/0.1 and never at
+    0.2 or above. Start-up is not steady state: with
+    assumed lambda 0.1 the EWMA sigma is only about
+    43.59/58.64/80.70/93.72/99.26 percent of steady
+    after an assumed 1/2/5/10/20 points, so steady
+    limits applied from point one are wider than
+    declared and early false alarms read about
+    0/0/0.020/0.137/0.251 percent instead of 0.270.
+    Autocorrelation inflates the memory: at assumed
+    lambda 0.1, assumed autocorrelation of
+    0.3/0.5/0.8/0.9 raises EWMA sigma to about
+    0.303/0.373/0.569/0.708 and the steady false
+    exceedance at nominal limits to about
+    2.294/6.465/22.612/33.106 percent. Memory also
+    lingers after the shift ends: at assumed lambda
+    0.1 about 90/59.05/34.87/9.85/0.97 percent of the
+    EWMA displacement remains an assumed 1/5/10/22/44
+    points later, so post-repair alarms can be echo,
+    not relapse. CUSUM tuning is a threshold on drift:
+    with assumed reference k and decision interval h,
+    noise-free drift crosses after h/(shift-k) points
+    and never when the shift is at or below k -- at
+    assumed k of 0.25 sigma and h of 4 sigma, assumed
+    shifts of 0.5/1/2 sigma cross in 16/about 5.33/
+    about 2.29 points, at assumed h of 5 in 20/about
+    6.67/about 2.86, while at assumed k of 0.5 sigma
+    an assumed 0.5-sigma shift never crosses by drift
+    at all and assumed 1/2 sigma need 8/about 2.67
+    points at h of 4; noise and the reflecting barrier
+    move real crossings earlier or later, so drift
+    crossing is a tuning bound, not a run length. A
+    head start halves the distance: starting at an
+    assumed h/2 halves every noise-free crossing time
+    above, which is why restart state after an alarm
+    is part of the design. Effective small-shift
+    monitoring multiplies down: nominal 100 percent
+    times assumed charted share of 90 percent times
+    assumed tuned-to-the-shift share of 80 percent
+    times assumed acted-on share of 75 percent reads
+    54 percent effective. No value states any real
+    station, residual or network.
+    """
+    import math as _math
+    for lam in assumed_lambdas:
+        if not 0.0 < lam <= 1.0:
+            raise ValueError("lambda in (0, 1]")
+    for shift in assumed_shift_sigmas:
+        if shift < 0.0:
+            raise ValueError("shift sigma must be >= 0")
+    for rho in assumed_autocorrelations:
+        if not -1.0 < rho < 1.0:
+            raise ValueError("autocorrelation in (-1, 1)")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _phi(x: float) -> float:
+        return 0.5 * (1.0 + _math.erf(x / _math.sqrt(2.0)))
+
+    def _sd(lam: float) -> float:
+        return _math.sqrt(lam / (2.0 - lam))
+
+    def _exceed(lam: float, shift: float) -> float:
+        sd = _sd(lam)
+        return (1.0 - _phi((3.0 * sd - shift) / sd)
+                + _phi((-3.0 * sd - shift) / sd))
+
+    def _mean_cross(lam: float, shift: float):
+        if shift <= 3.0 * _sd(lam) or lam >= 1.0:
+            return None
+        return round(_math.log(1.0 - 3.0 * _sd(lam) / shift)
+                     / _math.log(1.0 - lam), 6)
+
+    return {"ewma_cusum": {
+        "ewma_by_lambda": {
+            f"lambda_{lam:g}": {
+                "steady_sigma": round(_sd(lam), 6),
+                "mean_data_age_points": round(
+                    (1.0 - lam) / lam, 6),
+                "points_to_50_percent_of_step": round(
+                    1.0 if lam >= 1.0 else
+                    _math.log(0.5) / _math.log(1.0 - lam), 6),
+                "points_to_90_percent_of_step": round(
+                    1.0 if lam >= 1.0 else
+                    _math.log(0.1) / _math.log(1.0 - lam), 6),
+                "steady_exceedance_percent": {
+                    f"shift_sigma_{shift:g}": round(
+                        100.0 * _exceed(lam, shift), 6)
+                    for shift in assumed_shift_sigmas},
+                "mean_crossing_points_at_3sigma_limit": {
+                    f"shift_sigma_{shift:g}":
+                        _mean_cross(lam, shift)
+                    for shift in assumed_shift_sigmas}}
+            for lam in assumed_lambdas},
+        "startup_lambda_0.1": {
+            f"points_{t}": {
+                "sigma_ratio_to_steady": round(
+                    _math.sqrt(1.0 - 0.9 ** (2 * t)), 6),
+                "false_exceedance_percent_steady_limits":
+                    round(200.0 * (1.0 - _phi(
+                        3.0 / _math.sqrt(
+                            1.0 - 0.9 ** (2 * t)))), 6)}
+            for t in (1, 2, 5, 10, 20)},
+        "autocorrelated_lambda_0.1": {
+            f"autocorrelation_{rho:g}": {
+                "ewma_sigma": round(_math.sqrt(
+                    0.1 / 1.9 * (1.0 + 0.9 * rho)
+                    / (1.0 - 0.9 * rho)), 6),
+                "false_exceedance_percent": round(
+                    200.0 * (1.0 - _phi(
+                        3.0 * _sd(0.1) / _math.sqrt(
+                            0.1 / 1.9 * (1.0 + 0.9 * rho)
+                            / (1.0 - 0.9 * rho)))), 6)}
+            for rho in assumed_autocorrelations},
+        "echo_after_shift_ends_lambda_0.1_percent": {
+            f"points_later_{t}": round(100.0 * 0.9 ** t, 6)
+            for t in (1, 5, 10, 22, 44)},
+        "cusum_noise_free_crossing_points": {
+            f"k_{k:g}_h_{h:g}": {
+                f"shift_sigma_{shift:g}": (
+                    None if shift <= k else round(
+                        h / (shift - k), 6))
+                for shift in (0.25, 0.5, 1.0, 2.0)}
+            for k in (0.25, 0.5) for h in (4.0, 5.0)},
+        "cusum_head_start_half_h_crossing_points": {
+            f"k_{k:g}_h_{h:g}": {
+                f"shift_sigma_{shift:g}": (
+                    None if shift <= k else round(
+                        0.5 * h / (shift - k), 6))
+                for shift in (0.5, 1.0, 2.0)}
+            for k in (0.25, 0.5) for h in (4.0, 5.0)},
+        "effective_small_shift_monitoring_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.90 * 0.80 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -17532,6 +17710,8 @@ def run_all() -> dict[str, object]:
             measurement_system_sensitivity(),
         "control_chart_sensitivity":
             control_chart_sensitivity(),
+        "ewma_cusum_sensitivity":
+            ewma_cusum_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

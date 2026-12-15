@@ -156,6 +156,7 @@ from terrapnt_sim import (
     proficiency_testing_sensitivity,
     measurement_system_sensitivity,
     control_chart_sensitivity,
+    ewma_cusum_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8124,6 +8125,71 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_baseline_sizes=(1,))
         with self.assertRaises(ValueError):
             control_chart_sensitivity(
+                assumed_autocorrelations=(1.0,))
+    def test_memory_detects_small_shifts_slowly(self):
+        block = ewma_cusum_sensitivity()["ewma_cusum"]
+        by_lambda = block["ewma_by_lambda"]
+        self.assertAlmostEqual(
+            by_lambda["lambda_0.1"]["steady_sigma"],
+            0.229, places=3)
+        self.assertAlmostEqual(
+            by_lambda["lambda_0.05"][
+                "points_to_90_percent_of_step"],
+            44.891, places=3)
+        self.assertAlmostEqual(
+            by_lambda["lambda_0.05"][
+                "steady_exceedance_percent"][
+                "shift_sigma_0.5"], 54.875, places=3)
+        self.assertAlmostEqual(
+            by_lambda["lambda_1"][
+                "steady_exceedance_percent"][
+                "shift_sigma_0.5"], 0.644, places=3)
+        self.assertAlmostEqual(
+            by_lambda["lambda_0.05"][
+                "mean_crossing_points_at_3sigma_limit"][
+                "shift_sigma_0.5"], 63.133, places=3)
+        self.assertIsNone(
+            by_lambda["lambda_0.1"][
+                "mean_crossing_points_at_3sigma_limit"][
+                "shift_sigma_0.5"])
+        startup = block["startup_lambda_0.1"]
+        self.assertAlmostEqual(
+            startup["points_5"]["sigma_ratio_to_steady"],
+            0.807, places=3)
+        self.assertAlmostEqual(
+            startup["points_20"][
+                "false_exceedance_percent_steady_limits"],
+            0.251, places=3)
+        correlated = block["autocorrelated_lambda_0.1"]
+        self.assertAlmostEqual(
+            correlated["autocorrelation_0.8"][
+                "false_exceedance_percent"], 22.612,
+            places=3)
+        echo = block[
+            "echo_after_shift_ends_lambda_0.1_percent"]
+        self.assertAlmostEqual(
+            echo["points_later_10"], 34.868, places=3)
+        cusum = block["cusum_noise_free_crossing_points"]
+        self.assertAlmostEqual(
+            cusum["k_0.25_h_4"]["shift_sigma_0.5"],
+            16.0, places=6)
+        self.assertIsNone(
+            cusum["k_0.5_h_4"]["shift_sigma_0.5"])
+        head = block[
+            "cusum_head_start_half_h_crossing_points"]
+        self.assertAlmostEqual(
+            head["k_0.25_h_4"]["shift_sigma_1"],
+            2.667, places=3)
+        effective = block[
+            "effective_small_shift_monitoring_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 54.0, places=6)
+        with self.assertRaises(ValueError):
+            ewma_cusum_sensitivity(assumed_lambdas=(0.0,))
+        with self.assertRaises(ValueError):
+            ewma_cusum_sensitivity(assumed_lambdas=(1.5,))
+        with self.assertRaises(ValueError):
+            ewma_cusum_sensitivity(
                 assumed_autocorrelations=(1.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
