@@ -197,6 +197,7 @@ from terrapnt_sim import (
     gibbs_sampling_sensitivity,
     slice_sampling_sensitivity,
     metropolis_hastings_sensitivity,
+    parallel_tempering_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -10103,6 +10104,52 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             metropolis_hastings_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_parallel_tempering_temperature_ladder(self):
+        block = parallel_tempering_sensitivity(
+        )["parallel_tempering"]
+        self.assertAlmostEqual(
+            block["barrier_crossing_by_beta"]["beta_1"]
+            ["crossing_chance_per_attempt"], 0.000045, places=6)
+        self.assertAlmostEqual(
+            block["barrier_crossing_by_beta"]["beta_1"]
+            ["expected_wait_attempts"], 22026.465795, places=6)
+        self.assertAlmostEqual(
+            block["barrier_crossing_by_beta"]["beta_0.1"]
+            ["crossing_chance_per_attempt"], 0.367879, places=6)
+        self.assertAlmostEqual(
+            block["barrier_crossing_by_beta"]["beta_0.01"]
+            ["higher_mode_weight_gap_2"], 0.495, places=6)
+        self.assertAlmostEqual(
+            block["swap_acceptance_at_energy_gap_10"]
+            ["delta_beta_0.1"], 0.367879, places=6)
+        self.assertAlmostEqual(
+            block["swap_acceptance_at_energy_gap_10"]
+            ["delta_beta_0.9"], 0.000123, places=6)
+        self.assertAlmostEqual(
+            block["always_swap_cold_mode_weight"],
+            0.284684, places=6)
+        self.assertAlmostEqual(
+            block["dimension_closes_ladder"]["d_100"]
+            ["swap_acceptance_at_mean_gap"], 0.573753, places=6)
+        self.assertAlmostEqual(
+            block["dimension_closes_ladder"]["d_1000"]
+            ["swap_acceptance_at_mean_gap"], 0.003866, places=6)
+        self.assertAlmostEqual(
+            block["dimension_closes_ladder"]["d_10000"]
+            ["intervals_to_beta_0.01"], 325.634707, places=6)
+        self.assertAlmostEqual(
+            block["ladder_intervals_to_beta_0.01_by_ratio"]
+            ["ratio_0.9"], 43.708691, places=6)
+        self.assertAlmostEqual(
+            block["round_trip_by_replicas"]["n_44"]
+            ["round_trips_in_10000_sweeps"], 5.165289, places=6)
+        self.assertAlmostEqual(
+            block["effective_parallel_tempering_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            parallel_tempering_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

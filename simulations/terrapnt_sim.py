@@ -25562,6 +25562,140 @@ states any real lot or supplier.
 
 
 
+def parallel_tempering_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Parallel tempering: the temperature ladder is the assumption.
+Exact arithmetic on assumed premises, not a claim
+about any real lot, supplier, site, region or
+delivery. Parallel tempering runs replicas at
+inverse temperatures beta below one, where barriers
+shrink, and swaps states down to the cold replica,
+which installs the premises that adjacent replicas
+overlap enough to swap, that the ladder is fine
+enough for the dimension, and that a state makes
+the round trip often enough to matter. Under an
+assumed Arrhenius reading with an assumed barrier
+of 10 energy units, the crossing chance per
+attempt reads exp(-10 beta), about 0.000045/
+0.006738/0.082085/0.367879/0.904837 at assumed
+beta 1/0.5/0.25/0.1/0.01, with expected waits of
+about 22026.465795/148.413159/12.182494/2.718282/
+1.105171 attempts -- the hot replica crosses, but
+its distribution is not the target: an assumed
+higher mode 2 energy units up carries weight
+about 0.119203 at beta 1 against about 0.450166
+at beta 0.1 and about 0.495 at beta 0.01, and the
+variance reads 1/beta, 100 at assumed beta 0.01.
+Only the swap acceptance restores the cold
+distribution: at an assumed energy gap of 10
+between neighbours it reads exp(-10 delta-beta),
+about 0.606531/0.367879/0.082085/0.006738/
+0.000123 at assumed delta-beta 0.05/0.1/0.25/
+0.5/0.9, and swapping always, under an assumed
+alternating reading between beta 1 and beta 0.1,
+reads cold mode weight about 0.284684 against
+the assumed 0.119203. Dimension closes the
+ladder: for an assumed d-dimensional Gaussian
+the mean energy reads d/(2 beta), so neighbours
+at assumed beta 1 and 0.9 differ in mean energy
+by about 0.555556/5.555556/55.555556 at assumed
+d 10/100/1000 and the swap acceptance at that
+mean gap reads about 0.945959/0.573753/0.003866;
+keeping the product near one needs relative
+spacing about sqrt(2/d), about 0.141421 at
+assumed d 100 and about 0.014142 at d 10000, so
+reaching assumed beta 0.01 takes about 32.563471
+intervals at d 100 and about 325.634707 at
+d 10000, against about 43.708691 intervals at an
+assumed fixed ratio of 0.9 per rung. The round
+trip is diffusive, not ballistic: under an
+assumed random-walk reading of the ladder index
+it reads about N squared swap attempts, 1936 at
+an assumed 44 replicas and 106276 at an assumed
+326, so an assumed 10000 sweeps buy about
+5.165289 round trips at 44 replicas for 440000
+evaluations and about 0.094095 at 326 -- most
+sweeps never deliver a hot crossing to the cold
+replica. Inspector sensitivity of an assumed
+90/50 percent recognises 45/25 of an assumed 50
+defective units in scope. Effective parallel
+tempering control multiplies down: nominal 100
+percent times assumed ladder-overlap evidence
+share of 80 percent times assumed swap-and-
+round-trip documented share of 70 percent times
+assumed acted-on share of 75 percent reads 42
+percent effective. No value states any real lot
+or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import exp, log, sqrt
+
+    return {"parallel_tempering": {
+        "assumed_design": {
+            "barrier_energy_units": 10,
+            "move": "replicas at beta below one, swaps down the ladder",
+        },
+        "barrier_crossing_by_beta": {
+            f"beta_{b:g}": {
+                "crossing_chance_per_attempt": round(exp(-10.0 * b), 6),
+                "expected_wait_attempts": round(exp(10.0 * b), 6),
+                "higher_mode_weight_gap_2": round(
+                    1.0 / (1.0 + exp(2.0 * b)), 6),
+                "variance_reading": round(1.0 / b, 6),
+            }
+            for b in (1.0, 0.5, 0.25, 0.1, 0.01)
+        },
+        "swap_acceptance_at_energy_gap_10": {
+            f"delta_beta_{db:g}": round(exp(-10.0 * db), 6)
+            for db in (0.05, 0.1, 0.25, 0.5, 0.9)
+        },
+        "always_swap_cold_mode_weight": round(
+            (1.0 / (1.0 + exp(2.0))
+             + 1.0 / (1.0 + exp(0.2))) / 2.0, 6),
+        "dimension_closes_ladder": {
+            f"d_{d}": {
+                "mean_energy_gap_beta_1_to_0.9": round(
+                    d * (1.0 / 0.9 - 1.0) / 2.0, 6),
+                "swap_acceptance_at_mean_gap": round(
+                    exp(-0.1 * d * (1.0 / 0.9 - 1.0) / 2.0), 6),
+                "relative_spacing_sqrt_2_over_d": round(
+                    sqrt(2.0 / d), 6),
+                "intervals_to_beta_0.01": round(
+                    log(100.0) / sqrt(2.0 / d), 6),
+            }
+            for d in (10, 100, 1000, 10000)
+        },
+        "ladder_intervals_to_beta_0.01_by_ratio": {
+            f"ratio_{r:g}": round(log(100.0) / -log(r), 6)
+            for r in (0.95, 0.9, 0.8, 0.5)
+        },
+        "round_trip_by_replicas": {
+            f"n_{n}": {
+                "round_trip_swap_attempts": n * n,
+                "round_trips_in_10000_sweeps": round(
+                    10000.0 / (n * n), 6),
+                "evaluations_in_10000_sweeps": 10000 * n,
+            }
+            for n in (10, 22, 44, 100, 326)
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_parallel_tempering_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -25926,6 +26060,8 @@ def run_all() -> dict[str, object]:
             slice_sampling_sensitivity(),
         "metropolis_hastings_sensitivity":
             metropolis_hastings_sensitivity(),
+        "parallel_tempering_sensitivity":
+            parallel_tempering_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
