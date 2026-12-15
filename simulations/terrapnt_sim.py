@@ -19946,6 +19946,210 @@ def systematic_sampling_sensitivity(
     }}
 
 
+def quota_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Quota sampling: margins are not probabilities.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed two-by-two
+    population with both margins 50/50 but joint
+    cells 40/10/10/40 percent and assumed cell
+    defect rates 2/20/20/2 percent: the true
+    rate is 5.6 percent. A quota that matches
+    only the two margins can fill the cells
+    25/25/25/25 -- both margins perfect -- and
+    read 11 percent, about double; the extreme
+    margin-perfect fills read 2 percent
+    (diagonal cells only) and 20 percent
+    (off-diagonal only), so perfect margins are
+    compatible with readings from 2 to 20
+    percent around a 5.6 percent truth.
+    Interlocking the quota to the true joint
+    cells repairs that term and no other: random
+    selection inside the cells (stratified
+    sampling, assumed n = 100 proportional)
+    reads 5.6 percent with standard error about
+    2.184 points, while the margin-only bias of
+    5.4 points is about 2.473 such standard
+    errors; but convenience selection inside
+    correct cells at an assumed half or quarter
+    of each cell rate reads 2.8 or 1.4 percent,
+    and weighting or raking back to the margins
+    changes nothing when the margins already
+    match -- the 11 percent reading stays 11.
+    Availability selection is the same mechanism
+    in one number: with an assumed true rate of
+    10 percent, defective units assumed
+    relatively available at ratio 0.1/0.25/0.5/
+    2/4 against clean units read about 1.099/
+    2.703/5.263/18.182/30.769 percent from the
+    available pool. That bias does not shrink
+    with sample size: at relative availability
+    0.2 assumed the reading is about 2.174
+    percent at assumed n = 100, 400 or 10,000
+    alike, while the nominal binomial standard
+    error at n = 400 is about 0.729 points, so
+    the 10 percent truth sits about 10.733
+    nominal standard errors away and a nominal
+    confidence interval excludes it with near
+    certainty -- larger quota samples make the
+    wrong number more precise. Filling a quota
+    from the easy part of a cell is worse:
+    assumed cell rate 10 percent concentrated
+    in a hard 20 percent of the cell at 50
+    percent, with the easy 80 percent clean,
+    reads exactly 0 percent for any quota up to
+    80 percent of the cell, about 5.556 percent
+    at a 90 percent fill and the true 10 only
+    at a complete census of the cell.
+    Substitution when a quota is hard to fill
+    moves the reading toward the easy group:
+    assumed groups 50/50 at 2 and 18 percent
+    (true 10) read 8/6/2 percent when an assumed
+    25/50/100 percent of the hard group's quota
+    is substituted from the easy group. Units
+    with zero inclusion chance bound what any
+    quota can say: an assumed inaccessible
+    20 percent at 30 percent defective with the
+    accessible 80 percent at 2.5 percent is a
+    true 8 percent that reads 2.5, and knowing
+    only the inaccessible share bounds the truth
+    between 2 and 22 percent -- bound width
+    equals the inaccessible share, 5/10/20/40
+    points at assumed shares of 5/10/20/40
+    percent, whatever the sample size. Who
+    fills the quota is a variance term no
+    binomial formula carries: two assumed
+    inspector types reading 2 and 18 percent
+    (mean 10) give a between-inspector standard
+    deviation of 8 points against a nominal
+    3-point binomial standard error at assumed
+    n = 100, about 7.111 times the variance,
+    when one inspector fills the whole sample.
+    Imperfect detection scales the reading down
+    together: inspector sensitivity of an
+    assumed 90/50 percent reads about 5.04/2.8
+    percent against the true 5.6. Effective
+    quota control multiplies down: nominal
+    100 percent times assumed interlocked-joint
+    share of 80 percent times assumed
+    random-within-cell share of 70 percent
+    times assumed acted-on share of 75 percent
+    reads 42 percent effective. No value states
+    any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import sqrt
+
+    cells = {  # joint share, defect rate (assumed)
+        "ax": (0.40, 0.02), "ay": (0.10, 0.20),
+        "bx": (0.10, 0.20), "by": (0.40, 0.02)}
+    true_rate = sum(w * p for w, p in cells.values())
+
+    def _reading(allocation: dict[str, float]) -> float:
+        return round(100.0 * sum(
+            allocation[k] * cells[k][1] for k in cells), 6)
+
+    stratified_variance = sum(
+        w * w * p * (1.0 - p) / (100.0 * w)
+        for w, p in cells.values())
+    stratified_se = 100.0 * sqrt(stratified_variance)
+
+    def _availability(ratio: float) -> float:
+        p = 0.10
+        return round(100.0 * p * ratio
+                     / (p * ratio + (1.0 - p)), 6)
+
+    observed = 0.10 * 0.2 / (0.10 * 0.2 + 0.90)
+    nominal_se_400 = sqrt(observed * (1.0 - observed) / 400.0)
+
+    return {"quota_sampling": {
+        "assumed_design": {
+            "joint_cell_shares_percent": {
+                k: 100.0 * w for k, (w, p) in cells.items()},
+            "cell_defect_rates_percent": {
+                k: 100.0 * p for k, (w, p) in cells.items()},
+            "margins_percent": [50.0, 50.0],
+            "true_percent": round(100.0 * true_rate, 6)},
+        "margin_only_fills_percent": {
+            "equal_cells_25_each": _reading(
+                {k: 0.25 for k in cells}),
+            "diagonal_only": _reading(
+                {"ax": 0.5, "ay": 0.0, "bx": 0.0, "by": 0.5}),
+            "off_diagonal_only": _reading(
+                {"ax": 0.0, "ay": 0.5, "bx": 0.5, "by": 0.0}),
+            "true_joint_interlocked": _reading(
+                {k: w for k, (w, p) in cells.items()}),
+            "raking_equal_cells_to_margins": _reading(
+                {k: 0.25 for k in cells})},
+        "stratified_random_within_cells": {
+            "sample_units": 100,
+            "standard_error_percentage_points": round(
+                stratified_se, 6),
+            "margin_only_bias_percentage_points": round(
+                11.0 - 100.0 * true_rate, 6),
+            "bias_in_stratified_standard_errors": round(
+                (11.0 - 100.0 * true_rate) / stratified_se, 6)},
+        "within_cell_convenience_percent": {
+            f"rate_factor_{factor:g}": round(
+                100.0 * true_rate * factor, 6)
+            for factor in (1.0, 0.5, 0.25)},
+        "availability_selection_percent": {
+            f"relative_availability_{ratio:g}":
+                _availability(ratio)
+            for ratio in (0.1, 0.2, 0.25, 0.5, 1.0, 2.0, 4.0)},
+        "bias_does_not_shrink_with_n": {
+            "observed_percent": round(100.0 * observed, 6),
+            "true_percent": 10.0,
+            "nominal_standard_error_percentage_points": {
+                f"n_{n}": round(100.0 * sqrt(
+                    observed * (1.0 - observed) / n), 6)
+                for n in (100, 400, 10000)},
+            "truth_in_nominal_standard_errors_n_400": round(
+                (0.10 - observed) / nominal_se_400, 6)},
+        "easy_part_fill_percent": {
+            f"fill_fraction_{fill:g}": round(
+                0.0 if fill <= 0.8
+                else 100.0 * (fill - 0.8) * 0.5 / fill, 6)
+            for fill in (0.1, 0.5, 0.8, 0.9, 0.95, 1.0)},
+        "substitution_percent": {
+            f"hard_quota_substituted_{share:g}": round(
+                (0.5 + 0.5 * share) * 2.0
+                + (0.5 - 0.5 * share) * 18.0, 6)
+            for share in (0.0, 0.25, 0.5, 1.0)},
+        "zero_inclusion_bound": {
+            "inaccessible_share_percent": 20.0,
+            "accessible_reading_percent": 2.5,
+            "true_percent": round(
+                0.8 * 2.5 + 0.2 * 30.0, 6),
+            "bound_percent": [2.0, 22.0],
+            "bound_width_percentage_points": {
+                f"inaccessible_{share:g}": round(
+                    100.0 * share, 6)
+                for share in (0.05, 0.10, 0.20, 0.40)}},
+        "inspector_discretion": {
+            "readings_percent": [2.0, 18.0],
+            "between_inspector_sd_percentage_points": 8.0,
+            "nominal_binomial_se_percentage_points": 3.0,
+            "variance_ratio": round((8.0 / 3.0) ** 2, 6)},
+        "sensitivity_variants_percent": {
+            f"sensitivity_{sens:g}": round(
+                100.0 * sens * true_rate, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_quota_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -20254,6 +20458,8 @@ def run_all() -> dict[str, object]:
             cluster_sampling_sensitivity(),
         "systematic_sampling_sensitivity":
             systematic_sampling_sensitivity(),
+        "quota_sampling_sensitivity":
+            quota_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

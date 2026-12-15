@@ -169,6 +169,7 @@ from terrapnt_sim import (
     stratified_sampling_sensitivity,
     cluster_sampling_sensitivity,
     systematic_sampling_sensitivity,
+    quota_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8826,6 +8827,72 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             systematic_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_quota_margins_are_not_probabilities(self):
+        block = quota_sampling_sensitivity()[
+            "quota_sampling"]
+        self.assertAlmostEqual(
+            block["assumed_design"]["true_percent"],
+            5.6, places=6)
+        fills = block["margin_only_fills_percent"]
+        self.assertAlmostEqual(
+            fills["equal_cells_25_each"], 11.0, places=6)
+        self.assertAlmostEqual(
+            fills["diagonal_only"], 2.0, places=6)
+        self.assertAlmostEqual(
+            fills["off_diagonal_only"], 20.0, places=6)
+        self.assertAlmostEqual(
+            fills["raking_equal_cells_to_margins"],
+            11.0, places=6)
+        stratified = block[
+            "stratified_random_within_cells"]
+        self.assertAlmostEqual(
+            stratified[
+                "standard_error_percentage_points"],
+            2.184, places=3)
+        self.assertAlmostEqual(
+            stratified[
+                "bias_in_stratified_standard_errors"],
+            2.473, places=3)
+        self.assertAlmostEqual(
+            block["within_cell_convenience_percent"][
+                "rate_factor_0.5"], 2.8, places=6)
+        availability = block[
+            "availability_selection_percent"]
+        self.assertAlmostEqual(
+            availability["relative_availability_0.25"],
+            2.703, places=3)
+        self.assertAlmostEqual(
+            availability["relative_availability_4"],
+            30.769, places=3)
+        shrink = block["bias_does_not_shrink_with_n"]
+        self.assertAlmostEqual(
+            shrink["observed_percent"], 2.174, places=3)
+        self.assertAlmostEqual(
+            shrink[
+                "truth_in_nominal_standard_errors_n_400"],
+            10.733, places=3)
+        easy = block["easy_part_fill_percent"]
+        self.assertAlmostEqual(
+            easy["fill_fraction_0.8"], 0.0, places=6)
+        self.assertAlmostEqual(
+            easy["fill_fraction_0.9"], 5.556, places=3)
+        self.assertAlmostEqual(
+            block["substitution_percent"][
+                "hard_quota_substituted_0.5"],
+            6.0, places=6)
+        bound = block["zero_inclusion_bound"]
+        self.assertEqual(bound["bound_percent"], [2.0, 22.0])
+        self.assertAlmostEqual(
+            block["inspector_discretion"][
+                "variance_ratio"], 7.111, places=3)
+        effective = block[
+            "effective_quota_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            quota_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

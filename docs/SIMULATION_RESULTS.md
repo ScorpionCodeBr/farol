@@ -11044,3 +11044,133 @@ com início fixo, reparo por inícios replicados
 ou bloco sorteado, tratamento de lista não
 divisível, sensibilidade do inspetor e controle
 efetivo, tudo declarado.
+
+
+## Quota sampling: margins are not probabilities / Amostragem por cotas: margens não são probabilidades
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed fill / Preenchimento assumido | Margins / Margens | Reading / Leitura | True rate / Taxa verdadeira |
+|---|---|---:|---:|
+| Equal cells 25/25/25/25 / Células iguais 25/25/25/25 | perfect / perfeitas | 11% | 5.6% / 5,6% |
+| Diagonal only / Só diagonais | perfect / perfeitas | 2% | 5.6% / 5,6% |
+| Off-diagonal only / Só fora da diagonal | perfect / perfeitas | 20% | 5.6% / 5,6% |
+| Interlocked joint, random within cell / Conjunta interligada, aleatória na célula | perfect / perfeitas | 5.6% / 5,6% (SE about 2.184 pp / EP cerca de 2,184 p.p.) | 5.6% / 5,6% |
+| Relative availability 0.2, any n / Disponibilidade relativa 0,2, qualquer n | n/a | about 2.174% / cerca de 2,174% | 10% |
+| Easy-part fill up to 80% of cell / Parte fácil até 80% da célula | perfect / perfeitas | 0% | 10% |
+| Inaccessible 20% / Inacessíveis 20% | perfect / perfeitas | 2.5% / 2,5% | 8% (bound 2-22% / limite 2-22%) |
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real lot, supplier, site, region or
+    delivery. Assumed two-by-two population with both
+    margins 50/50 but joint cells 40/10/10/40 percent
+    and assumed cell defect rates 2/20/20/2 percent:
+    the true rate is 5.6 percent. A quota that matches
+    only the two margins can fill the cells 25/25/25/25
+    -- both margins perfect -- and read 11 percent,
+    about double; the extreme margin-perfect fills read
+    2 percent (diagonal cells only) and 20 percent
+    (off-diagonal only), so perfect margins are
+    compatible with readings from 2 to 20 percent
+    around a 5.6 percent truth. Interlocking the quota
+    to the true joint cells repairs that term and no
+    other: random selection inside the cells
+    (stratified sampling, assumed n = 100 proportional)
+    reads 5.6 percent with standard error about 2.184
+    points, while the margin-only bias of 5.4 points is
+    about 2.473 such standard errors; but convenience
+    selection inside correct cells at an assumed half
+    or quarter of each cell rate reads 2.8 or 1.4
+    percent, and weighting or raking back to the
+    margins changes nothing when the margins already
+    match -- the 11 percent reading stays 11.
+    Availability selection is the same mechanism in one
+    number: with an assumed true rate of 10 percent,
+    defective units assumed relatively available at
+    ratio 0.1/0.25/0.5/ 2/4 against clean units read
+    about 1.099/ 2.703/5.263/18.182/30.769 percent from
+    the available pool. That bias does not shrink with
+    sample size: at relative availability 0.2 assumed
+    the reading is about 2.174 percent at assumed n =
+    100, 400 or 10,000 alike, while the nominal
+    binomial standard error at n = 400 is about 0.729
+    points, so the 10 percent truth sits about 10.733
+    nominal standard errors away and a nominal
+    confidence interval excludes it with near certainty
+    -- larger quota samples make the wrong number more
+    precise. Filling a quota from the easy part of a
+    cell is worse: assumed cell rate 10 percent
+    concentrated in a hard 20 percent of the cell at 50
+    percent, with the easy 80 percent clean, reads
+    exactly 0 percent for any quota up to 80 percent of
+    the cell, about 5.556 percent at a 90 percent fill
+    and the true 10 only at a complete census of the
+    cell. Substitution when a quota is hard to fill
+    moves the reading toward the easy group: assumed
+    groups 50/50 at 2 and 18 percent (true 10) read
+    8/6/2 percent when an assumed 25/50/100 percent of
+    the hard group's quota is substituted from the easy
+    group. Units with zero inclusion chance bound what
+    any quota can say: an assumed inaccessible 20
+    percent at 30 percent defective with the accessible
+    80 percent at 2.5 percent is a true 8 percent that
+    reads 2.5, and knowing only the inaccessible share
+    bounds the truth between 2 and 22 percent -- bound
+    width equals the inaccessible share, 5/10/20/40
+    points at assumed shares of 5/10/20/40 percent,
+    whatever the sample size. Who fills the quota is a
+    variance term no binomial formula carries: two
+    assumed inspector types reading 2 and 18 percent
+    (mean 10) give a between-inspector standard
+    deviation of 8 points against a nominal 3-point
+    binomial standard error at assumed n = 100, about
+    7.111 times the variance, when one inspector fills
+    the whole sample. Imperfect detection scales the
+    reading down together: inspector sensitivity of an
+    assumed 90/50 percent reads about 5.04/2.8 percent
+    against the true 5.6. Effective quota control
+    multiplies down: nominal 100 percent times assumed
+    interlocked-joint share of 80 percent times assumed
+    random-within-cell share of 70 percent times
+    assumed acted-on share of 75 percent reads 42
+    percent effective. No value states any real lot or
+    supplier.
+
+Reading: a quota sample's accuracy is set by the joint
+cells it never declared and by who chooses inside each
+cell, not by how perfectly its margins match; matching
+margins is compatible with readings far on both sides
+of the truth, the bias does not shrink as the sample
+grows, and units with zero inclusion chance bound the
+truth by their share alone. Consequences for the plan:
+quota variables and joint interlocking against margins
+only, within-cell selection and who chooses, relative
+availability, easy-part filling, substitution, zero-
+inclusion share and its bounds, filler discretion,
+weighting back to the margins, bias that does not
+shrink with n, nominal standard error against distance
+from the truth, inspector sensitivity and effective
+control, all declared.
+
+Leitura: a precisão de uma amostra por cotas é fixada
+pelas células conjuntas que ela nunca declarou e por
+quem escolhe dentro de cada célula, não por quão
+perfeitamente as margens batem; margens perfeitas são
+compatíveis com leituras longe dos dois lados da
+verdade, o viés não encolhe quando a amostra cresce, e
+unidades com probabilidade de inclusão zero limitam a
+verdade só pela sua parcela. Consequências para o
+plano: variáveis de cota e interligação conjunta contra
+só margens, seleção dentro da célula e quem escolhe,
+disponibilidade relativa, preenchimento pela parte
+fácil, substituição, parcela de inclusão zero e seus
+limites, discricionariedade de quem preenche,
+ponderação de volta às margens, viés que não encolhe
+com n, erro-padrão nominal contra distância da verdade,
+sensibilidade do inspetor e controle efetivo, tudo
+declarado.
