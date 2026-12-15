@@ -68,6 +68,10 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - National Cybersecurity Strategy: four axes, essential-services/critical-infrastructure actions, operational-technology and cyber-incident definitions, encouraged notification/sharing, National Plan detailing, 2020 strategy revoked (Decree 12,573/2025, arts. 1-2, 5-6, 8, 11-12): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2023-2026/2025/decreto/d12573.htm
 - National Information Security Policy within the federal public administration: availability/integrity/confidentiality/authenticity, data/assets/environment/personnel scope, safeguarding critical infrastructure, Institutional Security Cabinet coordination (Decree 12,572/2025, arts. 1-2, 4-5): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2023-2026/2025/decreto/d12572.htm
 
+- Access to information law: publicity as general rule and secrecy as exception, transparent management, active transparency, classification grounds and 25/15/5-year maximum terms with least-restrictive criterion, industrial secrecy preserved, non-profit recipients of public funds, personal information restricted up to 100 years (Law 12,527/2011, arts. 1-3, 6, 8, 22-24, 31 and 34): https://www.gov.br/gsi/pt-br/centrais-de-conteudo/apoio/publicacoes/legislacao/Lei_10683
+- Access-to-information regulation in the federal Executive: active transparency duty and classification grades, criteria and maximum terms (Decree 7,724/2012, arts. 1, 7 and 26-28): https://legis.senado.gov.br/norma/591247/publicacao/15771330
+- Federal open-data policy: open-data definition, free use of federal data and active-transparency information, per-body Open Data Plans coordinated through the National Open Data Infrastructure (Decree 8,777/2016, arts. 2, 4 and 5, as amended by Decree 9,903/2019): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2015-2018/2016/decreto/d8777.htm
+
 ## Risks: space weather, interference, EMP, dependence
 
 - Ionospheric scintillation and position errors during the May 2024 solar storm: https://par.nsf.gov/servlets/purl/10612854
