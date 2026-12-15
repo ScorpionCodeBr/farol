@@ -17427,6 +17427,152 @@ def ewma_cusum_sensitivity(
             for scope in assumed_scope_shares_percent},
     }}
 
+def acceptance_sampling_sensitivity(
+    assumed_plans: tuple[tuple[int, int], ...] = (
+        (20, 0), (50, 1), (100, 2), (200, 5), (500, 10)),
+    assumed_defect_percents: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0, 10.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Acceptance sampling: an accepted lot is not a
+    good lot, and the plan is its operating curve.
+
+    Exact binomial arithmetic on assumed premises,
+    not a claim about any real lot, station or
+    delivery. A single-sampling plan with assumed
+    sample n and acceptance number c accepts a lot
+    with assumed defect share p with probability
+    Pa = sum_{k<=c} C(n,k) p^k (1-p)^(n-k). Assumed
+    plans (n,c) of (20,0)/(50,1)/(100,2)/(200,5)/
+    (500,10) accept an assumed 1-percent-defective
+    lot about 81.791/91.056/92.063/98.398/98.676
+    percent of the time and an assumed 5-percent-
+    defective lot about 35.849/27.943/11.826/6.234/
+    0.046 percent, so producer risk at an assumed
+    1 percent and consumer risk at an assumed
+    5 percent are read off the same curve and
+    neither is zero. Bigger n steepens the curve
+    only when c/n falls with it: at an assumed
+    2 percent defective the same plans accept about
+    66.761/73.577/67.669/78.672/58.304 percent, so
+    the (200,5) plan is more lenient there than
+    (100,2) despite double the sample. Zero
+    acceptance is expensive proof: a c=0 plan needs
+    an assumed n of 299/149/59/29 for Pa to fall to
+    5 percent at assumed defect shares of
+    1/2/5/10 percent, so a clean small sample
+    absolves almost nothing. Rectifying inspection
+    caps outgoing quality only by inspecting the
+    rejected lots: with assumed lot size 1000 the
+    average total inspected for (100,2) reads about
+    171.4/893.6/998.2 units at assumed defect
+    shares of 1/5/10 percent, and the large-lot
+    average outgoing quality p*Pa peaks (AOQL) at
+    about 1.795/1.670/1.369/1.587/1.308 percent for
+    the five plans, again not monotone in n.
+    Imperfect inspection rewrites p: at assumed
+    5 percent defective, inspector sensitivity of
+    an assumed 100/90/80/50 percent raises (100,2)
+    acceptance from about 11.826 to 16.716/23.214/
+    54.219 percent, while assumed false-positive
+    rates of 0/0.5/1/2 percent on an assumed
+    1-percent-defective lot at assumed 90 percent
+    sensitivity cut acceptance to about 93.796/
+    83.574/70.671/44.761 percent, so the inspector
+    is part of the plan. Clustered defects break
+    the binomial premise: a mixture half clean and
+    half assumed 10-percent-defective (same assumed
+    5 percent mean) is accepted by (100,2) about
+    50.097 percent of the time against 11.826
+    percent homogeneous, and an assumed 90/10
+    mixture of 1/41 percent defective (same mean)
+    about 82.856 percent, so sampling must be
+    random across the lot or the curve is fiction.
+    Effective lot screening multiplies down:
+    nominal 100 percent times assumed sampled share
+    of 90 percent times assumed truly-random share
+    of 85 percent times assumed acted-on share of
+    80 percent reads 61.2 percent effective. No
+    value states any real lot or delivery.
+    """
+    import math as _math
+    for n, c in assumed_plans:
+        if n <= 0 or not 0 <= c <= n:
+            raise ValueError("plan needs 0 <= c <= n, n > 0")
+    for pct in assumed_defect_percents:
+        if not 0.0 <= pct <= 100.0:
+            raise ValueError("defect percent in [0, 100]")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _pa(n: int, c: int, p: float) -> float:
+        return sum(_math.comb(n, k) * p ** k
+                   * (1.0 - p) ** (n - k)
+                   for k in range(c + 1))
+
+    def _aoql(n: int, c: int) -> dict[str, float]:
+        best_p, best = 0.0, 0.0
+        for i in range(1, 3000):
+            p = i / 10000.0
+            value = p * _pa(n, c, p)
+            if value > best:
+                best, best_p = value, p
+        return {"aoql_percent": round(100.0 * best, 6),
+                "at_defect_percent": round(
+                    100.0 * best_p, 6)}
+
+    return {"acceptance_sampling": {
+        "acceptance_percent_by_plan": {
+            f"n_{n}_c_{c}": {
+                f"defect_percent_{pct:g}": round(
+                    100.0 * _pa(n, c, pct / 100.0), 6)
+                for pct in assumed_defect_percents}
+            for n, c in assumed_plans},
+        "zero_acceptance_n_for_pa_5_percent": {
+            f"defect_percent_{pct:g}": _math.ceil(
+                _math.log(0.05)
+                / _math.log(1.0 - pct / 100.0))
+            for pct in (1.0, 2.0, 5.0, 10.0)},
+        "rectifying_ati_lot_1000": {
+            f"n_{n}_c_{c}": {
+                f"defect_percent_{pct:g}": round(
+                    n + (1.0 - _pa(n, c, pct / 100.0))
+                    * (1000 - n), 6)
+                for pct in (1.0, 5.0, 10.0)}
+            for n, c in assumed_plans},
+        "aoql_large_lot": {
+            f"n_{n}_c_{c}": _aoql(n, c)
+            for n, c in assumed_plans},
+        "inspector_sensitivity_n_100_c_2_"
+        "defect_5_percent": {
+            f"sensitivity_{s:g}": round(
+                100.0 * _pa(100, 2, 0.05 * s), 6)
+            for s in (1.0, 0.9, 0.8, 0.5)},
+        "false_positive_n_100_c_2_defect_1_percent_"
+        "sensitivity_0.9": {
+            f"false_positive_percent_{f:g}": round(
+                100.0 * _pa(100, 2,
+                            0.01 * 0.9 + 0.99 * f / 100.0),
+                6)
+            for f in (0.0, 0.5, 1.0, 2.0)},
+        "clustered_defects_n_100_c_2_percent": {
+            "homogeneous_defect_5_percent": round(
+                100.0 * _pa(100, 2, 0.05), 6),
+            "half_clean_half_10_percent": round(
+                100.0 * 0.5 * (_pa(100, 2, 0.0)
+                               + _pa(100, 2, 0.10)), 6),
+            "mixture_90_at_1_10_at_41_percent": round(
+                100.0 * (0.9 * _pa(100, 2, 0.01)
+                         + 0.1 * _pa(100, 2, 0.41)), 6)},
+        "effective_lot_screening_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.90 * 0.85 * 0.80
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -17712,6 +17858,8 @@ def run_all() -> dict[str, object]:
             control_chart_sensitivity(),
         "ewma_cusum_sensitivity":
             ewma_cusum_sensitivity(),
+        "acceptance_sampling_sensitivity":
+            acceptance_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

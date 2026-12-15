@@ -9417,3 +9417,107 @@ autocorrelação, eco e reinício, k e h do CUSUM
 contra o menor deslocamento que precisa cruzar,
 partida adiantada no reinício e monitoramento
 efetivo, tudo declarado.
+
+## Acceptance sampling: an accepted lot is not a good lot / Amostragem de aceitação: lote aceito não é lote bom
+
+Exact binomial arithmetic on assumed premises,
+not a claim about any real lot or delivery.
+
+Aritmética binomial exata sobre premissas
+assumidas, sem afirmar nada sobre lote ou
+entrega real.
+
+| Assumed plan (n,c) / Plano assumido (n,c) | Accept at 1% defective / Aceita com 1% de defeitos | Accept at 2% / Aceita com 2% | Accept at 5% / Aceita com 5% | AOQL / AOQL |
+|---:|---:|---:|---:|---:|
+| (20,0) | 81.791% | 66.761% | 35.849% | 1.795% |
+| (50,1) | 91.056% | 73.577% | 27.943% | 1.670% |
+| (100,2) | 92.063% | 67.669% | 11.826% | 1.369% |
+| (200,5) | 98.398% | 78.672% | 6.234% | 1.587% |
+| (500,10) | 98.676% | 58.304% | 0.046% | 1.308% |
+
+Assumed plans (n,c) of
+(20,0)/(50,1)/(100,2)/(200,5)/(500,10) accept an assumed
+1-percent-defective lot about
+81.791/91.056/92.063/98.398/98.676 percent of the time
+and an assumed 5-percent-defective lot about
+35.849/27.943/11.826/6.234/0.046 percent; at an assumed
+2 percent defective they accept about
+66.761/73.577/67.669/78.672/58.304 percent, so (200,5)
+is more lenient there than (100,2) despite double the
+sample. A c=0 plan needs an assumed n of 299/149/59/29
+for acceptance probability to fall to 5 percent at
+assumed defect shares of 1/2/5/10 percent. With an
+assumed lot of 1000, rectifying average total inspected
+for (100,2) reads about 171.4/893.6/998.2 units at
+assumed defect shares of 1/5/10 percent, and AOQL reads
+about 1.795/1.670/1.369/1.587/1.308 percent for the five
+plans. At an assumed 5 percent defective, inspector
+sensitivity of an assumed 100/90/80/50 percent raises
+(100,2) acceptance from about 11.826 to
+16.716/23.214/54.219 percent; assumed false-positive
+rates of 0/0.5/1/2 percent on an assumed 1-percent-
+defective lot at assumed 90 percent sensitivity cut
+acceptance to about 93.796/83.574/70.671/44.761 percent.
+A mixture half clean and half assumed 10-percent-
+defective (same assumed 5 percent mean) is accepted by
+(100,2) about 50.097 percent against 11.826 percent
+homogeneous, and an assumed 90/10 mixture of 1/41
+percent defective about 82.856 percent. Nominal 100
+percent times assumed sampled share of 90 percent times
+assumed truly-random share of 85 percent times assumed
+acted-on share of 80 percent reads 61.2 percent
+effective lot screening.
+
+Planos assumidos (n,c) de
+(20,0)/(50,1)/(100,2)/(200,5)/(500,10) aceitam lote
+assumido com 1% de defeitos cerca de
+81,791/91,056/92,063/98,398/98,676% das vezes e lote
+assumido com 5% de defeitos cerca de
+35,849/27,943/11,826/6,234/0,046%; com 2% assumidos de
+defeitos aceitam cerca de
+66,761/73,577/67,669/78,672/58,304%, logo (200,5) é mais
+leniente ali que (100,2) apesar do dobro da amostra.
+Plano c=0 precisa de n assumido de 299/149/59/29 para a
+probabilidade de aceitação cair a 5% com parcelas
+assumidas de defeito de 1/2/5/10%. Com lote assumido de
+1000, o total médio inspecionado retificador de (100,2)
+lê cerca de 171,4/893,6/998,2 unidades com parcelas
+assumidas de defeito de 1/5/10%, e o AOQL lê cerca de
+1,795/1,670/1,369/1,587/1,308% nos cinco planos. Com 5%
+assumidos de defeitos, sensibilidade do inspetor
+assumida de 100/90/80/50% eleva a aceitação de (100,2)
+de cerca de 11,826% para 16,716/23,214/54,219%; taxas
+assumidas de falso positivo de 0/0,5/1/2% em lote
+assumido com 1% de defeitos e sensibilidade assumida de
+90% cortam a aceitação para cerca de
+93,796/83,574/70,671/44,761%. Mistura metade limpa e
+metade com 10% assumidos de defeitos (mesma média
+assumida de 5%) é aceita por (100,2) cerca de 50,097%
+contra 11,826% homogêneo, e mistura assumida 90/10 de
+1/41% de defeitos cerca de 82,856%. Cem por cento
+nominais vezes parcela assumida amostrada de 90% vezes
+parcela assumida realmente aleatória de 85% vezes
+parcela assumida com ação de 80% lê 61,2% de triagem
+efetiva de lotes.
+
+Reading: the operating curve, not the accepted lot, is
+the plan; c/n decides leniency, zero acceptance is
+expensive proof, rectification pays in inspected units,
+the inspector rewrites the defect share and clustering
+breaks the binomial premise. Consequences for the plan:
+n and c with operating curve, producer and consumer risk
+points, zero-acceptance proof cost, rectifying total
+inspected and AOQL, inspector sensitivity and false
+positives, random sampling against clustering and
+effective screening, all declared.
+
+Leitura: a curva de operação, não o lote aceito, é o
+plano; c/n decide a leniência, aceitação zero é prova
+cara, retificação paga em unidades inspecionadas, o
+inspetor reescreve a parcela de defeito e o agrupamento
+quebra a premissa binomial. Consequências para o plano:
+n e c com curva de operação, pontos de risco do produtor
+e do consumidor, custo de prova de aceitação zero, total
+inspecionado retificador e AOQL, sensibilidade e falsos
+positivos do inspetor, amostragem aleatória contra
+agrupamento e triagem efetiva, tudo declarado.

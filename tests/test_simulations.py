@@ -157,6 +157,7 @@ from terrapnt_sim import (
     measurement_system_sensitivity,
     control_chart_sensitivity,
     ewma_cusum_sensitivity,
+    acceptance_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8191,6 +8192,71 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ewma_cusum_sensitivity(
                 assumed_autocorrelations=(1.0,))
+    def test_accepted_lot_is_not_a_good_lot(self):
+        block = acceptance_sampling_sensitivity()[
+            "acceptance_sampling"]
+        plans = block["acceptance_percent_by_plan"]
+        self.assertAlmostEqual(
+            plans["n_100_c_2"]["defect_percent_1"],
+            92.063, places=3)
+        self.assertAlmostEqual(
+            plans["n_100_c_2"]["defect_percent_5"],
+            11.826, places=3)
+        self.assertAlmostEqual(
+            plans["n_20_c_0"]["defect_percent_5"],
+            35.849, places=3)
+        self.assertAlmostEqual(
+            plans["n_500_c_10"]["defect_percent_5"],
+            0.046, places=3)
+        # bigger n with higher c/n is more lenient
+        self.assertGreater(
+            plans["n_200_c_5"]["defect_percent_2"],
+            plans["n_100_c_2"]["defect_percent_2"])
+        zero = block[
+            "zero_acceptance_n_for_pa_5_percent"]
+        self.assertEqual(zero["defect_percent_1"], 299)
+        self.assertEqual(zero["defect_percent_10"], 29)
+        ati = block["rectifying_ati_lot_1000"]
+        self.assertAlmostEqual(
+            ati["n_100_c_2"]["defect_percent_5"],
+            893.563, places=3)
+        aoql = block["aoql_large_lot"]
+        self.assertAlmostEqual(
+            aoql["n_100_c_2"]["aoql_percent"],
+            1.369, places=3)
+        self.assertGreater(
+            aoql["n_200_c_5"]["aoql_percent"],
+            aoql["n_100_c_2"]["aoql_percent"])
+        sens = block[
+            "inspector_sensitivity_n_100_c_2_"
+            "defect_5_percent"]
+        self.assertAlmostEqual(
+            sens["sensitivity_0.5"], 54.219, places=3)
+        fp = block[
+            "false_positive_n_100_c_2_"
+            "defect_1_percent_sensitivity_0.9"]
+        self.assertAlmostEqual(
+            fp["false_positive_percent_2"],
+            44.761, places=3)
+        clustered = block[
+            "clustered_defects_n_100_c_2_percent"]
+        self.assertAlmostEqual(
+            clustered["half_clean_half_10_percent"],
+            50.097, places=3)
+        self.assertAlmostEqual(
+            clustered[
+                "mixture_90_at_1_10_at_41_percent"],
+            82.856, places=3)
+        effective = block[
+            "effective_lot_screening_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 61.2, places=6)
+        with self.assertRaises(ValueError):
+            acceptance_sampling_sensitivity(
+                assumed_plans=((10, 11),))
+        with self.assertRaises(ValueError):
+            acceptance_sampling_sensitivity(
+                assumed_defect_percents=(101.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
         high = delayed_orders_scenario(productivity_loss_fraction=0.50)
