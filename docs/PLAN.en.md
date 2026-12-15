@@ -108,7 +108,7 @@ Low-frequency terrestrial systems are not theory:
 - the United Kingdom approved major PNT-resilience investment, including a national eLoran programme with six transmitter sites, initial capability planned before 2028 and full capability around 2030, plus a national timing centre;
 - the United States shut down Loran-C in 2010 and did not complete a national eLoran replacement, a gap debated for years.
 
-Brazil is not behind for lack of assets; it is behind for lack of integration, public decision, funding, and schedule to turn fragmented assets into national terrestrial PNT. The 90–110 kHz band has primary radionavigation allocation in Brazil's frequency plan, but no specific civil eLoran regulation was located: spectrum, technical conditions, and licensing must be resolved in Phase 0. While other countries buy operational insurance, Brazil is still discussing the design of the policy.
+Brazil is not behind for lack of assets; it is behind for lack of integration, public decision, funding, and schedule to turn fragmented assets into national terrestrial PNT. The 90–110 kHz band has primary radionavigation allocation in Brazil's current frequency plan (Anatel Resolution 789/2026, PDFF), but the destination recorded there is only the Private Limited Service on a secondary basis, with no specific instrument listed for the band: spectrum, technical conditions, and licensing must be resolved in Phase 0 (section 5). While other countries buy operational insurance, Brazil is still discussing the design of the policy.
 
 ## 3. Proposed architecture
 
@@ -568,6 +568,18 @@ Recommended model:
 2. **Contracted execution and PPP:** site construction and operation, mobile-network upgrades, receivers, and services, paid by measured performance.
 3. **Competition at the edge:** applications, accessories, receivers, and logistics services compete over open interfaces.
 4. **Transparency:** contracts, targets, failures, and pilot results published in accessible language.
+
+### Legal design of eLoran spectrum — decision material (Phase 0)
+
+Verified fact in the current PDFF (Anatel Resolution 789/2026): in 90–110 kHz Brazil allocates the band primarily to radionavigation (footnote 5.62: administrations operating radionavigation stations in the band are urged to coordinate technical and operating characteristics to avoid harmful interference) and secondarily to the fixed service (footnote 5.64 limits the emission classes of fixed-service stations between 90 and 160 kHz); the destination column records only "Private Limited", on a secondary basis, and the instruments column is empty for the band. Verified fact on the service's official page: the Private Limited Service is a restricted-interest telecommunications service, under the private regime, intended for the operator's own use or for determined groups of users selected by the provider. Consequence: the international/national allocation accommodates eLoran, but the current destination does not describe a civil service open to the population; treating the pilot as if it already had a collective-interest framing would be a legal error, and operating on a secondary basis does not carry the protection of a primary service.
+
+Options to decide in Phase 0, with this plan's recommendation (a proposal, not an adopted decision):
+
+- **Route A — closed pilot under the Private Limited Service:** a determined group of test users (fleets, fixed stations, field teams), with no promise of an open public service. Advantage: it uses the existing destination. Limits: secondary status, restricted interest incompatible with universal civil coverage, and a doubt to confirm formally whether a radionavigation application open to third-party receivers fits the service's applications.
+- **Route B — dedicated PDFF destination with specific technical conditions (recommended for the national service):** change the band's destination to accommodate collective-interest civil radionavigation on a primary basis, with an act of technical and operating requirements (emission mask, power, national coordination and coordination with neighbouring countries under footnote 5.62, interference protection, station licensing, and applicable public prices). Advantage: a framing coherent with public infrastructure. Cost: a regulatory process with public consultation and its own timeline, which must start in Phase 0, in parallel with the pilot, not after it.
+- **Route C — operation by a public body:** formally verify, in a consultation with the regulator, whether direct operation by a public body changes the service classification or waives any grant; this plan presumes no waiver without a written answer.
+
+Phase 0 legal deliverables: a formal consultation with the regulator covering the three routes with closed questions; a survey of current occupants of the band and of adjacent bands (70–90 and 110–130 kHz, where pulsed radionavigation systems have their own conditions); a draft of technical conditions; a map of fees and public prices per transmitting station and per receiver where applicable, with no presumed values; and an opinion on civil liability for position/time error under each route. No pilot transmission should start before radio-frequency use authorisation and station licensing under the chosen route.
 
 ## 6. Implementation phases
 

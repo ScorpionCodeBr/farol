@@ -12,6 +12,8 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - Terrestrial air-navigation resilience and DME/DME deployment: https://www.decea.mil.br/?i=midia-e-informacao&p=pg_noticia&materia=nova-capacidade-de-navegacao-aerea-fortalece-a-resiliencia-do-espaco-aereo-brasileiro
 - Emergency location service in operation: https://www.gov.br/anatel/pt-br/assuntos/noticias/novo-servico-de-localizacao-de-emergencia-esta-em-operacao-no-brasil
 - Brazilian frequency allocation plan, Resolution 789/2026: https://informacoes.anatel.gov.br/legislacao/resolucoes/2026/2157-resolucao-789
+- Private Limited Service (restricted-interest service; official description, updated 2026-12-03): https://www.gov.br/anatel/pt-br/regulado/outorga/servico-limitado-privado
+- ITU-R Recommendation M.589-3, technical characteristics and interference protection for radionavigation services in 70–130 kHz, including coordination in 90–110 kHz: https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.589-3-200108-I%21%21PDF-E.pdf
 - National time and frequency standards: https://www.gov.br/observatorio/pt-br/assuntos/areas-de-atuacao/tempo-e-frequencia/padroes-nacionais-de-tf
 - Continuous geodetic monitoring network: https://www.ibge.gov.br/geociencias/informacoes-sobre-posicionamento-geodesico/rede-geodesica/16258-rede-brasileira-de-monitoramento-continuo-dos-sist
 - Public-private partnership law: https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2004/lei/l11079.htm

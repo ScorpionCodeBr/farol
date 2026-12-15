@@ -108,7 +108,7 @@ Sistemas terrestres de baixa frequência não são teoria:
 - o Reino Unido aprovou investimento bilionário em resiliência de PNT, incluindo programa nacional de eLoran com seis sítios transmissores, capacidade inicial prevista para antes de 2028 e capacidade plena por volta de 2030, além de centro nacional de tempo;
 - os Estados Unidos desligaram seu Loran-C em 2010 e não completaram uma substituição eLoran nacional, lacuna debatida há anos.
 
-O Brasil não está atrasado por falta de ativos; está atrasado por falta de integração, decisão pública, financiamento e cronograma para transformar ativos fragmentados em PNT terrestre nacional. A faixa de 90–110 kHz possui atribuição primária à radionavegação no plano brasileiro de frequências, mas não foi localizada regulamentação específica de eLoran civil: espectro, condições técnicas e licenciamento precisam ser resolvidos na Fase 0. Enquanto outros países compram seguro operacional, o Brasil ainda discute o desenho da apólice.
+O Brasil não está atrasado por falta de ativos; está atrasado por falta de integração, decisão pública, financiamento e cronograma para transformar ativos fragmentados em PNT terrestre nacional. A faixa de 90–110 kHz possui atribuição primária à radionavegação no plano brasileiro de frequências vigente (Resolução Anatel nº 789/2026, PDFF), mas a destinação nela registrada é apenas o Serviço Limitado Privado em caráter secundário, sem instrumento específico listado para a faixa: espectro, condições técnicas e licenciamento precisam ser resolvidos na Fase 0 (seção 5). Enquanto outros países compram seguro operacional, o Brasil ainda discute o desenho da apólice.
 
 ## 3. Arquitetura proposta
 
@@ -568,6 +568,18 @@ Modelo recomendado:
 2. **Execução contratada e PPP:** construção e operação de sítios, atualização de redes móveis, receptores e serviços, com pagamento por desempenho medido.
 3. **Competição na borda:** aplicativos, acessórios, receptores e serviços logísticos competem sobre interfaces abertas.
 4. **Transparência:** contratos, metas, falhas e resultados de pilotos publicados em linguagem acessível.
+
+### Desenho jurídico do espectro eLoran — material de decisão (Fase 0)
+
+Fato verificado no PDFF vigente (Resolução Anatel nº 789/2026): em 90–110 kHz o Brasil atribui a faixa primariamente à radionavegação (nota 5.62: administrações que operam estações de radionavegação na faixa são instadas a coordenar características técnicas e operacionais para evitar interferência prejudicial) e secundariamente ao serviço fixo (nota 5.64 limita as classes de emissão das estações do serviço fixo entre 90 e 160 kHz); a coluna de destinação registra somente "Limitado Privado", em caráter secundário, e a coluna de instrumentos está vazia para a faixa. Fato verificado na página oficial do serviço: o Serviço Limitado Privado é serviço de telecomunicações de interesse restrito, em regime privado, destinado ao uso do próprio executante ou a determinados grupos de usuários selecionados pela prestadora. Consequência: a atribuição internacional/nacional comporta eLoran, mas a destinação atual não descreve um serviço civil aberto à população; tratar o piloto como se já tivesse enquadramento coletivo seria erro jurídico, e operar em caráter secundário não dá a proteção de um serviço primário.
+
+Opções a decidir na Fase 0, com recomendação deste plano (proposta, não decisão adotada):
+
+- **Rota A — piloto fechado sob Serviço Limitado Privado:** grupo determinado de usuários de teste (frotas, estações fixas, equipes de campo), sem promessa de serviço público aberto. Vantagem: usa a destinação existente. Limites: caráter secundário, interesse restrito incompatível com cobertura civil universal, e dúvida a confirmar formalmente se uma aplicação de radionavegação aberta a receptores de terceiros cabe nas aplicações do serviço.
+- **Rota B — destinação própria no PDFF com condições técnicas específicas (recomendada para o serviço nacional):** alterar a destinação da faixa para comportar radionavegação civil de interesse coletivo em caráter primário, com ato de requisitos técnicos e operacionais (máscara de emissão, potência, coordenação nacional e com países vizinhos conforme a nota 5.62, proteção contra interferência, licenciamento de estações e preços públicos aplicáveis). Vantagem: enquadramento coerente com infraestrutura pública. Custo: processo regulatório com consulta pública e prazo próprio, que deve começar na Fase 0, em paralelo ao piloto, e não depois dele.
+- **Rota C — operação por ente público:** verificar formalmente, em consulta ao regulador, se a operação direta por órgão público altera a classificação do serviço ou dispensa alguma outorga; este plano não presume dispensa alguma sem resposta escrita.
+
+Entregáveis jurídicos da Fase 0: consulta formal ao regulador com as três rotas e perguntas fechadas; levantamento de ocupantes atuais da faixa e de faixas adjacentes (70–90 e 110–130 kHz, onde sistemas pulsados de radionavegação têm condições próprias); minuta de condições técnicas; mapa de taxas e preços públicos por estação transmissora e por receptor quando aplicável, sem valores presumidos; e parecer sobre responsabilidade civil por erro de posição/tempo em cada rota. Nenhuma transmissão piloto deve começar antes de autorização de uso de radiofrequência e licenciamento das estações na rota escolhida.
 
 ## 6. Fases de implantação
 
