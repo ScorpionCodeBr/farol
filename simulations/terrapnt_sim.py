@@ -18180,6 +18180,213 @@ def variables_sampling_sensitivity(
     }}
 
 
+def skip_lot_inspection_sensitivity(
+    assumed_defect_percents: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 3.0, 5.0, 10.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Skip-lot inspection: inspecting fewer
+    lots is not the same protection, and the
+    saving itself depends on quality staying
+    good.
+
+    Exact binomial plus exact Markov-chain
+    arithmetic on assumed premises, not a
+    claim about any real lot or delivery.
+    Assumed plan n=100 with acceptance number
+    2 on every inspected lot; assumed
+    qualification after 10 consecutive
+    accepted lots; in the skip phase an
+    assumed 1 lot in 4 is inspected at
+    random, skipped lots pass unexamined,
+    and any rejection returns to full
+    inspection and requalification. Rejected
+    lots are assumed rectified perfectly, so
+    outgoing quality is the defect share
+    times the share of lots passing
+    unrectified. In steady state at assumed
+    0.5/1/2/3/5/10 percent defective the
+    inspected share reads about
+    27.756/43.251/94.305/99.949/100/100
+    percent: the nominal 1-in-4 saving is
+    nearly delivered only at the best
+    assumed quality, because at an assumed
+    1 percent the plan itself rejects about
+    7.937 percent of inspected lots and each
+    rejection knocks the stream out of the
+    skip phase for a fresh run of 10. Lot
+    acceptance reads about 99.609/96.567/
+    69.510/42.007/11.826/0.194 percent and
+    outgoing quality about 0.498/0.966/
+    1.390/1.260/0.591/0.019 percent, barely
+    above full inspection in steady state,
+    because bad quality almost never stays
+    qualified: qualifying at all takes 10
+    straight acceptances, about 86.759
+    percent likely at an assumed 0.5 percent
+    defective, 43.736 at 1, 2.013 at 2 and
+    about 0.017 at 3. The exposure is the
+    transition, not the steady state. If
+    quality shifts while already in the skip
+    phase to an assumed 2/3/5 percent
+    defective, the mean wait for the
+    rejection that ends skipping is about
+    12.372/6.894/4.537 lots against about
+    3.093/1.723/1.134 under full inspection,
+    and the shift survives 10 lots uncaught
+    about 43.049/20.863/8.289 percent of the
+    time against about 2.013/0.017/0.000;
+    at an assumed 1-in-10 inspection rate a
+    shift to 5 percent survives 10 lots
+    about 39.730 percent of the time.
+    Clustering breaks the average: an
+    assumed stream averaging 1 percent
+    defective as 1 lot in 10 at 10 percent
+    and the rest clean passes a bad lot
+    about 0.194 percent of the time under
+    full inspection but about 75.049 percent
+    in the skip phase, where 3 lots in 4 are
+    never looked at, for outgoing quality
+    about 0.750 percent against about 0.002.
+    If which lots will be inspected is
+    predictable, a bad lot routed to a
+    skipped slot passes 100 percent of the
+    time, so selection must be random and
+    unannounced. Effective skip-lot control
+    multiplies down: nominal 100 percent
+    times assumed verified-history share of
+    80 percent times assumed random-
+    unannounced-selection share of 70
+    percent times assumed acted-on share of
+    75 percent reads 42 percent effective.
+    No value states any real lot or delivery.
+    """
+    import math as _math
+    for pct in assumed_defect_percents:
+        if not 0.0 < pct < 100.0:
+            raise ValueError("defect percent in (0, 100)")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _pa(p: float, n: int = 100, c: int = 2) -> float:
+        return sum(_math.comb(n, i) * p ** i
+                   * (1.0 - p) ** (n - i)
+                   for i in range(c + 1))
+
+    def _steady(p: float, qualify: int = 10,
+                fraction: float = 0.25) -> dict:
+        accept = _pa(p)
+        reject = 1.0 - accept
+        states = qualify + 1
+        trans = [[0.0] * states for _ in range(states)]
+        for streak in range(qualify):
+            trans[streak][0] += reject
+            nxt = (streak + 1 if streak + 1 < qualify
+                   else qualify)
+            trans[streak][nxt] += accept
+        trans[qualify][0] += fraction * reject
+        trans[qualify][qualify] += 1.0 - fraction * reject
+        rows = [[(1.0 if j == k else 0.0) - trans[k][j]
+                 for k in range(states)]
+                for j in range(states)]
+        rhs = [0.0] * states
+        rows[-1] = [1.0] * states
+        rhs[-1] = 1.0
+        for col in range(states):
+            pivot = max(range(col, states),
+                        key=lambda r: abs(rows[r][col]))
+            rows[col], rows[pivot] = rows[pivot], rows[col]
+            rhs[col], rhs[pivot] = rhs[pivot], rhs[col]
+            for r in range(states):
+                if r != col and rows[r][col]:
+                    factor = rows[r][col] / rows[col][col]
+                    for cc in range(col, states):
+                        rows[r][cc] -= factor * rows[col][cc]
+                    rhs[r] -= factor * rhs[col]
+        pi = [rhs[r] / rows[r][r] for r in range(states)]
+        inspected = sum(pi[:qualify]) + fraction * pi[qualify]
+        lot_acceptance = 1.0 - inspected * reject
+        return {
+            "plan_acceptance_percent": round(
+                100.0 * accept, 6),
+            "skip_phase_share_percent": round(
+                100.0 * pi[qualify], 6),
+            "inspected_share_percent": round(
+                100.0 * inspected, 6),
+            "lot_acceptance_percent": round(
+                100.0 * lot_acceptance, 6),
+            "outgoing_defect_percent": round(
+                100.0 * p * lot_acceptance, 6),
+            "full_inspection_outgoing_defect_percent":
+                round(100.0 * p * accept, 6),
+            "qualification_run_percent": round(
+                100.0 * accept ** qualify, 6)}
+
+    def _shift(p: float, fraction: float) -> dict:
+        per_lot = fraction * (1.0 - _pa(p))
+        return {
+            "mean_lots_to_rejection": round(
+                1.0 / per_lot, 6),
+            "expected_lots_passed_before_rejection": round(
+                (1.0 - per_lot) / per_lot, 6),
+            "percent_surviving_10_lots": round(
+                100.0 * (1.0 - per_lot) ** 10, 6),
+            "percent_surviving_20_lots": round(
+                100.0 * (1.0 - per_lot) ** 20, 6)}
+
+    bad_lot_acceptance = _pa(0.10)
+    return {"skip_lot_inspection": {
+        "assumed_rule": {
+            "plan_n": 100,
+            "acceptance_number": 2,
+            "qualification_consecutive_acceptances": 10,
+            "skip_phase_inspected_fraction": 0.25},
+        "steady_state_by_defect": {
+            f"defect_percent_{pct:g}": _steady(pct / 100.0)
+            for pct in assumed_defect_percents},
+        "inspected_fraction_variants": {
+            f"fraction_{fraction:g}": {
+                f"defect_percent_{pct:g}": _steady(
+                    pct / 100.0, fraction=fraction)
+                for pct in (1.0, 2.0, 5.0)}
+            for fraction in (0.5, 0.25, 0.1)},
+        "qualification_length_variants": {
+            f"qualify_{qualify}": {
+                f"defect_percent_{pct:g}": _steady(
+                    pct / 100.0, qualify=qualify)
+                for pct in (1.0, 5.0)}
+            for qualify in (5, 10, 20)},
+        "shift_from_skip_phase": {
+            f"defect_percent_{pct:g}": {
+                f"fraction_{fraction:g}": _shift(
+                    pct / 100.0, fraction)
+                for fraction in (1.0, 0.25, 0.1)}
+            for pct in (2.0, 3.0, 5.0, 10.0)},
+        "clustered_stream": {
+            "assumed_bad_lot_share_percent": 10.0,
+            "assumed_bad_lot_defect_percent": 10.0,
+            "assumed_mean_defect_percent": 1.0,
+            "bad_lot_pass_percent_full_inspection": round(
+                100.0 * bad_lot_acceptance, 6),
+            "bad_lot_pass_percent_skip_phase": round(
+                100.0 * (0.75 + 0.25 * bad_lot_acceptance), 6),
+            "outgoing_defect_percent_full_inspection": round(
+                10.0 * 0.1 * bad_lot_acceptance, 6),
+            "outgoing_defect_percent_skip_phase": round(
+                10.0 * 0.1 * (0.75
+                              + 0.25 * bad_lot_acceptance), 6),
+            "bad_lot_pass_percent_predictable_selection":
+                100.0},
+        "effective_skip_lot_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -18472,6 +18679,8 @@ def run_all() -> dict[str, object]:
             sequential_sampling_sensitivity(),
         "variables_sampling_sensitivity":
             variables_sampling_sensitivity(),
+        "skip_lot_inspection_sensitivity":
+            skip_lot_inspection_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

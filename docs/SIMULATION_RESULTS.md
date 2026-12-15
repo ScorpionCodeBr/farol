@@ -9869,3 +9869,126 @@ sigma conhecido contra estimado com o comparador por
 atributos, aceitação sob má especificação, inflação por
 erro de medição e triagem efetiva por variáveis, tudo
 declarado.
+
+## Skip-lot inspection: inspecting fewer lots is not the same protection / Inspeção skip-lot: inspecionar menos lotes não é a mesma proteção
+
+Exact binomial plus exact Markov-chain arithmetic on
+assumed premises, not a claim about any real lot or
+delivery.
+
+Aritmética binomial exata mais cadeia de Markov exata
+sobre premissas assumidas, sem afirmar nada sobre lote
+ou entrega real.
+
+| Assumed defective / Defeitos assumidos | Inspected share / Parcela inspecionada | Lot acceptance / Aceitação de lotes | Outgoing defect / Defeito de saída |
+|---:|---:|---:|---:|
+| 0.5% | 27.756% | 99.609% | 0.498% |
+| 1% | 43.251% | 96.567% | 0.966% |
+| 2% | 94.305% | 69.510% | 1.390% |
+| 3% | 99.949% | 42.007% | 1.260% |
+| 5% | 100.000% | 11.826% | 0.591% |
+| 10% | 100.000% | 0.194% | 0.019% |
+
+Assumed plan n=100 with acceptance number 2 on every
+inspected lot, assumed qualification after 10
+consecutive acceptances, in the skip phase an assumed 1
+lot in 4 inspected at random, skipped lots pass
+unexamined, any rejection returns to full inspection and
+requalification, and rejected lots are assumed rectified
+perfectly. In steady state the inspected share reads
+about 27.756/43.251/94.305/99.949/100/100 percent at
+assumed 0.5/1/2/3/5/10 percent defective: the nominal
+1-in-4 saving is nearly delivered only at the best
+assumed quality, because at an assumed 1 percent the
+plan itself rejects about 7.937 percent of inspected
+lots and each rejection knocks the stream out of the
+skip phase for a fresh run of 10. Outgoing quality,
+barely above full inspection in steady state, reads
+about 0.498/0.966/1.390/1.260/0.591/0.019 percent,
+because bad quality almost never stays qualified:
+qualifying takes 10 straight acceptances, about 86.759
+percent likely at an assumed 0.5 percent defective,
+43.736 at 1, 2.013 at 2 and about 0.017 at 3. The
+exposure is the transition: if quality shifts while
+already in the skip phase to an assumed 2/3/5 percent
+defective, the mean wait for the rejection that ends
+skipping is about 12.372/6.894/4.537 lots against about
+3.093/1.723/1.134 under full inspection, and the shift
+survives 10 lots uncaught about 43.049/20.863/8.289
+percent of the time against about 2.013/0.017/0.000; at
+an assumed 1-in-10 rate a shift to 5 percent survives 10
+lots about 39.730 percent of the time. Clustering breaks
+the average: an assumed stream averaging 1 percent
+defective as 1 lot in 10 at 10 percent and the rest
+clean passes a bad lot about 0.194 percent of the time
+under full inspection but about 75.049 percent in the
+skip phase, for outgoing quality about 0.750 percent
+against about 0.002. Predictable selection is no
+selection: a bad lot routed to a skipped slot passes 100
+percent of the time. Nominal 100 percent times assumed
+verified-history share of 80 percent times assumed
+random-unannounced-selection share of 70 percent times
+assumed acted-on share of 75 percent reads 42 percent
+effective skip-lot control.
+
+Plano assumido n=100 com número de aceitação 2 em cada
+lote inspecionado, qualificação assumida após 10
+aceitações consecutivas, na fase de pulo 1 lote assumido
+em 4 inspecionado ao acaso, lotes pulados passam sem
+exame, qualquer rejeição volta à inspeção total e à
+requalificação, e lotes rejeitados assumidos retificados
+perfeitamente. Em regime, a parcela inspecionada lê
+cerca de 27,756/43,251/94,305/99,949/100/100% com
+0,5/1/2/3/5/10% assumidos de defeitos: a economia
+nominal de 1 em 4 quase só é entregue na melhor
+qualidade assumida, porque com 1% assumido o próprio
+plano rejeita cerca de 7,937% dos lotes inspecionados e
+cada rejeição tira o fluxo da fase de pulo por uma nova
+sequência de 10. A qualidade de saída, pouco acima da
+inspeção total em regime, lê cerca de
+0,498/0,966/1,390/1,260/0,591/0,019%, porque qualidade
+ruim quase nunca permanece qualificada: qualificar exige
+10 aceitações seguidas, cerca de 86,759% prováveis com
+0,5% assumido de defeitos, 43,736% com 1%, 2,013% com 2%
+e cerca de 0,017% com 3%. A exposição é a transição: se
+a qualidade muda já na fase de pulo para 2/3/5%
+assumidos de defeitos, a espera média pela rejeição que
+encerra o pulo é cerca de 12,372/6,894/4,537 lotes
+contra cerca de 3,093/1,723/1,134 sob inspeção total, e
+a mudança sobrevive 10 lotes sem ser pega cerca de
+43,049/20,863/8,289% das vezes contra cerca de
+2,013/0,017/0,000%; com taxa assumida de 1 em 10,
+mudança para 5% sobrevive 10 lotes cerca de 39,730% das
+vezes. Agrupamento quebra a média: fluxo assumido com
+média de 1% de defeitos como 1 lote em 10 com 10% e o
+resto limpo passa um lote ruim cerca de 0,194% das vezes
+sob inspeção total, mas cerca de 75,049% na fase de
+pulo, com qualidade de saída cerca de 0,750% contra
+cerca de 0,002%. Seleção previsível não é seleção: lote
+ruim direcionado a um espaço pulado passa 100% das
+vezes. Cem por cento nominais vezes parcela assumida de
+histórico verificado de 80% vezes parcela assumida de
+seleção aleatória não anunciada de 70% vezes parcela
+assumida com ação de 75% lê 42% de controle skip-lot
+efetivo.
+
+Reading: skip-lot buys inspection saving only while
+quality stays good enough to remain qualified; steady-
+state outgoing quality barely moves, but a shift while
+qualified, clustered bad lots and predictable selection
+pass almost unexamined. Consequences for the plan:
+qualification rule and inspected fraction, steady-state
+inspected share against quality, shift exposure while
+qualified, between-lot clustering, random unannounced
+selection and effective skip-lot control, all declared.
+
+Leitura: skip-lot compra economia de inspeção só
+enquanto a qualidade permanece boa o bastante para
+continuar qualificada; a qualidade de saída em regime
+quase não se move, mas mudança já qualificado, lotes
+ruins agrupados e seleção previsível passam quase sem
+exame. Consequências para o plano: regra de qualificação
+e fração inspecionada, parcela inspecionada em regime
+contra qualidade, exposição à mudança já qualificado,
+agrupamento entre lotes, seleção aleatória não anunciada
+e controle skip-lot efetivo, tudo declarado.

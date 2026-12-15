@@ -161,6 +161,7 @@ from terrapnt_sim import (
     double_sampling_sensitivity,
     sequential_sampling_sensitivity,
     variables_sampling_sensitivity,
+    skip_lot_inspection_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8402,6 +8403,52 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 47.25, places=6)
         with self.assertRaises(ValueError):
             variables_sampling_sensitivity(
+                assumed_defect_percents=(101.0,))
+    def test_skip_lot_saving_depends_on_quality(self):
+        block = skip_lot_inspection_sensitivity()[
+            "skip_lot_inspection"]
+        steady = block["steady_state_by_defect"]
+        self.assertAlmostEqual(
+            steady["defect_percent_0.5"][
+                "inspected_share_percent"], 27.756, places=3)
+        self.assertAlmostEqual(
+            steady["defect_percent_1"][
+                "inspected_share_percent"], 43.251, places=3)
+        self.assertAlmostEqual(
+            steady["defect_percent_1"][
+                "qualification_run_percent"], 43.736, places=3)
+        self.assertAlmostEqual(
+            steady["defect_percent_2"][
+                "outgoing_defect_percent"], 1.390, places=3)
+        self.assertAlmostEqual(
+            steady["defect_percent_5"][
+                "lot_acceptance_percent"], 11.826, places=3)
+        shift = block["shift_from_skip_phase"][
+            "defect_percent_2"]
+        self.assertAlmostEqual(
+            shift["fraction_0.25"][
+                "mean_lots_to_rejection"], 12.372, places=3)
+        self.assertAlmostEqual(
+            shift["fraction_1"][
+                "percent_surviving_10_lots"], 2.013, places=3)
+        self.assertAlmostEqual(
+            block["shift_from_skip_phase"][
+                "defect_percent_5"]["fraction_0.1"][
+                "percent_surviving_10_lots"], 39.730, places=3)
+        clustered = block["clustered_stream"]
+        self.assertAlmostEqual(
+            clustered["bad_lot_pass_percent_skip_phase"],
+            75.049, places=3)
+        self.assertAlmostEqual(
+            clustered[
+                "outgoing_defect_percent_full_inspection"],
+            0.002, places=3)
+        effective = block[
+            "effective_skip_lot_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            skip_lot_inspection_sensitivity(
                 assumed_defect_percents=(101.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
