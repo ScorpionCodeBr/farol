@@ -13190,3 +13190,122 @@ real.
 Reading: conditional Monte Carlo integrates one assumed variable out exactly and cuts variance to one third in the assumed normal example, but the saving is rented from the exact form: keeping 90 percent of the variance saves only about 1.111 times the samples, an evaluation costing three plain draws spends the whole saving, inner simulation at m 10 is four times worse than plain at equal budget, and a constant bias of 0.01 leaves nominal 95 percent coverage of about 6.628 percent at 10000 draws. Consequences for the plan: conditional-form evidence, kept variance share, evaluation cost, inner-simulation budget, bias and slope error, inspector sensitivity and effective control, all declared.
 
 Leitura: o Monte Carlo condicional integra uma variável assumida exatamente e corta a variância a um terço no exemplo normal assumido, mas a economia é alugada da forma exata: manter 90% da variância economiza só cerca de 1,111 vezes as amostras, uma avaliação custando três sorteios simples gasta toda a economia, simulação interna com m 10 é quatro vezes pior que a simples em orçamento igual, e viés constante de 0,01 deixa cobertura nominal de 95% de cerca de 6,628% com 10000 sorteios. Consequências para o plano: evidência da forma condicional, parcela de variância mantida, custo de avaliação, orçamento de simulação interna, viés e erro de inclinação, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+
+## Subset simulation: the intermediate levels are the assumption / Simulação de subconjuntos: os níveis intermediários são a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| p 0.000001, 6 levels q 0.1, 10000 a level / p 0,000001, 6 níveis q 0,1, 10000 por nível | relative SE about 7.348469 percent from 60000 draws / EP relativo cerca de 7,348469% de 60000 sorteios | rare events are now cheap / eventos raros ficaram baratos |
+| Plain Monte Carlo, 10000 draws / Monte Carlo simples, 10000 sorteios | zero about 99.004983 percent, relative SE about 999.9995 percent / zero cerca de 99,004983%, EP relativo cerca de 999,9995% | zero hits means p is zero / zero acertos significa p zero |
+| Level share q 0.01 / Parcela do nível q 0,01 | 3 levels, relative SE about 17.233688 percent, 100 seeds a level / 3 níveis, EP relativo cerca de 17,233688%, 100 sementes por nível | fewer levels always wins / menos níveis sempre vence |
+| Within-level design effect 25 / Efeito de desenho no nível 25 | relative SE about 36.742346 percent / EP relativo cerca de 36,742346% | conditional draws are independent / sorteios condicionais são independentes |
+| True conditional share 0.09 treated as 0.1 / Parcela condicional verdadeira 0,09 tratada como 0,1 | product factor about 0.531441, bias about -46.8559 percent / fator de produto cerca de 0,531441, viés cerca de -46,8559% | 10 percent a level is small / 10% por nível é pouco |
+| Missed mode, share 0.5 reached / Modo perdido, parcela 0,5 alcançada | bias -50 percent, nominal 95 percent covers about 0.000064 percent / viés -50%, nominal de 95% cobre cerca de 0,000064% | small SE means right region / EP pequeno significa região certa |
+
+    Subset simulation: the intermediate levels
+    are the assumption.
+    
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. An assumed rare-event
+    probability is p = 0.000001. Plain Monte
+    Carlo with an assumed 10000 draws expects
+    0.01 hits, reads exactly zero about
+    99.004983 percent of the time, and carries
+    relative standard error about 999.9995
+    percent; an assumed 10 percent relative
+    standard error wants 99999900 plain draws.
+    Subset simulation splits the event into an
+    assumed 6 nested levels each keeping an
+    assumed conditional share q = 0.1, so the
+    product is exactly the assumed p, and with
+    an assumed 10000 independent draws a level
+    the relative variance adds to
+    6 x 0.9 / 1000 = 0.0054, relative standard
+    error about 7.348469 percent from 60000
+    total draws -- the plain estimator wants
+    185185000 draws for the same relative
+    variance, a sample saving of about
+    3086.416667 times. That saving is rented
+    from the levels. The level share trades
+    levels against per-level noise: assumed q
+    of 0.5/0.2/0.1/0.05/0.01 needs about
+    19.931569/8.584059/6/4.61173/3 levels to
+    reach the assumed p and, at the same
+    assumed 10000 independent draws a level,
+    reads relative standard error about
+    4.464479/5.859713/7.348469/9.36071/
+    17.233688 percent from about
+    199315.686/85840.593/60000/46117.307/30000
+    total draws, so smaller q buys fewer draws
+    with noisier levels and only 100/1000
+    assumed seeds a level at q 0.01/0.1.
+    Conditional draws are not independent:
+    they are grown from the assumed 1000 seeds
+    that pass each level, chains of assumed
+    length 10 to refill 10000, and an assumed
+    within-level design effect of 1/2/5/10/25
+    lifts the relative standard error to about
+    7.348469/10.392305/16.431677/23.2379/
+    36.742346 percent; correlation between
+    level estimates does the same, assumed
+    level correlation 0/0.1/0.3/0.5/1 reading
+    about 7.348469/9/11.619/13.7477/18
+    percent, so the independent-level formula
+    is a floor, not the delivered error.
+    Fixed thresholds carry product bias: if
+    thresholds set from a pilot are treated as
+    keeping exactly q = 0.1 while the true
+    conditional share at every level is an
+    assumed 0.09/0.11/0.08/0.12, the product
+    reads about 0.531441/1.771561/0.262144/
+    2.985984 times the true p, bias about
+    -46.8559/77.1561/-73.7856/198.5984
+    percent -- a 10 percent error a level
+    compounds over 6 levels, which is why the
+    realised fraction at each level is
+    estimated, never assumed. A missed mode
+    is worse: if the levels only ever reach a
+    failure mode carrying an assumed share
+    0.99/0.9/0.5/0.1 of the true p, bias reads
+    -1/-10/-50/-90 percent while the reported
+    relative standard error stays about
+    7.348469 percent, and the nominal 95
+    percent interval covers only about
+    94.788028/72.502227/0.000064/0 percent, so
+    a precise subset estimate can be precisely
+    about the wrong failure region; nested
+    levels that are not monotone in the real
+    failure mechanism break the product the
+    same way. Rarity is also a premise: at an
+    assumed p of 0.5/0.1/0.001 plain Monte
+    Carlo with 10000 draws already reads
+    relative standard error 1/3/about 31.606961
+    percent, so subset machinery earns its
+    complexity only where plain sampling reads
+    near zero. Imperfect classification scales
+    the reading down together: inspector
+    sensitivity of an assumed 90/50 percent
+    recognises 45/25 of an assumed 50
+    defective units in scope. Effective subset
+    simulation control multiplies down: nominal
+    100 percent times assumed level-and-seed
+    evidence share of 80 percent times assumed
+    correlation-and-mode documented share of
+    70 percent times assumed acted-on share of
+    75 percent reads 42 percent effective. No
+    value states any real lot or supplier.
+    
+
+
+Reading: subset simulation splits an assumed p of 0.000001 into 6 assumed levels of conditional share 0.1 and reads relative standard error about 7.348469 percent from 60000 draws where plain Monte Carlo reads zero about 99.004983 percent of the time, but the saving is rented from the levels: design effect 25 lifts the error to about 36.742346 percent, treating a true conditional share of 0.09 as 0.1 biases the product by about -46.8559 percent, and reaching only half the failure probability leaves nominal 95 percent coverage of about 0.000064 percent. Consequences for the plan: level monotonicity and mode reach, conditional share and level count, seeds and chain length, design effect and level correlation, estimated realised fractions, rarity, inspector sensitivity and effective control, all declared.
+
+Leitura: a simulação de subconjuntos divide um p assumido de 0,000001 em 6 níveis assumidos de parcela condicional 0,1 e lê erro-padrão relativo de cerca de 7,348469% a partir de 60000 sorteios onde o Monte Carlo simples lê zero cerca de 99,004983% das vezes, mas a economia é alugada dos níveis: efeito de desenho 25 eleva o erro a cerca de 36,742346%, tratar parcela condicional verdadeira de 0,09 como 0,1 viesa o produto em cerca de -46,8559%, e alcançar só metade da probabilidade de falha deixa cobertura nominal de 95% de cerca de 0,000064%. Consequências para o plano: monotonicidade dos níveis e alcance de modos, parcela condicional e número de níveis, sementes e comprimento de cadeia, efeito de desenho e correlação entre níveis, frações realizadas estimadas, raridade, sensibilidade do inspetor e controle efetivo, tudo declarado.

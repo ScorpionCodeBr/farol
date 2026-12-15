@@ -186,6 +186,7 @@ from terrapnt_sim import (
     sequential_monte_carlo_sensitivity,
     multilevel_monte_carlo_sensitivity,
     conditional_monte_carlo_sensitivity,
+    subset_simulation_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9644,6 +9645,47 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             conditional_monte_carlo_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_subset_simulation_levels_are_assumption(self):
+        block = subset_simulation_sensitivity()[
+            "subset_simulation"]
+        self.assertAlmostEqual(
+            block["plain_monte_carlo"]
+            ["probability_zero_percent"],
+            99.004983, places=6)
+        self.assertAlmostEqual(
+            block["subset_ideal_independent_levels"]
+            ["relative_se_percent"], 7.348469, places=6)
+        self.assertAlmostEqual(
+            block["subset_ideal_independent_levels"]
+            ["sample_saving_factor"], 3086.416667, places=6)
+        self.assertAlmostEqual(
+            block["level_share_choice"]["q_0.01"]
+            ["relative_se_percent_approx"],
+            17.233688, places=6)
+        self.assertAlmostEqual(
+            block["within_level_design_effect"]["effect_25"],
+            36.742346, places=6)
+        self.assertAlmostEqual(
+            block["level_correlation_relative_se_percent"]
+            ["rho_1"], 18.0, places=6)
+        self.assertAlmostEqual(
+            block["fixed_threshold_error"]["true_q_0.09"]
+            ["bias_percent"], -46.8559, places=6)
+        self.assertAlmostEqual(
+            block["missed_mode"]["share_0.9"]
+            ["nominal_95_coverage_percent"],
+            72.502227, places=6)
+        self.assertLess(
+            block["missed_mode"]["share_0.5"]
+            ["nominal_95_coverage_percent"], 0.001)
+        self.assertAlmostEqual(
+            block["effective_subset_simulation"
+                  "_control_percent"]["scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            subset_simulation_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

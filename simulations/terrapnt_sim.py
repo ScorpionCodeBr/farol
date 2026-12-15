@@ -23364,6 +23364,221 @@ states any real lot or supplier.
         },
     }}
 
+def subset_simulation_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Subset simulation: the intermediate levels
+are the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. An assumed rare-event
+probability is p = 0.000001. Plain Monte
+Carlo with an assumed 10000 draws expects
+0.01 hits, reads exactly zero about
+99.004983 percent of the time, and carries
+relative standard error about 999.9995
+percent; an assumed 10 percent relative
+standard error wants 99999900 plain draws.
+Subset simulation splits the event into an
+assumed 6 nested levels each keeping an
+assumed conditional share q = 0.1, so the
+product is exactly the assumed p, and with
+an assumed 10000 independent draws a level
+the relative variance adds to
+6 x 0.9 / 1000 = 0.0054, relative standard
+error about 7.348469 percent from 60000
+total draws -- the plain estimator wants
+185185000 draws for the same relative
+variance, a sample saving of about
+3086.416667 times. That saving is rented
+from the levels. The level share trades
+levels against per-level noise: assumed q
+of 0.5/0.2/0.1/0.05/0.01 needs about
+19.931569/8.584059/6/4.61173/3 levels to
+reach the assumed p and, at the same
+assumed 10000 independent draws a level,
+reads relative standard error about
+4.464479/5.859713/7.348469/9.36071/
+17.233688 percent from about
+199315.686/85840.593/60000/46117.307/30000
+total draws, so smaller q buys fewer draws
+with noisier levels and only 100/1000
+assumed seeds a level at q 0.01/0.1.
+Conditional draws are not independent:
+they are grown from the assumed 1000 seeds
+that pass each level, chains of assumed
+length 10 to refill 10000, and an assumed
+within-level design effect of 1/2/5/10/25
+lifts the relative standard error to about
+7.348469/10.392305/16.431677/23.2379/
+36.742346 percent; correlation between
+level estimates does the same, assumed
+level correlation 0/0.1/0.3/0.5/1 reading
+about 7.348469/9/11.619/13.7477/18
+percent, so the independent-level formula
+is a floor, not the delivered error.
+Fixed thresholds carry product bias: if
+thresholds set from a pilot are treated as
+keeping exactly q = 0.1 while the true
+conditional share at every level is an
+assumed 0.09/0.11/0.08/0.12, the product
+reads about 0.531441/1.771561/0.262144/
+2.985984 times the true p, bias about
+-46.8559/77.1561/-73.7856/198.5984
+percent -- a 10 percent error a level
+compounds over 6 levels, which is why the
+realised fraction at each level is
+estimated, never assumed. A missed mode
+is worse: if the levels only ever reach a
+failure mode carrying an assumed share
+0.99/0.9/0.5/0.1 of the true p, bias reads
+-1/-10/-50/-90 percent while the reported
+relative standard error stays about
+7.348469 percent, and the nominal 95
+percent interval covers only about
+94.788028/72.502227/0.000064/0 percent, so
+a precise subset estimate can be precisely
+about the wrong failure region; nested
+levels that are not monotone in the real
+failure mechanism break the product the
+same way. Rarity is also a premise: at an
+assumed p of 0.5/0.1/0.001 plain Monte
+Carlo with 10000 draws already reads
+relative standard error 1/3/about 31.606961
+percent, so subset machinery earns its
+complexity only where plain sampling reads
+near zero. Imperfect classification scales
+the reading down together: inspector
+sensitivity of an assumed 90/50 percent
+recognises 45/25 of an assumed 50
+defective units in scope. Effective subset
+simulation control multiplies down: nominal
+100 percent times assumed level-and-seed
+evidence share of 80 percent times assumed
+correlation-and-mode documented share of
+70 percent times assumed acted-on share of
+75 percent reads 42 percent effective. No
+value states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, erf, log, sqrt
+
+    def phi(x: float) -> float:
+        return 0.5 * (1.0 + erf(x / sqrt(2.0)))
+
+    p = 0.000001
+    n_level = 10000
+    q = 0.1
+    levels = 6
+    rel_var = levels * (1.0 - q) / (n_level * q)
+    rel_se = sqrt(rel_var)
+    plain_same = (1.0 - p) / (p * rel_var)
+
+    choice_rows = {}
+    for qq in (0.5, 0.2, 0.1, 0.05, 0.01):
+        exact_levels = log(p) / log(qq)
+        choice_rows[f"q_{qq:g}"] = {
+            "levels_exact": round(exact_levels, 6),
+            "levels_ceil": ceil(exact_levels),
+            "total_draws_approx": round(
+                exact_levels * n_level, 6),
+            "relative_se_percent_approx": round(
+                sqrt(exact_levels * (1.0 - qq)
+                     / (n_level * qq)) * 100.0, 6),
+            "seeds_per_level": round(n_level * qq, 6),
+        }
+
+    threshold_rows = {}
+    for true_q in (0.09, 0.11, 0.08, 0.12):
+        factor = (true_q / q) ** levels
+        threshold_rows[f"true_q_{true_q:g}"] = {
+            "product_factor_vs_true_p": round(factor, 6),
+            "bias_percent": round((factor - 1.0) * 100.0, 6),
+        }
+
+    mode_rows = {}
+    for share in (0.99, 0.9, 0.5, 0.1):
+        coverage = (phi((1.0 + 1.96 * rel_se - share) / rel_se)
+                    - phi((1.0 - 1.96 * rel_se - share) / rel_se))
+        mode_rows[f"share_{share:g}"] = {
+            "bias_percent": round((share - 1.0) * 100.0, 6),
+            "nominal_95_coverage_percent": round(
+                coverage * 100.0, 6),
+        }
+
+    return {"subset_simulation": {
+        "assumed_design": {
+            "rare_event_probability": p,
+            "conditional_share_per_level": q,
+            "levels": levels,
+            "draws_per_level": n_level,
+        },
+        "plain_monte_carlo": {
+            "expected_hits_in_10000": round(n_level * p, 6),
+            "probability_zero_percent": round(
+                (1.0 - p) ** n_level * 100.0, 6),
+            "relative_se_percent": round(
+                sqrt((1.0 - p) / (n_level * p)) * 100.0, 6),
+            "draws_for_10_percent_relative_se": round(
+                (1.0 - p) / (p * 0.01), 6),
+            "relative_se_percent_by_p": {
+                f"p_{pp:g}": round(
+                    sqrt((1.0 - pp) / (n_level * pp)) * 100.0, 6)
+                for pp in (0.5, 0.1, 0.001)
+            },
+        },
+        "subset_ideal_independent_levels": {
+            "total_draws": levels * n_level,
+            "relative_variance": round(rel_var, 6),
+            "relative_se_percent": round(rel_se * 100.0, 6),
+            "plain_draws_same_relative_variance": round(
+                plain_same, 6),
+            "sample_saving_factor": round(
+                plain_same / (levels * n_level), 6),
+        },
+        "level_share_choice": choice_rows,
+        "within_level_design_effect": {
+            f"effect_{d:g}": round(
+                sqrt(rel_var * d) * 100.0, 6)
+            for d in (1.0, 2.0, 5.0, 10.0, 25.0)
+        },
+        "level_correlation_relative_se_percent": {
+            f"rho_{rho:g}": round(sqrt(
+                levels * (1.0 - q) / (n_level * q)
+                + levels * (levels - 1) * rho
+                * (1.0 - q) / (n_level * q)) * 100.0, 6)
+            for rho in (0.0, 0.1, 0.3, 0.5, 1.0)
+        },
+        "seed_scarcity": {
+            f"draws_per_level_{nn}": {
+                "seeds": round(nn * q, 6),
+                "chain_length_to_refill": round(1.0 / q, 6),
+                "ideal_relative_se_percent": round(
+                    sqrt(levels * (1.0 - q) / (nn * q))
+                    * 100.0, 6),
+            }
+            for nn in (100, 1000, 10000)
+        },
+        "fixed_threshold_error": threshold_rows,
+        "missed_mode": mode_rows,
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_subset_simulation"
+        "_control_percent": {
+            f"scope_{scope:g}": round(
+                scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -23707,6 +23922,8 @@ def run_all() -> dict[str, object]:
             multilevel_monte_carlo_sensitivity(),
         "conditional_monte_carlo_sensitivity":
             conditional_monte_carlo_sensitivity(),
+        "subset_simulation_sensitivity":
+            subset_simulation_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
