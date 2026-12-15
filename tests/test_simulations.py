@@ -159,6 +159,7 @@ from terrapnt_sim import (
     ewma_cusum_sensitivity,
     acceptance_sampling_sensitivity,
     double_sampling_sensitivity,
+    sequential_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8306,6 +8307,49 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 57.375, places=6)
         with self.assertRaises(ValueError):
             double_sampling_sensitivity(
+                assumed_defect_percents=(101.0,))
+    def test_sequential_sampling_nominal_is_not_delivered(self):
+        block = sequential_sampling_sensitivity()[
+            "sequential_sampling"]
+        bounds = block["boundaries"]
+        self.assertAlmostEqual(
+            bounds["upper_llr"], 2.944439, places=6)
+        self.assertEqual(
+            bounds["good_units_to_accept_alone"], 72)
+        rows = block["acceptance_percent_by_defect"]
+        self.assertAlmostEqual(
+            rows["defect_percent_1"][
+                "rejection_percent"], 2.886, places=3)
+        self.assertAlmostEqual(
+            rows["defect_percent_5"][
+                "acceptance_percent"], 4.990, places=3)
+        self.assertAlmostEqual(
+            rows["defect_percent_2"][
+                "average_sample_number"], 155.58, places=2)
+        self.assertAlmostEqual(
+            block["maximum_asn"]["asn"], 158.80, places=2)
+        fixed = block["smallest_fixed_plan"]
+        self.assertEqual(fixed["n"], 181)
+        self.assertEqual(fixed["acceptance_number"], 4)
+        trunc = block["truncation_undecided_percent"]
+        self.assertAlmostEqual(
+            trunc["cap_100"]["defect_percent_2"],
+            63.431, places=3)
+        self.assertAlmostEqual(
+            trunc["cap_200"]["defect_percent_2"],
+            22.846, places=3)
+        peek = block[
+            "naive_peeking_false_reject_percent"]
+        self.assertAlmostEqual(
+            peek["up_to_100"], 26.876, places=3)
+        self.assertAlmostEqual(
+            peek["up_to_200"], 31.110, places=3)
+        effective = block[
+            "effective_sequential_screening_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 54.0, places=6)
+        with self.assertRaises(ValueError):
+            sequential_sampling_sensitivity(
                 assumed_defect_percents=(101.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

@@ -9636,3 +9636,127 @@ antecipada e proibição de estimação, regra de
 sorteio da segunda amostra, proibição de
 reapresentação com identidade do lote e
 triagem efetiva em estágios, tudo declarado.
+
+## Sequential sampling: stopping when convinced is not a fixed sample / Amostragem sequencial: parar quando convence não é amostra fixa
+
+Exact dynamic-programming arithmetic on
+assumed premises, not a claim about any real
+lot or delivery.
+
+Aritmética exata por programação dinâmica
+sobre premissas assumidas, sem afirmar nada
+sobre lote ou entrega real.
+
+| Assumed defective / Defeitos assumidos | Sequential accepts / Sequencial aceita | ASN / Número médio |
+|---:|---:|---:|
+| 0.5% | 99.670% | 89.37 |
+| 1% | 97.114% | 112.55 |
+| 2% | 73.828% | 155.58 |
+| 3% | 35.727% | 145.13 |
+| 5% | 4.990% | 78.66 |
+| 10% | 0.058% | 29.57 |
+
+Assumed sequential probability ratio test
+between assumed 1-percent and assumed
+5-percent defective at nominal assumed
+producer and consumer risks of 5 percent each
+puts the log-likelihood boundaries near
++/-2.944; each defect adds about 1.609 and
+each good unit subtracts about 0.0412, so
+acceptance alone needs 72 good units with no
+defect while 2 defects inside the first 8
+units already reject. Delivered producer risk
+at an assumed 1 percent defective is about
+2.886 percent, not the nominal 5, because the
+coarse defect step overshoots the rejection
+boundary (expected stopped log-likelihood
+about 3.420 there and about 3.575 at an
+assumed 5 percent, against the 2.944 boundary,
+while acceptance overshoot is only about
+-2.969). Average sample number peaks near
+158.80 units at an assumed 2.30 percent
+defective, against the smallest assumed fixed
+plan meeting both nominal risks, n=181 with
+acceptance number 4 (delivered risks about
+3.633 and 4.916 percent). Truncation is a
+different test: stopped at an assumed 100
+units, about 49.373/63.431/27.875 percent of
+lots at assumed 1/2/5 percent defective are
+still undecided, and at an assumed 200 units
+about 6.983/22.846/5.242 percent. Peeking
+without sequential boundaries falsely rejects
+an assumed 1-percent-defective lot about
+26.876 percent of the time up to an assumed
+100 units and about 31.110 percent up to an
+assumed 200, against a nominal 5. Nominal 100
+percent times assumed sampled share of 90
+percent times assumed pre-registered-boundary
+share of 80 percent times assumed acted-on
+share of 75 percent reads 54 percent effective
+sequential screening.
+
+Teste sequencial assumido da razão de
+probabilidades entre 1% e 5% assumidos de
+defeitos, com riscos nominais assumidos de
+produtor e consumidor de 5% cada, põe as
+fronteiras de log-verossimilhança perto de
++/-2,944; cada defeito soma cerca de 1,609 e
+cada unidade boa subtrai cerca de 0,0412, logo
+aceitação sozinha exige 72 unidades boas sem
+defeito enquanto 2 defeitos nas primeiras 8
+unidades já rejeitam. O risco de produtor
+entregue com 1% assumido de defeitos é cerca
+de 2,886%, não os 5% nominais, porque o passo
+grosso do defeito excede a fronteira de
+rejeição (log-verossimilhança esperada na
+parada cerca de 3,420 ali e cerca de 3,575 com
+5% assumidos, contra a fronteira de 2,944,
+enquanto o excesso na aceitação é só cerca de
+-2,969). O número médio de amostra tem pico
+perto de 158,80 unidades com 2,30% assumidos
+de defeitos, contra o menor plano fixo
+assumido que cumpre os dois riscos nominais,
+n=181 com número de aceitação 4 (riscos
+entregues cerca de 3,633% e 4,916%). Truncar é
+outro teste: parado em 100 unidades assumidas,
+cerca de 49,373/63,431/27,875% dos lotes com
+1/2/5% assumidos de defeitos seguem indecisos,
+e em 200 unidades assumidas cerca de
+6,983/22,846/5,242%. Espiar sem fronteiras
+sequenciais rejeita falsamente lote com 1%
+assumido de defeitos cerca de 26,876% das
+vezes até 100 unidades assumidas e cerca de
+31,110% até 200 assumidas, contra 5% nominais.
+Cem por cento nominais vezes parcela assumida
+amostrada de 90% vezes parcela assumida de
+fronteira pré-registrada de 80% vezes parcela
+assumida com ação de 75% lê 54% de triagem
+sequencial efetiva.
+
+Reading: sequential sampling saves units where
+the lot is clearly good or bad, delivered
+risks differ from nominal ones by discrete
+overshoot, truncation leaves a declared
+undecided share and peeking without boundaries
+inflates false rejection several times over.
+Consequences for the plan: both defect shares,
+nominal and delivered risks with overshoot,
+average sample number with its maximum, the
+fixed comparator, truncation cap with
+undecided share and forced-decision rule,
+peeking ban and effective sequential
+screening, all declared.
+
+Leitura: amostragem sequencial economiza
+unidades onde o lote é claramente bom ou ruim,
+riscos entregues diferem dos nominais pelo
+excesso discreto de passo, truncamento deixa
+parcela indecisa declarada e espiar sem
+fronteiras infla a rejeição falsa várias
+vezes. Consequências para o plano: as duas
+parcelas de defeito, riscos nominais e
+entregues com excesso de passo, número médio
+de amostra com seu máximo, o comparador fixo,
+teto de truncamento com parcela indecisa e
+regra de decisão forçada, proibição de espiar
+e triagem sequencial efetiva, tudo declarado.

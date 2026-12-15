@@ -17712,6 +17712,197 @@ def double_sampling_sensitivity(
             for scope in assumed_scope_shares_percent},
     }}
 
+def sequential_sampling_sensitivity(
+    assumed_defect_percents: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 3.0, 5.0, 10.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Sequential sampling: stopping when the data
+    look convincing is not a fixed sample, and
+    nominal error rates are not delivered ones.
+
+    Exact dynamic-programming arithmetic on
+    assumed premises, not a claim about any real
+    lot or delivery. Assumed sequential
+    probability ratio test between assumed
+    1-percent and assumed 5-percent defective,
+    nominal assumed producer and consumer risks
+    of 5 percent each, so the log-likelihood
+    boundaries sit at about +/-2.944, each defect
+    adds about 1.609 and each good unit subtracts
+    about 0.0412: acceptance alone needs 72 good
+    units with no defect, while 2 defects inside
+    the first 8 units already reject. Delivered
+    acceptance at assumed 0.5/1/2/3/5/10 percent
+    defective reads about 99.670/97.114/73.828/
+    35.727/4.990/0.058 percent, so the delivered
+    producer risk at an assumed 1 percent is
+    about 2.886 percent, not the nominal 5,
+    because the coarse defect step overshoots
+    the rejection boundary (expected stopped
+    log-likelihood about 3.420 there and about
+    3.575 at an assumed 5 percent, against the
+    2.944 boundary, while acceptance overshoot
+    is only about -2.969): discrete steps make
+    the two delivered risks asymmetric. Average
+    sample number reads about 89.37/112.55/
+    155.58/145.13/78.66/29.57 units at those
+    defect shares and peaks near 158.80 units
+    at an assumed 2.30 percent defective,
+    against the smallest assumed fixed plan
+    meeting both nominal risks, n=181 with
+    acceptance number 4 (delivered risks about
+    3.633 and 4.916 percent), so sequential
+    sampling saves most where the lot is clearly
+    good or bad and least in between. Truncation
+    is a different test: stopped at an assumed
+    100 units, about 49.373/63.431/27.875 percent
+    of lots at assumed 1/2/5 percent defective
+    are still undecided, and at an assumed 200
+    units about 6.983/22.846/5.242 percent, so a
+    forced decision at the cap needs its own
+    declared rule and risks. Peeking without
+    sequential boundaries destroys the nominal
+    rate: rejecting as soon as the count crosses
+    a naive one-sided 5-percent fixed-horizon
+    threshold, checked after every unit up to an
+    assumed 100, falsely rejects an assumed
+    1-percent-defective lot about 26.876 percent
+    of the time, and about 31.110 percent up to
+    an assumed 200. Effective sequential
+    screening multiplies down: nominal 100
+    percent times assumed sampled share of 90
+    percent times assumed pre-registered-boundary
+    share of 80 percent times assumed acted-on
+    share of 75 percent reads 54 percent
+    effective. No value states any real lot or
+    delivery.
+    """
+    import math as _math
+    for pct in assumed_defect_percents:
+        if not 0.0 <= pct <= 100.0:
+            raise ValueError("defect percent in [0, 100]")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+    p0, p1, alpha, beta = 0.01, 0.05, 0.05, 0.05
+    upper = _math.log((1.0 - beta) / alpha)
+    lower = _math.log(beta / (1.0 - alpha))
+    step_defect = _math.log(p1 / p0)
+    step_good = _math.log((1.0 - p1) / (1.0 - p0))
+
+    def _sprt(p: float, n_max: int = 1000):
+        states = {0: 1.0}
+        accept = reject = asn = 0.0
+        llr_accept = llr_reject = 0.0
+        for n in range(1, n_max + 1):
+            new: dict[int, float] = {}
+            for d, prob in states.items():
+                for dd, pp in ((d + 1, p), (d, 1.0 - p)):
+                    llr = dd * step_defect + (n - dd) * step_good
+                    w = prob * pp
+                    if llr >= upper:
+                        reject += w
+                        asn += w * n
+                        llr_reject += w * llr
+                    elif llr <= lower:
+                        accept += w
+                        asn += w * n
+                        llr_accept += w * llr
+                    else:
+                        new[dd] = new.get(dd, 0.0) + w
+            states = new
+            if not states:
+                break
+        undecided = sum(states.values())
+        asn += undecided * n_max
+        return accept, reject, asn, undecided, \
+            llr_accept, llr_reject
+
+    def _cum(n: int, c: int, p: float) -> float:
+        return sum(_math.comb(n, k) * p ** k
+                   * (1.0 - p) ** (n - k)
+                   for k in range(c + 1))
+
+    fixed = None
+    for n in range(10, 400):
+        for c in range(15):
+            if (1.0 - _cum(n, c, p0) <= alpha
+                    and _cum(n, c, p1) <= beta):
+                fixed = (n, c)
+                break
+        if fixed:
+            break
+    best_asn, best_pct = 0.0, 0.0
+    for i in range(10, 1000, 5):
+        asn = _sprt(i / 10000.0)[2]
+        if asn > best_asn:
+            best_asn, best_pct = asn, i / 100.0
+
+    def _peek(p: float, n_max: int) -> float:
+        states = {0: 1.0}
+        rejected = 0.0
+        for n in range(1, n_max + 1):
+            threshold = (n * p0 + 1.645
+                         * _math.sqrt(n * p0 * (1.0 - p0)))
+            new: dict[int, float] = {}
+            for d, prob in states.items():
+                for dd, pp in ((d + 1, p), (d, 1.0 - p)):
+                    w = prob * pp
+                    if dd > threshold:
+                        rejected += w
+                    else:
+                        new[dd] = new.get(dd, 0.0) + w
+            states = new
+        return rejected
+
+    rows = {}
+    for pct in assumed_defect_percents:
+        pa, pr, asn, _und, la, lr = _sprt(pct / 100.0)
+        rows[f"defect_percent_{pct:g}"] = {
+            "acceptance_percent": round(100.0 * pa, 6),
+            "rejection_percent": round(100.0 * pr, 6),
+            "average_sample_number": round(asn, 6),
+            "expected_stopped_llr_accept": round(
+                la / pa, 6) if pa else 0.0,
+            "expected_stopped_llr_reject": round(
+                lr / pr, 6) if pr else 0.0}
+    return {"sequential_sampling": {
+        "boundaries": {
+            "upper_llr": round(upper, 6),
+            "lower_llr": round(lower, 6),
+            "step_defect": round(step_defect, 6),
+            "step_good": round(step_good, 6),
+            "good_units_to_accept_alone": int(
+                _math.ceil(lower / step_good))},
+        "acceptance_percent_by_defect": rows,
+        "maximum_asn": {
+            "asn": round(best_asn, 6),
+            "at_defect_percent": round(best_pct, 6)},
+        "smallest_fixed_plan": {
+            "n": fixed[0], "acceptance_number": fixed[1],
+            "producer_risk_percent": round(
+                100.0 * (1.0 - _cum(fixed[0], fixed[1], p0)), 6),
+            "consumer_risk_percent": round(
+                100.0 * _cum(fixed[0], fixed[1], p1), 6)},
+        "truncation_undecided_percent": {
+            f"cap_{cap}": {
+                f"defect_percent_{pct:g}": round(
+                    100.0 * _sprt(pct / 100.0, cap)[3], 6)
+                for pct in (1.0, 2.0, 5.0)}
+            for cap in (100, 200)},
+        "naive_peeking_false_reject_percent": {
+            f"up_to_{cap}": round(
+                100.0 * _peek(p0, cap), 6)
+            for cap in (100, 200)},
+        "effective_sequential_screening_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.90 * 0.80 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -18001,6 +18192,8 @@ def run_all() -> dict[str, object]:
             acceptance_sampling_sensitivity(),
         "double_sampling_sensitivity":
             double_sampling_sensitivity(),
+        "sequential_sampling_sensitivity":
+            sequential_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
