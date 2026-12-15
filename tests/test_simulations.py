@@ -68,6 +68,7 @@ from farol_sim import (
     eloran_station_identification_sensitivity,
     eloran_notch_interference_sensitivity,
     eloran_cross_rate_interference_sensitivity,
+    eloran_hfield_orientation_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3647,6 +3648,72 @@ class TimingAndPlanningTests(unittest.TestCase):
         self.assertAlmostEqual(
             result["persistent_hit_averaging_time_multiplier"],
             1.1429, places=4)
+
+    def test_eloran_hfield_single_loop_has_a_null(self):
+        result = eloran_hfield_orientation_sensitivity()
+        angles = {r["assumed_misalignment_deg"]: r
+                  for r in result["angle_rows"]}
+        # Ideal cosine pattern under assumed premises: assumed
+        # 45 degrees loses about 3.0103 dB (sigma about 1.4142),
+        # assumed 60 degrees about 6.0206 dB (sigma 2), assumed
+        # 85 degrees about 21.1941 dB (sigma about 11.4737) and
+        # assumed 89 degrees about 35.1629 dB (sigma about
+        # 57.2987): the damage sits near the null.
+        self.assertAlmostEqual(
+            angles[45.0]["power_loss_db"], 3.0103, places=4)
+        self.assertAlmostEqual(
+            angles[45.0]["sigma_multiplier"], 1.4142, places=4)
+        self.assertAlmostEqual(
+            angles[60.0]["power_loss_db"], 6.0206, places=4)
+        self.assertAlmostEqual(
+            angles[60.0]["sigma_multiplier"], 2.0, places=4)
+        self.assertAlmostEqual(
+            angles[85.0]["power_loss_db"], 21.1941, places=4)
+        self.assertAlmostEqual(
+            angles[85.0]["sigma_multiplier"], 11.4737, places=4)
+        self.assertAlmostEqual(
+            angles[89.0]["power_loss_db"], 35.1629, places=4)
+        self.assertAlmostEqual(
+            angles[89.0]["sigma_multiplier"], 57.2987, places=4)
+        # Under assumed uniform azimuth, loss above an assumed
+        # 10 dB covers about 20.4833 percent of orientations
+        # (null half-width about 18.4349 degrees) and above an
+        # assumed 20 dB about 6.3769 percent.
+        thresholds = {r["assumed_loss_threshold_db"]: r
+                      for r in result["threshold_rows"]}
+        self.assertAlmostEqual(
+            thresholds[10.0][
+                "uniform_azimuth_fraction_above_percent"],
+            20.4833, places=4)
+        self.assertAlmostEqual(
+            thresholds[10.0]["null_half_width_deg"], 18.4349,
+            places=4)
+        self.assertAlmostEqual(
+            thresholds[20.0][
+                "uniform_azimuth_fraction_above_percent"],
+            6.3769, places=4)
+        # Two orthogonal loops: ideal combining of equal loops
+        # has no azimuth loss, selecting the stronger still
+        # loses about 3.0103 dB at crossover, and an assumed
+        # 3 dB gain mismatch reopens a 3 dB combining worst
+        # case (selection about 4.7643 dB).
+        mismatches = {r["assumed_gain_mismatch_db"]: r
+                      for r in result["mismatch_rows"]}
+        self.assertAlmostEqual(
+            mismatches[0.0]["combining_worst_case_loss_db"], 0.0,
+            places=4)
+        self.assertAlmostEqual(
+            mismatches[0.0]["selection_worst_case_loss_db"],
+            3.0103, places=4)
+        self.assertAlmostEqual(
+            mismatches[3.0]["combining_worst_case_loss_db"], 3.0,
+            places=4)
+        self.assertAlmostEqual(
+            mismatches[3.0]["selection_worst_case_loss_db"],
+            4.7643, places=4)
+        with self.assertRaises(ValueError):
+            eloran_hfield_orientation_sensitivity(
+                assumed_misalignment_angles_deg=(90.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

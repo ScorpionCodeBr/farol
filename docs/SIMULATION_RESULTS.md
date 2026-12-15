@@ -2043,6 +2043,31 @@ Reading: the same interferer is a small average tax or a permanent bias dependin
 
 Leitura: o mesmo interferidor é imposto médio pequeno ou viés permanente dependendo só da aritmética de intervalos — rotativo com a fração ocupada assumida custa sigma cerca de 1,0081, fixo em fase custa cerca de 1,069 apagado ou viés que média não remove sem apagar, e intervalos quase iguais escondem a contaminação em períodos de batimento de cerca de 999,9 s que janela de média assumida de 10 s mal amostra. Consequências para o plano: escolha de intervalos declarada contra toda cadeia vizinha audível, intervalos iguais e harmônicos proibidos dentro do alcance mútuo, e perda por apagamento orçada na escala do batimento, não só na média; nenhum valor afirma intervalo, contagem de cadeias ou rede reais.
 
+## eLoran H-field loop orientation / Orientação do laço H-field eLoran
+
+Exact arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real antenna, installation or receiver: a single magnetic loop follows the assumed ideal cosine pattern, amplitude proportional to the cosine of the misalignment, and two orthogonal loops are compared under power combining and stronger-loop selection with assumed gain mismatch.
+
+Aritmética exata sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre antena, instalação ou receptor reais: um laço magnético único segue o padrão cosseno ideal assumido, amplitude proporcional ao cosseno do desalinhamento, e dois laços ortogonais são comparados sob combinação de potência e seleção do laço mais forte com descasamento de ganho assumido.
+
+| Assumed misalignment / Desalinhamento assumido | Amplitude factor / Fator de amplitude | Power loss / Perda de potência | Sigma multiplier / Multiplicador de sigma |
+|---:|---:|---:|---:|
+| 0° | 1 | 0 dB | 1 |
+| 30° | about 0.866 / cerca de 0,866 | about 1.2494 dB / cerca de 1,2494 dB | about 1.1547 / cerca de 1,1547 |
+| 45° | about 0.7071 / cerca de 0,7071 | about 3.0103 dB / cerca de 3,0103 dB | about 1.4142 / cerca de 1,4142 |
+| 60° | 0.5 | about 6.0206 dB / cerca de 6,0206 dB | 2 |
+| 75° | about 0.2588 / cerca de 0,2588 | about 11.7401 dB / cerca de 11,7401 dB | about 3.8637 / cerca de 3,8637 |
+| 80° | about 0.1736 / cerca de 0,1736 | about 15.2066 dB / cerca de 15,2066 dB | about 5.7588 / cerca de 5,7588 |
+| 85° | about 0.0872 / cerca de 0,0872 | about 21.1941 dB / cerca de 21,1941 dB | about 11.4737 / cerca de 11,4737 |
+| 89° | about 0.0175 / cerca de 0,0175 | about 35.1629 dB / cerca de 35,1629 dB | about 57.2987 / cerca de 57,2987 |
+
+Under assumed uniform azimuth, loss above an assumed 3 / 6 / 10 / 20 dB covers about 50.0756% / 33.4206% / 20.4833% / 6.3769% of orientations, with null half-widths of about 45.068° / 30.0786° / 18.4349° / 5.7392°. Two orthogonal loops with assumed gain mismatch of 0 / 1 / 3 / 6 dB have combining worst-case loss of 0 / 1 / 3 / 6 dB and stronger-loop-selection worst-case loss of about 3.0103 / 3.539 / 4.7643 / 6.9732 dB.
+
+Sob azimute uniforme assumido, perda acima de 3 / 6 / 10 / 20 dB assumidos cobre cerca de 50,0756% / 33,4206% / 20,4833% / 6,3769% das orientações, com semilarguras de nulo de cerca de 45,068° / 30,0786° / 18,4349° / 5,7392°. Dois laços ortogonais com descasamento de ganho assumido de 0 / 1 / 3 / 6 dB têm pior caso de combinação de 0 / 1 / 3 / 6 dB e pior caso de seleção do laço mais forte de cerca de 3,0103 / 3,539 / 4,7643 / 6,9732 dB.
+
+Reading: a single loop is gentle near alignment and deaf near its null — assumed 85° already multiplies sigma by about 11.4737 and assumed uniform azimuth puts about 20.4833% of orientations beyond an assumed 10 dB loss — while two loops only deliver their promise under declared combining and gain matching. Consequences for the plan: antenna type, loop count, combining rule and gain matching declared, sensitivity quoted at a stated orientation percentile; no value states any real antenna, installation or receiver.
+
+Leitura: um laço único é gentil perto do alinhamento e surdo perto do nulo — 85° assumidos já multiplicam sigma por cerca de 11,4737 e o azimute uniforme assumido põe cerca de 20,4833% das orientações além de perda assumida de 10 dB — enquanto dois laços só entregam a promessa sob combinação e casamento de ganho declarados. Consequências para o plano: tipo de antena, número de laços, regra de combinação e casamento de ganho declarados, sensibilidade cotada num percentil de orientação declarado; nenhum valor afirma antena, instalação ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.

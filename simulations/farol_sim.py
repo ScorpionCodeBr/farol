@@ -7500,6 +7500,86 @@ def eloran_cross_rate_interference_sensitivity(
     }
 
 
+
+def eloran_hfield_orientation_sensitivity(
+    assumed_misalignment_angles_deg: tuple[float, ...] = (
+        0.0, 30.0, 45.0, 60.0, 75.0, 80.0, 85.0, 89.0),
+    assumed_loss_thresholds_db: tuple[float, ...] = (
+        3.0, 6.0, 10.0, 20.0),
+    assumed_loop_gain_mismatches_db: tuple[float, ...] = (
+        0.0, 1.0, 3.0, 6.0),
+) -> dict[str, object]:
+    """H-field loop orientation: a single loop has a null, not a margin.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real antenna or
+    receiver: a single magnetic loop is modelled with the ideal
+    cosine pattern, received amplitude proportional to
+    |cos(theta)| for assumed misalignment theta from the best
+    orientation, so power loss is -20*log10(|cos(theta)|) dB and
+    timing sigma multiplies by 1/|cos(theta)|. The loss is gentle
+    near alignment and unbounded at the null: most of the damage
+    sits in the last assumed degrees, and under an assumed
+    uniform azimuth a stated fraction of orientations exceeds any
+    stated loss threshold, 2*asin(10^(-L/20))/pi for threshold
+    L dB. Two orthogonal loops remove the azimuth null only as
+    well as they are combined and matched: ideal power combining
+    of equal loops is azimuth-independent, selecting the stronger
+    loop still loses about 3 dB at the crossover, and an assumed
+    gain mismatch between loops reopens a worst-case loss equal
+    to the mismatch under combining. The receiver specification
+    must therefore declare antenna type, loop count, combining
+    rule and gain matching, and quote sensitivity at a stated
+    orientation percentile, never only at best alignment. No
+    value states any real antenna, installation or receiver.
+    """
+    if any(not 0.0 <= a < 90.0
+           for a in assumed_misalignment_angles_deg):
+        raise ValueError("misalignment angles must lie in [0, 90)")
+    if any(t <= 0 for t in assumed_loss_thresholds_db):
+        raise ValueError("loss thresholds must be positive")
+    if any(m < 0 for m in assumed_loop_gain_mismatches_db):
+        raise ValueError("gain mismatches must be non-negative")
+
+    angle_rows = []
+    for angle in assumed_misalignment_angles_deg:
+        amplitude = abs(math.cos(math.radians(angle)))
+        angle_rows.append({
+            "assumed_misalignment_deg": angle,
+            "amplitude_factor": round(amplitude, 4),
+            "power_loss_db": round(-20.0 * math.log10(amplitude), 4),
+            "sigma_multiplier": round(1.0 / amplitude, 4),
+            "averaging_time_multiplier": round(
+                1.0 / (amplitude * amplitude), 4),
+        })
+    threshold_rows = []
+    for threshold in assumed_loss_thresholds_db:
+        amplitude = 10.0 ** (-threshold / 20.0)
+        threshold_rows.append({
+            "assumed_loss_threshold_db": threshold,
+            "null_half_width_deg": round(
+                math.degrees(math.asin(amplitude)), 4),
+            "uniform_azimuth_fraction_above_percent": round(
+                200.0 * math.asin(amplitude) / math.pi, 4),
+        })
+    mismatch_rows = []
+    for mismatch in assumed_loop_gain_mismatches_db:
+        weaker_power = 10.0 ** (-mismatch / 10.0)
+        selection_worst_power = weaker_power / (1.0 + weaker_power)
+        mismatch_rows.append({
+            "assumed_gain_mismatch_db": mismatch,
+            "combining_worst_case_loss_db": round(mismatch, 4),
+            "selection_worst_case_loss_db": round(
+                -10.0 * math.log10(selection_worst_power), 4),
+            "combining_mean_power_factor": round(
+                (1.0 + weaker_power) / 2.0, 4),
+        })
+    return {
+        "angle_rows": angle_rows,
+        "threshold_rows": threshold_rows,
+        "mismatch_rows": mismatch_rows,
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -26993,6 +27073,8 @@ def run_all() -> dict[str, object]:
             eloran_notch_interference_sensitivity(),
         "eloran_cross_rate_interference_sensitivity":
             eloran_cross_rate_interference_sensitivity(),
+        "eloran_hfield_orientation_sensitivity":
+            eloran_hfield_orientation_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
