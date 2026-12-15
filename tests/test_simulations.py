@@ -82,6 +82,7 @@ from farol_sim import (
     eloran_receiver_image_rejection_sensitivity,
     eloran_receiver_aliasing_sensitivity,
     eloran_receiver_dc_offset_sensitivity,
+    eloran_receiver_compression_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4628,6 +4629,73 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_dc_offset_sensitivity(
                 assumed_offset_ratios=(1.0,))
+
+    def test_receiver_compression_neighbour_steals_the_gain(self):
+        result = eloran_receiver_compression_sensitivity()
+        # Cubic model: input P1dB about 9.6357 dB below IIP3,
+        # 1 dB desensitization of a weak wanted signal with the
+        # blocker about 12.646 dB below IIP3, cubic null at
+        # about 3.0103 dB below IIP3.
+        self.assertAlmostEqual(
+            result["p1db_below_iip3_db"], 9.6357, places=4)
+        self.assertAlmostEqual(
+            result["blocker_for_1db_desensitization_below_iip3_db"],
+            12.646, places=4)
+        self.assertAlmostEqual(
+            result["cubic_null_below_iip3_db"], 3.0103, places=4)
+        rows = {r["assumed_blocker_below_iip3_db"]: r
+                for r in result["blocker_rows"]}
+        # Blocker assumed 20 dB below IIP3: wanted gain factor
+        # 0.98, desensitization about 0.1755 dB, while the
+        # blocker compresses itself only about 0.0873 dB.
+        self.assertAlmostEqual(
+            rows[-20.0]["wanted_gain_factor"], 0.98, places=6)
+        self.assertAlmostEqual(
+            rows[-20.0]["desensitization_db"], 0.1755, places=4)
+        self.assertAlmostEqual(
+            rows[-20.0]["self_compression_db"], 0.0873, places=4)
+        # Assumed 10 dB below IIP3: about 1.9382 dB stolen;
+        # assumed 6 dB below: about 6.062 dB.
+        self.assertAlmostEqual(
+            rows[-10.0]["desensitization_db"], 1.9382, places=4)
+        self.assertAlmostEqual(
+            rows[-6.0]["desensitization_db"], 6.062, places=4)
+        # AM-PM: assumed 2 degrees per dB turns the assumed
+        # 1.9382 dB compression into about 107.6778 ns at the
+        # assumed 100,000 Hz carrier; an assumed 10 ns budget
+        # allows 0.36 degrees, i.e. 0.18 dB at that coefficient.
+        self.assertAlmostEqual(
+            rows[-10.0]["am_pm_timing_bias_ns_by_coefficient"]
+            ["2.0"], 107.6778, places=4)
+        self.assertAlmostEqual(
+            result["max_phase_degrees_for_budget"], 0.36, places=4)
+        self.assertAlmostEqual(
+            result["max_compression_db_by_am_pm_coefficient"]
+            ["2.0"], 0.18, places=4)
+        # Required IIP3: assumed -40 dBm blocker, assumed
+        # 0.5 dB budget demands about -24.4669 dBm; assumed
+        # -20 dBm blocker and 0.1 dB budget about 2.4234 dBm.
+        req = {r["assumed_blocker_dbm"]: r
+               for r in result["required_iip3_rows"]}
+        self.assertAlmostEqual(
+            req[-40.0]["required_iip3_by_budget_dbm"]["0.5"],
+            -24.4669, places=4)
+        self.assertAlmostEqual(
+            req[-20.0]["required_iip3_by_budget_dbm"]["0.1"],
+            2.4234, places=4)
+        # Crest: assumed -50 dBm average blocker against
+        # assumed IIP3 -20 dBm desensitizes about 0.0174 dB
+        # read at average, about 0.1755 dB at an assumed
+        # 10 dB crest peak.
+        crest = {r["assumed_crest_factor_db"]: r
+                 for r in result["crest_rows"]}
+        self.assertAlmostEqual(
+            crest[0.0]["desensitization_db"], 0.0174, places=4)
+        self.assertAlmostEqual(
+            crest[10.0]["desensitization_db"], 0.1755, places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_compression_sensitivity(
+                assumed_blocker_relative_to_iip3_db=(-3.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

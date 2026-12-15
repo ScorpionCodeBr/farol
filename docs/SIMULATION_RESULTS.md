@@ -2345,6 +2345,28 @@ Reading: the offset is a bias at the centre, so DC offset is specified as archit
 
 Leitura: o offset é um viés no centro, logo offset DC se especifica como arquitetura, razão residual de offset contra o sinal desejado assumido mais fraco, IIP2 contra o vizinho assumido mais forte, e corte do passa-altas com acomodação e cedência — nunca como tensão só; nenhum valor afirma oscilador, misturador, vizinho ou receptor reais.
 
+## eLoran receiver compression and blocking / Compressão e bloqueio do receptor eLoran
+
+Exact arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real amplifier, mixer, neighbour or receiver: under an assumed memoryless cubic nonlinearity, a tone compresses its own gain by 1 − P/P_IIP3 (input P1dB about 9.6357 dB below the assumed IIP3), but a strong blocker compresses the weak wanted signal by 1 − 2·P_blocker/P_IIP3, so 1 dB of desensitization arrives with the blocker about 12.646 dB below IIP3.
+
+Aritmética exata sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre amplificador, misturador, vizinho ou receptor reais: sob não linearidade cúbica sem memória assumida, um tom comprime o próprio ganho por 1 − P/P_IIP3 (P1dB de entrada cerca de 9,6357 dB abaixo do IIP3 assumido), mas um bloqueador forte comprime o sinal desejado fraco por 1 − 2·P_bloqueador/P_IIP3, logo 1 dB de dessensibilização chega com o bloqueador cerca de 12,646 dB abaixo do IIP3.
+
+| Assumed blocker below IIP3 / Bloqueador assumido abaixo do IIP3 | Wanted gain factor / Fator de ganho desejado | Desensitization / Dessensibilização | Blocker self-compression / Autocompressão do bloqueador | AM-PM bias at assumed 2 deg/dB / Viés AM-PM a 2 graus/dB assumidos |
+|---:|---:|---:|---:|---:|
+| 30 dB | 0.998 / 0,998 | about 0.0174 dB / cerca de 0,0174 dB | about 0.0087 dB / cerca de 0,0087 dB | about 0.9661 ns / cerca de 0,9661 ns |
+| 20 dB | 0.98 / 0,98 | about 0.1755 dB / cerca de 0,1755 dB | about 0.0873 dB / cerca de 0,0873 dB | about 9.7488 ns / cerca de 9,7488 ns |
+| 15 dB | 0.936754 / 0,936754 | about 0.5675 dB / cerca de 0,5675 dB | about 0.2791 dB / cerca de 0,2791 dB | about 31.5269 ns / cerca de 31,5269 ns |
+| 10 dB | 0.8 / 0,8 | about 1.9382 dB / cerca de 1,9382 dB | about 0.9151 dB / cerca de 0,9151 dB | about 107.6778 ns / cerca de 107,6778 ns |
+| 6 dB | 0.497623 / 0,497623 | about 6.062 dB / cerca de 6,062 dB | about 2.5126 dB / cerca de 2,5126 dB | about 336.7776 ns / cerca de 336,7776 ns |
+
+An assumed desensitization budget of 0.5 dB against an assumed -40 dBm blocker requires IIP3 of at least about -24.4669 dBm, and an assumed 0.1 dB budget against an assumed -20 dBm blocker about 2.4234 dBm. An assumed 10 ns timing budget allows only 0.36 degrees of AM-PM phase, i.e. 0.18 dB of compression at an assumed 2 degrees per dB. A pulsed blocker compresses at its peak: an assumed -50 dBm average blocker against an assumed IIP3 of -20 dBm desensitizes about 0.0174 dB read at average and about 0.1755 dB at an assumed 10 dB crest factor.
+
+Orçamento de dessensibilização assumido de 0,5 dB contra bloqueador assumido de -40 dBm pede IIP3 de pelo menos cerca de -24,4669 dBm, e orçamento assumido de 0,1 dB contra bloqueador assumido de -20 dBm cerca de 2,4234 dBm. Orçamento de tempo assumido de 10 ns permite só 0,36 graus de fase AM-PM, ou seja 0,18 dB de compressão a 2 graus por dB assumidos. Bloqueador pulsado comprime no pico: bloqueador assumido de -50 dBm médios contra IIP3 assumido de -20 dBm dessensibiliza cerca de 0,0174 dB lido na média e cerca de 0,1755 dB com fator de crista assumido de 10 dB.
+
+Reading: the neighbour steals the gain before it compresses itself, so compression is specified as strongest assumed blocker with crest factor, IIP3 and preselection before the first active stage, desensitization budget, and AM-PM coefficient with its timing bias — never as P1dB alone; no value states any real amplifier, mixer, neighbour or receiver.
+
+Leitura: o vizinho rouba o ganho antes de comprimir a si mesmo, logo compressão se especifica como bloqueador assumido mais forte com fator de crista, IIP3 e pré-seleção antes do primeiro estágio ativo, orçamento de dessensibilização e coeficiente AM-PM com seu viés de tempo — nunca como P1dB só; nenhum valor afirma amplificador, misturador, vizinho ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.

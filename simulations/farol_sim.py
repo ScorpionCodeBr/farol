@@ -9055,6 +9055,134 @@ def eloran_receiver_dc_offset_sensitivity(
     }
 
 
+def eloran_receiver_compression_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_blocker_relative_to_iip3_db: tuple[float, ...] = (
+        -30.0, -20.0, -15.0, -10.0, -6.0),
+    assumed_blocker_powers_dbm: tuple[float, ...] = (-40.0, -20.0),
+    assumed_desensitization_budgets_db: tuple[float, ...] = (
+        0.1, 0.5, 1.0),
+    assumed_iip3_values_dbm: tuple[float, ...] = (-20.0, 0.0, 20.0),
+    assumed_am_pm_degrees_per_db: tuple[float, ...] = (1.0, 2.0, 5.0),
+    assumed_timing_budget_ns: float = 10.0,
+    assumed_blocker_average_dbm: float = -50.0,
+    assumed_crest_factors_db: tuple[float, ...] = (0.0, 6.0, 10.0),
+    assumed_reference_iip3_dbm: float = -20.0,
+) -> dict[str, object]:
+    """eLoran receiver compression: the neighbour steals the gain.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real amplifier,
+    mixer, neighbour or receiver: under an assumed memoryless
+    cubic nonlinearity, a tone compresses its own gain by the
+    factor 1 - P/P_IIP3, so the input 1 dB compression point
+    sits about 9.6357 dB below the assumed IIP3. A strong
+    blocker compresses a weak wanted signal twice as hard,
+    factor 1 - 2*P_blocker/P_IIP3, so 1 dB of desensitization
+    arrives with the blocker about 12.646 dB below IIP3, 3.0103
+    dB before the blocker would compress itself by 1 dB, and
+    the cubic model nulls the wanted gain entirely at a blocker
+    3.0103 dB below IIP3, where the model itself has broken.
+    Inverted, an assumed desensitization budget against an
+    assumed blocker demands IIP3 >= P_blocker - 10*log10(
+    (1 - 10**(-budget/20)) / 2). Compression also rotates
+    phase under an assumed AM-PM coefficient in degrees per dB
+    of compression, a timing bias of phase / (2*pi*f_carrier)
+    that averaging does not remove while the blocker stands.
+    A pulsed blocker compresses at its peak envelope, not its
+    average, so an assumed crest factor adds decibel for
+    decibel to the blocker that matters. No value states any
+    real amplifier, mixer, neighbour or receiver.
+    """
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(rel >= -3.0103 for rel in
+           assumed_blocker_relative_to_iip3_db):
+        raise ValueError(
+            "blocker levels must stay below the cubic null")
+    if any(b <= 0 for b in assumed_desensitization_budgets_db):
+        raise ValueError("desensitization budgets must be positive")
+    if any(k < 0 for k in assumed_am_pm_degrees_per_db):
+        raise ValueError("AM-PM coefficients must be non-negative")
+    if assumed_timing_budget_ns <= 0:
+        raise ValueError("timing budget must be positive")
+    if any(c < 0 for c in assumed_crest_factors_db):
+        raise ValueError("crest factors must be non-negative")
+
+    speed_of_light = 299_792_458.0
+    one_db_ratio = 1.0 - 10.0 ** (-1.0 / 20.0)
+
+    def desensitization_db(relative_db: float) -> float:
+        gain = 1.0 - 2.0 * 10.0 ** (relative_db / 10.0)
+        return -20.0 * math.log10(gain)
+
+    blocker_rows = []
+    for relative in assumed_blocker_relative_to_iip3_db:
+        desense = desensitization_db(relative)
+        blocker_rows.append({
+            "assumed_blocker_below_iip3_db": relative,
+            "wanted_gain_factor": round(
+                1.0 - 2.0 * 10.0 ** (relative / 10.0), 6),
+            "desensitization_db": round(desense, 4),
+            "self_compression_db": round(
+                -20.0 * math.log10(
+                    1.0 - 10.0 ** (relative / 10.0)), 4),
+            "am_pm_timing_bias_ns_by_coefficient": {
+                str(k): round(
+                    desense * k / 360.0
+                    / assumed_carrier_hz * 1e9, 4)
+                for k in assumed_am_pm_degrees_per_db},
+        })
+    required_rows = []
+    for blocker in assumed_blocker_powers_dbm:
+        required_rows.append({
+            "assumed_blocker_dbm": blocker,
+            "required_iip3_by_budget_dbm": {
+                str(budget): round(
+                    blocker - 10.0 * math.log10(
+                        (1.0 - 10.0 ** (-budget / 20.0)) / 2.0), 4)
+                for budget in assumed_desensitization_budgets_db},
+        })
+    max_blocker_rows = [{
+        "assumed_iip3_dbm": iip3,
+        "max_blocker_by_budget_dbm": {
+            str(budget): round(
+                iip3 + 10.0 * math.log10(
+                    (1.0 - 10.0 ** (-budget / 20.0)) / 2.0), 4)
+            for budget in assumed_desensitization_budgets_db},
+    } for iip3 in assumed_iip3_values_dbm]
+    max_phase_degrees = (assumed_timing_budget_ns * 1e-9
+                         * assumed_carrier_hz * 360.0)
+    crest_rows = []
+    for crest in assumed_crest_factors_db:
+        peak = assumed_blocker_average_dbm + crest
+        crest_rows.append({
+            "assumed_crest_factor_db": crest,
+            "peak_blocker_dbm": round(peak, 4),
+            "desensitization_db": round(
+                desensitization_db(
+                    peak - assumed_reference_iip3_dbm), 4),
+        })
+    return {
+        "p1db_below_iip3_db": round(
+            -10.0 * math.log10(one_db_ratio), 4),
+        "blocker_for_1db_desensitization_below_iip3_db": round(
+            -10.0 * math.log10(one_db_ratio / 2.0), 4),
+        "cubic_null_below_iip3_db": round(
+            -10.0 * math.log10(0.5), 4),
+        "blocker_rows": blocker_rows,
+        "required_iip3_rows": required_rows,
+        "max_blocker_rows": max_blocker_rows,
+        "max_phase_degrees_for_budget": round(max_phase_degrees, 4),
+        "max_compression_db_by_am_pm_coefficient": {
+            str(k): round(max_phase_degrees / k, 4) if k > 0
+            else None
+            for k in assumed_am_pm_degrees_per_db},
+        "crest_rows": crest_rows,
+        "range_bias_m_per_ns": round(speed_of_light * 1e-9, 6),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -28576,6 +28704,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_aliasing_sensitivity(),
         "eloran_receiver_dc_offset_sensitivity":
             eloran_receiver_dc_offset_sensitivity(),
+        "eloran_receiver_compression_sensitivity":
+            eloran_receiver_compression_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
