@@ -21805,6 +21805,215 @@ value states any real lot or supplier.
     }}
 
 
+def control_variates_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Control variates: the known mean is the
+assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed input uniform on
+[0, 1], assumed response Y = U squared (mean
+about 0.333333, variance about 0.088889),
+assumed control C = U whose mean 0.5 is
+known exactly, and assumed 20 evaluations
+with estimator Ybar - beta (Cbar - 0.5). The
+covariance is 1/12 and the correlation about
+0.968246, so the optimal beta is exactly 1,
+the residual variance is 1/180 (about
+0.005556), the variance factor 1 - rho
+squared is 0.0625 and the standard error is
+about 0.016667 against about 0.066667 for
+simple random sampling -- sixteen times less
+variance, rented entirely from the
+correlation and the known mean. More
+evaluations buy the usual square root (5
+evaluations about 0.033333, 50 about
+0.010541, 100 about 0.007454, always factor
+0.0625 for this pair). The correlation
+ladder is unforgiving below the top: rho of
+an assumed 0/0.5/0.8/0.9/0.95/0.99 gives
+variance factor
+1/0.75/0.36/0.19/0.0975/0.0199 and standard
+error ratio about
+1/0.866025/0.6/0.435890/0.312250/0.141067,
+so a control correlated only 0.5 buys less
+than a quarter of the variance. Beta
+misspecification is a symmetric parabola
+around the optimum: beta of an assumed 0.5
+or 1.5 both give factor 0.296875 and
+standard error about 0.036324, beta 2
+(double the optimum) gives factor exactly 1
+-- no gain at all -- and beta -1 (wrong
+sign) gives factor 3.8125 and standard error
+about 0.130171, worse than doing nothing.
+The known mean is the load-bearing premise:
+if it is wrong by an assumed delta of
+0.01/0.02/0.05 the bias is beta times delta,
+3/6/15 percent of the true mean, the root
+mean square error is about
+0.019437/0.026034/0.052705 and a nominal 95
+percent interval covers only about
+90.785/77.558/14.917 percent -- variance
+shrinks with n but bias does not, so a
+bigger sample makes the coverage worse, not
+better. Estimating beta from an independent
+pilot of assumed size m (fixed-design pilot
+premise) inflates variance by factor 1 +
+1/m: m of 5/10/20/100 gives standard error
+about 0.018257/0.017480/0.017078/0.016750. A
+noisy control spends the correlation: noise
+variance of an assumed 0.25/1/3 times the
+control variance gives factor
+0.25/0.531250/0.765625, shrinks the optimal
+beta to 0.8/0.5/0.25 and gives standard
+error about 0.033333/0.048591/0.058333. Cost
+decides whether the trick pays: a control
+that doubles the cost per evaluation halves
+n to 10 and the standard error is still
+about 0.023570 against about 0.066667 simple
+random, break-even cost multiplier 16 here
+but only about 1.333 at rho 0.5. A target
+standard error of an assumed 0.01 needs
+about 55.556 control-variate evaluations (56
+whole) against about 888.889 simple random
+(889 whole). Imperfect classification scales
+the reading down together: inspector
+sensitivity of an assumed 90/50 percent
+recognises 45/25 of an assumed 50 defective
+units in scope. Effective control-variate
+control multiplies down: nominal 100 percent
+times assumed correlation-evidence share of
+80 percent times assumed known-mean
+documented share of 70 percent times assumed
+acted-on share of 75 percent reads 42
+percent effective. No value states any real
+lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, sqrt
+    from statistics import NormalDist
+
+    evals = 20
+    var_y = 4.0 / 45.0
+    var_c = 1.0 / 12.0
+    cov = 1.0 / 12.0
+    rho = cov / sqrt(var_y * var_c)
+    factor = 1.0 - rho ** 2
+    resid_var = var_y * factor
+    se_cv = sqrt(resid_var / evals)
+
+    def _se(variance: float, n_evals: int) -> float:
+        return round(sqrt(variance / n_evals), 6)
+
+    return {"control_variates": {
+        "assumed_design": {
+            "input_distribution": "uniform_0_1",
+            "response": "u_squared",
+            "control": "u",
+            "control_known_mean": 0.5,
+            "evaluations": evals,
+            "estimator": "ybar_minus_beta_cbar_minus_known_mean",
+        },
+        "optimal_beta": {
+            "beta": round(cov / var_c, 6),
+            "correlation": round(rho, 6),
+            "variance_factor_vs_srs": round(factor, 6),
+            "residual_variance": round(resid_var, 6),
+            "control_variate_standard_error": _se(
+                resid_var, evals),
+            "srs_standard_error": _se(var_y, evals),
+            "true_mean": round(1.0 / 3.0, 6),
+        },
+        "size_sensitivity": {
+            f"evaluations_{n}": {
+                "evaluations": n,
+                "control_variate_standard_error": _se(
+                    resid_var, n),
+                "srs_standard_error": _se(var_y, n),
+                "variance_factor_vs_srs": round(factor, 6),
+            } for n in (5, 10, 20, 50, 100)},
+        "correlation_ladder": {
+            f"rho_{r:g}": {
+                "variance_factor_vs_srs": round(
+                    1.0 - r ** 2, 6),
+                "standard_error_ratio": round(
+                    sqrt(1.0 - r ** 2), 6),
+            } for r in (0.0, 0.5, 0.8, 0.9, 0.95, 0.99)},
+        "beta_misspecification": {
+            f"beta_{b:g}": {
+                "variance": round(
+                    var_y - 2.0 * b * cov + b ** 2 * var_c, 6),
+                "variance_factor_vs_srs": round(
+                    (var_y - 2.0 * b * cov
+                     + b ** 2 * var_c) / var_y, 6),
+                "standard_error": _se(
+                    var_y - 2.0 * b * cov + b ** 2 * var_c,
+                    evals),
+            } for b in (-1.0, 0.0, 0.5, 1.0, 1.5, 2.0)},
+        "wrong_known_mean": {
+            f"delta_{d:g}": {
+                "bias": round(1.0 * d, 6),
+                "bias_percent_of_true_mean": round(
+                    d / (1.0 / 3.0) * 100.0, 6),
+                "root_mean_square_error": round(
+                    sqrt(se_cv ** 2 + d ** 2), 6),
+                "nominal_coverage_percent": 95.0,
+                "actual_coverage_percent": round(
+                    (NormalDist().cdf(1.96 - d / se_cv)
+                     - NormalDist().cdf(-1.96 - d / se_cv))
+                    * 100.0, 6),
+            } for d in (0.01, 0.02, 0.05)},
+        "estimated_beta_pilot": {
+            f"pilot_{m}": {
+                "variance_inflation_factor": round(
+                    1.0 + 1.0 / m, 6),
+                "standard_error": _se(
+                    resid_var * (1.0 + 1.0 / m), evals),
+            } for m in (5, 10, 20, 100)},
+        "noisy_control": {
+            f"noise_variance_ratio_{k:g}": {
+                "variance_factor_vs_srs": round(
+                    1.0 - rho ** 2 / (1.0 + k), 6),
+                "optimal_beta": round(1.0 / (1.0 + k), 6),
+                "standard_error": _se(
+                    var_y * (1.0 - rho ** 2 / (1.0 + k)),
+                    evals),
+            } for k in (0.25, 1.0, 3.0)},
+        "cost_tradeoff": {
+            "double_cost_evaluations": 10,
+            "double_cost_standard_error": _se(resid_var, 10),
+            "srs_standard_error_20": _se(var_y, evals),
+            "breakeven_cost_multiplier": round(
+                1.0 / factor, 6),
+            "breakeven_cost_multiplier_rho_0_5": round(
+                1.0 / 0.75, 6),
+        },
+        "target_standard_error_0_01": {
+            "control_variate_evaluations_exact": round(
+                resid_var / 0.01 ** 2, 6),
+            "control_variate_evaluations_whole": ceil(
+                resid_var / 0.01 ** 2),
+            "srs_evaluations_exact": round(
+                var_y / 0.01 ** 2, 6),
+            "srs_evaluations_whole": ceil(var_y / 0.01 ** 2),
+        },
+        "inspector_sensitivity_recognised_of_50": {
+            f"sensitivity_{sens:g}": round(50.0 * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_control_variate_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -22131,6 +22340,8 @@ def run_all() -> dict[str, object]:
             latin_hypercube_sampling_sensitivity(),
         "antithetic_variates_sensitivity":
             antithetic_variates_sensitivity(),
+        "control_variates_sensitivity":
+            control_variates_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

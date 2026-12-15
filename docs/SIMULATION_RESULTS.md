@@ -12303,3 +12303,113 @@ da reflexão, distribuição respeitada, correlação do par
 alcançada, leituras simétrica e de evento raro, barra
 de erro por unidade de par, sensibilidade do inspetor e
 controle efetivo, tudo declarado.
+
+
+## Control variates: the known mean is the assumption / Variáveis de controle: a média conhecida é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | True mean / Média verdadeira |
+|---|---:|---:|
+| Control variate, beta 1, 20 evaluations / Variável de controle, beta 1, 20 avaliações | standard error about 0.016667, variance factor 0.0625 / erro-padrão de cerca de 0,016667, fator de variância 0,0625 | 0.333333 / 0,333333 |
+| Simple random sampling of 20 / Amostragem aleatória simples de 20 | standard error about 0.066667 / erro-padrão de cerca de 0,066667 | 0.333333 / 0,333333 |
+| Correlation rho 0.5 / Correlação rho 0,5 | variance factor 0.75 / fator de variância 0,75 | 0.333333 / 0,333333 |
+| Beta 2, double the optimum / Beta 2, o dobro do ótimo | variance factor exactly 1, no gain / fator de variância exatamente 1, ganho nenhum | 0.333333 / 0,333333 |
+| Beta -1, wrong sign / Beta -1, sinal errado | standard error about 0.130171, variance factor 3.8125 / erro-padrão de cerca de 0,130171, fator de variância 3,8125 | 0.333333 / 0,333333 |
+| Known mean wrong by 0.05 / Média conhecida errada em 0,05 | bias 15 percent of the mean, nominal 95 percent coverage about 14.917 percent / viés de 15% da média, cobertura nominal de 95% de cerca de 14,917% | 0.333333 / 0,333333 |
+| Noisy control, noise variance equal to control variance / Controle ruidoso, variância de ruído igual à do controle | variance factor 0.531250, standard error about 0.048591 / fator de variância 0,531250, erro-padrão de cerca de 0,048591 | 0.333333 / 0,333333 |
+
+    Control variates: the known mean is the
+    assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed input uniform on
+    [0, 1], assumed response Y = U squared (mean
+    about 0.333333, variance about 0.088889),
+    assumed control C = U whose mean 0.5 is
+    known exactly, and assumed 20 evaluations
+    with estimator Ybar - beta (Cbar - 0.5). The
+    covariance is 1/12 and the correlation about
+    0.968246, so the optimal beta is exactly 1,
+    the residual variance is 1/180 (about
+    0.005556), the variance factor 1 - rho
+    squared is 0.0625 and the standard error is
+    about 0.016667 against about 0.066667 for
+    simple random sampling -- sixteen times less
+    variance, rented entirely from the
+    correlation and the known mean. More
+    evaluations buy the usual square root (5
+    evaluations about 0.033333, 50 about
+    0.010541, 100 about 0.007454, always factor
+    0.0625 for this pair). The correlation
+    ladder is unforgiving below the top: rho of
+    an assumed 0/0.5/0.8/0.9/0.95/0.99 gives
+    variance factor
+    1/0.75/0.36/0.19/0.0975/0.0199 and standard
+    error ratio about
+    1/0.866025/0.6/0.435890/0.312250/0.141067,
+    so a control correlated only 0.5 buys less
+    than a quarter of the variance. Beta
+    misspecification is a symmetric parabola
+    around the optimum: beta of an assumed 0.5
+    or 1.5 both give factor 0.296875 and
+    standard error about 0.036324, beta 2
+    (double the optimum) gives factor exactly 1
+    -- no gain at all -- and beta -1 (wrong
+    sign) gives factor 3.8125 and standard error
+    about 0.130171, worse than doing nothing.
+    The known mean is the load-bearing premise:
+    if it is wrong by an assumed delta of
+    0.01/0.02/0.05 the bias is beta times delta,
+    3/6/15 percent of the true mean, the root
+    mean square error is about
+    0.019437/0.026034/0.052705 and a nominal 95
+    percent interval covers only about
+    90.785/77.558/14.917 percent -- variance
+    shrinks with n but bias does not, so a
+    bigger sample makes the coverage worse, not
+    better. Estimating beta from an independent
+    pilot of assumed size m (fixed-design pilot
+    premise) inflates variance by factor 1 +
+    1/m: m of 5/10/20/100 gives standard error
+    about 0.018257/0.017480/0.017078/0.016750. A
+    noisy control spends the correlation: noise
+    variance of an assumed 0.25/1/3 times the
+    control variance gives factor
+    0.25/0.531250/0.765625, shrinks the optimal
+    beta to 0.8/0.5/0.25 and gives standard
+    error about 0.033333/0.048591/0.058333. Cost
+    decides whether the trick pays: a control
+    that doubles the cost per evaluation halves
+    n to 10 and the standard error is still
+    about 0.023570 against about 0.066667 simple
+    random, break-even cost multiplier 16 here
+    but only about 1.333 at rho 0.5. A target
+    standard error of an assumed 0.01 needs
+    about 55.556 control-variate evaluations (56
+    whole) against about 888.889 simple random
+    (889 whole). Imperfect classification scales
+    the reading down together: inspector
+    sensitivity of an assumed 90/50 percent
+    recognises 45/25 of an assumed 50 defective
+    units in scope. Effective control-variate
+    control multiplies down: nominal 100 percent
+    times assumed correlation-evidence share of
+    80 percent times assumed known-mean
+    documented share of 70 percent times assumed
+    acted-on share of 75 percent reads 42
+    percent effective. No value states any real
+    lot or supplier.
+
+
+
+
+Reading: control variates buy precision from a correlated control with a known mean -- variance factor 0.0625 here at the same 20 evaluations -- but the gain is rented from the correlation and that known mean: rho 0.5 buys less than a quarter of the variance, double the optimal beta buys nothing, the wrong sign is worse than doing nothing, a wrong known mean biases every reading and bigger samples make coverage worse, and a noisy or costly control spends the gain. Consequences for the plan: correlation evidence, control and known mean and its provenance, beta and its pilot, correlation achieved, control noise and cost, wrong-mean bias, beta-misspecification and coverage readings, inspector sensitivity and effective control, all declared.
+
+Leitura: as variáveis de controle compram precisão de um controle correlacionado com média conhecida — fator de variância 0,0625 aqui nas mesmas 20 avaliações — mas o ganho é alugado da correlação e dessa média conhecida: rho 0,5 compra menos de um quarto da variância, o dobro do beta ótimo não compra nada, o sinal errado é pior que não fazer nada, uma média conhecida errada viesa toda leitura e amostras maiores pioram a cobertura, e um controle ruidoso ou caro gasta o ganho. Consequências para o plano: evidência de correlação, controle e média conhecida e sua procedência, beta e seu piloto, correlação alcançada, ruído e custo do controle, viés por média errada, leituras de beta mal especificado e de cobertura, sensibilidade do inspetor e controle efetivo, tudo declarado.

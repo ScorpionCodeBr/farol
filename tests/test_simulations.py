@@ -178,6 +178,7 @@ from terrapnt_sim import (
     ranked_set_sampling_sensitivity,
     latin_hypercube_sampling_sensitivity,
     antithetic_variates_sensitivity,
+    control_variates_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9285,6 +9286,52 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             antithetic_variates_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_control_variate_known_mean_is_assumption(self):
+        block = control_variates_sensitivity()[
+            "control_variates"]
+        opt = block["optimal_beta"]
+        self.assertAlmostEqual(opt["beta"], 1.0, places=6)
+        self.assertAlmostEqual(
+            opt["correlation"], 0.968246, places=6)
+        self.assertAlmostEqual(
+            opt["variance_factor_vs_srs"], 0.0625, places=6)
+        self.assertAlmostEqual(
+            opt["control_variate_standard_error"],
+            0.016667, places=6)
+        self.assertAlmostEqual(
+            opt["srs_standard_error"], 0.066667, places=6)
+        self.assertAlmostEqual(
+            block["correlation_ladder"]["rho_0.5"]
+            ["variance_factor_vs_srs"], 0.75, places=6)
+        self.assertAlmostEqual(
+            block["beta_misspecification"]["beta_2"]
+            ["variance_factor_vs_srs"], 1.0, places=6)
+        self.assertAlmostEqual(
+            block["beta_misspecification"]["beta_-1"]
+            ["variance_factor_vs_srs"], 3.8125, places=6)
+        self.assertAlmostEqual(
+            block["wrong_known_mean"]["delta_0.05"]
+            ["actual_coverage_percent"], 14.916960, places=6)
+        self.assertAlmostEqual(
+            block["estimated_beta_pilot"]["pilot_5"]
+            ["variance_inflation_factor"], 1.2, places=6)
+        self.assertAlmostEqual(
+            block["noisy_control"]
+            ["noise_variance_ratio_1"]
+            ["variance_factor_vs_srs"], 0.531250, places=6)
+        self.assertAlmostEqual(
+            block["cost_tradeoff"]
+            ["breakeven_cost_multiplier"], 16.0, places=6)
+        self.assertEqual(
+            block["target_standard_error_0_01"]
+            ["control_variate_evaluations_whole"], 56)
+        self.assertAlmostEqual(
+            block["effective_control_variate_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            control_variates_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
