@@ -20378,6 +20378,182 @@ def pps_sampling_sensitivity(
             for scope in assumed_scope_shares_percent},
     }}
 
+def two_phase_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Two-phase sampling: the screen is a stratifier.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed true defect rate
+    5 percent and an assumed cheap proxy screen
+    with assumed sensitivity 80 percent and
+    specificity 90 percent: the proxy-positive
+    share is 13.5 percent, of which about 29.630
+    percent are truly defective, while the
+    proxy-negative stratum still carries about
+    1.156 percent defective -- the screen sorts,
+    it does not diagnose. Assumed budget 12,000
+    cost units, proxy cost 1 and gold-standard
+    verification cost 20 assumed: gold-standard
+    only buys 600 verifications and a standard
+    error of about 0.890 points. Two-phase --
+    assumed 4,000 screened, then 400 verified
+    with optimal allocation about 40/60 across
+    proxy-positive and proxy-negative strata --
+    reads a standard error of about 0.786 points
+    including phase-one weight estimation,
+    because the cheap screen concentrates
+    verification where defects are. The gain is
+    a bet on the screen: an assumed useless
+    proxy (sensitivity and specificity 50
+    percent) leaves both strata at 5 percent and
+    the same budget reads about 1.090 points,
+    worse than gold-standard only, the screening
+    third of the budget spent for nothing.
+    Allocation is the second bet: equal
+    allocation across strata reads about 0.786
+    points in phase two alone and proportional
+    allocation about 0.975, against about 0.771
+    optimal, because the small positive stratum
+    carries most of the variance. Verifying only
+    proxy-positives, the common shortcut, assumes
+    the negative stratum clean and reads exactly
+    4 percent against the 5 percent truth at
+    assumed sensitivity 80, and 2.5 percent at
+    assumed sensitivity 50 -- every missed defect
+    is a silent subtraction. Pooling the verified
+    sample unweighted is the mirror error: at
+    40/60 allocation it reads about 12.545
+    percent, because verification deliberately
+    oversamples the positive stratum and only
+    phase-one weights undo that. Differential
+    phase-two nonresponse reopens the bias:
+    defective units assumed to respond at 50
+    percent against 90 for clean units read
+    about 3.118 percent weighted, with no
+    warning in the response count alone. A
+    drifting screen breaks old calibration:
+    sensitivity assumed to fall to 50 percent
+    moves the positive share to 12 percent and
+    applying the old stratum rates reads about
+    4.573 percent, while re-estimating both
+    strata in phase two stays unbiased -- the
+    calibration is perishable, the design is
+    not. Cost ratio moves the verdict only at
+    the margins here: at assumed gold cost 5 the
+    two-phase standard error is about 0.415
+    points against about 0.445 gold-only, and at
+    assumed gold cost 100 about 1.730 against
+    about 1.990. Imperfect verification scales
+    the reading down together: gold-standard
+    sensitivity of an assumed 90/50 percent
+    reads 4.5/2.5 percent against the true 5.
+    Effective two-phase control multiplies down:
+    nominal 100 percent times assumed
+    both-strata-verified share of 80 percent
+    times assumed correctly-weighted share of
+    70 percent times assumed acted-on share of
+    75 percent reads 42 percent effective. No
+    value states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import sqrt
+
+    p, sens, spec = 0.05, 0.80, 0.90
+    w_pos = p * sens + (1 - p) * (1 - spec)
+    rate_pos = p * sens / w_pos
+    rate_neg = p * (1 - sens) / (1 - w_pos)
+    var_pos = rate_pos * (1 - rate_pos)
+    var_neg = rate_neg * (1 - rate_neg)
+    n_phase1, n_phase2, budget = 4000, 400, 12000.0
+
+    def _two_phase_se_pp(gold_cost: float) -> float:
+        n2 = (budget - n_phase1) / gold_cost
+        s = (w_pos * sqrt(var_pos)
+             + (1 - w_pos) * sqrt(var_neg))
+        var = (s * s / n2 + (rate_pos - rate_neg) ** 2
+               * w_pos * (1 - w_pos) / n_phase1)
+        return 100.0 * sqrt(var)
+
+    def _gold_only_se_pp(gold_cost: float) -> float:
+        return 100.0 * sqrt(p * (1 - p) / (budget / gold_cost))
+
+    def _alloc_se_pp(n_pos: float, n_neg: float) -> float:
+        return 100.0 * sqrt(w_pos ** 2 * var_pos / n_pos
+                            + (1 - w_pos) ** 2 * var_neg / n_neg)
+
+    s_opt = w_pos * sqrt(var_pos) + (1 - w_pos) * sqrt(var_neg)
+    resp_pos = (rate_pos * 0.5
+                / (rate_pos * 0.5 + (1 - rate_pos) * 0.9))
+    resp_neg = (rate_neg * 0.5
+                / (rate_neg * 0.5 + (1 - rate_neg) * 0.9))
+    w_drift = p * 0.5 + (1 - p) * 0.1
+
+    return {"two_phase_sampling": {
+        "assumed_design": {
+            "true_percent": 5.0,
+            "proxy_sensitivity_percent": 80.0,
+            "proxy_specificity_percent": 90.0,
+            "proxy_positive_share_percent": round(
+                100.0 * w_pos, 6),
+            "defect_rate_proxy_positive_percent": round(
+                100.0 * rate_pos, 6),
+            "defect_rate_proxy_negative_percent": round(
+                100.0 * rate_neg, 6),
+            "budget_cost_units": budget,
+            "phase1_screened": n_phase1,
+            "phase2_verified": n_phase2},
+        "standard_errors_percentage_points": {
+            "two_phase_optimal_allocation": round(
+                _two_phase_se_pp(20.0), 6),
+            "gold_standard_only": round(
+                _gold_only_se_pp(20.0), 6),
+            "useless_proxy_50_50": round(
+                100.0 * sqrt(p * (1 - p) / n_phase2), 6),
+            "phase2_optimal": round(
+                _alloc_se_pp(0.4 * n_phase2, 0.6 * n_phase2), 6),
+            "phase2_equal_allocation": round(
+                _alloc_se_pp(200.0, 200.0), 6),
+            "phase2_proportional_allocation": round(
+                _alloc_se_pp(w_pos * n_phase2,
+                             (1 - w_pos) * n_phase2), 6),
+            "optimal_allocation_positive_share_percent": round(
+                100.0 * w_pos * sqrt(var_pos) / s_opt, 6)},
+        "shortcut_readings_percent": {
+            "verify_positives_only_sensitivity_80": round(
+                100.0 * p * sens, 6),
+            "verify_positives_only_sensitivity_50": round(
+                100.0 * p * 0.5, 6),
+            "pooled_verified_unweighted": round(
+                100.0 * (0.4 * rate_pos + 0.6 * rate_neg), 6),
+            "differential_nonresponse_weighted": round(
+                100.0 * (w_pos * resp_pos
+                         + (1 - w_pos) * resp_neg), 6),
+            "drifted_sensitivity_50_old_calibration": round(
+                100.0 * (w_drift * rate_pos
+                         + (1 - w_drift) * rate_neg), 6)},
+        "cost_ratio_sensitivity": {
+            f"gold_cost_{cost:g}": {
+                "two_phase_se_pp": round(
+                    _two_phase_se_pp(cost), 6),
+                "gold_only_se_pp": round(
+                    _gold_only_se_pp(cost), 6)}
+            for cost in (5.0, 20.0, 100.0)},
+        "sensitivity_variants_percent": {
+            f"sensitivity_{sens:g}": round(5.0 * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_two_phase_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -20691,6 +20867,8 @@ def run_all() -> dict[str, object]:
             quota_sampling_sensitivity(),
         "pps_sampling_sensitivity":
             pps_sampling_sensitivity(),
+        "two_phase_sampling_sensitivity":
+            two_phase_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -11332,3 +11332,140 @@ pelas probabilidades reais, variação de pesos e tamanho
 efetivo da amostra, erro-padrão sob as duas premissas,
 comportamento com medida desatualizada, sensibilidade do
 inspetor e controle efetivo, tudo declarado.
+
+## Two-phase sampling: the screen is a stratifier / Amostragem em duas fases: a triagem é um estratificador
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading or standard error / Leitura ou erro-padrão | True rate / Taxa verdadeira |
+|---|---:|---:|
+| Proxy-positive share (sens. 80%, spec. 90%) / Parcela positiva no proxy (sens. 80%, espec. 90%) | 13.5% / 13,5% | 5% |
+| Defect rate, proxy-positive stratum / Taxa de defeito, estrato positivo no proxy | about 29.630% / cerca de 29,630% | 5% |
+| Defect rate, proxy-negative stratum / Taxa de defeito, estrato negativo no proxy | about 1.156% / cerca de 1,156% | 5% |
+| Two-phase, optimal 40/60 allocation / Duas fases, alocação ótima 40/60 | SE about 0.786 pp / EP cerca de 0,786 p.p. | 5% |
+| Gold-standard only, same budget / Só padrão-ouro, mesmo orçamento | SE about 0.890 pp / EP cerca de 0,890 p.p. | 5% |
+| Useless proxy (50/50), same budget / Proxy inútil (50/50), mesmo orçamento | SE about 1.090 pp / EP cerca de 1,090 p.p. | 5% |
+| Verify positives only / Verificar só positivos | 4% / 4% | 5% |
+| Pooled verified, unweighted / Verificados juntos, sem ponderar | about 12.545% / cerca de 12,545% | 5% |
+| Differential phase-two nonresponse / Não resposta diferencial na segunda fase | about 3.118% / cerca de 3,118% | 5% |
+| Drifted screen, old calibration / Triagem derivada, calibração velha | about 4.573% / cerca de 4,573% | 5% |
+
+    Two-phase sampling: the screen is a stratifier.
+
+        Exact arithmetic on assumed premises, not a
+        claim about any real lot, supplier, site,
+        region or delivery. Assumed true defect rate
+        5 percent and an assumed cheap proxy screen
+        with assumed sensitivity 80 percent and
+        specificity 90 percent: the proxy-positive
+        share is 13.5 percent, of which about 29.630
+        percent are truly defective, while the
+        proxy-negative stratum still carries about
+        1.156 percent defective -- the screen sorts,
+        it does not diagnose. Assumed budget 12,000
+        cost units, proxy cost 1 and gold-standard
+        verification cost 20 assumed: gold-standard
+        only buys 600 verifications and a standard
+        error of about 0.890 points. Two-phase --
+        assumed 4,000 screened, then 400 verified
+        with optimal allocation about 40/60 across
+        proxy-positive and proxy-negative strata --
+        reads a standard error of about 0.786 points
+        including phase-one weight estimation,
+        because the cheap screen concentrates
+        verification where defects are. The gain is
+        a bet on the screen: an assumed useless
+        proxy (sensitivity and specificity 50
+        percent) leaves both strata at 5 percent and
+        the same budget reads about 1.090 points,
+        worse than gold-standard only, the screening
+        third of the budget spent for nothing.
+        Allocation is the second bet: equal
+        allocation across strata reads about 0.786
+        points in phase two alone and proportional
+        allocation about 0.975, against about 0.771
+        optimal, because the small positive stratum
+        carries most of the variance. Verifying only
+        proxy-positives, the common shortcut, assumes
+        the negative stratum clean and reads exactly
+        4 percent against the 5 percent truth at
+        assumed sensitivity 80, and 2.5 percent at
+        assumed sensitivity 50 -- every missed defect
+        is a silent subtraction. Pooling the verified
+        sample unweighted is the mirror error: at
+        40/60 allocation it reads about 12.545
+        percent, because verification deliberately
+        oversamples the positive stratum and only
+        phase-one weights undo that. Differential
+        phase-two nonresponse reopens the bias:
+        defective units assumed to respond at 50
+        percent against 90 for clean units read
+        about 3.118 percent weighted, with no
+        warning in the response count alone. A
+        drifting screen breaks old calibration:
+        sensitivity assumed to fall to 50 percent
+        moves the positive share to 12 percent and
+        applying the old stratum rates reads about
+        4.573 percent, while re-estimating both
+        strata in phase two stays unbiased -- the
+        calibration is perishable, the design is
+        not. Cost ratio moves the verdict only at
+        the margins here: at assumed gold cost 5 the
+        two-phase standard error is about 0.415
+        points against about 0.445 gold-only, and at
+        assumed gold cost 100 about 1.730 against
+        about 1.990. Imperfect verification scales
+        the reading down together: gold-standard
+        sensitivity of an assumed 90/50 percent
+        reads 4.5/2.5 percent against the true 5.
+        Effective two-phase control multiplies down:
+        nominal 100 percent times assumed
+        both-strata-verified share of 80 percent
+        times assumed correctly-weighted share of
+        70 percent times assumed acted-on share of
+        75 percent reads 42 percent effective. No
+        value states any real lot or supplier.
+
+
+Reading: two-phase accuracy is bought by the screen
+sorting defects into a small rich stratum, not by the
+screen being right about any unit; the same budget is
+worse than gold-standard only when the screen carries
+no information, verifying only positives subtracts
+every missed defect, pooling the verified sample
+inverts the oversampling into a false alarm, and
+differential nonresponse or a drifted screen with old
+calibration reopens bias that sample size cannot close.
+Consequences for the plan: screen sensitivity and
+specificity, phase sizes and costs, verification
+fractions and allocation in each stratum, whether
+negatives are verified, weighting by phase-one shares,
+nonresponse by true status, drift and recalibration,
+cost ratio, standard error against gold-only under
+informative and useless screens, shortcut readings,
+inspector sensitivity and effective control, all
+declared.
+
+Leitura: a precisão em duas fases é comprada pela
+triagem separando defeitos num estrato pequeno e rico,
+não pela triagem acertar qualquer unidade; o mesmo
+orçamento é pior que só padrão-ouro quando a triagem
+não carrega informação, verificar só positivos subtrai
+todo defeito perdido, juntar a amostra verificada
+inverte a sobreamostragem num alarme falso, e não
+resposta diferencial ou triagem derivada com calibração
+velha reabre viés que tamanho de amostra não fecha.
+Consequências para o plano: sensibilidade e
+especificidade da triagem, tamanhos e custos das fases,
+frações de verificação e alocação em cada estrato, se
+os negativos são verificados, ponderação pelas parcelas
+da primeira fase, não resposta por estado verdadeiro,
+deriva e recalibração, razão de custo, erro-padrão
+contra só padrão-ouro sob triagem informativa e inútil,
+leituras de atalho, sensibilidade do inspetor e
+controle efetivo, tudo declarado.

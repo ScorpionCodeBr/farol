@@ -171,6 +171,7 @@ from terrapnt_sim import (
     systematic_sampling_sensitivity,
     quota_sampling_sensitivity,
     pps_sampling_sensitivity,
+    two_phase_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8948,6 +8949,54 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             pps_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_two_phase_screen_is_a_stratifier(self):
+        block = two_phase_sampling_sensitivity()[
+            "two_phase_sampling"]
+        design = block["assumed_design"]
+        self.assertAlmostEqual(
+            design["proxy_positive_share_percent"],
+            13.5, places=6)
+        self.assertAlmostEqual(
+            design["defect_rate_proxy_positive_percent"],
+            29.630, places=3)
+        self.assertAlmostEqual(
+            design["defect_rate_proxy_negative_percent"],
+            1.156, places=3)
+        se = block["standard_errors_percentage_points"]
+        self.assertAlmostEqual(
+            se["two_phase_optimal_allocation"],
+            0.786, places=3)
+        self.assertAlmostEqual(
+            se["gold_standard_only"], 0.890, places=3)
+        self.assertAlmostEqual(
+            se["useless_proxy_50_50"], 1.090, places=3)
+        self.assertAlmostEqual(
+            se["phase2_proportional_allocation"],
+            0.975, places=3)
+        self.assertAlmostEqual(
+            se["optimal_allocation_positive_share_percent"],
+            40.0, places=3)
+        short = block["shortcut_readings_percent"]
+        self.assertAlmostEqual(
+            short["verify_positives_only_sensitivity_80"],
+            4.0, places=6)
+        self.assertAlmostEqual(
+            short["pooled_verified_unweighted"],
+            12.545, places=3)
+        self.assertAlmostEqual(
+            short["differential_nonresponse_weighted"],
+            3.118, places=3)
+        self.assertAlmostEqual(
+            short["drifted_sensitivity_50_old_calibration"],
+            4.573, places=3)
+        self.assertAlmostEqual(
+            block["effective_two_phase_control_percent"][
+                "scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            two_phase_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
