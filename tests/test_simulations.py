@@ -71,6 +71,7 @@ from farol_sim import (
     eloran_hfield_orientation_sensitivity,
     eloran_antenna_q_sensitivity,
     eloran_sferic_impulse_sensitivity,
+    eloran_pulse_spectrum_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3868,6 +3869,62 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_sferic_impulse_sensitivity(
                 assumed_amplitude_ratios=(0.5,))
+
+
+    def test_eloran_pulse_shaping_keeps_energy_in_band(self):
+        result = eloran_pulse_spectrum_sensitivity()
+        rows = {r["assumed_rms_duration_us"]: r
+                for r in result["rows"]}
+        # Same assumed rms duration, assumed +/-10 kHz band: at
+        # assumed 30 us rms the Gaussian envelope leaks about
+        # 0.768214% of power out of band, the rectangular one
+        # about 9.7139% -- even though the rectangular first null
+        # (about 9.6225 kHz offset) already sits inside the band
+        # and its edge density (about -28.4838 dB) looks better
+        # than the Gaussian edge (about -15.4307 dB).
+        self.assertAlmostEqual(
+            rows[30.0]["gaussian_out_of_band_percent"], 0.768214,
+            places=6)
+        self.assertAlmostEqual(
+            rows[30.0]["rectangular_out_of_band_percent"], 9.7139,
+            places=4)
+        self.assertAlmostEqual(
+            rows[30.0]["rectangular_first_null_offset_khz"], 9.6225,
+            places=4)
+        self.assertAlmostEqual(
+            rows[30.0]["rectangular_edge_density_db"], -28.4838,
+            places=4)
+        self.assertAlmostEqual(
+            rows[30.0]["gaussian_edge_density_db"], -15.4307,
+            places=4)
+        # At assumed 50 us rms shaping wins by orders of
+        # magnitude: about 0.000888% Gaussian against about
+        # 5.3494% rectangular, bought with envelope timing sigma
+        # about 5 times the assumed 10 us reference.
+        self.assertAlmostEqual(
+            rows[50.0]["gaussian_out_of_band_percent"], 0.000888,
+            places=6)
+        self.assertAlmostEqual(
+            rows[50.0]["rectangular_out_of_band_percent"], 5.3494,
+            places=4)
+        self.assertAlmostEqual(
+            rows[50.0][
+                "envelope_timing_sigma_multiplier_vs_reference"],
+            5.0, places=4)
+        # Inverted: an assumed 0.1% out-of-band budget needs a
+        # Gaussian rms duration of about 37.0314 us; assumed
+        # 0.001% needs about 49.7107 us.
+        budgets = {r["assumed_out_of_band_budget_percent"]: r
+                   for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budgets[0.1]["gaussian_min_rms_duration_us"], 37.0314,
+            places=4)
+        self.assertAlmostEqual(
+            budgets[0.001]["gaussian_min_rms_duration_us"], 49.7107,
+            places=4)
+        with self.assertRaises(ValueError):
+            eloran_pulse_spectrum_sensitivity(
+                assumed_rms_durations_us=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

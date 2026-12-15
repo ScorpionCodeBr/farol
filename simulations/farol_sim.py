@@ -7773,6 +7773,109 @@ def eloran_sferic_impulse_sensitivity(
         "budget_rows": budget_rows,
     }
 
+
+def eloran_pulse_spectrum_sensitivity(
+    assumed_rms_durations_us: tuple[float, ...] = (10.0, 20.0, 30.0, 50.0),
+    assumed_band_half_width_khz: float = 10.0,
+    assumed_reference_rms_us: float = 10.0,
+    assumed_out_of_band_budgets_percent: tuple[float, ...] = (
+        1.0, 0.1, 0.01, 0.001),
+) -> dict[str, object]:
+    """eLoran pulse spectrum: shaping, not duration, keeps energy in band.
+
+    Exact Fourier arithmetic under assumed premises, an emulation of
+    the transmitter-design space, not a claim about any real pulse,
+    station or emission mask: two envelopes of the same assumed rms
+    duration sigma_t are compared against an assumed band of plus or
+    minus an assumed half-width around the carrier -- a Gaussian
+    envelope, whose power spectrum is Gaussian and whose
+    out-of-band power fraction is erfc(2*pi*sigma_t*B), and a
+    rectangular envelope of duration sqrt(12)*sigma_t (the same rms
+    duration), whose power spectrum is sinc-squared with sidelobes
+    that decay only as 1/f^2. The rectangular fraction is the exact
+    complement of the sinc-squared integral inside the band,
+    evaluated by Simpson quadrature. A spot spectral density at the
+    band edge misleads for the rectangular case -- it can sit in a
+    null while the integrated sidelobes still carry percent-level
+    power outside -- so an emission requirement must be stated as
+    integrated out-of-band energy, not edge density. Lengthening
+    the envelope narrows the spectrum but, at fixed signal-to-noise
+    ratio, envelope timing sigma scales with sigma_t, so the
+    in-band requirement is bought with envelope sharpness and the
+    cycle timing must carry the precision. No value states any real
+    pulse shape, mask, station or Brazilian allocation outcome.
+    """
+    if any(d <= 0 for d in assumed_rms_durations_us):
+        raise ValueError("rms durations must be positive")
+    if assumed_band_half_width_khz <= 0:
+        raise ValueError("band half-width must be positive")
+    if assumed_reference_rms_us <= 0:
+        raise ValueError("reference rms duration must be positive")
+    if any(not 0 < b < 100 for b in assumed_out_of_band_budgets_percent):
+        raise ValueError("out-of-band budgets must be between 0 and 100")
+
+    half_width_hz = assumed_band_half_width_khz * 1_000.0
+
+    def rectangular_out_of_band_fraction(duration_s: float) -> float:
+        # Fraction outside +/-B is 1 - (2/pi) * integral_0^x0
+        # (sin x / x)^2 dx with x0 = pi * B * duration.
+        x0 = math.pi * half_width_hz * duration_s
+        steps = 4_000
+        step = x0 / steps
+        total = 0.0
+        for i in range(steps + 1):
+            x = i * step
+            value = 1.0 if x == 0 else (math.sin(x) / x) ** 2
+            weight = 1.0 if i in (0, steps) else (4.0 if i % 2 else 2.0)
+            total += weight * value
+        return 1.0 - (2.0 / math.pi) * total * step / 3.0
+
+    rows = []
+    for rms_us in assumed_rms_durations_us:
+        sigma_t = rms_us * 1e-6
+        rectangular_s = math.sqrt(12.0) * sigma_t
+        edge_x = math.pi * half_width_hz * rectangular_s
+        rows.append({
+            "assumed_rms_duration_us": rms_us,
+            "rectangular_duration_us": round(rectangular_s * 1e6, 4),
+            "rectangular_first_null_offset_khz": round(
+                1.0 / rectangular_s / 1_000.0, 4),
+            "gaussian_out_of_band_percent": round(
+                math.erfc(2.0 * math.pi * sigma_t * half_width_hz)
+                * 100.0, 6),
+            "rectangular_out_of_band_percent": round(
+                rectangular_out_of_band_fraction(rectangular_s)
+                * 100.0, 4),
+            "gaussian_edge_density_db": round(
+                10.0 * math.log10(math.exp(
+                    -4.0 * math.pi ** 2 * sigma_t ** 2
+                    * half_width_hz ** 2)), 4),
+            "rectangular_edge_density_db": round(
+                10.0 * math.log10(max(
+                    (math.sin(edge_x) / edge_x) ** 2, 1e-300)), 4),
+            "envelope_timing_sigma_multiplier_vs_reference": round(
+                rms_us / assumed_reference_rms_us, 4),
+        })
+    budget_rows = []
+    for budget_percent in assumed_out_of_band_budgets_percent:
+        # Invert erfc(2*pi*sigma_t*B) = budget by bisection.
+        target = budget_percent / 100.0
+        low, high = 0.0, 5.0
+        for _ in range(100):
+            mid = (low + high) / 2.0
+            if math.erfc(mid) > target:
+                low = mid
+            else:
+                high = mid
+        sigma_t = (low + high) / 2.0 / (2.0 * math.pi * half_width_hz)
+        budget_rows.append({
+            "assumed_out_of_band_budget_percent": budget_percent,
+            "gaussian_min_rms_duration_us": round(sigma_t * 1e6, 4),
+            "envelope_timing_sigma_multiplier_vs_reference": round(
+                sigma_t * 1e6 / assumed_reference_rms_us, 4),
+        })
+    return {"rows": rows, "budget_rows": budget_rows}
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -27272,6 +27375,8 @@ def run_all() -> dict[str, object]:
             eloran_antenna_q_sensitivity(),
         "eloran_sferic_impulse_sensitivity":
             eloran_sferic_impulse_sensitivity(),
+        "eloran_pulse_spectrum_sensitivity":
+            eloran_pulse_spectrum_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
