@@ -34,6 +34,9 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - Official geodetic reference: SIRGAS2000 (2000.4 realisation) sole officially adopted frame since 25 February 2015, end of SAD 69/Corrego Alegre concurrent use, ~65 m mean SAD 69 shift and null practical transformation to the satellite world frame (Presidency Resolutions 1/2005 and 1/2015): https://www.ibge.gov.br/geociencias/informacoes-sobre-posicionamento-geodesico/sirgas/16691-projeto-mudanca-do-referencial-geodesico-pmrg.html?=&t=o-que-e
 - End of the SIRGAS2000 transition period, exclusive adoption and geodetic-database coordinates referred only to SIRGAS2000 (Presidency Resolution 1/2015, art. 1): https://geoftp.ibge.gov.br/metodos_e_outros_documentos_de_referencia/normas/rpr_01_2015_sirgas2000.pdf
 - Guidelines and bases of Brazilian cartography, single National Cartographic System (Decree-Law 243/1967): https://www.planalto.gov.br/ccivil_03/decreto-lei/1965-1988/del0243.htm
+- National Policy for the Security of Critical Infrastructures (PNSIC): definition of critical infrastructure, interdependence and resilience, objectives, instruments, SIDSIC contents and Institutional Security Cabinet roles (Decree 9,573/2018): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2015-2018/2018/decreto/d9573.htm
+- National Strategy for the Security of Critical Infrastructures (Ensic), guiding document under the PNSIC (Decree 10,569/2020): https://www.in.gov.br/web/dou/-/decreto-n-10.569-de-9-de-dezembro-de-2020-293251357
+- National Plan for the Security of Critical Infrastructures (Plansic): SIDSIC operation, interdependence study, priority-area responsibility table, sectoral plans and sensitive-information protection (Decree 11,200/2022): https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/decreto/d11200.htm
 
 ## Risks: space weather, interference, EMP, dependence
 
