@@ -77,6 +77,7 @@ from farol_sim import (
     eloran_receiver_filter_group_delay_sensitivity,
     eloran_receiver_sampling_sensitivity,
     eloran_receiver_front_end_sensitivity,
+    eloran_receiver_agc_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4256,6 +4257,88 @@ class TimingAndPlanningTests(unittest.TestCase):
             eloran_receiver_front_end_sensitivity(
                 assumed_bandwidths_hz=(0.0,))
 
+
+
+    def test_receiver_agc_one_time_constant_cannot_serve_two_masters(self):
+        result = eloran_receiver_agc_sensitivity()
+        # First-order loop in decibels: an assumed 40 dB step
+        # settles to an assumed 1 dB residual in tau*ln(40), so
+        # an assumed 10 ms constant needs about 36.8888 ms and
+        # an assumed 100 ms constant about 368.8879 ms -- whole
+        # assumed 100 ms group intervals still mis-gained, with
+        # about 14.7152 dB of residual after the first interval.
+        settle = {r["assumed_step_db"]: r
+                  for r in result["settle_rows"]}
+        self.assertAlmostEqual(
+            settle[40.0]["settle_ms_by_tau_and_residual"]
+            ["10.0"]["1.0"], 36.8888, places=4)
+        self.assertAlmostEqual(
+            settle[40.0]["settle_ms_by_tau_and_residual"]
+            ["100.0"]["1.0"], 368.8879, places=4)
+        self.assertAlmostEqual(
+            settle[40.0]["settle_ms_by_tau_and_residual"]
+            ["100.0"]["0.1"], 599.1465, places=4)
+        self.assertAlmostEqual(
+            settle[40.0]
+            ["residual_after_one_group_interval_db_by_tau"]
+            ["100.0"], 14.7152, places=4)
+        # The loop obeys total power: an assumed interferer
+        # level with the assumed weak signal already costs
+        # about 3.0103 dB of gain, and one an assumed 20 dB
+        # above it about 20.0432 dB -- desensitisation by
+        # almost the whole offset.
+        desense = {r["assumed_offset_over_weak_db"]: r
+                   for r in result["desensitisation_rows"]}
+        self.assertAlmostEqual(
+            desense[0.0]["gain_reduction_db"], 3.0103, places=4)
+        self.assertAlmostEqual(
+            desense[20.0]["gain_reduction_db"], 20.0432, places=4)
+        self.assertAlmostEqual(
+            desense[40.0]["gain_reduction_db"], 40.0004, places=4)
+        # An assumed 20 dB impulse step blinds until recovery
+        # within 1 dB: tau*ln(20), about 299.5732 ms at an
+        # assumed 100 ms constant, which at an assumed
+        # 10 impulses per second is a blind fraction of 0.95.
+        blind = {r["assumed_time_constant_ms"]: r
+                 for r in result["blind_rows"]}
+        self.assertAlmostEqual(
+            blind[100.0]["blind_ms_until_within_1_db"], 299.5732,
+            places=4)
+        self.assertAlmostEqual(
+            blind[100.0]["blind_fraction_by_impulse_rate"]["10.0"],
+            0.95, places=6)
+        self.assertAlmostEqual(
+            blind[10.0]["blind_fraction_by_impulse_rate"]["1.0"],
+            0.029513, places=6)
+        # A fast loop bends the pulse it measures: an assumed
+        # 20 dB detector step moves the gain about 3.6254 dB
+        # during an assumed 0.2 ms pulse at an assumed 1 ms
+        # constant, and about 0.396 dB at an assumed 10 ms.
+        within = {r["assumed_time_constant_ms"]: r
+                  for r in result["within_pulse_rows"]}
+        self.assertAlmostEqual(
+            within[1.0]["gain_change_during_pulse_db"], 3.6254,
+            places=4)
+        self.assertAlmostEqual(
+            within[10.0]["gain_change_during_pulse_db"], 0.396,
+            places=4)
+        # Inverted, the bounds cross: settling an assumed
+        # 40 dB step to 1 dB inside one assumed 100 ms group
+        # interval needs a constant of at most about
+        # 27.1085 ms, while keeping the within-pulse gain
+        # change under an assumed 0.1 dB needs at least about
+        # 39.8999 ms -- no single constant satisfies both.
+        self.assertAlmostEqual(
+            result["max_time_constant_to_settle_in_one_group_ms"],
+            27.1085, places=4)
+        self.assertAlmostEqual(
+            result["min_time_constant_for_within_pulse_budget_ms"],
+            39.8999, places=4)
+        self.assertFalse(
+            result["single_time_constant_satisfies_both"])
+        with self.assertRaises(ValueError):
+            eloran_receiver_agc_sensitivity(
+                assumed_time_constants_ms=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

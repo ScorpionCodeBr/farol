@@ -8456,6 +8456,137 @@ def eloran_receiver_front_end_sensitivity(
     }
 
 
+def eloran_receiver_agc_sensitivity(
+    assumed_step_sizes_db: tuple[float, ...] = (
+        10.0, 20.0, 40.0, 60.0),
+    assumed_time_constants_ms: tuple[float, ...] = (
+        1.0, 10.0, 100.0, 1_000.0),
+    assumed_residual_targets_db: tuple[float, ...] = (1.0, 0.1),
+    assumed_group_interval_ms: float = 100.0,
+    assumed_weak_signal_dbm: float = -110.0,
+    assumed_interferer_offsets_db: tuple[float, ...] = (
+        0.0, 10.0, 20.0, 40.0),
+    assumed_impulse_step_db: float = 20.0,
+    assumed_impulse_rates_per_s: tuple[float, ...] = (
+        1.0, 10.0, 100.0),
+    assumed_pulse_width_ms: float = 0.2,
+    assumed_detector_step_db: float = 20.0,
+    assumed_settle_step_db: float = 40.0,
+    assumed_settle_residual_db: float = 1.0,
+    assumed_within_pulse_budget_db: float = 0.1,
+) -> dict[str, object]:
+    """eLoran receiver AGC: one time constant cannot serve two masters.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real gain-control
+    loop, station or receiver: a first-order loop in decibels
+    leaves a residual step*exp(-t/tau) after an assumed input
+    step, so settling to an assumed residual takes
+    tau*ln(step/residual) and a slow loop spends whole assumed
+    pulse-group intervals still mis-gained. The loop also obeys
+    total power, not the wanted station: an assumed interferer
+    above an assumed weak signal makes the loop turn the gain
+    down by 10*log10(1 + 10**((I-S)/10)) decibels, desensitising
+    the weak station by almost the whole offset. An assumed
+    impulse that steps the detector blinds the receiver until
+    the gain recovers, a Poisson fraction 1-exp(-rate*t_blind)
+    of the time. And a loop fast enough to settle inside one
+    assumed group interval still moves the gain during the
+    assumed pulse itself, bending the envelope the timing
+    discriminator reads. Inverted, the fastest allowed and the
+    slowest allowed time constants cross: no single assumed
+    time constant both settles in time and leaves the pulse
+    alone, so the design needs a hold, blanking or a dual-rate
+    loop declared, not a compromise constant. No value states
+    any real step, rate, loop or receiver.
+    """
+    if any(step <= 0 for step in assumed_step_sizes_db):
+        raise ValueError("step sizes must be positive")
+    if any(tau <= 0 for tau in assumed_time_constants_ms):
+        raise ValueError("time constants must be positive")
+    if any(r <= 0 for r in assumed_residual_targets_db):
+        raise ValueError("residual targets must be positive")
+    if assumed_group_interval_ms <= 0:
+        raise ValueError("group interval must be positive")
+    if assumed_impulse_step_db <= 0:
+        raise ValueError("impulse step must be positive")
+    if any(rate < 0 for rate in assumed_impulse_rates_per_s):
+        raise ValueError("impulse rates must be non-negative")
+    if assumed_pulse_width_ms <= 0:
+        raise ValueError("pulse width must be positive")
+    if assumed_detector_step_db <= 0:
+        raise ValueError("detector step must be positive")
+    if assumed_settle_step_db <= assumed_settle_residual_db:
+        raise ValueError("settle step must exceed settle residual")
+    if not 0 < assumed_within_pulse_budget_db < assumed_detector_step_db:
+        raise ValueError("within-pulse budget must be below detector step")
+
+    settle_rows = []
+    for step_db in assumed_step_sizes_db:
+        settle_rows.append({
+            "assumed_step_db": step_db,
+            "settle_ms_by_tau_and_residual": {
+                str(tau): {
+                    str(residual): round(
+                        tau * math.log(step_db / residual), 4)
+                    for residual in assumed_residual_targets_db
+                }
+                for tau in assumed_time_constants_ms
+            },
+            "residual_after_one_group_interval_db_by_tau": {
+                str(tau): round(
+                    step_db * math.exp(
+                        -assumed_group_interval_ms / tau), 4)
+                for tau in assumed_time_constants_ms
+            },
+        })
+    desense_rows = []
+    for offset_db in assumed_interferer_offsets_db:
+        desense_rows.append({
+            "assumed_interferer_dbm": round(
+                assumed_weak_signal_dbm + offset_db, 4),
+            "assumed_offset_over_weak_db": offset_db,
+            "gain_reduction_db": round(
+                10.0 * math.log10(
+                    1.0 + 10.0 ** (offset_db / 10.0)), 4),
+        })
+    blind_rows = []
+    for tau in assumed_time_constants_ms:
+        blind_ms = tau * math.log(assumed_impulse_step_db / 1.0)
+        blind_rows.append({
+            "assumed_time_constant_ms": tau,
+            "blind_ms_until_within_1_db": round(blind_ms, 4),
+            "blind_fraction_by_impulse_rate": {
+                str(rate): round(
+                    1.0 - math.exp(-rate * blind_ms / 1_000.0), 6)
+                for rate in assumed_impulse_rates_per_s
+            },
+        })
+    within_pulse_rows = [{
+        "assumed_time_constant_ms": tau,
+        "gain_change_during_pulse_db": round(
+            assumed_detector_step_db * (
+                1.0 - math.exp(-assumed_pulse_width_ms / tau)), 4),
+    } for tau in assumed_time_constants_ms]
+    max_tau_settle_ms = assumed_group_interval_ms / math.log(
+        assumed_settle_step_db / assumed_settle_residual_db)
+    min_tau_within_pulse_ms = assumed_pulse_width_ms / -math.log(
+        1.0 - assumed_within_pulse_budget_db
+        / assumed_detector_step_db)
+    return {
+        "settle_rows": settle_rows,
+        "desensitisation_rows": desense_rows,
+        "blind_rows": blind_rows,
+        "within_pulse_rows": within_pulse_rows,
+        "max_time_constant_to_settle_in_one_group_ms": round(
+            max_tau_settle_ms, 4),
+        "min_time_constant_for_within_pulse_budget_ms": round(
+            min_tau_within_pulse_ms, 4),
+        "single_time_constant_satisfies_both": (
+            min_tau_within_pulse_ms <= max_tau_settle_ms),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -27967,6 +28098,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_sampling_sensitivity(),
         "eloran_receiver_front_end_sensitivity":
             eloran_receiver_front_end_sensitivity(),
+        "eloran_receiver_agc_sensitivity":
+            eloran_receiver_agc_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
