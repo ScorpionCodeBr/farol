@@ -24,6 +24,7 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - Consumer code: strict service-provider liability for defects and inadequate information, adequate/safe/continuous public services, and bars on contractual exoneration (Law 8,078/1990, arts. 14, 22, 24 and 25): https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm
 - Public-service user rights: regularity, continuity, effectiveness and safety (Law 13,460/2017, art. 4): https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2017/lei/l13460.htm
 - Telecommunications infrastructure licensing and sharing law, urban scope, aeronautical-radionavigation exclusion, 60-day urban licence and mandatory excess-capacity sharing (Law 13,116/2015, as amended): https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13116.htm
+- Personal-data protection law: location as personal data, art. 6 principles, art. 7 hypotheses, public-authority chapter (arts. 23, 26 and 27), security-purpose exclusion with specific-legislation requirement (art. 4, III and paragraph 1), impact report, officer and security duties (arts. 37, 38, 41 and 46) (Law 13,709/2018, LGPD): http://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709.htm
 
 ## Risks: space weather, interference, EMP, dependence
 
