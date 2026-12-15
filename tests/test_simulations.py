@@ -81,6 +81,7 @@ from farol_sim import (
     eloran_receiver_phase_noise_sensitivity,
     eloran_receiver_image_rejection_sensitivity,
     eloran_receiver_aliasing_sensitivity,
+    eloran_receiver_dc_offset_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4541,6 +4542,92 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_aliasing_sensitivity(
                 assumed_sample_rates_hz=(200000.0,))
+
+    def test_receiver_dc_offset_oscillator_mixes_with_itself(self):
+        result = eloran_receiver_dc_offset_sensitivity()
+        rows = {r["assumed_offset_ratio"]: r
+                for r in result["offset_rows"]}
+        # A DC offset vector of assumed ratio r to the wanted
+        # signal rotates phase by up to arcsin(r): assumed
+        # r 0.01 (-40 dB) is about 0.573 degrees, about
+        # 15.9158 ns and about 4.7714 m at the assumed
+        # 100,000 Hz carrier; assumed 0.1 is about
+        # 159.4214 ns and assumed 0.5 about 833.3333 ns.
+        self.assertAlmostEqual(
+            rows[0.01]["max_phase_error_degrees"], 0.573,
+            places=4)
+        self.assertAlmostEqual(
+            rows[0.01]["max_timing_bias_ns"], 15.9158, places=4)
+        self.assertAlmostEqual(
+            rows[0.01]["max_range_bias_m"], 4.7714, places=4)
+        self.assertAlmostEqual(
+            rows[0.1]["max_timing_bias_ns"], 159.4214, places=4)
+        self.assertAlmostEqual(
+            rows[0.5]["max_timing_bias_ns"], 833.3333, places=4)
+        # Bias does not average away: an assumed 10 ns budget
+        # caps residual offset at r about 0.006283, about
+        # -44.0365 dB below the wanted signal.
+        self.assertAlmostEqual(
+            result["max_offset_ratio_for_budget"], 0.006283,
+            places=6)
+        self.assertAlmostEqual(
+            result["max_offset_below_signal_db_for_budget"],
+            -44.0365, places=4)
+        # Second-order product 2*Pin - IIP2: assumed -40 dBm
+        # neighbour, assumed IIP2 40 dBm deposits about
+        # -120 dBm, degrading the assumed floor by about
+        # 6.1667 dB; required IIP2 about 54.9649 dBm, and
+        # about 94.9649 dBm against an assumed -20 dBm
+        # neighbour.
+        neigh = {r["assumed_neighbour_dbm"]: r
+                 for r in result["neighbour_rows"]}
+        self.assertAlmostEqual(
+            neigh[-40.0]["product_by_iip2_dbm"]["40.0"],
+            -120.0, places=4)
+        self.assertAlmostEqual(
+            neigh[-40.0]["floor_degradation_by_iip2_db"]["40.0"],
+            6.1667, places=4)
+        self.assertAlmostEqual(
+            neigh[-40.0]["floor_degradation_by_iip2_db"]["20.0"],
+            24.9787, places=4)
+        self.assertAlmostEqual(
+            neigh[-40.0]["required_iip2_dbm"], 54.9649,
+            places=4)
+        self.assertAlmostEqual(
+            neigh[-20.0]["required_iip2_dbm"], 94.9649,
+            places=4)
+        # High-pass cure crosses itself: assumed 100 Hz
+        # settles to 1 percent in about 7.3294 ms but sags
+        # an assumed 100 us envelope by about 6.0899
+        # percent; assumed 10 Hz sags about 0.6263 percent
+        # but needs about 73.2936 ms. Settling within an
+        # assumed 10 ms window needs cutoff at least about
+        # 73.2936 Hz, sag at most 1 percent at most about
+        # 15.9956 Hz.
+        hp = {r["assumed_cutoff_hz"]: r
+              for r in result["highpass_rows"]}
+        self.assertAlmostEqual(
+            hp[100.0]["settle_to_fraction_ms"], 7.3294,
+            places=4)
+        self.assertAlmostEqual(
+            hp[100.0]["envelope_sag_percent"], 6.0899,
+            places=4)
+        self.assertAlmostEqual(
+            hp[10.0]["envelope_sag_percent"], 0.6263, places=4)
+        self.assertAlmostEqual(
+            hp[10.0]["settle_to_fraction_ms"], 73.2936,
+            places=4)
+        self.assertAlmostEqual(
+            result["min_cutoff_for_settling_hz"], 73.2936,
+            places=4)
+        self.assertAlmostEqual(
+            result["max_cutoff_for_sag_hz"], 15.9956, places=4)
+        self.assertGreater(
+            result["min_cutoff_for_settling_hz"],
+            result["max_cutoff_for_sag_hz"])
+        with self.assertRaises(ValueError):
+            eloran_receiver_dc_offset_sensitivity(
+                assumed_offset_ratios=(1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

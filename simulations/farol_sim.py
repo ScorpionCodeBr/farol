@@ -8925,6 +8925,136 @@ def eloran_receiver_aliasing_sensitivity(
     }
 
 
+def eloran_receiver_dc_offset_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_offset_ratios: tuple[float, ...] = (
+        0.001, 0.01, 0.05, 0.1, 0.5),
+    assumed_timing_budget_ns: float = 10.0,
+    assumed_neighbour_powers_dbm: tuple[float, ...] = (-40.0, -20.0),
+    assumed_iip2_values_dbm: tuple[float, ...] = (20.0, 40.0, 60.0),
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_product_margin_below_floor_db: float = 10.0,
+    assumed_highpass_cutoffs_hz: tuple[float, ...] = (
+        10.0, 100.0, 1_000.0),
+    assumed_envelope_duration_us: float = 100.0,
+    assumed_settle_fraction: float = 0.01,
+    assumed_settle_window_ms: float = 10.0,
+    assumed_max_sag_fraction: float = 0.01,
+) -> dict[str, object]:
+    """eLoran receiver DC offset: the oscillator mixes with itself.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real oscillator,
+    mixer, neighbour or receiver: in an assumed zero-IF
+    downconversion, local-oscillator leakage reaching the input
+    self-mixes to DC, and second-order nonlinearity folds a
+    strong neighbour's envelope to baseband. A DC offset vector
+    of assumed ratio r to the wanted signal amplitude rotates
+    the measured phase by up to arcsin(r), a timing bias of
+    arcsin(r) / (2*pi*f_carrier) that averaging does not remove,
+    because the offset is a bias, not noise; at r >= 1 the
+    offset can swallow the signal vector entirely. The
+    second-order product of an assumed neighbour Pin against an
+    assumed input second-order intercept IIP2 sits at
+    2*Pin - IIP2 dBm at baseband. Removing DC with an assumed
+    single-pole high-pass of cutoff fc settles with time
+    constant 1/(2*pi*fc) and sags an assumed envelope of
+    duration T by 1 - exp(-2*pi*fc*T), so settling speed and
+    envelope fidelity pull the cutoff in opposite directions.
+    Inverted, an assumed timing budget caps the residual offset
+    ratio at sin(2*pi*f_carrier*t_budget), and keeping the
+    second-order product an assumed margin below the assumed
+    floor demands IIP2 >= 2*Pin - (floor - margin). No value
+    states any real oscillator, mixer, neighbour or receiver.
+    """
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(not 0.0 < r < 1.0 for r in assumed_offset_ratios):
+        raise ValueError("offset ratios must lie in (0, 1)")
+    if assumed_timing_budget_ns <= 0:
+        raise ValueError("timing budget must be positive")
+    if assumed_product_margin_below_floor_db < 0:
+        raise ValueError("product margin must be non-negative")
+    if any(fc <= 0 for fc in assumed_highpass_cutoffs_hz):
+        raise ValueError("high-pass cutoffs must be positive")
+    if assumed_envelope_duration_us <= 0:
+        raise ValueError("envelope duration must be positive")
+    if not 0.0 < assumed_settle_fraction < 1.0:
+        raise ValueError("settle fraction must lie in (0, 1)")
+    if assumed_settle_window_ms <= 0:
+        raise ValueError("settle window must be positive")
+    if not 0.0 < assumed_max_sag_fraction < 1.0:
+        raise ValueError("max sag fraction must lie in (0, 1)")
+
+    speed_of_light = 299_792_458.0
+
+    def degradation(product_dbm: float) -> float:
+        return 10.0 * math.log10(1.0 + 10.0 ** (
+            (product_dbm - assumed_noise_floor_dbm) / 10.0))
+
+    offset_rows = []
+    for ratio in assumed_offset_ratios:
+        phase_rad = math.asin(ratio)
+        timing_ns = (phase_rad
+                     / (2.0 * math.pi * assumed_carrier_hz) * 1e9)
+        offset_rows.append({
+            "assumed_offset_ratio": ratio,
+            "offset_below_signal_db": round(
+                20.0 * math.log10(ratio), 4),
+            "max_phase_error_degrees": round(
+                math.degrees(phase_rad), 4),
+            "max_timing_bias_ns": round(timing_ns, 4),
+            "max_range_bias_m": round(
+                timing_ns * 1e-9 * speed_of_light, 4),
+        })
+    max_ratio = math.sin(2.0 * math.pi * assumed_carrier_hz
+                         * assumed_timing_budget_ns * 1e-9)
+    neighbour_rows = []
+    for pin in assumed_neighbour_powers_dbm:
+        neighbour_rows.append({
+            "assumed_neighbour_dbm": pin,
+            "product_by_iip2_dbm": {
+                str(iip2): round(2.0 * pin - iip2, 4)
+                for iip2 in assumed_iip2_values_dbm},
+            "floor_degradation_by_iip2_db": {
+                str(iip2): round(degradation(2.0 * pin - iip2), 4)
+                for iip2 in assumed_iip2_values_dbm},
+            "required_iip2_dbm": round(
+                2.0 * pin - (assumed_noise_floor_dbm
+                             - assumed_product_margin_below_floor_db),
+                4),
+        })
+    highpass_rows = []
+    for cutoff in assumed_highpass_cutoffs_hz:
+        tau_s = 1.0 / (2.0 * math.pi * cutoff)
+        highpass_rows.append({
+            "assumed_cutoff_hz": cutoff,
+            "time_constant_ms": round(tau_s * 1e3, 4),
+            "settle_to_fraction_ms": round(
+                -math.log(assumed_settle_fraction) * tau_s * 1e3, 4),
+            "envelope_sag_percent": round(
+                (1.0 - math.exp(
+                    -assumed_envelope_duration_us * 1e-6 / tau_s))
+                * 100.0, 4),
+        })
+    min_cutoff_settle = (-math.log(assumed_settle_fraction)
+                         / (2.0 * math.pi
+                            * assumed_settle_window_ms * 1e-3))
+    max_cutoff_sag = (-math.log(1.0 - assumed_max_sag_fraction)
+                      / (2.0 * math.pi
+                         * assumed_envelope_duration_us * 1e-6))
+    return {
+        "offset_rows": offset_rows,
+        "max_offset_ratio_for_budget": round(max_ratio, 6),
+        "max_offset_below_signal_db_for_budget": round(
+            20.0 * math.log10(max_ratio), 4),
+        "neighbour_rows": neighbour_rows,
+        "highpass_rows": highpass_rows,
+        "min_cutoff_for_settling_hz": round(min_cutoff_settle, 4),
+        "max_cutoff_for_sag_hz": round(max_cutoff_sag, 4),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -28444,6 +28574,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_image_rejection_sensitivity(),
         "eloran_receiver_aliasing_sensitivity":
             eloran_receiver_aliasing_sensitivity(),
+        "eloran_receiver_dc_offset_sensitivity":
+            eloran_receiver_dc_offset_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

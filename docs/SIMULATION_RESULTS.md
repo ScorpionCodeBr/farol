@@ -2324,6 +2324,27 @@ Reading: the fold is decided before the sampler, so aliasing is specified as sam
 
 Leitura: a dobra se decide antes do amostrador, logo aliasing se especifica como taxa de amostragem, frequências alias e vizinho assumido mais forte nelas, corte e ordem analógicos e droop na borda da faixa — nunca como taxa de amostragem só; nenhum valor afirma amostrador, vizinho, filtro ou receptor reais.
 
+## eLoran receiver DC offset / Offset DC do receptor eLoran
+
+Exact arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real oscillator, mixer, neighbour or receiver: in an assumed zero-IF downconversion, local-oscillator leakage self-mixes to DC and second-order nonlinearity folds a strong neighbour's envelope to baseband; a DC offset vector of assumed ratio r to the wanted signal amplitude rotates the measured phase by up to arcsin(r), a bias averaging does not remove.
+
+Aritmética exata sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre oscilador, misturador, vizinho ou receptor reais: em conversão descendente zero-IF assumida, o vazamento do oscilador local se automistura para DC e a não linearidade de segunda ordem dobra a envoltória de um vizinho forte para a banda base; um vetor de offset DC de razão assumida r para a amplitude do sinal desejado gira a fase medida em até arcsin(r), viés que a média não remove.
+
+| Assumed offset ratio r / Razão de offset assumida r | Offset below signal / Offset abaixo do sinal | Max phase error / Erro máximo de fase | Max timing bias / Viés máximo de tempo | Max range bias / Viés máximo de distância |
+|---:|---:|---:|---:|---:|
+| 0.001 / 0,001 | about -60 dB / cerca de -60 dB | about 0.0573 degrees / cerca de 0,0573 graus | about 1.5915 ns / cerca de 1,5915 ns | about 0.4771 m / cerca de 0,4771 m |
+| 0.01 / 0,01 | about -40 dB / cerca de -40 dB | about 0.573 degrees / cerca de 0,573 graus | about 15.9158 ns / cerca de 15,9158 ns | about 4.7714 m / cerca de 4,7714 m |
+| 0.1 / 0,1 | about -20 dB / cerca de -20 dB | about 5.7392 degrees / cerca de 5,7392 graus | about 159.4214 ns / cerca de 159,4214 ns | about 47.7933 m / cerca de 47,7933 m |
+| 0.5 / 0,5 | about -6.0206 dB / cerca de -6,0206 dB | about 30 degrees / cerca de 30 graus | about 833.3333 ns / cerca de 833,3333 ns | about 249.827 m / cerca de 249,827 m |
+
+An assumed 10 ns timing budget confines the residual offset after calibration to r of at most about 0.006283, about -44.0365 dB below the wanted signal. A strong neighbour manufactures its own offset: product power 2·Pin − IIP2, so an assumed -40 dBm neighbour against an assumed IIP2 of 40 dBm deposits about -120 dBm and degrades the assumed -124.9649 dBm floor by about 6.1667 dB, and keeping the product an assumed 10 dB below the floor requires IIP2 of at least about 54.9649 dBm against that neighbour and about 94.9649 dBm against an assumed -20 dBm neighbour. The high-pass cure crosses itself: settling to 1 percent within an assumed 10 ms window requires cutoff at least about 73.2936 Hz, while sag of at most 1 percent over an assumed 100 µs envelope requires at most about 15.9956 Hz.
+
+Orçamento de tempo assumido de 10 ns confina o offset residual após calibração a r de no máximo cerca de 0,006283, cerca de -44,0365 dB abaixo do sinal desejado. Vizinho forte fabrica o próprio offset: potência do produto 2·Pin − IIP2, logo vizinho assumido de -40 dBm contra IIP2 assumido de 40 dBm deposita cerca de -120 dBm e degrada o piso assumido de -124,9649 dBm em cerca de 6,1667 dB, e manter o produto 10 dB assumidos abaixo do piso pede IIP2 de pelo menos cerca de 54,9649 dBm contra esse vizinho e cerca de 94,9649 dBm contra vizinho assumido de -20 dBm. A cura do passa-altas se cruza: acomodar a 1 por cento numa janela assumida de 10 ms pede corte de pelo menos cerca de 73,2936 Hz, enquanto ceder no máximo 1 por cento sobre envoltória assumida de 100 µs pede no máximo cerca de 15,9956 Hz.
+
+Reading: the offset is a bias at the centre, so DC offset is specified as architecture, residual offset ratio against the weakest assumed wanted signal, IIP2 against the strongest assumed neighbour, and high-pass cutoff with settling and sag — never as a voltage alone; no value states any real oscillator, mixer, neighbour or receiver.
+
+Leitura: o offset é um viés no centro, logo offset DC se especifica como arquitetura, razão residual de offset contra o sinal desejado assumido mais fraco, IIP2 contra o vizinho assumido mais forte, e corte do passa-altas com acomodação e cedência — nunca como tensão só; nenhum valor afirma oscilador, misturador, vizinho ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.
