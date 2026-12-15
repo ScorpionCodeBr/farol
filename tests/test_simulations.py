@@ -199,6 +199,7 @@ from terrapnt_sim import (
     metropolis_hastings_sensitivity,
     parallel_tempering_sensitivity,
     simulated_annealing_sensitivity,
+    genetic_algorithm_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -10188,6 +10189,43 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             simulated_annealing_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_genetic_algorithm_population(self):
+        block = genetic_algorithm_sensitivity(
+        )["genetic_algorithm"]
+        self.assertAlmostEqual(
+            block["fitness_proportional_by_population"]["n_100"]
+            ["best_share"], 0.019802, places=6)
+        self.assertAlmostEqual(
+            block["fitness_proportional_by_population"]["n_100"]
+            ["chance_best_lost_no_elitism"], 0.135326, places=6)
+        self.assertAlmostEqual(
+            block["tournament_population_100"]["k_5"]
+            ["chance_best_enters"], 0.04901, places=6)
+        self.assertAlmostEqual(
+            block["tournament_population_100"]["k_5"]
+            ["chance_top_decile_enters"], 0.40951, places=6)
+        self.assertAlmostEqual(
+            block["mutation_length_100"]["mu_0.01"]
+            ["chance_no_flip"], 0.366032, places=6)
+        self.assertAlmostEqual(
+            block["crossover_survival_length_100_pc_0.7"]
+            ["defining_length_50"], 0.646465, places=6)
+        self.assertAlmostEqual(
+            block["schema_survival_pc_0.7_mu_0.01_order_2"]
+            ["defining_length_50"], 0.6336, places=6)
+        self.assertAlmostEqual(
+            block["neutral_heterozygosity_retained"]["n_10"]
+            ["generations_50"], 0.076945, places=6)
+        self.assertAlmostEqual(
+            block["takeover_generations"]["ratio_2"]["n_100"],
+            6.643856, places=6)
+        self.assertAlmostEqual(
+            block["effective_genetic_algorithm_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            genetic_algorithm_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

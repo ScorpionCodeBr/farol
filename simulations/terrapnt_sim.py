@@ -25815,6 +25815,160 @@ states any real lot or supplier.
     }}
 
 
+def genetic_algorithm_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Genetic algorithm: the population is the assumption.
+Exact arithmetic on assumed premises, not a claim
+about any real lot, supplier, site, region or
+delivery. A genetic algorithm selects, crosses and
+mutates a population, which installs the premises
+that selection pressure matches the fitness scale,
+that crossover preserves the building blocks that
+matter, and that the population keeps enough
+diversity for mutation to explore. Under an
+assumed best fitness of 2 against 1 for every
+other individual, fitness-proportional selection
+gives the best a share of about
+0.181818/0.019802/0.001998 at assumed population
+10/100/1000 and about 1.818182/1.980198/1.998002
+expected copies, yet without elitism the chance
+the best leaves no copy at all reads about
+0.134431/0.135326/0.135335 -- doubling fitness
+still loses the best about one generation in
+seven. Tournament selection reads the rank, not
+the scale: with one best in an assumed population
+of 100, the chance it enters a tournament reads
+about 0.0199/0.029701/0.04901/0.095618 at assumed
+tournament size 2/3/5/10, while the chance at
+least one of an assumed top decile enters reads
+about 0.19/0.271/0.40951/0.651322. Mutation is
+priced per chromosome: at assumed length 100 the
+chance of no flip reads about
+0.904792/0.366032/0.005921/0.000027 at assumed
+per-bit rate 0.001/0.01/0.05/0.1, with expected
+flips 0.1/1/5/10, so the same assumed rate 0.01
+that flips one bit in 100 flips about ten in an
+assumed length of 1000 and leaves a no-flip
+chance of about 0.000043. Crossover disrupts by
+distance: at assumed length 100 and assumed
+crossover chance 0.7, a building block of assumed
+defining length 1/10/50/99 survives the cut with
+chance about 0.992929/0.929293/0.646465/0.3, and
+combined with assumed mutation 0.01 an assumed
+order-2 block at defining length 50 survives both
+with chance about 0.6336 against about 0.97317
+at defining length 1. Diversity drains by drift
+alone: neutral heterozygosity retained after an
+assumed 10/50 generations reads about
+0.598737/0.076945 at assumed population 10
+against about 0.95111/0.778313 at 100, and
+takeover by an assumed fitness ratio of 2 takes
+about 3.321928/6.643856/9.965784 generations at
+assumed population 10/100/1000 against about
+48.317716 at population 100 for an assumed ratio
+of 1.1 -- strong selection converges before it
+explores, weak selection drifts before it
+converges. The evaluation bill samples almost
+nothing: an assumed 100 individuals over an
+assumed 100 generations is 10000 evaluations,
+about 0.009537 of an assumed 2^20 space but about
+8.881784e-12 of 2^50 and about 7.888609e-27 of
+2^100. Inspector sensitivity of an assumed 90/50
+percent recognises 45/25 of an assumed 50
+defective units in scope. Effective genetic
+algorithm control multiplies down: nominal 100
+percent times assumed selection-and-diversity
+evidence share of 80 percent times assumed
+crossover-and-mutation documented share of 70
+percent times assumed acted-on share of 75
+percent reads 42 percent effective. No value
+states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import log
+
+    return {"genetic_algorithm": {
+        "assumed_design": {
+            "best_fitness": 2,
+            "other_fitness": 1,
+            "operators": "selection, crossover, mutation",
+        },
+        "fitness_proportional_by_population": {
+            f"n_{n:g}": {
+                "best_share": round(2.0 / (n + 1.0), 6),
+                "best_expected_copies": round(
+                    n * 2.0 / (n + 1.0), 6),
+                "chance_best_lost_no_elitism": round(
+                    (1.0 - 2.0 / (n + 1.0)) ** n, 6),
+            }
+            for n in (10, 100, 1000)
+        },
+        "tournament_population_100": {
+            f"k_{k:g}": {
+                "chance_best_enters": round(
+                    1.0 - 0.99 ** k, 6),
+                "chance_top_decile_enters": round(
+                    1.0 - 0.9 ** k, 6),
+            }
+            for k in (2, 3, 5, 10)
+        },
+        "mutation_length_100": {
+            f"mu_{mu:g}": {
+                "chance_no_flip": round((1.0 - mu) ** 100, 6),
+                "expected_flips": round(100.0 * mu, 6),
+            }
+            for mu in (0.001, 0.01, 0.05, 0.1)
+        },
+        "mutation_length_1000_mu_0.01_no_flip": round(
+            0.99 ** 1000, 6),
+        "crossover_survival_length_100_pc_0.7": {
+            f"defining_length_{d:g}": round(
+                1.0 - 0.7 * d / 99.0, 6)
+            for d in (1, 10, 50, 99)
+        },
+        "schema_survival_pc_0.7_mu_0.01_order_2": {
+            f"defining_length_{d:g}": round(
+                (1.0 - 0.7 * d / 99.0) * 0.99 ** 2, 6)
+            for d in (1, 50)
+        },
+        "neutral_heterozygosity_retained": {
+            f"n_{n:g}": {
+                f"generations_{t:g}": round(
+                    (1.0 - 1.0 / (2.0 * n)) ** t, 6)
+                for t in (10, 50)
+            }
+            for n in (10, 100)
+        },
+        "takeover_generations": {
+            f"ratio_{ratio:g}": {
+                f"n_{n:g}": round(log(n) / log(ratio), 6)
+                for n in (10, 100, 1000)
+            }
+            for ratio in (2.0, 1.1)
+        },
+        "sampled_fraction_10000_evaluations": {
+            f"length_{length:g}": round(
+                10000.0 / 2.0 ** length, 6)
+            if length == 20 else 10000.0 / 2.0 ** length
+            for length in (20, 50, 100)
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_genetic_algorithm_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -26184,6 +26338,8 @@ def run_all() -> dict[str, object]:
             parallel_tempering_sensitivity(),
         "simulated_annealing_sensitivity":
             simulated_annealing_sensitivity(),
+        "genetic_algorithm_sensitivity":
+            genetic_algorithm_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
