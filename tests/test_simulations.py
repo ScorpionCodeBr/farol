@@ -187,6 +187,7 @@ from terrapnt_sim import (
     multilevel_monte_carlo_sensitivity,
     conditional_monte_carlo_sensitivity,
     subset_simulation_sensitivity,
+    cross_entropy_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9686,6 +9687,50 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             subset_simulation_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_cross_entropy_elite_is_assumption(self):
+        block = cross_entropy_sensitivity()["cross_entropy"]
+        self.assertAlmostEqual(
+            block["assumed_design"]["probability"],
+            0.0000316712, places=10)
+        self.assertAlmostEqual(
+            block["plain_monte_carlo"]
+            ["relative_variance_per_draw"],
+            31573.385535, places=6)
+        self.assertAlmostEqual(
+            block["relative_variance_by_mu"]["mu_4"],
+            4.511109, places=6)
+        self.assertGreater(
+            block["relative_variance_by_mu"]["mu_6"],
+            block["relative_variance_by_mu"]["mu_4"])
+        self.assertEqual(
+            block["adaptation_paths"]["alpha_1"],
+            [0.0, 1.754983, 3.509967, 4.643762])
+        self.assertEqual(
+            block["adaptation_overhead"]
+            ["overhead_percent_vs_10000_final"], 40.0)
+        self.assertAlmostEqual(
+            block["proposal_sigma_at_ce_mean"]["sigma_0.75"],
+            3.167603, places=6)
+        self.assertEqual(
+            block["sigma_cliff"]
+            ["relative_variance_at_elite_sd"], "infinite")
+        self.assertLess(
+            block["sigma_cliff"]["ce_elite_sd"],
+            block["sigma_cliff"]["infinite_variance_below"])
+        self.assertAlmostEqual(
+            block["elite_mean_standard_error"]["draws_1000"],
+            0.041126, places=6)
+        self.assertAlmostEqual(
+            block["dimension_vector_rmse_100_elites"]["d_100"],
+            0.41126, places=6)
+        self.assertAlmostEqual(
+            block["effective_cross_entropy"
+                  "_control_percent"]["scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            cross_entropy_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

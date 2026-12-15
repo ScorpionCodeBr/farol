@@ -13309,3 +13309,121 @@ real.
 Reading: subset simulation splits an assumed p of 0.000001 into 6 assumed levels of conditional share 0.1 and reads relative standard error about 7.348469 percent from 60000 draws where plain Monte Carlo reads zero about 99.004983 percent of the time, but the saving is rented from the levels: design effect 25 lifts the error to about 36.742346 percent, treating a true conditional share of 0.09 as 0.1 biases the product by about -46.8559 percent, and reaching only half the failure probability leaves nominal 95 percent coverage of about 0.000064 percent. Consequences for the plan: level monotonicity and mode reach, conditional share and level count, seeds and chain length, design effect and level correlation, estimated realised fractions, rarity, inspector sensitivity and effective control, all declared.
 
 Leitura: a simulação de subconjuntos divide um p assumido de 0,000001 em 6 níveis assumidos de parcela condicional 0,1 e lê erro-padrão relativo de cerca de 7,348469% a partir de 60000 sorteios onde o Monte Carlo simples lê zero cerca de 99,004983% das vezes, mas a economia é alugada dos níveis: efeito de desenho 25 eleva o erro a cerca de 36,742346%, tratar parcela condicional verdadeira de 0,09 como 0,1 viesa o produto em cerca de -46,8559%, e alcançar só metade da probabilidade de falha deixa cobertura nominal de 95% de cerca de 0,000064%. Consequências para o plano: monotonicidade dos níveis e alcance de modos, parcela condicional e número de níveis, sementes e comprimento de cadeia, efeito de desenho e correlação entre níveis, frações realizadas estimadas, raridade, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Cross-entropy method: the elite sample is the assumption / Método de entropia cruzada: a amostra de elite é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| X > 4, p about 0.0000316712, proposal mu 4 / X > 4, p cerca de 0,0000316712, proposta mu 4 | relative variance about 4.511109 a draw, relative SE about 2.123937 percent at 10000 draws / variância relativa cerca de 4,511109 por sorteio, EP relativo cerca de 2,123937% com 10000 sorteios | adaptation found the event / a adaptação achou o evento |
+| Plain Monte Carlo / Monte Carlo simples | relative variance about 31573.385535 a draw, about 3157338.553 draws for 10 percent relative SE / variância relativa cerca de 31573,385535 por sorteio, cerca de 3157338,553 sorteios para EP relativo de 10% | just draw more / é só sortear mais |
+| Elite share rho 0.1, no smoothing / Parcela de elite rho 0,1, sem suavização | mu 0, 1.754983, 3.509967, 4.643762 in 3 iterations / mu 0, 1,754983, 3,509967, 4,643762 em 3 iterações | convergence means optimality / convergência significa otimalidade |
+| Proposal sigma fitted to elite sd 0.216039 / Sigma da proposta ajustado ao DP da elite 0,216039 | below sigma 0.707107 the second moment is infinite / abaixo de sigma 0,707107 o segundo momento é infinito | tighter proposal, tighter estimate / proposta mais apertada, estimativa mais apertada |
+| 100 coordinates from 100 elites / 100 coordenadas de 100 elites | vector RMSE about 0.41126 / EQM vetorial cerca de 0,41126 | elites adapt every coordinate / elites adaptam cada coordenada |
+| Two-sided event, right-tail proposal / Evento bilateral, proposta da cauda direita | bias about -50 percent, small reported SE / viés cerca de -50%, EP reportado pequeno | small SE means both modes found / EP pequeno significa modos achados |
+
+    Cross-entropy method: the elite sample
+    is the assumption.
+    
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. An assumed score X is
+    standard normal and the assumed rare event
+    is X > 4, probability p about 0.0000316712.
+    Plain Monte Carlo has relative variance
+    about 31573.385535 a draw, relative standard
+    error about 177.689014 percent at an assumed
+    10000 draws, and wants about 3157338.553
+    draws for an assumed 10 percent relative
+    standard error. The cross-entropy method
+    adapts a proposal N(mu, 1) toward the elite
+    samples: at an assumed elite share rho = 0.1
+    the elite threshold sits 1.281552 above mu
+    and the elite mean sits 1.754983 above mu,
+    so unsmoothed deterministic updates walk
+    mu 0, 1.754983, 3.509967, then past the
+    event to 4.643762 in 3 iterations; assumed
+    smoothing alpha 0.7/0.5/0.3 takes 4/5/7
+    iterations and lands at mu about 4.391285/
+    4.076864/3.578774. The adapted proposal is
+    where the saving lives: relative variance a
+    draw at assumed mu 0/1/2/3/4/5/6 reads
+    about 31573.385535/775.816827/52.701129/
+    9.338714/4.511109/7.101538/31.750487, so
+    mu = 4 reads relative standard error about
+    2.123937 percent at 10000 draws and wants
+    about 451.111 draws for 10 percent, while
+    overshooting to mu = 6 gives most of the
+    gain back. The cross-entropy target itself
+    is the zero-variance density truncated to
+    the event, mean about 4.225607 and standard
+    deviation about 0.216039; fitting mu alone
+    to 4.225607 reads relative variance about
+    4.502442, near the best in this family, but
+    fitting the proposal standard deviation to
+    the elite spread walks off a cliff: at that
+    mu, assumed proposal sigma 1/0.9/0.8/0.75
+    reads relative variance about 4.502442/
+    3.966846/3.433314/3.167603, improving as
+    sigma shrinks toward 0.707107, yet any
+    sigma below 0.707107 makes the second
+    moment infinite, because the likelihood
+    ratio then grows faster than the event tail
+    decays -- and the elite standard deviation
+    0.216039 is far below that line, so a
+    faithfully adapted variance delivers an
+    estimator with no finite variance at all,
+    however calm a finite sample looks. The
+    elite sample is finite: elite variance at
+    rho = 0.1 is about 0.169135, so the elite
+    mean from an assumed 100/1000/10000 draws a
+    iteration (10/100/1000 elites) carries
+    standard error about 0.130052/0.041126/
+    0.013005 in mu, and adapting an assumed
+    1/5/10/50/100 coordinates at once from 100
+    elites carries vector root mean square error
+    about 0.041126/0.091961/0.130052/0.290805/
+    0.41126, so high-dimensional adaptation on
+    a small elite mostly fits noise. Elite
+    share trades step size against that noise:
+    assumed rho 0.5/0.2/0.1/0.05/0.01 steps mu
+    by about 0.797885/1.39981/1.754983/
+    2.062713/2.665214 a iteration but keeps
+    only that share of each batch as elites.
+    Adaptation is not free: assumed smoothing
+    0.7 at 1000 draws a iteration spends 4000
+    adaptation draws before an assumed 10000
+    final draws, 40 percent overhead the final
+    standard error never mentions, and reusing
+    adaptation draws in the final estimate
+    biases it toward the elites that chose the
+    proposal. A missed mode stays missed: if
+    the real event is two-sided, |X| > 4 with
+    probability about 0.0000633425, a proposal
+    adapted to the right tail alone estimates
+    about half of it, bias about -50 percent,
+    with a small reported standard error.
+    Imperfect classification scales the reading
+    down together: inspector sensitivity of an
+    assumed 90/50 percent recognises 45/25 of
+    an assumed 50 defective units in scope.
+    Effective cross-entropy control multiplies
+    down: nominal 100 percent times assumed
+    elite-and-proposal evidence share of 80
+    percent times assumed variance-and-mode
+    documented share of 70 percent times
+    assumed acted-on share of 75 percent reads
+    42 percent effective. No value states any
+    real lot or supplier.
+    
+
+
+Reading: the cross-entropy method adapts an assumed proposal toward elite samples and cuts relative variance from about 31573.385535 a draw plain to about 4.511109 at mu 4 for an assumed X > 4 event, but the saving is rented from the elites: fitting proposal sigma to the elite standard deviation 0.216039 crosses the sigma 0.707107 cliff into infinite variance, adapting 100 coordinates from 100 elites carries vector RMSE about 0.41126, adaptation spends 40 percent overhead the final standard error never mentions, and a right-tail proposal misses half a two-sided event. Consequences for the plan: elite share and smoothing, adaptation draws excluded from the final estimate, adapted versus fixed parameters with the sigma cliff checked, elites per coordinate, mode reach, inspector sensitivity and effective control, all declared.
+
+Leitura: o método de entropia cruzada adapta uma proposta assumida rumo às amostras de elite e corta a variância relativa de cerca de 31573,385535 por sorteio no simples para cerca de 4,511109 com mu 4 num evento assumido X > 4, mas a economia é alugada das elites: ajustar o sigma da proposta ao desvio-padrão da elite 0,216039 cruza o precipício de sigma 0,707107 para variância infinita, adaptar 100 coordenadas a partir de 100 elites carrega EQM vetorial cerca de 0,41126, a adaptação gasta 40% de sobrecarga que o erro-padrão final nunca menciona, e proposta da cauda direita perde metade de evento bilateral. Consequências para o plano: parcela de elite e suavização, sorteios de adaptação excluídos da estimativa final, parâmetros adaptados versus fixos com precipício de sigma conferido, elites por coordenada, alcance de modos, sensibilidade do inspetor e controle efetivo, tudo declarado.

@@ -23580,6 +23580,231 @@ value states any real lot or supplier.
     }}
 
 
+def cross_entropy_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Cross-entropy method: the elite sample
+is the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. An assumed score X is
+standard normal and the assumed rare event
+is X > 4, probability p about 0.0000316712.
+Plain Monte Carlo has relative variance
+about 31573.385535 a draw, relative standard
+error about 177.689014 percent at an assumed
+10000 draws, and wants about 3157338.553
+draws for an assumed 10 percent relative
+standard error. The cross-entropy method
+adapts a proposal N(mu, 1) toward the elite
+samples: at an assumed elite share rho = 0.1
+the elite threshold sits 1.281552 above mu
+and the elite mean sits 1.754983 above mu,
+so unsmoothed deterministic updates walk
+mu 0, 1.754983, 3.509967, then past the
+event to 4.643762 in 3 iterations; assumed
+smoothing alpha 0.7/0.5/0.3 takes 4/5/7
+iterations and lands at mu about 4.391285/
+4.076864/3.578774. The adapted proposal is
+where the saving lives: relative variance a
+draw at assumed mu 0/1/2/3/4/5/6 reads
+about 31573.385535/775.816827/52.701129/
+9.338714/4.511109/7.101538/31.750487, so
+mu = 4 reads relative standard error about
+2.123937 percent at 10000 draws and wants
+about 451.111 draws for 10 percent, while
+overshooting to mu = 6 gives most of the
+gain back. The cross-entropy target itself
+is the zero-variance density truncated to
+the event, mean about 4.225607 and standard
+deviation about 0.216039; fitting mu alone
+to 4.225607 reads relative variance about
+4.502442, near the best in this family, but
+fitting the proposal standard deviation to
+the elite spread walks off a cliff: at that
+mu, assumed proposal sigma 1/0.9/0.8/0.75
+reads relative variance about 4.502442/
+3.966846/3.433314/3.167603, improving as
+sigma shrinks toward 0.707107, yet any
+sigma below 0.707107 makes the second
+moment infinite, because the likelihood
+ratio then grows faster than the event tail
+decays -- and the elite standard deviation
+0.216039 is far below that line, so a
+faithfully adapted variance delivers an
+estimator with no finite variance at all,
+however calm a finite sample looks. The
+elite sample is finite: elite variance at
+rho = 0.1 is about 0.169135, so the elite
+mean from an assumed 100/1000/10000 draws a
+iteration (10/100/1000 elites) carries
+standard error about 0.130052/0.041126/
+0.013005 in mu, and adapting an assumed
+1/5/10/50/100 coordinates at once from 100
+elites carries vector root mean square error
+about 0.041126/0.091961/0.130052/0.290805/
+0.41126, so high-dimensional adaptation on
+a small elite mostly fits noise. Elite
+share trades step size against that noise:
+assumed rho 0.5/0.2/0.1/0.05/0.01 steps mu
+by about 0.797885/1.39981/1.754983/
+2.062713/2.665214 a iteration but keeps
+only that share of each batch as elites.
+Adaptation is not free: assumed smoothing
+0.7 at 1000 draws a iteration spends 4000
+adaptation draws before an assumed 10000
+final draws, 40 percent overhead the final
+standard error never mentions, and reusing
+adaptation draws in the final estimate
+biases it toward the elites that chose the
+proposal. A missed mode stays missed: if
+the real event is two-sided, |X| > 4 with
+probability about 0.0000633425, a proposal
+adapted to the right tail alone estimates
+about half of it, bias about -50 percent,
+with a small reported standard error.
+Imperfect classification scales the reading
+down together: inspector sensitivity of an
+assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope.
+Effective cross-entropy control multiplies
+down: nominal 100 percent times assumed
+elite-and-proposal evidence share of 80
+percent times assumed variance-and-mode
+documented share of 70 percent times
+assumed acted-on share of 75 percent reads
+42 percent effective. No value states any
+real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import erfc, exp, inf, log, pi, sqrt
+    from statistics import NormalDist
+
+    def tail(x: float) -> float:
+        return 0.5 * erfc(x / sqrt(2.0))
+
+    def phi(x: float) -> float:
+        return exp(-x * x / 2.0) / sqrt(2.0 * pi)
+
+    a = 4.0
+    p = tail(a)
+    lam = phi(a) / p
+
+    def relative_variance(mu: float, sigma: float = 1.0) -> float:
+        big_a = 1.0 - 1.0 / (2.0 * sigma * sigma)
+        if big_a < 0.0:
+            return inf
+        x = sqrt(2.0 * big_a) * (
+            a + mu / (2.0 * big_a * sigma * sigma))
+        log_m2 = (log(sigma / sqrt(2.0 * big_a))
+                  + mu * mu / (2.0 * sigma * sigma)
+                  + mu * mu / (4.0 * big_a * sigma ** 4)
+                  + log(tail(x)))
+        return exp(log_m2) / (p * p) - 1.0
+
+    def adapt(alpha: float) -> list[float]:
+        mu = 0.0
+        path = [0.0]
+        for _ in range(100):
+            gamma = min(a, mu + 1.2815515655446004)
+            elite = mu + phi(gamma - mu) / tail(gamma - mu)
+            mu = alpha * elite + (1.0 - alpha) * mu
+            path.append(round(mu, 6))
+            if gamma >= a:
+                break
+        return path
+
+    z_elite = 1.2815515655446004
+    elite_lam = phi(z_elite) / 0.1
+    elite_var = 1.0 + z_elite * elite_lam - elite_lam ** 2
+
+    return {"cross_entropy": {
+        "assumed_design": {
+            "event": "X > 4, X standard normal",
+            "probability": round(p, 10),
+            "elite_share_rho": 0.1,
+            "zero_variance_mean": round(lam, 6),
+            "zero_variance_sd": round(
+                sqrt(1.0 + a * lam - lam * lam), 6),
+        },
+        "plain_monte_carlo": {
+            "relative_variance_per_draw": round(
+                relative_variance(0.0), 6),
+            "relative_se_percent_10000": round(
+                sqrt(relative_variance(0.0) / 10000) * 100.0, 6),
+            "draws_for_10_percent_relative_se": round(
+                relative_variance(0.0) / 0.01, 6),
+        },
+        "relative_variance_by_mu": {
+            f"mu_{mu:g}": round(relative_variance(mu), 6)
+            for mu in (0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
+        },
+        "adapted_mu_4": {
+            "relative_se_percent_10000": round(
+                sqrt(relative_variance(4.0) / 10000) * 100.0, 6),
+            "draws_for_10_percent_relative_se": round(
+                relative_variance(4.0) / 0.01, 6),
+        },
+        "adaptation_paths": {
+            f"alpha_{alpha:g}": adapt(alpha)
+            for alpha in (1.0, 0.7, 0.5, 0.3)
+        },
+        "elite_share_steps": {
+            f"rho_{rho:g}": {
+                "threshold_offset": round(
+                    NormalDist().inv_cdf(1.0 - rho), 6),
+                "elite_mean_step": round(
+                    phi(NormalDist().inv_cdf(1.0 - rho)) / rho, 6),
+            }
+            for rho in (0.5, 0.2, 0.1, 0.05, 0.01)
+        },
+        "proposal_sigma_at_ce_mean": {
+            f"sigma_{sigma:g}": round(
+                relative_variance(lam, sigma), 6)
+            for sigma in (1.0, 0.9, 0.8, 0.75)
+        },
+        "sigma_cliff": {
+            "infinite_variance_below": round(1.0 / sqrt(2.0), 6),
+            "ce_elite_sd": round(
+                sqrt(1.0 + a * lam - lam * lam), 6),
+            "relative_variance_at_elite_sd": "infinite",
+        },
+        "elite_mean_standard_error": {
+            f"draws_{n}": round(sqrt(elite_var / (n * 0.1)), 6)
+            for n in (100, 1000, 10000)
+        },
+        "dimension_vector_rmse_100_elites": {
+            f"d_{d}": round(sqrt(d * elite_var / 100.0), 6)
+            for d in (1, 5, 10, 50, 100)
+        },
+        "adaptation_overhead": {
+            "iterations_alpha_0.7": len(adapt(0.7)) - 1,
+            "adaptation_draws_at_1000": (len(adapt(0.7)) - 1) * 1000,
+            "overhead_percent_vs_10000_final": round(
+                (len(adapt(0.7)) - 1) * 1000 / 100.0, 6),
+        },
+        "missed_mode_two_sided": {
+            "true_probability": round(2.0 * p, 10),
+            "bias_percent_right_tail_only": -50.0,
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_cross_entropy_control_percent": {
+            f"scope_{scope:g}": round(
+                scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -23924,6 +24149,8 @@ def run_all() -> dict[str, object]:
             conditional_monte_carlo_sensitivity(),
         "subset_simulation_sensitivity":
             subset_simulation_sensitivity(),
+        "cross_entropy_sensitivity":
+            cross_entropy_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
