@@ -64,6 +64,10 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - Innovation tax incentives: R&D expenditure deduction, 50% IPI reduction on research equipment, full depreciation, additional exclusion up to 60%, specific accounts and tax-regularity proof, non-reimbursable public funds not counted (Law 11,196/2005, arts. 17-23): https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2005/lei/l11196.htm
 - Temporary Import Tax reduction under ex-tariff condition for capital and IT/telecom goods without equivalent domestic production, granted to the good and barred for integrated systems and used goods (Gecex Resolution 512/2023, arts. 1-2): https://www.gov.br/mdic/pt-br/assuntos/sdic/ex-tarifario/legislacao/resolucao_gecex_n__512__2023.pdf
 
+- National Cybersecurity Policy: guidance purpose, prevention/resilience principles, confidentiality/integrity/authenticity/availability objectives, Strategy and Plan as instruments, monitoring committee (Decree 11,856/2023, arts. 1-6): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2023-2026/2023/decreto/d11856.htm
+- National Cybersecurity Strategy: four axes, essential-services/critical-infrastructure actions, operational-technology and cyber-incident definitions, encouraged notification/sharing, National Plan detailing, 2020 strategy revoked (Decree 12,573/2025, arts. 1-2, 5-6, 8, 11-12): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2023-2026/2025/decreto/d12573.htm
+- National Information Security Policy within the federal public administration: availability/integrity/confidentiality/authenticity, data/assets/environment/personnel scope, safeguarding critical infrastructure, Institutional Security Cabinet coordination (Decree 12,572/2025, arts. 1-2, 4-5): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2023-2026/2025/decreto/d12572.htm
+
 ## Risks: space weather, interference, EMP, dependence
 
 - Ionospheric scintillation and position errors during the May 2024 solar storm: https://par.nsf.gov/servlets/purl/10612854
