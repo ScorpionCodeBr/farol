@@ -1,13 +1,15 @@
 """Adversarial repository audit: structural claims that must never regress.
 
 These tests do not prove field performance, pricing, or legality. They
-guard the publishable package itself: bilingual parity, working internal
+guard the publishable package itself: bilingual structural and numeric
+parity, working internal
 links, bilingual simulation headings, no personal-data patterns, and no
 affirmative version of claims the plan explicitly rejects.
 """
 
 import re
 import unittest
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +40,52 @@ def read(relative):
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
+def numbers_in(line, lang):
+    """Numeric values in one line, parsed with that language's separators.
+
+    Portuguese uses dot for thousands and comma for decimals; English is
+    the reverse. Parenthesised integer pairs such as (100,2) are two
+    integers in both languages, not a decimal. A trailing scale word
+    (PT "120 mil", EN "120 thousand") multiplies by 1000. Multi-dot
+    section references such as 2.2.2 stay strings in both languages.
+    """
+    line = (
+        line.replace("²", " 2")
+        .replace("³", " 3")
+        .replace("½", " 0.5 ")
+        .replace("¼", " 0.25 ")
+    )
+    line = re.sub(r"\((\d+),(\d+)\)", r"(\1 \2)", line)
+    values = []
+    for match in re.finditer(r"(\d+(?:[.,]\d+)*)(\s+(?:mil|thousand)\b)?", line):
+        token, scale = match.group(1), match.group(2)
+        if lang == "pt":
+            if "," in token:
+                token = token.replace(".", "").replace(",", ".")
+            elif token.count(".") >= 1 and all(
+                len(part) == 3 for part in token.split(".")[1:]
+            ):
+                token = token.replace(".", "")
+            elif token.count(".") > 1:
+                values.append(token)
+                continue
+        else:
+            if "." in token and "," in token:
+                token = token.replace(",", "")
+            elif "," in token and all(
+                len(part) == 3 for part in token.split(",")[1:]
+            ):
+                token = token.replace(",", "")
+            elif "," in token or token.count(".") > 1:
+                values.append(token)
+                continue
+        value = float(token)
+        if scale:
+            value *= 1000
+        values.append(value)
+    return values
+
+
 def tracked_markdown():
     return [
         path
@@ -59,6 +107,38 @@ class RepositoryAuditTest(unittest.TestCase):
                 self.assertEqual(
                     [len(l) - len(l.lstrip("#")) for l in pt_headings],
                     [len(l) - len(l.lstrip("#")) for l in en_headings],
+                )
+
+    def test_bilingual_pairs_carry_the_same_numbers(self):
+        # Line-for-line numeric parity: every quantitative claim must
+        # appear with the same value in both languages. Order within a
+        # line may differ (dates), so multisets are compared. The only
+        # allowance is a difference made solely of the small integers
+        # 0-3, which carry notation rather than quantities in these
+        # documents (t-squared spelled out vs t^2, "2-D" vs the
+        # Portuguese word for two-dimensional, and similar).
+        for pt, en in BILINGUAL_PAIRS:
+            pt_lines = read(pt).splitlines()
+            en_lines = read(en).splitlines()
+            for index, (pt_line, en_line) in enumerate(
+                zip(pt_lines, en_lines), start=1
+            ):
+                pt_numbers = Counter(map(str, numbers_in(pt_line, "pt")))
+                en_numbers = Counter(map(str, numbers_in(en_line, "en")))
+                difference = (pt_numbers - en_numbers) + (
+                    en_numbers - pt_numbers
+                )
+                if not difference:
+                    continue
+                if all(
+                    float(value) == int(float(value)) and 0 <= float(value) <= 3
+                    for value in difference
+                ):
+                    continue
+                self.fail(
+                    f"{pt}:{index} vs {en}:{index} numeric mismatch "
+                    f"pt-only={list((pt_numbers - en_numbers).elements())} "
+                    f"en-only={list((en_numbers - pt_numbers).elements())}"
                 )
 
     def test_internal_markdown_links_resolve(self):
