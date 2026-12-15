@@ -20,6 +20,9 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - National time and frequency standards: https://www.gov.br/observatorio/pt-br/assuntos/areas-de-atuacao/tempo-e-frequencia/padroes-nacionais-de-tf
 - Continuous geodetic monitoring network: https://www.ibge.gov.br/geociencias/informacoes-sobre-posicionamento-geodesico/rede-geodesica/16258-rede-brasileira-de-monitoramento-continuo-dos-sist
 - Public-private partnership law: https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2004/lei/l11079.htm
+- Civil liability of public-law entities and private public-service providers, with recourse for intent or fault (Federal Constitution, art. 37, paragraph 6): http://www.planalto.gov.br/ccivil_03/Constituicao/DOUconstituicao88.pdf
+- Consumer code: strict service-provider liability for defects and inadequate information, adequate/safe/continuous public services, and bars on contractual exoneration (Law 8,078/1990, arts. 14, 22, 24 and 25): https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm
+- Public-service user rights: regularity, continuity, effectiveness and safety (Law 13,460/2017, art. 4): https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2017/lei/l13460.htm
 - Telecommunications infrastructure licensing and sharing law, urban scope, aeronautical-radionavigation exclusion, 60-day urban licence and mandatory excess-capacity sharing (Law 13,116/2015, as amended): https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13116.htm
 
 ## Risks: space weather, interference, EMP, dependence
