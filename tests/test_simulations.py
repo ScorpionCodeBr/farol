@@ -166,6 +166,7 @@ from terrapnt_sim import (
     chain_sampling_sensitivity,
     switching_rules_sensitivity,
     finite_lot_sampling_sensitivity,
+    stratified_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8639,6 +8640,60 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             finite_lot_sampling_sensitivity(
                 assumed_defect_percents=(101.0,))
+
+    def test_stratified_strata_are_not_weights(self):
+        block = stratified_sampling_sensitivity()[
+            "stratified_sampling"]
+        designs = block["designs"]
+        self.assertAlmostEqual(
+            block["assumed_strata"][
+                "overall_defect_percent"], 2.85, places=6)
+        self.assertAlmostEqual(
+            designs["proportional"][
+                "variance_percent_of_simple_random"],
+            93.742, places=3)
+        self.assertAlmostEqual(
+            designs["neyman"][
+                "variance_percent_of_simple_random"],
+            75.352, places=3)
+        self.assertAlmostEqual(
+            designs["equal_weighted"][
+                "standard_error_percentage_points"],
+            1.511, places=3)
+        self.assertAlmostEqual(
+            block["unweighted_equal_allocation_"
+                  "estimate_percent"], 7.0, places=6)
+        self.assertAlmostEqual(
+            block["heterogeneity_variants"]["homogeneous"][
+                "proportional_variance_percent_of_"
+                "simple_random"], 100.0, places=3)
+        self.assertAlmostEqual(
+            block["heterogeneity_variants"][
+                "extreme_1_1_1_80"][
+                "proportional_variance_percent_of_"
+                "simple_random"], 36.993, places=3)
+        self.assertAlmostEqual(
+            block["cost_variants"][
+                "neyman_variance_at_proportional_budget_"
+                "percent_of_proportional"], 101.512, places=3)
+        self.assertAlmostEqual(
+            block["weight_failure_variants"][
+                "smallest_stratum_dropped_estimate_percent"],
+            1.947, places=3)
+        self.assertAlmostEqual(
+            block["smallest_stratum_variants"]["sample_5"][
+                "zero_defects_probability_percent"],
+            32.768, places=3)
+        self.assertAlmostEqual(
+            block["misclassification_variants"][
+                "shuffled_0.5"], 98.435, places=3)
+        effective = block[
+            "effective_stratified_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            stratified_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

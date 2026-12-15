@@ -10566,3 +10566,147 @@ população finita, granularidade, inspeção de
 retificação e qualidade de saída com AOQL,
 unidades distintas sob reposição, sensibilidade
 do inspetor e controle efetivo, tudo declarado.
+
+## Stratified sampling: strata are not weights / Amostragem estratificada: estratos não são pesos
+
+Exact design-variance arithmetic for a stratified
+estimate of an overall defect rate (normal
+approximation only where a threshold-crossing
+probability is stated), on assumed premises, not
+a claim about any real lot, supplier, region or
+delivery.
+
+Aritmética exata de variância do desenho para
+estimativa estratificada de taxa geral de
+defeitos (aproximação normal só onde se declara
+probabilidade de cruzar limiar), sobre premissas
+assumidas, sem afirmar nada sobre lote,
+fornecedor, região ou entrega real.
+
+| Assumed design / Desenho assumido | Allocation / Alocação | Standard error / Erro-padrão | Variance vs simple random / Variância vs aleatória simples |
+|---|---:|---:|---:|
+| Simple random / Aleatória simples | — | 1.664 pp | 100% |
+| Proportional / Proporcional | 50/30/15/5 | 1.611 pp | 93.742% |
+| Neyman | 34.44/29.08/22.63/13.85 | 1.444 pp | 75.352% |
+| Equal, weighted / Igual, ponderada | 25/25/25/25 | 1.511 pp | 82.459% |
+
+Assumed four strata with population weights
+50/30/15/5 percent and assumed defect rates
+1/2/5/20 percent, so the true overall rate is
+2.85 percent, and an assumed total sample of
+100 units. Simple random sampling reads a
+standard error of about 1.664 percentage
+points; proportional allocation (50/30/15/5
+units) reads about 1.611, a variance about
+93.742 percent of simple random; Neyman
+allocation (about 34.44/29.08/22.63/13.85
+units) reads about 1.444, variance about
+75.352 percent; equal allocation (25 units
+per stratum) with correct weights reads
+about 1.511, variance about 82.459 percent,
+beating proportional because it oversamples
+the small bad stratum -- but the same equal
+sample averaged without weights reads 7
+percent against the true 2.85, so the
+allocation is only as good as the weights
+applied to it. The gain is bought with
+heterogeneity, not with the word stratified:
+with all strata at the same assumed rate
+proportional stratification gains exactly
+nothing, with mild assumed rates 2/3/4/5
+percent its variance is about 99.706
+percent of simple random, and only in an
+extreme assumed case (1/1/1/80 percent,
+overall 4.95) does it fall to about 36.993
+percent, Neyman about 27.876. Neyman's gain
+also assumes equal unit cost: at assumed
+per-unit costs 1/1/2/4 the proportional
+sample costs 130 units of budget, Neyman
+about 164.173 and equal 200, and Neyman
+scaled back to the proportional budget has
+variance about 101.512 percent of
+proportional -- the optimal allocation is
+optimal only for the cost model declared.
+Weights are a failure mode of their own:
+dropping the smallest stratum (5 percent of
+the population, 20 percent defective) and
+renormalising reads about 1.947 percent, a
+bias of about -0.903 percentage points no
+sample size repairs; stale assumed weights
+40/30/20/10 read 4 percent; equal weights
+read 7 percent. The smallest stratum is
+nearly unmeasured under proportional
+allocation: 5 units at an assumed 20
+percent defective show zero defects about
+32.768 percent of the time and carry a
+standard error of about 17.889 percentage
+points, against about 0.378 percent and 8
+points at 25 units, so an overall estimate
+can look precise while the worst stratum
+says almost nothing. Threshold decisions
+inherit all of it: at the assumed true
+2.85 percent, the estimate exceeds an
+assumed 5 percent limit about 9.816/9.102/
+6.831/7.738 percent of the time under
+simple random/proportional/Neyman/equal
+(normal approximation), and if every rate
+doubles to an overall 5.7 percent the
+estimate still falls below 5 about 38.135/
+37.316/36.216 percent of the time under
+simple random/proportional/Neyman.
+Misclassified stratum labels erode the
+gain: shuffling an assumed 10/30/50 percent
+of labels toward the overall rate moves
+proportional variance to about 94.931/
+96.933/98.435 percent of simple random.
+Imperfect detection scales every stratum
+down together: inspector sensitivity of an
+assumed 90/50 percent reads an overall
+about 2.565/1.425 percent against the true
+2.85, and no allocation repairs a detector
+that misses half the defects. Effective
+stratified control multiplies down: nominal
+100 percent times assumed recorded-strata
+share of 80 percent times assumed
+within-stratum-random share of 70 percent
+times assumed acted-on share of 75 percent
+reads 42 percent effective. No value states
+any real lot or supplier.
+
+Reading: stratification pays only in
+proportion to real heterogeneity between
+strata, its optimal allocation is optimal
+only for a declared cost model, and wrong
+or missing weights bias the estimate in
+ways no larger sample repairs.
+Consequences for the plan: stratum
+definitions and population weights, rates
+or variances per stratum, allocation rule
+and units per stratum, weighting applied,
+per-unit costs at a fixed budget,
+heterogeneity behind the claimed gain,
+dropped-stratum and stale-weight bias,
+smallest-stratum precision,
+threshold-crossing probabilities,
+misclassification, inspector sensitivity
+and effective control, all declared.
+
+Leitura: a estratificação só paga na
+proporção da heterogeneidade real entre
+estratos, sua alocação ótima só é ótima
+para um modelo de custo declarado, e
+pesos errados ou faltantes enviesam a
+estimativa de jeitos que amostra maior
+não repara.
+Consequências para o plano: definições
+dos estratos e pesos populacionais, taxas
+ou variâncias por estrato, regra de
+alocação e unidades por estrato,
+ponderação aplicada, custos por unidade
+em orçamento fixo, heterogeneidade por
+trás do ganho alegado, viés de estrato
+omitido e de peso velho, precisão do
+menor estrato, probabilidades de cruzar
+limiar, má classificação, sensibilidade
+do inspetor e controle efetivo, tudo
+declarado.

@@ -19190,6 +19190,274 @@ def finite_lot_sampling_sensitivity(
     }}
 
 
+def stratified_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Stratified sampling: strata are not weights.
+
+    Exact design-variance arithmetic for a
+    stratified estimate of an overall defect
+    rate (normal approximation only where a
+    threshold-crossing probability is stated),
+    on assumed premises, not a claim about any
+    real lot, supplier, region or delivery.
+    Assumed four strata with population weights
+    50/30/15/5 percent and assumed defect rates
+    1/2/5/20 percent, so the true overall rate
+    is 2.85 percent, and an assumed total sample
+    of 100 units. Simple random sampling reads a
+    standard error of about 1.664 percentage
+    points; proportional allocation (50/30/15/5
+    units) reads about 1.611, a variance about
+    93.742 percent of simple random; Neyman
+    allocation (about 34.44/29.08/22.63/13.85
+    units) reads about 1.444, variance about
+    75.352 percent; equal allocation (25 units
+    per stratum) with correct weights reads
+    about 1.511, variance about 82.459 percent,
+    beating proportional because it oversamples
+    the small bad stratum -- but the same equal
+    sample averaged without weights reads 7
+    percent against the true 2.85, so the
+    allocation is only as good as the weights
+    applied to it. The gain is bought with
+    heterogeneity, not with the word stratified:
+    with all strata at the same assumed rate
+    proportional stratification gains exactly
+    nothing, with mild assumed rates 2/3/4/5
+    percent its variance is about 99.706
+    percent of simple random, and only in an
+    extreme assumed case (1/1/1/80 percent,
+    overall 4.95) does it fall to about 36.993
+    percent, Neyman about 27.876. Neyman's gain
+    also assumes equal unit cost: at assumed
+    per-unit costs 1/1/2/4 the proportional
+    sample costs 130 units of budget, Neyman
+    about 164.173 and equal 200, and Neyman
+    scaled back to the proportional budget has
+    variance about 101.512 percent of
+    proportional -- the optimal allocation is
+    optimal only for the cost model declared.
+    Weights are a failure mode of their own:
+    dropping the smallest stratum (5 percent of
+    the population, 20 percent defective) and
+    renormalising reads about 1.947 percent, a
+    bias of about -0.903 percentage points no
+    sample size repairs; stale assumed weights
+    40/30/20/10 read 4 percent; equal weights
+    read 7 percent. The smallest stratum is
+    nearly unmeasured under proportional
+    allocation: 5 units at an assumed 20
+    percent defective show zero defects about
+    32.768 percent of the time and carry a
+    standard error of about 17.889 percentage
+    points, against about 0.378 percent and 8
+    points at 25 units, so an overall estimate
+    can look precise while the worst stratum
+    says almost nothing. Threshold decisions
+    inherit all of it: at the assumed true
+    2.85 percent, the estimate exceeds an
+    assumed 5 percent limit about 9.816/9.102/
+    6.831/7.738 percent of the time under
+    simple random/proportional/Neyman/equal
+    (normal approximation), and if every rate
+    doubles to an overall 5.7 percent the
+    estimate still falls below 5 about 38.135/
+    37.316/36.216 percent of the time under
+    simple random/proportional/Neyman.
+    Misclassified stratum labels erode the
+    gain: shuffling an assumed 10/30/50 percent
+    of labels toward the overall rate moves
+    proportional variance to about 94.931/
+    96.933/98.435 percent of simple random.
+    Imperfect detection scales every stratum
+    down together: inspector sensitivity of an
+    assumed 90/50 percent reads an overall
+    about 2.565/1.425 percent against the true
+    2.85, and no allocation repairs a detector
+    that misses half the defects. Effective
+    stratified control multiplies down: nominal
+    100 percent times assumed recorded-strata
+    share of 80 percent times assumed
+    within-stratum-random share of 70 percent
+    times assumed acted-on share of 75 percent
+    reads 42 percent effective. No value states
+    any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import erf, prod, sqrt
+
+    weights = (0.50, 0.30, 0.15, 0.05)
+    rates = (0.01, 0.02, 0.05, 0.20)
+    total_n = 100
+    overall = sum(w * p for w, p in zip(weights, rates))
+
+    def _var(alloc: tuple[float, ...],
+             rs: tuple[float, ...] = rates) -> float:
+        return sum(w * w * p * (1.0 - p) / a
+                   for w, p, a in zip(weights, rs, alloc))
+
+    def _phi(x: float) -> float:
+        return 0.5 * (1.0 + erf(x / sqrt(2.0)))
+
+    srs_var = overall * (1.0 - overall) / total_n
+    prop_alloc = tuple(total_n * w for w in weights)
+    sigmas = tuple(sqrt(p * (1.0 - p)) for p in rates)
+    neyman_denom = sum(w * s
+                       for w, s in zip(weights, sigmas))
+    neyman_alloc = tuple(
+        total_n * w * s / neyman_denom
+        for w, s in zip(weights, sigmas))
+    equal_alloc = (25.0, 25.0, 25.0, 25.0)
+    designs = {
+        "simple_random": None,
+        "proportional": prop_alloc,
+        "neyman": neyman_alloc,
+        "equal_weighted": equal_alloc,
+    }
+    design_rows = {}
+    for name, alloc in designs.items():
+        var = srs_var if alloc is None else _var(alloc)
+        design_rows[name] = {
+            "allocation_units": (
+                None if alloc is None else
+                [round(a, 6) for a in alloc]),
+            "standard_error_percentage_points": round(
+                100.0 * sqrt(var), 6),
+            "variance_percent_of_simple_random": round(
+                100.0 * var / srs_var, 6),
+            "effective_sample_units": round(
+                total_n * srs_var / var, 6),
+            "estimate_above_5_percent_probability_percent":
+                round(100.0 * (1.0 - _phi(
+                    (0.05 - overall) / sqrt(var))), 6),
+        }
+
+    doubled = tuple(2.0 * p for p in rates)
+    doubled_overall = sum(
+        w * p for w, p in zip(weights, doubled))
+    doubled_rows = {}
+    for name, alloc in designs.items():
+        if name == "equal_weighted":
+            continue
+        var = (doubled_overall * (1.0 - doubled_overall)
+               / total_n if alloc is None
+               else _var(alloc, doubled))
+        doubled_rows[name] = round(
+            100.0 * _phi((0.05 - doubled_overall)
+                         / sqrt(var)), 6)
+
+    def _heterogeneity(rs: tuple[float, ...]) -> dict:
+        mean = sum(w * p for w, p in zip(weights, rs))
+        srs = mean * (1.0 - mean) / total_n
+        prop = _var(prop_alloc, rs)
+        ney = (sum(w * sqrt(p * (1.0 - p))
+                   for w, p in zip(weights, rs)) ** 2
+               / total_n)
+        return {
+            "overall_percent": round(100.0 * mean, 6),
+            "proportional_variance_percent_of_simple_random":
+                round(100.0 * prop / srs, 6),
+            "neyman_variance_percent_of_simple_random":
+                round(100.0 * ney / srs, 6),
+        }
+
+    costs = (1.0, 1.0, 2.0, 4.0)
+    prop_cost = sum(a * c
+                    for a, c in zip(prop_alloc, costs))
+    neyman_cost = sum(a * c
+                      for a, c in zip(neyman_alloc, costs))
+    equal_cost = sum(a * c
+                     for a, c in zip(equal_alloc, costs))
+    neyman_at_prop_budget_var = (
+        _var(neyman_alloc) * neyman_cost / prop_cost)
+
+    return {"stratified_sampling": {
+        "assumed_strata": {
+            "weights_percent": [100.0 * w for w in weights],
+            "defect_rates_percent": [100.0 * p for p in rates],
+            "overall_defect_percent": round(
+                100.0 * overall, 6),
+            "total_sample_units": total_n},
+        "designs": design_rows,
+        "unweighted_equal_allocation_estimate_percent":
+            round(100.0 * sum(rates) / len(rates), 6),
+        "heterogeneity_variants": {
+            "homogeneous": _heterogeneity(
+                (overall,) * 4),
+            "mild_2_3_4_5": _heterogeneity(
+                (0.02, 0.03, 0.04, 0.05)),
+            "extreme_1_1_1_80": _heterogeneity(
+                (0.01, 0.01, 0.01, 0.80)),
+        },
+        "cost_variants": {
+            "assumed_unit_costs": list(costs),
+            "proportional_cost_units": round(prop_cost, 6),
+            "neyman_cost_units": round(neyman_cost, 6),
+            "equal_cost_units": round(equal_cost, 6),
+            "neyman_variance_at_proportional_budget_"
+            "percent_of_proportional": round(
+                100.0 * neyman_at_prop_budget_var
+                / _var(prop_alloc), 6),
+        },
+        "weight_failure_variants": {
+            "smallest_stratum_dropped_estimate_percent":
+                round(100.0 * sum(
+                    w * p for w, p
+                    in zip(weights[:3], rates[:3]))
+                    / sum(weights[:3]), 6),
+            "largest_stratum_dropped_estimate_percent":
+                round(100.0 * sum(
+                    w * p for w, p
+                    in zip(weights[1:], rates[1:]))
+                    / sum(weights[1:]), 6),
+            "stale_weights_40_30_20_10_estimate_percent":
+                round(100.0 * sum(
+                    w * p for w, p in zip(
+                        (0.40, 0.30, 0.20, 0.10), rates)), 6),
+            "equal_weights_estimate_percent": round(
+                100.0 * sum(rates) / len(rates), 6),
+        },
+        "smallest_stratum_variants": {
+            f"sample_{n:g}": {
+                "zero_defects_probability_percent": round(
+                    100.0 * (1.0 - rates[3]) ** n, 6),
+                "standard_error_percentage_points": round(
+                    100.0 * sqrt(
+                        rates[3] * (1.0 - rates[3]) / n), 6),
+            }
+            for n in (5.0, 25.0)},
+        "zero_defects_overall_percent": {
+            "proportional": round(100.0 * prod(
+                (1.0 - p) ** a
+                for p, a in zip(rates, prop_alloc)), 6),
+            "simple_random_approximation": round(
+                100.0 * (1.0 - overall) ** total_n, 6),
+        },
+        "doubled_rates_estimate_below_5_percent_"
+        "probability_percent": doubled_rows,
+        "misclassification_variants": {
+            f"shuffled_{m:g}": round(100.0 * _var(
+                prop_alloc,
+                tuple((1.0 - m) * p + m * overall
+                      for p in rates)) / srs_var, 6)
+            for m in (0.1, 0.3, 0.5)},
+        "sensitivity_variants": {
+            f"sensitivity_{sens:g}": round(
+                100.0 * sens * overall, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_stratified_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -19492,6 +19760,8 @@ def run_all() -> dict[str, object]:
             switching_rules_sensitivity(),
         "finite_lot_sampling_sensitivity":
             finite_lot_sampling_sensitivity(),
+        "stratified_sampling_sensitivity":
+            stratified_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
