@@ -20945,6 +20945,222 @@ states any real lot or supplier.
     }}
 
 
+def adaptive_cluster_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Adaptive cluster sampling: the cluster is
+the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed population of
+1,000 units with 50 defective (5 percent)
+grouped in 5 networks of 10 defective units
+each, the other 950 units clean singletons,
+and an assumed initial simple random sample
+of 100 units that expands to the whole
+network whenever it touches a defective
+unit. A network of 10 is touched with
+probability about 65.307 percent, so about
+3.265 networks are expected to trigger,
+about 32.654 defective units are expected
+to be observed, and the expected final
+sample is about 127.654 units before edge
+units. The naive mean of that final sample
+reads about 25.580 percent defective, a
+total of about 255.799 against the true
+50 -- expansion deliberately oversamples
+defect, so the final sample cannot be read
+as if it were random. The Horvitz-Thompson
+estimator over triggered networks (network
+total divided by its touch probability) is
+unbiased here with standard error about
+16.101 against about 20.686 for plain
+simple random sampling of 100, a variance
+cut of about 39.4 percent bought with about
+27.654 percent more expected units; but
+assumed edge units of 14 per triggered
+network add about 45.715 expected units,
+taking the expected final sample to about
+173.369, and variance times expected cost
+then reads about 44,946 against about
+42,793 for simple random sampling -- the
+perimeter can eat the whole gain. The
+modified Hansen-Hurwitz estimator gains
+nothing in this extreme: with homogeneous
+networks its transformed value equals the
+unit value, so its variance equals simple
+random sampling while the field cost is
+higher. Everything rides on how clustered
+the defect really is: the same 50 defective
+as 10 networks of 5 (touch probability
+about 41.017 percent) give standard error
+about 18.614 at expected final sample about
+115.508; as one network of 50 (touch
+probability about 99.552 percent) standard
+error falls to about 3.353 and a hit reads
+about 50.225, but the assumed 0.448 percent
+miss reads 0; as 50 isolated singletons
+adaptive sampling is simple random sampling
+with extra paperwork. If defect is in fact
+dispersed, assumed expansion to 4 neighbours
+per defective unit found adds about 20
+units to find about 0.981 extra defective
+units. Neighbourhood definition is a design
+choice with teeth: counting diagonals merges
+two networks into one of 20, whose touch
+probability is about 88.100 percent, raising
+both precision and expected cost. False
+triggers tax the budget: assumed 2 percent
+of clean units falsely triggering expansion
+to 4 neighbours adds about 7.6 expected
+units for no information. A budget cap that
+truncates expansion so only 30 of the 50
+defective units are observed reads 40
+percent low if the estimator is not adjusted
+for the truncation, and all 5 networks
+trigger together with probability about
+11.501 percent, so the expensive tail is
+not rare. Imperfect classification scales
+the reading down together: inspector
+sensitivity of an assumed 90/50 percent
+recognises 45/25 of the 50 defective units.
+Effective adaptive control multiplies down:
+nominal 100 percent times assumed
+cluster-evidence share of 80 percent times
+assumed neighbourhood-and-edge-documented
+share of 70 percent times assumed acted-on
+share of 75 percent reads 42 percent
+effective. No value states any real lot or
+supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import comb, sqrt
+
+    pop, initial_n, defective = 1000, 100, 50
+
+    def _touch(network_size: int) -> float:
+        return 1.0 - (comb(pop - network_size, initial_n)
+                      / comb(pop, initial_n))
+
+    def _ht_variance(networks: int, size: int) -> float:
+        pi = _touch(size)
+        total = float(size)
+        var = networks * (1.0 - pi) / pi * total ** 2
+        if networks > 1:
+            pi_pair = (1.0
+                       - 2.0 * comb(pop - size, initial_n)
+                       / comb(pop, initial_n)
+                       + comb(pop - 2 * size, initial_n)
+                       / comb(pop, initial_n))
+            var += (networks * (networks - 1)
+                    * (pi_pair - pi ** 2) / pi ** 2
+                    * total ** 2)
+        return var
+
+    share = defective / pop
+    s2 = pop / (pop - 1.0) * share * (1.0 - share)
+    var_srs = (pop ** 2 * (1.0 - initial_n / pop)
+               / initial_n * s2)
+    pi10 = _touch(10)
+    var_ht = _ht_variance(5, 10)
+    defective_observed = defective * pi10
+    final_n = (pop - defective) * initial_n / pop \
+        + defective_observed
+    edge_units = 5.0 * pi10 * 14.0
+    p_all_five = sum(
+        (-1) ** r * comb(5, r)
+        * comb(pop - 10 * r, initial_n) / comb(pop, initial_n)
+        for r in range(6))
+
+    return {"adaptive_cluster_sampling": {
+        "assumed_design": {
+            "population_units": pop,
+            "defective_units": defective,
+            "networks": 5,
+            "network_size": 10,
+            "initial_sample_units": initial_n,
+            "assumed_edge_units_per_network": 14,
+        },
+        "touch_probability_percent": {
+            f"network_{m}": round(_touch(m) * 100.0, 6)
+            for m in (1, 5, 10, 20, 50)},
+        "expected_networks_triggered": round(5.0 * pi10, 6),
+        "expected_defective_observed": round(
+            defective_observed, 6),
+        "expected_final_sample_units": round(final_n, 6),
+        "expected_edge_units": round(edge_units, 6),
+        "expected_final_sample_with_edge_units": round(
+            final_n + edge_units, 6),
+        "naive_final_sample_reading": {
+            "share_percent": round(
+                defective_observed / final_n * 100.0, 6),
+            "total_estimate": round(
+                pop * defective_observed / final_n, 6),
+        },
+        "simple_random_sampling": {
+            "variance_of_total": round(var_srs, 6),
+            "standard_error_of_total": round(sqrt(var_srs), 6),
+        },
+        "horvitz_thompson_5_networks_of_10": {
+            "variance_of_total": round(var_ht, 6),
+            "standard_error_of_total": round(sqrt(var_ht), 6),
+            "variance_cut_percent": round(
+                (1.0 - var_ht / var_srs) * 100.0, 6),
+            "variance_times_expected_cost": round(
+                var_ht * final_n, 6),
+            "variance_times_expected_cost_with_edge": round(
+                var_ht * (final_n + edge_units), 6),
+        },
+        "variance_times_cost_simple_random": round(
+            var_srs * initial_n, 6),
+        "clustering_sensitivity": {
+            "10_networks_of_5": {
+                "standard_error_of_total": round(
+                    sqrt(_ht_variance(10, 5)), 6),
+                "expected_final_sample_units": round(
+                    95.0 + defective * _touch(5), 6),
+            },
+            "1_network_of_50": {
+                "standard_error_of_total": round(
+                    sqrt(_ht_variance(1, 50)), 6),
+                "estimate_if_touched": round(
+                    defective / _touch(50), 6),
+                "miss_probability_percent": round(
+                    (1.0 - _touch(50)) * 100.0, 6),
+            },
+        },
+        "probability_all_5_networks_trigger_percent": round(
+            p_all_five * 100.0, 6),
+        "dispersed_defect_expansion": {
+            "extra_units": 20.0,
+            "extra_defective_found": round(
+                5.0 * 4.0 * 49.0 / 999.0, 6),
+        },
+        "false_triggers": {
+            "expected_false_triggers": round(95.0 * 0.02, 6),
+            "expected_extra_units": round(95.0 * 0.02 * 4.0, 6),
+        },
+        "budget_cap_truncation": {
+            "defective_observed_of_50": 30,
+            "unadjusted_bias_percent": -40.0,
+        },
+        "inspector_sensitivity_recognised_of_50": {
+            f"sensitivity_{sens:g}": round(
+                defective * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_adaptive_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -21263,6 +21479,8 @@ def run_all() -> dict[str, object]:
             capture_recapture_sensitivity(),
         "snowball_rds_sensitivity":
             snowball_rds_sensitivity(),
+        "adaptive_cluster_sampling_sensitivity":
+            adaptive_cluster_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

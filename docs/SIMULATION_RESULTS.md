@@ -11733,3 +11733,152 @@ diferencial, escolha do estimador, efeito de desenho,
 leituras ingênua contra ponderada, dependência das
 sementes por onda, sensibilidade do inspetor e
 controle efetivo, tudo declarado.
+
+## Adaptive cluster sampling: the cluster is the assumption / Amostragem adaptativa em conglomerados: o conglomerado é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | True defective / Defeituosas verdadeiras |
+|---|---:|---:|
+| Naive final-sample mean, 5 networks of 10 / Média ingênua da amostra final, 5 redes de 10 | about 255.799 total / cerca de 255,799 no total | 50 / 50 |
+| Horvitz-Thompson over networks / Horvitz-Thompson sobre redes | standard error about 16.101 / erro-padrão de cerca de 16,101 | 50 / 50 |
+| Simple random sampling of 100 / Amostragem aleatória simples de 100 | standard error about 20.686 / erro-padrão de cerca de 20,686 | 50 / 50 |
+| Expected final sample with edge units / Amostra final esperada com unidades de borda | about 173.369 units / cerca de 173,369 unidades | 50 / 50 |
+| 10 networks of 5 / 10 redes de 5 | standard error about 18.614 / erro-padrão de cerca de 18,614 | 50 / 50 |
+| 1 network of 50 / 1 rede de 50 | standard error about 3.353, miss about 0.448% reads 0 / erro-padrão de cerca de 3,353, perda de cerca de 0,448% lê 0 | 50 / 50 |
+| All 5 networks trigger / Todas as 5 redes disparam | probability about 11.501% / probabilidade de cerca de 11,501% | 50 / 50 |
+
+    Adaptive cluster sampling: the cluster is
+    the assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed population of
+    1,000 units with 50 defective (5 percent)
+    grouped in 5 networks of 10 defective units
+    each, the other 950 units clean singletons,
+    and an assumed initial simple random sample
+    of 100 units that expands to the whole
+    network whenever it touches a defective
+    unit. A network of 10 is touched with
+    probability about 65.307 percent, so about
+    3.265 networks are expected to trigger,
+    about 32.654 defective units are expected
+    to be observed, and the expected final
+    sample is about 127.654 units before edge
+    units. The naive mean of that final sample
+    reads about 25.580 percent defective, a
+    total of about 255.799 against the true
+    50 -- expansion deliberately oversamples
+    defect, so the final sample cannot be read
+    as if it were random. The Horvitz-Thompson
+    estimator over triggered networks (network
+    total divided by its touch probability) is
+    unbiased here with standard error about
+    16.101 against about 20.686 for plain
+    simple random sampling of 100, a variance
+    cut of about 39.4 percent bought with about
+    27.654 percent more expected units; but
+    assumed edge units of 14 per triggered
+    network add about 45.715 expected units,
+    taking the expected final sample to about
+    173.369, and variance times expected cost
+    then reads about 44,946 against about
+    42,793 for simple random sampling -- the
+    perimeter can eat the whole gain. The
+    modified Hansen-Hurwitz estimator gains
+    nothing in this extreme: with homogeneous
+    networks its transformed value equals the
+    unit value, so its variance equals simple
+    random sampling while the field cost is
+    higher. Everything rides on how clustered
+    the defect really is: the same 50 defective
+    as 10 networks of 5 (touch probability
+    about 41.017 percent) give standard error
+    about 18.614 at expected final sample about
+    115.508; as one network of 50 (touch
+    probability about 99.552 percent) standard
+    error falls to about 3.353 and a hit reads
+    about 50.225, but the assumed 0.448 percent
+    miss reads 0; as 50 isolated singletons
+    adaptive sampling is simple random sampling
+    with extra paperwork. If defect is in fact
+    dispersed, assumed expansion to 4 neighbours
+    per defective unit found adds about 20
+    units to find about 0.981 extra defective
+    units. Neighbourhood definition is a design
+    choice with teeth: counting diagonals merges
+    two networks into one of 20, whose touch
+    probability is about 88.100 percent, raising
+    both precision and expected cost. False
+    triggers tax the budget: assumed 2 percent
+    of clean units falsely triggering expansion
+    to 4 neighbours adds about 7.6 expected
+    units for no information. A budget cap that
+    truncates expansion so only 30 of the 50
+    defective units are observed reads 40
+    percent low if the estimator is not adjusted
+    for the truncation, and all 5 networks
+    trigger together with probability about
+    11.501 percent, so the expensive tail is
+    not rare. Imperfect classification scales
+    the reading down together: inspector
+    sensitivity of an assumed 90/50 percent
+    recognises 45/25 of the 50 defective units.
+    Effective adaptive control multiplies down:
+    nominal 100 percent times assumed
+    cluster-evidence share of 80 percent times
+    assumed neighbourhood-and-edge-documented
+    share of 70 percent times assumed acted-on
+    share of 75 percent reads 42 percent
+    effective. No value states any real lot or
+    supplier.
+
+Reading: adaptive expansion deliberately oversamples
+defect, so the final sample is a biased mirror -- its
+naive mean reads about five times the true total here
+-- and only a design-based estimator over networks
+repairs it, at an expected cost set by network size,
+neighbourhood definition and edge units that can eat
+the whole variance gain. The gain itself is rented
+from clustering: dispersed defect turns expansion into
+paid wandering, homogeneous networks leave the
+modified Hansen-Hurwitz estimator with simple-random
+variance at higher cost, and budget truncation, false
+triggers and inspector sensitivity each reopen bias or
+cost silently. Consequences for the plan: clustering
+evidence and network size, initial sample, trigger
+condition and threshold, neighbourhood definition,
+edge-unit rule and cost, estimator choice, budget cap
+and truncation handling, false triggers, expected
+final sample against simple random sampling, naive
+against design-based readings, inspector sensitivity
+and effective control, all declared.
+
+Leitura: a expansão adaptativa superamostra o defeito
+de propósito, de modo que a amostra final é um espelho
+viesado — sua média ingênua lê cerca de cinco vezes o
+total verdadeiro aqui — e só um estimador baseado no
+desenho sobre redes a repara, a um custo esperado
+definido por tamanho de rede, definição de vizinhança
+e unidades de borda que podem comer todo o ganho de
+variância. O ganho em si é alugado do agrupamento:
+defeito disperso transforma a expansão em passeio pago,
+redes homogêneas deixam o estimador de Hansen-Hurwitz
+modificado com variância de amostragem aleatória
+simples a custo maior, e truncamento de orçamento,
+disparos falsos e sensibilidade do inspetor reabrem
+viés ou custo em silêncio. Consequências para o plano:
+evidência de agrupamento e tamanho de rede, amostra
+inicial, condição e limiar de disparo, definição de
+vizinhança, regra e custo das unidades de borda,
+escolha do estimador, teto de orçamento e tratamento
+do truncamento, disparos falsos, amostra final
+esperada contra amostragem aleatória simples, leituras
+ingênua contra baseadas no desenho, sensibilidade do
+inspetor e controle efetivo, tudo declarado.

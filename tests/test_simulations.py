@@ -174,6 +174,7 @@ from terrapnt_sim import (
     two_phase_sampling_sensitivity,
     capture_recapture_sensitivity,
     snowball_rds_sensitivity,
+    adaptive_cluster_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9096,6 +9097,45 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             snowball_rds_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_adaptive_cluster_sampling_cluster_is_assumption(self):
+        block = adaptive_cluster_sampling_sensitivity()[
+            "adaptive_cluster_sampling"]
+        touch = block["touch_probability_percent"]
+        self.assertAlmostEqual(touch["network_10"], 65.307, places=3)
+        self.assertAlmostEqual(touch["network_50"], 99.552, places=3)
+        self.assertAlmostEqual(
+            block["expected_final_sample_units"], 127.654, places=3)
+        self.assertAlmostEqual(
+            block["expected_final_sample_with_edge_units"],
+            173.369, places=3)
+        naive = block["naive_final_sample_reading"]
+        self.assertAlmostEqual(naive["total_estimate"], 255.799, places=3)
+        self.assertAlmostEqual(
+            block["simple_random_sampling"][
+                "standard_error_of_total"], 20.686, places=3)
+        ht = block["horvitz_thompson_5_networks_of_10"]
+        self.assertAlmostEqual(
+            ht["standard_error_of_total"], 16.101, places=3)
+        self.assertGreater(
+            ht["variance_times_expected_cost_with_edge"],
+            block["variance_times_cost_simple_random"])
+        clus = block["clustering_sensitivity"]
+        self.assertAlmostEqual(
+            clus["10_networks_of_5"]["standard_error_of_total"],
+            18.614, places=3)
+        self.assertAlmostEqual(
+            clus["1_network_of_50"]["standard_error_of_total"],
+            3.353, places=3)
+        self.assertAlmostEqual(
+            block["probability_all_5_networks_trigger_percent"],
+            11.501, places=3)
+        self.assertAlmostEqual(
+            block["effective_adaptive_control_percent"]["scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            adaptive_cluster_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
