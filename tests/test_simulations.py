@@ -191,6 +191,7 @@ from terrapnt_sim import (
     nested_sampling_sensitivity,
     approximate_bayesian_computation_sensitivity,
     synthetic_likelihood_sensitivity,
+    variational_inference_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9862,6 +9863,49 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             synthetic_likelihood_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_variational_inference_factorisation_is_assumption(self):
+        block = variational_inference_sensitivity(
+        )["variational_inference"]
+        self.assertAlmostEqual(
+            block["by_correlation"]["rho_0.9"]["mean_field_sd"],
+            0.43589, places=6)
+        self.assertAlmostEqual(
+            block["by_correlation"]["rho_0.9"]
+            ["nominal_95_coverage_percent"], 60.708569, places=6)
+        self.assertAlmostEqual(
+            block["by_correlation"]["rho_0.99"]["kl_gap_nats"],
+            1.958518, places=6)
+        self.assertAlmostEqual(
+            block["equicorrelated_dimension"]["d_50_rho_0.9"]
+            ["mean_field_sd"], 0.319431, places=6)
+        self.assertAlmostEqual(
+            block["equicorrelated_dimension"]["d_10_rho_0.5"]
+            ["nominal_95_coverage_percent"], 85.39358, places=6)
+        self.assertAlmostEqual(
+            block["sum_and_difference"]["rho_0.9"]
+            ["sum_nominal_95_coverage_percent"], 46.461476,
+            places=6)
+        self.assertAlmostEqual(
+            block["sum_and_difference"]["rho_0.9"]
+            ["difference_nominal_95_coverage_percent"],
+            99.310085, places=6)
+        self.assertAlmostEqual(
+            block["mode_locked_mixture"]["modes_at_3"]
+            ["factor_interval_true_mass_percent"], 14.91696,
+            places=6)
+        self.assertAlmostEqual(
+            block["skew_after_log_transform"]
+            ["nominal_95_coverage_percent"], 90.462493, places=6)
+        self.assertEqual(
+            block["family_parameters"]["d_100"]
+            ["full_rank_gaussian"], 5150)
+        self.assertAlmostEqual(
+            block["effective_variational_inference_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            variational_inference_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

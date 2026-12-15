@@ -13777,3 +13777,116 @@ real.
 Reading: synthetic likelihood fits an assumed Gaussian to simulated summaries and reads posterior sd about 0.723747 at m 10 against a true 0.707107, but the smoothness is rented from the Gaussian premise: m 1 inflates sd about 15.470054 percent, inverse covariance at d 10 and m 20 is inflated about 2.375 times, 10 summaries with correlation 0.5 read as independent drop nominal 95 percent coverage to about 67.883876 percent, and a mixture summary observed at 3 reads true mean about 1.317313 against a variance-matched Gaussian 0.252101. Consequences for the plan: Gaussian-shape evidence, m and variance-estimate wander, dimension against covariance invertibility and regularisation, summary correlation, outlier behaviour, simulation bill, inspector sensitivity and effective control, all declared.
 
 Leitura: a verossimilhança sintética ajusta uma gaussiana assumida a resumos simulados e lê DP da posterior cerca de 0,723747 com m 10 contra 0,707107 verdadeiros, mas a suavidade é alugada da premissa gaussiana: m 1 infla o DP cerca de 15,470054%, a covariância inversa com d 10 e m 20 é inflada cerca de 2,375 vezes, 10 resumos com correlação 0,5 lidos como independentes derrubam a cobertura nominal de 95% para cerca de 67,883876%, e resumo de mistura observado em 3 lê média verdadeira cerca de 1,317313 contra 0,252101 da gaussiana com variância casada. Consequências para o plano: evidência de forma gaussiana, m e oscilação da estimativa de variância, dimensão contra invertibilidade da covariância e regularização, correlação dos resumos, comportamento com valores extremos, conta de simulações, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Variational inference: the factorisation is the assumption / Inferência variacional: a fatorização é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Bivariate normal posterior, unit marginals, rho 0.9 / Posterior normal bivariada, marginais unitárias, rho 0,9 | mean-field sd about 0.43589 against true 1, nominal 95 percent coverage about 60.708569 percent / DP de campo médio cerca de 0,43589 contra 1 verdadeiro, cobertura nominal de 95% cerca de 60,708569% | optimised means calibrated / otimizado significa calibrado |
+| Correlation rho 0.99 / Correlação rho 0,99 | mean-field sd about 0.141067, coverage about 21.782982 percent, evidence bound ratio about 0.141067 / DP de campo médio cerca de 0,141067, cobertura cerca de 21,782982%, razão do limite de evidência cerca de 0,141067 | bound compares models fairly / limite compara modelos com justiça |
+| Equicorrelated d 50, rho 0.9 / Equicorrelacionado d 50, rho 0,9 | mean-field sd about 0.319431, coverage about 46.874072 percent / DP de campo médio cerca de 0,319431, cobertura cerca de 46,874072% | dimension washes it out / dimensão lava |
+| Sum against difference, rho 0.9 / Soma contra diferença, rho 0,9 | sum coverage about 46.461476 percent, difference about 99.310085 percent / cobertura da soma cerca de 46,461476%, da diferença cerca de 99,310085% | marginal check is enough / checar marginal basta |
+| Equal mixture at -3 and +3 / Mistura igual em -3 e +3 | true sd about 3.162278, mode-locked interval holds about 14.91696 percent of true mass / DP verdadeiro cerca de 3,162278, intervalo travado num modo guarda cerca de 14,91696% da massa verdadeira | one factor averages modes / um fator media os modos |
+| Exponential posterior, log scale / Posterior exponencial, escala log | true sd about 1.28255, Gaussian factor sd 1, coverage about 90.462493 percent / DP verdadeiro cerca de 1,28255, DP do fator gaussiano 1, cobertura cerca de 90,462493% | transform fixes shape / transformação conserta a forma |
+
+    Variational inference: the factorisation is the
+    assumption. Exact arithmetic on assumed premises,
+    not a claim about any real lot, supplier, site,
+    region or delivery. Mean-field variational
+    inference replaces the posterior by a product of
+    independent factors chosen to minimise the reverse
+    Kullback-Leibler divergence, which buys speed and
+    a lower bound on the evidence and installs the
+    premise that the posterior really factorises, or
+    that what the factorisation deletes does not
+    matter. For an assumed bivariate normal posterior
+    with unit marginal variances and correlation rho,
+    the optimal mean-field factors keep the true means
+    but shrink each marginal standard deviation to
+    sqrt(1-rho squared): about 0.953939/0.866025/0.6
+    /0.43589/0.31225/0.141067 at assumed rho
+    0.3/0.5/0.8/0.9/0.95/0.99 against a true 1, so a
+    nominal 95 percent interval covers only about
+    93.847741/91.038079/76.040512/60.708569/45.946873
+    /21.782982 percent -- the approximation is not
+    noisy around the truth, it is confidently narrower
+    by construction, because each factor sees the
+    conditional variance, not the marginal. The
+    evidence bound pays the same bill: the divergence
+    gap is about 0.047155/0.143841/0.510826/0.830366
+    /1.163951/1.958518 nats at the same assumed rho,
+    so the bound understates the evidence by a factor
+    of about 0.953939/0.866025/0.6/0.43589/0.31225
+    /0.141067, and comparing models by their bounds
+    compares factorisation damage as well as fit.
+    Dimension does not wash it out: an assumed
+    equicorrelated normal posterior in d dimensions
+    with unit marginals gives mean-field marginal
+    standard deviation about 0.774597/0.74162/0.724569
+    /0.714143 at assumed rho 0.5 and d 5/10/20/50,
+    coverage about 87.10384/85.39358/84.443742
+    /83.840281 percent, and about 0.352597/0.33313
+    /0.324396/0.319431 at assumed rho 0.9, coverage
+    about 51.049053/48.620171/47.510334/46.874072
+    percent, approaching sqrt(1-rho), not 1, as d
+    grows. Which derived quantity is asked decides
+    the direction of the error: at assumed rho 0.9
+    the sum of the two coordinates has true standard
+    deviation about 1.949359 against a mean-field
+    reading of about 0.616441 and nominal 95 percent
+    coverage of about 46.461476 percent, while the
+    difference has true standard deviation about
+    0.447214 against the same reading and coverage of
+    about 99.310085 percent -- one factorisation is
+    reckless about totals and timid about contrasts,
+    and a marginal check alone reveals neither.
+    Multimodality is deleted, not averaged: an assumed
+    equal mixture of normals at -3 and +3, each
+    standard deviation 1, has true mean 0 and standard
+    deviation about 3.162278, while a mode-locked
+    factor reads mean -3 or +3 by initialisation and
+    standard deviation 1, and its nominal 95 percent
+    interval holds only about 14.91696 percent of the
+    true mass (assumed modes at -2 and +2: true
+    standard deviation about 2.236068, interval mass
+    about 48.400909 percent) -- reverse divergence
+    punishes covering both modes from one factor, so
+    the missing mode is the method working as
+    specified. Skew survives even a correct transform:
+    an assumed exponential posterior read on the log
+    scale has true mean about -0.577216 and standard
+    deviation about 1.28255, while the optimal
+    Gaussian factor reads mean -0.5 and standard
+    deviation 1 and its nominal 95 percent interval
+    covers about 90.462493 percent, with median about
+    0.606531 on the original scale against a true
+    about 0.693147. Richer families are the honest
+    price: assumed d 10/50/100 needs 20/100/200
+    mean-field parameters against 65/1325/5150 for a
+    full-rank Gaussian, which is exact for a Gaussian
+    posterior and still one mode for a mixture, so
+    family richness must be declared against the
+    posterior shape it can and cannot hold. Imperfect
+    classification scales the reading down together:
+    inspector sensitivity of an assumed 90/50 percent
+    recognises 45/25 of an assumed 50 defective units
+    in scope. Effective variational inference control
+    multiplies down: nominal 100 percent times assumed
+    factorisation-and-family evidence share of 80
+    percent times assumed correlation-and-mode
+    documented share of 70 percent times assumed
+    acted-on share of 75 percent reads 42 percent
+    effective. No value states any real lot or
+    supplier.
+
+
+Reading: variational inference replaces an assumed correlated posterior by independent factors and reads marginal sd about 0.43589 at rho 0.9 against a true 1, but the speed is rented from the factorisation: nominal 95 percent coverage falls to about 60.708569 percent, the evidence bound understates by a factor of about 0.43589, totals cover about 46.461476 percent while contrasts cover about 99.310085 percent, and a mode-locked factor on an equal mixture at -3 and +3 holds only about 14.91696 percent of the true mass. Consequences for the plan: factorisation evidence and deleted correlation, marginal against conditional width, evidence-bound gap, totals against contrasts, mode-locking and initialisation, skew after transformation, family richness, inspector sensitivity and effective control, all declared.
+
+Leitura: a inferência variacional troca uma posterior correlacionada assumida por fatores independentes e lê DP marginal cerca de 0,43589 com rho 0,9 contra 1 verdadeiro, mas a velocidade é alugada da fatorização: a cobertura nominal de 95% cai para cerca de 60,708569%, o limite de evidência subestima por fator cerca de 0,43589, totais cobrem cerca de 46,461476% enquanto contrastes cobrem cerca de 99,310085%, e fator travado num modo em mistura igual em -3 e +3 guarda só cerca de 14,91696% da massa verdadeira. Consequências para o plano: evidência de fatorização e correlação apagada, largura marginal contra condicional, lacuna do limite de evidência, totais contra contrastes, travamento em modo e inicialização, assimetria após transformação, riqueza da família, sensibilidade do inspetor e controle efetivo, tudo declarado.

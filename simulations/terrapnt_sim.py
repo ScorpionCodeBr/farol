@@ -24438,6 +24438,205 @@ supplier.
         },
     }}
 
+def variational_inference_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Variational inference: the factorisation is the
+assumption. Exact arithmetic on assumed premises,
+not a claim about any real lot, supplier, site,
+region or delivery. Mean-field variational
+inference replaces the posterior by a product of
+independent factors chosen to minimise the reverse
+Kullback-Leibler divergence, which buys speed and
+a lower bound on the evidence and installs the
+premise that the posterior really factorises, or
+that what the factorisation deletes does not
+matter. For an assumed bivariate normal posterior
+with unit marginal variances and correlation rho,
+the optimal mean-field factors keep the true means
+but shrink each marginal standard deviation to
+sqrt(1-rho squared): about 0.953939/0.866025/0.6
+/0.43589/0.31225/0.141067 at assumed rho
+0.3/0.5/0.8/0.9/0.95/0.99 against a true 1, so a
+nominal 95 percent interval covers only about
+93.847741/91.038079/76.040512/60.708569/45.946873
+/21.782982 percent -- the approximation is not
+noisy around the truth, it is confidently narrower
+by construction, because each factor sees the
+conditional variance, not the marginal. The
+evidence bound pays the same bill: the divergence
+gap is about 0.047155/0.143841/0.510826/0.830366
+/1.163951/1.958518 nats at the same assumed rho,
+so the bound understates the evidence by a factor
+of about 0.953939/0.866025/0.6/0.43589/0.31225
+/0.141067, and comparing models by their bounds
+compares factorisation damage as well as fit.
+Dimension does not wash it out: an assumed
+equicorrelated normal posterior in d dimensions
+with unit marginals gives mean-field marginal
+standard deviation about 0.774597/0.74162/0.724569
+/0.714143 at assumed rho 0.5 and d 5/10/20/50,
+coverage about 87.10384/85.39358/84.443742
+/83.840281 percent, and about 0.352597/0.33313
+/0.324396/0.319431 at assumed rho 0.9, coverage
+about 51.049053/48.620171/47.510334/46.874072
+percent, approaching sqrt(1-rho), not 1, as d
+grows. Which derived quantity is asked decides
+the direction of the error: at assumed rho 0.9
+the sum of the two coordinates has true standard
+deviation about 1.949359 against a mean-field
+reading of about 0.616441 and nominal 95 percent
+coverage of about 46.461476 percent, while the
+difference has true standard deviation about
+0.447214 against the same reading and coverage of
+about 99.310085 percent -- one factorisation is
+reckless about totals and timid about contrasts,
+and a marginal check alone reveals neither.
+Multimodality is deleted, not averaged: an assumed
+equal mixture of normals at -3 and +3, each
+standard deviation 1, has true mean 0 and standard
+deviation about 3.162278, while a mode-locked
+factor reads mean -3 or +3 by initialisation and
+standard deviation 1, and its nominal 95 percent
+interval holds only about 14.91696 percent of the
+true mass (assumed modes at -2 and +2: true
+standard deviation about 2.236068, interval mass
+about 48.400909 percent) -- reverse divergence
+punishes covering both modes from one factor, so
+the missing mode is the method working as
+specified. Skew survives even a correct transform:
+an assumed exponential posterior read on the log
+scale has true mean about -0.577216 and standard
+deviation about 1.28255, while the optimal
+Gaussian factor reads mean -0.5 and standard
+deviation 1 and its nominal 95 percent interval
+covers about 90.462493 percent, with median about
+0.606531 on the original scale against a true
+about 0.693147. Richer families are the honest
+price: assumed d 10/50/100 needs 20/100/200
+mean-field parameters against 65/1325/5150 for a
+full-rank Gaussian, which is exact for a Gaussian
+posterior and still one mode for a mixture, so
+family richness must be declared against the
+posterior shape it can and cannot hold. Imperfect
+classification scales the reading down together:
+inspector sensitivity of an assumed 90/50 percent
+recognises 45/25 of an assumed 50 defective units
+in scope. Effective variational inference control
+multiplies down: nominal 100 percent times assumed
+factorisation-and-family evidence share of 80
+percent times assumed correlation-and-mode
+documented share of 70 percent times assumed
+acted-on share of 75 percent reads 42 percent
+effective. No value states any real lot or
+supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import exp, log, pi, sqrt
+    from statistics import NormalDist
+
+    nd = NormalDist()
+
+    def coverage(reported_sd: float, actual_sd: float) -> float:
+        return round(
+            (2.0 * nd.cdf(1.96 * reported_sd / actual_sd) - 1.0)
+            * 100.0, 6)
+
+    def equicorrelated_sd(d: int, rho: float) -> float:
+        return sqrt((1.0 - rho) * (1.0 + (d - 1) * rho)
+                    / (1.0 + (d - 2) * rho))
+
+    return {"variational_inference": {
+        "assumed_design": {
+            "posterior": "bivariate normal, unit marginals, "
+                         "correlation rho",
+            "approximation": "mean-field product of "
+                             "independent factors",
+            "true_marginal_sd": 1.0,
+        },
+        "by_correlation": {
+            f"rho_{rho:g}": {
+                "mean_field_sd": round(sqrt(1.0 - rho ** 2), 6),
+                "nominal_95_coverage_percent": coverage(
+                    sqrt(1.0 - rho ** 2), 1.0),
+                "kl_gap_nats": round(
+                    -0.5 * log(1.0 - rho ** 2), 6),
+                "evidence_bound_ratio": round(
+                    sqrt(1.0 - rho ** 2), 6),
+            }
+            for rho in (0.0, 0.3, 0.5, 0.8, 0.9, 0.95, 0.99)
+        },
+        "equicorrelated_dimension": {
+            f"d_{d}_rho_{rho:g}": {
+                "mean_field_sd": round(
+                    equicorrelated_sd(d, rho), 6),
+                "nominal_95_coverage_percent": coverage(
+                    equicorrelated_sd(d, rho), 1.0),
+            }
+            for d in (5, 10, 20, 50) for rho in (0.5, 0.9)
+        },
+        "sum_and_difference": {
+            f"rho_{rho:g}": {
+                "sum_true_sd": round(sqrt(2.0 * (1.0 + rho)), 6),
+                "mean_field_sd": round(
+                    sqrt(2.0 * (1.0 - rho ** 2)), 6),
+                "sum_nominal_95_coverage_percent": coverage(
+                    sqrt(2.0 * (1.0 - rho ** 2)),
+                    sqrt(2.0 * (1.0 + rho))),
+                "difference_true_sd": round(
+                    sqrt(2.0 * (1.0 - rho)), 6),
+                "difference_nominal_95_coverage_percent":
+                    coverage(sqrt(2.0 * (1.0 - rho ** 2)),
+                             sqrt(2.0 * (1.0 - rho))),
+            }
+            for rho in (0.5, 0.9)
+        },
+        "mode_locked_mixture": {
+            f"modes_at_{a:g}": {
+                "true_mean": 0.0,
+                "true_sd": round(sqrt(1.0 + a * a), 6),
+                "factor_mean": a,
+                "factor_sd": 1.0,
+                "factor_interval_true_mass_percent": round(
+                    (nd.cdf(a + 1.96) - nd.cdf(a - 1.96)
+                     + nd.cdf(-a + 1.96)
+                     - nd.cdf(-a - 1.96)) / 2.0 * 100.0, 6),
+            }
+            for a in (2.0, 3.0)
+        },
+        "skew_after_log_transform": {
+            "true_mean": round(-0.5772156649015329, 6),
+            "true_sd": round(pi / sqrt(6.0), 6),
+            "gaussian_factor_mean": -0.5,
+            "gaussian_factor_sd": 1.0,
+            "nominal_95_coverage_percent": round(
+                ((1.0 - exp(-exp(1.46)))
+                 - (1.0 - exp(-exp(-2.46)))) * 100.0, 6),
+            "factor_median_original_scale": round(exp(-0.5), 6),
+            "true_median_original_scale": round(log(2.0), 6),
+        },
+        "family_parameters": {
+            f"d_{d}": {
+                "mean_field": 2 * d,
+                "full_rank_gaussian": d * (d + 3) // 2,
+            }
+            for d in (10, 50, 100)
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_variational_inference_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -24791,6 +24990,8 @@ def run_all() -> dict[str, object]:
             approximate_bayesian_computation_sensitivity(),
         "synthetic_likelihood_sensitivity":
             synthetic_likelihood_sensitivity(),
+        "variational_inference_sensitivity":
+            variational_inference_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
