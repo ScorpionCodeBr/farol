@@ -23186,6 +23186,184 @@ real lot or supplier.
         },
     }}
 
+def conditional_monte_carlo_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Conditional Monte Carlo: the conditional
+expectation is the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. An assumed target is
+p = P(X + Z > 0) = 0.5 with X and Z
+independent standard normal, so the plain
+indicator has assumed variance 0.25, while
+conditioning on X replaces it by the exact
+conditional expectation Phi(X), whose
+variance is 1/12, about 0.083333: exactly
+one third of the plain variance, because
+the law of total variance removes the
+assumed residual share 1/6 that averaging
+over Z analytically integrates away. At an
+assumed 10000 draws the standard error
+reads 0.005 plain against about 0.002887
+conditional, and an assumed standard error
+target of 0.001 wants 250000 plain draws
+against about 83333.333 conditional draws
+-- a real saving, but rented from knowing
+Phi exactly. In general the saving is the
+share q of variance the conditional
+expectation keeps: assumed q of
+0.99/0.9/0.5/0.1/0.01 gives standard
+error factors about
+0.994987/0.948683/0.707107/0.316228/0.1
+and sample savings of about
+1.01/1.111/2/10/100 times, so conditioning
+on a variable that explains little buys
+almost nothing, and conditioning on
+everything is the plain estimator again.
+Cost is the second premise: if one exact
+conditional evaluation costs an assumed
+1/2/3/10 times one plain draw, the
+variance at equal budget reads about
+0.333333/0.666667/1/3.333333 times plain,
+so a conditional form three times as
+expensive as sampling spends the whole
+saving. Approximating the conditional
+expectation by an assumed inner Monte
+Carlo of m draws per outer draw gives
+variance 1/12 + (1/6)/m per outer draw:
+0.25/0.166667/0.116667/0.1/0.085 at
+assumed m 1/2/5/10/100, but at equal total
+draws the variance factor against plain
+reads 1/1.333333/2.333333/4/34, so inner
+simulation never beats plain sampling at
+equal budget -- the gain exists only when
+the conditional expectation is genuinely
+analytic and cheap. A wrong conditional
+form is worse than none: an assumed
+constant bias of 0.001/0.003/0.01/0.03 in
+the conditional expectation leaves root
+mean square error about
+0.003055/0.004163/0.010408/0.030139 at
+the assumed 10000 draws, and the nominal
+95 percent interval covers only about
+93.615/82.006/6.628/0 percent, so more
+draws only sharpen a wrong answer. Slope
+error shows the same trap: at assumed
+threshold 1 the true value is about
+0.23975, and a conditional form Phi(k(X-1))
+with assumed k 0.5/1/2/5 has mean about
+0.32736/0.23975/0.185547/0.1634, bias
+about 0.08761/0/-0.054203/-0.07635, so
+flattening or steepening the conditional
+curve biases the answer even though every
+draw still looks smooth; at threshold 0
+symmetry hides that bias, which is itself
+declared. Imperfect classification scales
+the reading down together: inspector
+sensitivity of an assumed 90/50 percent
+recognises 45/25 of an assumed 50
+defective units in scope. Effective
+conditional Monte Carlo control multiplies
+down: nominal 100 percent times assumed
+conditional-form evidence share of 80
+percent times assumed cost-and-bias
+documented share of 70 percent times
+assumed acted-on share of 75 percent
+reads 42 percent effective. No value
+states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import erf, sqrt
+
+    def phi(x: float) -> float:
+        return 0.5 * (1.0 + erf(x / sqrt(2.0)))
+
+    plain_variance = 0.25
+    conditional_variance = 1.0 / 12.0
+    residual_variance = plain_variance - conditional_variance
+    n = 10000
+    conditional_se = sqrt(conditional_variance / n)
+
+    bias_rows = {}
+    for bias in (0.001, 0.003, 0.01, 0.03):
+        z = bias / conditional_se
+        coverage = phi(1.96 - z) - phi(-1.96 - z)
+        bias_rows[f"bias_{bias:g}"] = {
+            "rmse": round(sqrt(conditional_se ** 2 + bias ** 2), 6),
+            "nominal_95_coverage_percent": round(coverage * 100.0, 6),
+        }
+
+    true_t1 = phi(-1.0 / sqrt(2.0))
+    slope_rows = {}
+    for k in (0.5, 1.0, 2.0, 5.0):
+        mean = phi(-k / sqrt(1.0 + k * k))
+        slope_rows[f"k_{k:g}"] = {
+            "mean_at_threshold_1": round(mean, 6),
+            "bias": round(mean - true_t1, 6),
+        }
+
+    return {"conditional_monte_carlo": {
+        "assumed_design": {
+            "target": "P(X + Z > 0)",
+            "true_value": 0.5,
+            "draws": n,
+        },
+        "plain_variance": plain_variance,
+        "conditional_variance": round(conditional_variance, 6),
+        "residual_variance_removed": round(residual_variance, 6),
+        "variance_factor": round(
+            conditional_variance / plain_variance, 6),
+        "standard_error": {
+            "plain": round(sqrt(plain_variance / n), 6),
+            "conditional": round(conditional_se, 6),
+        },
+        "draws_for_se_0.001": {
+            "plain": round(plain_variance / 0.001 ** 2, 6),
+            "conditional": round(
+                conditional_variance / 0.001 ** 2, 6),
+        },
+        "kept_variance_share": {
+            f"q_{q:g}": {
+                "se_factor": round(sqrt(q), 6),
+                "sample_saving_factor": round(1.0 / q, 6),
+            }
+            for q in (0.99, 0.9, 0.5, 0.1, 0.01)
+        },
+        "equal_budget_variance_factor_by_eval_cost": {
+            f"cost_{c:g}": round(c / 3.0, 6)
+            for c in (1.0, 2.0, 3.0, 10.0)
+        },
+        "inner_monte_carlo": {
+            f"m_{m}": {
+                "variance_per_outer_draw": round(
+                    conditional_variance + residual_variance / m, 6),
+                "equal_budget_factor_vs_plain": round(
+                    (m * conditional_variance + residual_variance)
+                    / plain_variance, 6),
+            }
+            for m in (1, 2, 5, 10, 100)
+        },
+        "constant_bias": bias_rows,
+        "slope_error_threshold_1": slope_rows,
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_conditional_monte_carlo"
+        "_control_percent": {
+            f"scope_{scope:g}": round(
+                scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -23527,6 +23705,8 @@ def run_all() -> dict[str, object]:
             sequential_monte_carlo_sensitivity(),
         "multilevel_monte_carlo_sensitivity":
             multilevel_monte_carlo_sensitivity(),
+        "conditional_monte_carlo_sensitivity":
+            conditional_monte_carlo_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

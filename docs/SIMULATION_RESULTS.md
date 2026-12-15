@@ -13080,3 +13080,113 @@ real.
 Reading: multilevel Monte Carlo telescopes exactly over assumed levels 0 to 5, but the saving is rented from the coupling and the decay rates: correlation 0.99 still leaves difference variance 0.02 and ten times the variance assumed at 0.999, beta 2 costs 720000 against 20480000 for the finest level alone while beta 0 costs 79380000 and loses, and alpha 1 bias at level 5 alone delivers RMSE about 0.03204 against a 0.01 target. Consequences for the plan: coupling evidence, measured beta against cost growth, alpha and finest level, optimal allocation and spend location, target and integer floors, pilot size and variance re-estimation, inspector sensitivity and effective control, all declared.
 
 Leitura: o Monte Carlo multinível telescopa exatamente sobre níveis assumidos 0 a 5, mas a economia é alugada do acoplamento e das taxas de decaimento: correlação 0,99 ainda deixa variância de diferença 0,02 e dez vezes a variância assumida com 0,999, beta 2 custa 720000 contra 20480000 só do nível mais fino enquanto beta 0 custa 79380000 e perde, e o viés com alfa 1 no nível 5 sozinho entrega RMSE de cerca de 0,03204 contra meta de 0,01. Consequências para o plano: evidência de acoplamento, beta medido contra crescimento de custo, alfa e nível mais fino, alocação ótima e localização do gasto, meta e pisos inteiros, tamanho do piloto e reestimação de variância, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+
+## Conditional Monte Carlo: the conditional expectation is the assumption / Monte Carlo condicional: a esperança condicional é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Exact Phi(X), target P(X + Z > 0) / Phi(X) exata, alvo P(X + Z > 0) | variance 1/12, about 0.083333, one third of plain / variância 1/12, cerca de 0,083333, um terço da simples | conditioning always helps / condicionar sempre ajuda |
+| Kept variance share q 0.9 / Parcela mantida q 0,9 | standard error factor about 0.948683, saving about 1.111 times / fator de erro-padrão cerca de 0,948683, economia cerca de 1,111 vezes | conditioning always helps a lot / condicionar sempre ajuda muito |
+| Exact evaluation costs 3 plain draws / Avaliação exata custa 3 sorteios simples | equal-budget variance factor 1, saving spent / fator de variância em orçamento igual 1, economia gasta | variance factor is the saving / fator de variância é a economia |
+| Inner Monte Carlo m 10 / Monte Carlo interno m 10 | equal-budget factor 4 against plain / fator em orçamento igual 4 contra a simples | inner simulation approximates the gain / simulação interna aproxima o ganho |
+| Constant bias 0.01, 10000 draws / Viés constante 0,01, 10000 sorteios | RMSE about 0.010408, nominal 95 percent covers about 6.628 percent / RMSE cerca de 0,010408, nominal de 95% cobre cerca de 6,628% | more draws fix it / mais sorteios corrigem |
+| Slope k 0.5 at threshold 1 / Inclinação k 0,5 no limiar 1 | bias about 0.08761 / viés cerca de 0,08761 | smooth draws, right answer / sorteios suaves, resposta certa |
+
+    Conditional Monte Carlo: the conditional
+    expectation is the assumption.
+    
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. An assumed target is
+    p = P(X + Z > 0) = 0.5 with X and Z
+    independent standard normal, so the plain
+    indicator has assumed variance 0.25, while
+    conditioning on X replaces it by the exact
+    conditional expectation Phi(X), whose
+    variance is 1/12, about 0.083333: exactly
+    one third of the plain variance, because
+    the law of total variance removes the
+    assumed residual share 1/6 that averaging
+    over Z analytically integrates away. At an
+    assumed 10000 draws the standard error
+    reads 0.005 plain against about 0.002887
+    conditional, and an assumed standard error
+    target of 0.001 wants 250000 plain draws
+    against about 83333.333 conditional draws
+    -- a real saving, but rented from knowing
+    Phi exactly. In general the saving is the
+    share q of variance the conditional
+    expectation keeps: assumed q of
+    0.99/0.9/0.5/0.1/0.01 gives standard
+    error factors about
+    0.994987/0.948683/0.707107/0.316228/0.1
+    and sample savings of about
+    1.01/1.111/2/10/100 times, so conditioning
+    on a variable that explains little buys
+    almost nothing, and conditioning on
+    everything is the plain estimator again.
+    Cost is the second premise: if one exact
+    conditional evaluation costs an assumed
+    1/2/3/10 times one plain draw, the
+    variance at equal budget reads about
+    0.333333/0.666667/1/3.333333 times plain,
+    so a conditional form three times as
+    expensive as sampling spends the whole
+    saving. Approximating the conditional
+    expectation by an assumed inner Monte
+    Carlo of m draws per outer draw gives
+    variance 1/12 + (1/6)/m per outer draw:
+    0.25/0.166667/0.116667/0.1/0.085 at
+    assumed m 1/2/5/10/100, but at equal total
+    draws the variance factor against plain
+    reads 1/1.333333/2.333333/4/34, so inner
+    simulation never beats plain sampling at
+    equal budget -- the gain exists only when
+    the conditional expectation is genuinely
+    analytic and cheap. A wrong conditional
+    form is worse than none: an assumed
+    constant bias of 0.001/0.003/0.01/0.03 in
+    the conditional expectation leaves root
+    mean square error about
+    0.003055/0.004163/0.010408/0.030139 at
+    the assumed 10000 draws, and the nominal
+    95 percent interval covers only about
+    93.615/82.006/6.628/0 percent, so more
+    draws only sharpen a wrong answer. Slope
+    error shows the same trap: at assumed
+    threshold 1 the true value is about
+    0.23975, and a conditional form Phi(k(X-1))
+    with assumed k 0.5/1/2/5 has mean about
+    0.32736/0.23975/0.185547/0.1634, bias
+    about 0.08761/0/-0.054203/-0.07635, so
+    flattening or steepening the conditional
+    curve biases the answer even though every
+    draw still looks smooth; at threshold 0
+    symmetry hides that bias, which is itself
+    declared. Imperfect classification scales
+    the reading down together: inspector
+    sensitivity of an assumed 90/50 percent
+    recognises 45/25 of an assumed 50
+    defective units in scope. Effective
+    conditional Monte Carlo control multiplies
+    down: nominal 100 percent times assumed
+    conditional-form evidence share of 80
+    percent times assumed cost-and-bias
+    documented share of 70 percent times
+    assumed acted-on share of 75 percent
+    reads 42 percent effective. No value
+    states any real lot or supplier.
+    
+
+
+Reading: conditional Monte Carlo integrates one assumed variable out exactly and cuts variance to one third in the assumed normal example, but the saving is rented from the exact form: keeping 90 percent of the variance saves only about 1.111 times the samples, an evaluation costing three plain draws spends the whole saving, inner simulation at m 10 is four times worse than plain at equal budget, and a constant bias of 0.01 leaves nominal 95 percent coverage of about 6.628 percent at 10000 draws. Consequences for the plan: conditional-form evidence, kept variance share, evaluation cost, inner-simulation budget, bias and slope error, inspector sensitivity and effective control, all declared.
+
+Leitura: o Monte Carlo condicional integra uma variável assumida exatamente e corta a variância a um terço no exemplo normal assumido, mas a economia é alugada da forma exata: manter 90% da variância economiza só cerca de 1,111 vezes as amostras, uma avaliação custando três sorteios simples gasta toda a economia, simulação interna com m 10 é quatro vezes pior que a simples em orçamento igual, e viés constante de 0,01 deixa cobertura nominal de 95% de cerca de 6,628% com 10000 sorteios. Consequências para o plano: evidência da forma condicional, parcela de variância mantida, custo de avaliação, orçamento de simulação interna, viés e erro de inclinação, sensibilidade do inspetor e controle efetivo, tudo declarado.

@@ -185,6 +185,7 @@ from terrapnt_sim import (
     markov_chain_monte_carlo_sensitivity,
     sequential_monte_carlo_sensitivity,
     multilevel_monte_carlo_sensitivity,
+    conditional_monte_carlo_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9606,6 +9607,43 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             multilevel_monte_carlo_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_conditional_monte_carlo_form_is_assumption(self):
+        block = conditional_monte_carlo_sensitivity()[
+            "conditional_monte_carlo"]
+        self.assertAlmostEqual(
+            block["conditional_variance"], 0.083333, places=6)
+        self.assertAlmostEqual(
+            block["variance_factor"], 0.333333, places=6)
+        self.assertAlmostEqual(
+            block["standard_error"]["plain"], 0.005, places=6)
+        self.assertAlmostEqual(
+            block["standard_error"]["conditional"], 0.002887,
+            places=6)
+        self.assertAlmostEqual(
+            block["draws_for_se_0.001"]["conditional"],
+            83333.333333, places=6)
+        self.assertAlmostEqual(
+            block["equal_budget_variance_factor_by_eval_cost"]
+            ["cost_3"], 1.0, places=6)
+        self.assertAlmostEqual(
+            block["inner_monte_carlo"]["m_10"]
+            ["equal_budget_factor_vs_plain"], 4.0, places=6)
+        self.assertLess(
+            block["constant_bias"]["bias_0.01"]
+            ["nominal_95_coverage_percent"], 10.0)
+        self.assertAlmostEqual(
+            block["slope_error_threshold_1"]["k_1"]["bias"], 0.0,
+            places=6)
+        self.assertGreater(
+            block["slope_error_threshold_1"]["k_0.5"]["bias"], 0.08)
+        self.assertAlmostEqual(
+            block["effective_conditional_monte_carlo"
+                  "_control_percent"]["scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            conditional_monte_carlo_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
