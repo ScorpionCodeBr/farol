@@ -69,6 +69,7 @@ from farol_sim import (
     eloran_notch_interference_sensitivity,
     eloran_cross_rate_interference_sensitivity,
     eloran_hfield_orientation_sensitivity,
+    eloran_antenna_q_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3714,6 +3715,88 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_hfield_orientation_sensitivity(
                 assumed_misalignment_angles_deg=(90.0,))
+
+    def test_eloran_antenna_q_bills_bandwidth_and_detuning(self):
+        result = eloran_antenna_q_sensitivity()
+        q_rows = {r["assumed_q"]: r for r in result["q_rows"]}
+        # Assumed carrier 100,000 Hz: assumed Q 5 gives assumed
+        # 20,000 Hz bandwidth and about 34.9699 us envelope rise;
+        # assumed Q 50 gives 2,000 Hz, about 349.6992 us rise
+        # (about 34.9699 carrier cycles), sigma about 10 against
+        # the assumed reference Q and averaging time about 100.
+        self.assertAlmostEqual(
+            q_rows[5.0]["bandwidth_hz"], 20000.0, places=4)
+        self.assertAlmostEqual(
+            q_rows[5.0]["envelope_rise_10_90_us"], 34.9699,
+            places=4)
+        self.assertAlmostEqual(
+            q_rows[50.0]["bandwidth_hz"], 2000.0, places=4)
+        self.assertAlmostEqual(
+            q_rows[50.0]["envelope_rise_10_90_us"], 349.6992,
+            places=4)
+        self.assertAlmostEqual(
+            q_rows[50.0]["rise_in_carrier_cycles"], 34.9699,
+            places=4)
+        self.assertAlmostEqual(
+            q_rows[50.0]["sigma_multiplier_vs_reference_q"], 10.0,
+            places=4)
+        self.assertAlmostEqual(
+            q_rows[50.0][
+                "averaging_time_multiplier_vs_reference_q"], 100.0,
+            places=4)
+        self.assertAlmostEqual(
+            q_rows[100.0]["envelope_rise_10_90_us"], 699.3983,
+            places=4)
+        # Detuning converts to timing bias through phase: assumed
+        # Q 50 detuned an assumed 1% loses about 3.0103 dB with
+        # 45 degrees of phase, about 1,250 ns or about 374.7406 m;
+        # even an assumed 0.1% at Q 50 is about 158.6276 ns
+        # (about 47.5554 m), while assumed Q 5 at 0.1% is about
+        # 15.915 ns (about 4.7712 m).
+        detuning = {(r["assumed_q"],
+                     r["assumed_detuning_fraction"]): r
+                    for r in result["detuning_rows"]}
+        self.assertAlmostEqual(
+            detuning[(50.0, 0.01)]["power_loss_db"], 3.0103,
+            places=4)
+        self.assertAlmostEqual(
+            detuning[(50.0, 0.01)]["phase_shift_deg"], 45.0,
+            places=4)
+        self.assertAlmostEqual(
+            detuning[(50.0, 0.01)]["timing_bias_ns"], 1250.0,
+            places=4)
+        self.assertAlmostEqual(
+            detuning[(50.0, 0.01)]["timing_bias_m"], 374.7406,
+            places=4)
+        self.assertAlmostEqual(
+            detuning[(50.0, 0.001)]["timing_bias_ns"], 158.6276,
+            places=4)
+        self.assertAlmostEqual(
+            detuning[(50.0, 0.001)]["timing_bias_m"], 47.5554,
+            places=4)
+        self.assertAlmostEqual(
+            detuning[(5.0, 0.001)]["timing_bias_ns"], 15.915,
+            places=4)
+        self.assertAlmostEqual(
+            detuning[(5.0, 0.001)]["timing_bias_m"], 4.7712,
+            places=4)
+        # Inverted: an assumed 10 ns bias budget allows assumed
+        # detuning of about 62.8327 Hz at Q 5 but only about
+        # 6.2833 Hz at Q 50 and about 3.1416 Hz at Q 100.
+        budgets = {(r["assumed_q"],
+                    r["assumed_timing_bias_budget_ns"]): r
+                   for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budgets[(5.0, 10.0)]["max_detuning_hz"], 62.8327,
+            places=4)
+        self.assertAlmostEqual(
+            budgets[(50.0, 10.0)]["max_detuning_hz"], 6.2833,
+            places=4)
+        self.assertAlmostEqual(
+            budgets[(100.0, 10.0)]["max_detuning_hz"], 3.1416,
+            places=4)
+        with self.assertRaises(ValueError):
+            eloran_antenna_q_sensitivity(assumed_q_values=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

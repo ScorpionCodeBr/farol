@@ -7580,6 +7580,98 @@ def eloran_hfield_orientation_sensitivity(
         "mismatch_rows": mismatch_rows,
     }
 
+def eloran_antenna_q_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_q_values: tuple[float, ...] = (5.0, 10.0, 20.0, 50.0, 100.0),
+    assumed_reference_q: float = 5.0,
+    assumed_detuning_fractions: tuple[float, ...] = (0.001, 0.005, 0.01),
+    assumed_timing_bias_budgets_ns: tuple[float, ...] = (10.0, 30.0),
+) -> dict[str, object]:
+    """Transmitter antenna Q: bandwidth and detuning bill the timing.
+
+    Exact single-resonator arithmetic under assumed premises, an
+    emulation of the transmitter-design space, not a claim about
+    any real antenna, site or station: an electrically short
+    antenna is a resonator of assumed quality factor Q at an
+    assumed carrier, so its bandwidth is carrier/Q, its envelope
+    time constant is Q/(pi*carrier) and the 10-90% envelope rise
+    is ln(9) times that constant. If the usable rms bandwidth
+    scales with the resonator bandwidth, timing sigma scales with
+    Q against an assumed reference Q and averaging time with its
+    square. Detuning is the sharper bill: at assumed fractional
+    detuning d the response factor is 1/sqrt(1+(2Qd)^2) and the
+    phase shift atan(2Qd), which a timing receiver reads as a
+    bias of phase/(2*pi*carrier) -- high Q converts small
+    resonance drift (weather, ground, tuning) into metres, and
+    the detuning that still respects an assumed nanosecond bias
+    budget shrinks as 1/Q. The station specification must
+    therefore declare loaded Q, bandwidth, envelope rise, the
+    tuning servo's residual detuning in hertz and the timing
+    bias that residual buys, never radiated power alone. No
+    value states any real antenna, tuning system or station.
+    """
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(q <= 0 for q in assumed_q_values):
+        raise ValueError("Q values must be positive")
+    if assumed_reference_q <= 0:
+        raise ValueError("reference Q must be positive")
+    if any(d < 0 for d in assumed_detuning_fractions):
+        raise ValueError("detuning fractions must be non-negative")
+    if any(b <= 0 for b in assumed_timing_bias_budgets_ns):
+        raise ValueError("timing bias budgets must be positive")
+
+    speed_of_light = 299_792_458.0
+    q_rows = []
+    for q in assumed_q_values:
+        tau_s = q / (math.pi * assumed_carrier_hz)
+        rise_s = tau_s * math.log(9.0)
+        q_rows.append({
+            "assumed_q": q,
+            "bandwidth_hz": round(assumed_carrier_hz / q, 4),
+            "envelope_time_constant_us": round(tau_s * 1e6, 4),
+            "envelope_rise_10_90_us": round(rise_s * 1e6, 4),
+            "rise_in_carrier_cycles": round(
+                rise_s * assumed_carrier_hz, 4),
+            "sigma_multiplier_vs_reference_q": round(
+                q / assumed_reference_q, 4),
+            "averaging_time_multiplier_vs_reference_q": round(
+                (q / assumed_reference_q) ** 2, 4),
+        })
+    detuning_rows = []
+    for q in assumed_q_values:
+        for detuning in assumed_detuning_fractions:
+            x = 2.0 * q * detuning
+            phase_rad = math.atan(x)
+            bias_s = phase_rad / (2.0 * math.pi * assumed_carrier_hz)
+            detuning_rows.append({
+                "assumed_q": q,
+                "assumed_detuning_fraction": detuning,
+                "power_loss_db": round(
+                    10.0 * math.log10(1.0 + x * x), 4),
+                "phase_shift_deg": round(math.degrees(phase_rad), 4),
+                "timing_bias_ns": round(bias_s * 1e9, 4),
+                "timing_bias_m": round(speed_of_light * bias_s, 4),
+            })
+    budget_rows = []
+    for q in assumed_q_values:
+        for budget_ns in assumed_timing_bias_budgets_ns:
+            x = math.tan(
+                2.0 * math.pi * assumed_carrier_hz * budget_ns * 1e-9)
+            max_detuning = x / (2.0 * q)
+            budget_rows.append({
+                "assumed_q": q,
+                "assumed_timing_bias_budget_ns": budget_ns,
+                "max_detuning_percent": round(max_detuning * 100.0, 6),
+                "max_detuning_hz": round(
+                    assumed_carrier_hz * max_detuning, 4),
+            })
+    return {
+        "q_rows": q_rows,
+        "detuning_rows": detuning_rows,
+        "budget_rows": budget_rows,
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -27075,6 +27167,8 @@ def run_all() -> dict[str, object]:
             eloran_cross_rate_interference_sensitivity(),
         "eloran_hfield_orientation_sensitivity":
             eloran_hfield_orientation_sensitivity(),
+        "eloran_antenna_q_sensitivity":
+            eloran_antenna_q_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

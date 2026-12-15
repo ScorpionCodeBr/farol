@@ -2068,6 +2068,28 @@ Reading: a single loop is gentle near alignment and deaf near its null — assum
 
 Leitura: um laço único é gentil perto do alinhamento e surdo perto do nulo — 85° assumidos já multiplicam sigma por cerca de 11,4737 e o azimute uniforme assumido põe cerca de 20,4833% das orientações além de perda assumida de 10 dB — enquanto dois laços só entregam a promessa sob combinação e casamento de ganho declarados. Consequências para o plano: tipo de antena, número de laços, regra de combinação e casamento de ganho declarados, sensibilidade cotada num percentil de orientação declarado; nenhum valor afirma antena, instalação ou receptor reais.
 
+## eLoran transmitter antenna Q / Q da antena transmissora eLoran
+
+Exact single-resonator arithmetic under stated premises, an emulation of the transmitter-design space, not a claim about any real antenna, tuning system or station: at an assumed carrier of 100,000 Hz the assumed loaded Q sets bandwidth (carrier/Q), envelope time constant (Q/(pi*carrier)) and 10-90% envelope rise, and assumed fractional detuning sets power loss, phase shift and the timing bias a receiver reads from that phase.
+
+Aritmética exata de ressonador único sob premissas declaradas, emulação do espaço de desenho do transmissor, não afirmação sobre antena, sistema de sintonia ou estação reais: a portadora assumida de 100.000 Hz o Q carregado assumido fixa largura de faixa (portadora/Q), constante de tempo do envelope (Q/(pi*portadora)) e subida de envelope de 10-90%, e a dessintonia fracionária assumida fixa perda de potência, deslocamento de fase e o viés de tempo que um receptor lê dessa fase.
+
+| Assumed Q / Q assumido | Bandwidth / Largura de faixa | Envelope rise 10-90% / Subida do envelope 10-90% | Rise in carrier cycles / Subida em ciclos da portadora | Sigma multiplier vs assumed Q 5 / Multiplicador de sigma vs Q assumido 5 |
+|---:|---:|---:|---:|---:|
+| 5 | 20,000 Hz / 20.000 Hz | about 34.9699 µs / cerca de 34,9699 µs | about 3.497 / cerca de 3,497 | 1 |
+| 10 | 10,000 Hz / 10.000 Hz | about 69.9398 µs / cerca de 69,9398 µs | about 6.994 / cerca de 6,994 | 2 |
+| 20 | 5,000 Hz / 5.000 Hz | about 139.8797 µs / cerca de 139,8797 µs | about 13.988 / cerca de 13,988 | 4 |
+| 50 | 2,000 Hz / 2.000 Hz | about 349.6992 µs / cerca de 349,6992 µs | about 34.9699 / cerca de 34,9699 | 10 |
+| 100 | 1,000 Hz / 1.000 Hz | about 699.3983 µs / cerca de 699,3983 µs | about 69.9398 / cerca de 69,9398 | 20 |
+
+Assumed detuning of 0.1% / 0.5% / 1% at assumed Q 50 gives power loss of about 0.0432 / 0.9691 / 3.0103 dB and timing bias of about 158.6276 / 737.9181 / 1,250 ns (about 47.5554 / 221.2223 / 374.7406 m); at assumed Q 5 the same assumed detuning gives bias of about 15.915 / 79.5113 / 158.6276 ns. An assumed 10 ns bias budget allows residual detuning of about 62.8327 Hz at assumed Q 5, about 6.2833 Hz at assumed Q 50 and about 3.1416 Hz at assumed Q 100; an assumed 30 ns budget allows about 188.5179 / 18.8518 / 9.4259 Hz.
+
+Dessintonia assumida de 0,1% / 0,5% / 1% a Q assumido 50 dá perda de potência de cerca de 0,0432 / 0,9691 / 3,0103 dB e viés de tempo de cerca de 158,6276 / 737,9181 / 1.250 ns (cerca de 47,5554 / 221,2223 / 374,7406 m); a Q assumido 5 a mesma dessintonia assumida dá viés de cerca de 15,915 / 79,5113 / 158,6276 ns. Orçamento assumido de viés de 10 ns permite dessintonia residual de cerca de 62,8327 Hz a Q assumido 5, cerca de 6,2833 Hz a Q assumido 50 e cerca de 3,1416 Hz a Q assumido 100; orçamento assumido de 30 ns permite cerca de 188,5179 / 18,8518 / 9,4259 Hz.
+
+Reading: high Q is bought with the pulse and with weather — assumed Q 50 narrows the assumed carrier to 2,000 Hz, stretches the envelope rise to about 34.9699 cycles and turns an assumed 0.1% resonance drift into about 47.5554 m of timing bias, while the assumed 10 ns budget leaves the tuning servo only about 6.2833 Hz of residual. Consequences for the plan: loaded Q, bandwidth, envelope rise, servo residual detuning in hertz and its timing bias declared per station, detuning alarms tied to the bias budget; no value states any real antenna, tuning system or station.
+
+Leitura: Q alto se compra com o pulso e com o clima — Q assumido 50 estreita a portadora assumida para 2.000 Hz, estica a subida do envelope para cerca de 34,9699 ciclos e transforma deriva de ressonância assumida de 0,1% em cerca de 47,5554 m de viés de tempo, enquanto o orçamento assumido de 10 ns deixa ao servo de sintonia só cerca de 6,2833 Hz de residual. Consequências para o plano: Q carregado, largura de faixa, subida do envelope, dessintonia residual do servo em hertz e seu viés de tempo declarados por estação, alarmes de dessintonia amarrados ao orçamento de viés; nenhum valor afirma antena, sistema de sintonia ou estação reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.
