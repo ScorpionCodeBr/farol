@@ -2153,6 +2153,30 @@ Reading: doubling the received amplitude walks a fixed threshold about 9.0534 µ
 
 Leitura: dobrar a amplitude recebida anda um limiar fixo cerca de 9,0534 µs, além de meio ciclo assumido de 5 µs, logo a estimativa de envoltória que identifica qual ciclo da portadora rastrear pode entregar ao rastreador o ciclo vizinho sob desvanecimento comum — erro discreto que a média não remove. Consequências para o plano: tipo de discriminador, fração ou limiar, faixa de amplitude em que o walk fica dentro do orçamento de ciclo e erro de estimativa de pico declarados por receptor; nenhum valor afirma envoltória, limiar, faixa de amplitude ou receptor reais.
 
+## eLoran phase code / Código de fase eLoran
+
+Exact coherent-integration arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real code, pulse group, receiver or station: an assumed group of 8 pulses carries an assumed balanced phase code, half the carrier signs positive and half negative, so correct decoding sums the amplitude to 8 and gains about 9.0309 dB of signal-to-noise ratio over one pulse, while averaging without decoding sums the signal to exactly zero.
+
+Aritmética exata de integração coerente sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre código, grupo de pulsos, receptor ou estação reais: um grupo assumido de 8 pulsos carrega um código de fase balanceado assumido, metade dos sinais de portadora positivos e metade negativos, logo decodificar corretamente soma a amplitude a 8 e ganha cerca de 9,0309 dB de relação sinal-ruído sobre um pulso, enquanto mediar sem decodificar soma o sinal a exatamente zero.
+
+| Assumed case / Caso assumido | Decoded amplitude or factor / Amplitude ou fator decodificado | SNR loss / Perda de sinal-ruído |
+|---|---:|---:|
+| No decoding, balanced code / Sem decodificar, código balanceado | 0 | total / total |
+| 1 sign error of 8 / 1 erro de sinal de 8 | 6 of 8 / 6 de 8 | about 2.4988 dB / cerca de 2,4988 dB |
+| 2 sign errors of 8 / 2 erros de sinal de 8 | 4 of 8 / 4 de 8 | about 6.0206 dB / cerca de 6,0206 dB |
+| Blanking 1 pulse / Blanking de 1 pulso | 7 of 8 / 7 de 8 | about 0.5799 dB / cerca de 0,5799 dB |
+| Blanking 2 pulses / Blanking de 2 pulsos | 6 of 8 / 6 de 8 | about 1.2494 dB / cerca de 1,2494 dB |
+| Common phase error 30 degrees / Erro comum de fase de 30 graus | about 0.866 / cerca de 0,866 | about 1.2494 dB / cerca de 1,2494 dB |
+| Phase jitter 0.5 rad / Jitter de fase de 0,5 rad | about 0.8825 expected / cerca de 0,8825 esperado | about 1.0857 dB / cerca de 1,0857 dB |
+
+Inverted, an assumed loss budget of 0.1 dB allows a common phase error of about 8.6775 degrees, an assumed 1 dB budget about 26.9691 degrees and an assumed 3 dB budget about 44.932 degrees; one sign error fits inside the assumed 1 dB budget only from an assumed group of 19 pulses, and inside the assumed 0.1 dB budget only from 175. A common assumed phase error of 30 degrees also equals about 0.8333 µs, about 249.83 m, at the assumed 10 µs carrier period, and 90 degrees nulls the decoded sum.
+
+Invertendo, orçamento assumido de perda de 0,1 dB permite erro comum de fase de cerca de 8,6775 graus, orçamento assumido de 1 dB cerca de 26,9691 graus e orçamento assumido de 3 dB cerca de 44,932 graus; um erro de sinal só cabe no orçamento assumido de 1 dB a partir de grupo assumido de 19 pulsos, e no orçamento assumido de 0,1 dB só a partir de 175. Erro comum assumido de fase de 30 graus também equivale a cerca de 0,8333 µs, cerca de 249,83 m, no período de portadora assumido de 10 µs, e 90 graus anula a soma decodificada.
+
+Reading: the phase code is not decoration on the pulse group, it is the difference between gaining about 9.0309 dB and summing the signal to zero, and under sferics the cheap failure is blanking (about 0.5799 dB for one assumed pulse) while the expensive one is a flipped sign (about 2.4988 dB). Consequences for the plan: phase-code pattern and decoding, sign-error cost against blanking, phase-error and jitter budgets and coherent gain quoted net of those losses declared per receiver; no value states any real code pattern, group size, phase error or receiver.
+
+Leitura: o código de fase não é enfeite sobre o grupo de pulsos, é a diferença entre ganhar cerca de 9,0309 dB e somar o sinal a zero, e sob sferics a falha barata é o blanking (cerca de 0,5799 dB por um pulso assumido) enquanto a cara é o sinal invertido (cerca de 2,4988 dB). Consequências para o plano: padrão e decodificação do código de fase, custo de erro de sinal contra blanking, orçamentos de erro e jitter de fase e ganho coerente cotado líquido dessas perdas declarados por receptor; nenhum valor afirma padrão de código, tamanho de grupo, erro de fase ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.

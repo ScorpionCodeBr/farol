@@ -73,6 +73,7 @@ from farol_sim import (
     eloran_sferic_impulse_sensitivity,
     eloran_pulse_spectrum_sensitivity,
     eloran_threshold_time_walk_sensitivity,
+    eloran_phase_code_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3978,6 +3979,69 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_threshold_time_walk_sensitivity(
                 assumed_amplitude_ratios=(0.05,))
+
+    def test_eloran_phase_code_must_be_decoded_before_averaging(self):
+        result = eloran_phase_code_sensitivity()
+        # Assumed balanced code over an assumed group of 8 pulses:
+        # correct decoding gains 10*log10(8) = about 9.0309 dB of
+        # SNR over one pulse, while averaging without decoding sums
+        # the balanced signs to exactly zero.
+        self.assertAlmostEqual(
+            result["decoded_snr_gain_db"], 9.0309, places=4)
+        self.assertEqual(result["undecoded_amplitude"], 0)
+        signs = {r["assumed_sign_errors"]: r
+                 for r in result["sign_error_rows"]}
+        # One sign error leaves amplitude 6 of 8, an SNR ratio of
+        # 0.5625 (about 2.4988 dB lost); two leave 0.25 (about
+        # 6.0206 dB); four cancel the group entirely.
+        self.assertAlmostEqual(
+            signs[1]["snr_ratio_vs_decoded"], 0.5625, places=4)
+        self.assertAlmostEqual(
+            signs[1]["snr_loss_db"], 2.4988, places=4)
+        self.assertAlmostEqual(
+            signs[2]["snr_loss_db"], 6.0206, places=4)
+        self.assertIsNone(signs[4]["snr_loss_db"])
+        # Blanking is cheaper than flipping: blanking one assumed
+        # pulse loses about 0.5799 dB, blanking two about 1.2494 dB,
+        # because blanking removes the noise with the signal.
+        blanked = {r["assumed_blanked_pulses"]: r
+                   for r in result["blanked_rows"]}
+        self.assertAlmostEqual(
+            blanked[1]["snr_loss_db"], 0.5799, places=4)
+        self.assertAlmostEqual(
+            blanked[2]["snr_loss_db"], 1.2494, places=4)
+        # A common assumed phase error of 30 degrees scales the
+        # decoded amplitude by cos(30) = about 0.866 (about
+        # 1.2494 dB) and equals about 0.8333 us, about 249.83 m, at
+        # the assumed 10 us carrier period; 90 degrees nulls it.
+        phases = {r["assumed_phase_error_deg"]: r
+                  for r in result["phase_error_rows"]}
+        self.assertAlmostEqual(
+            phases[30.0]["amplitude_factor"], 0.866, places=4)
+        self.assertAlmostEqual(
+            phases[30.0]["snr_loss_db"], 1.2494, places=4)
+        self.assertAlmostEqual(
+            phases[30.0]["equivalent_delay_m"], 249.83, places=2)
+        self.assertIsNone(phases[90.0]["snr_loss_db"])
+        # Independent assumed phase jitter of 0.5 rad leaves an
+        # expected factor exp(-0.125) = about 0.8825.
+        jitter = {r["assumed_phase_jitter_rad"]: r
+                  for r in result["phase_jitter_rows"]}
+        self.assertAlmostEqual(
+            jitter[0.5]["expected_amplitude_factor"], 0.8825,
+            places=4)
+        # Inverted: an assumed 1 dB loss budget allows a common
+        # phase error of about 26.9691 degrees, and one sign error
+        # fits inside it only from an assumed group of 19 pulses.
+        budgets = {r["assumed_loss_budget_db"]: r
+                   for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budgets[1.0]["max_common_phase_error_deg"], 26.9691,
+            places=4)
+        self.assertEqual(
+            budgets[1.0]["min_group_for_one_sign_error"], 19)
+        with self.assertRaises(ValueError):
+            eloran_phase_code_sensitivity(assumed_group_size=7)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

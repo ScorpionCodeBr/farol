@@ -7976,6 +7976,116 @@ def eloran_threshold_time_walk_sensitivity(
     }
 
 
+def eloran_phase_code_sensitivity(
+    assumed_group_size: int = 8,
+    assumed_sign_errors: tuple[int, ...] = (0, 1, 2, 3, 4),
+    assumed_blanked_pulses: tuple[int, ...] = (1, 2),
+    assumed_phase_errors_deg: tuple[float, ...] = (10.0, 30.0, 45.0, 90.0),
+    assumed_phase_jitter_rad: tuple[float, ...] = (0.1, 0.5, 1.0),
+    assumed_loss_budgets_db: tuple[float, ...] = (0.1, 1.0, 3.0),
+    assumed_carrier_period_us: float = 10.0,
+) -> dict[str, object]:
+    """eLoran phase code: undecided averaging cancels the signal.
+
+    Exact coherent-integration arithmetic under assumed premises, an
+    emulation of the receiver-design space, not a claim about any
+    real code, pulse group, receiver or station: an assumed group
+    of N pulses carries an assumed balanced phase code (equal
+    numbers of +1 and -1 carrier signs), so a receiver that averages
+    the group coherently without first multiplying each pulse by its
+    code sign sums the signal to exactly zero, while correct
+    decoding sums the amplitude to N and the signal-to-noise power
+    ratio to N times the single-pulse value. A sign error flips one
+    pulse against the sum, costing far more than blanking the same
+    pulse outright; a common carrier-phase error scales the decoded
+    amplitude by cos(phi) and independent phase jitter by
+    exp(-sigma_phi^2 / 2) in expectation. No value states any real
+    code pattern, group size, phase error or receiver.
+    """
+    if assumed_group_size < 2 or assumed_group_size % 2:
+        raise ValueError("group size must be even and at least 2")
+    if any(not 0 <= k <= assumed_group_size
+           for k in assumed_sign_errors):
+        raise ValueError("sign errors must lie within the group")
+    if any(not 0 <= b < assumed_group_size
+           for b in assumed_blanked_pulses):
+        raise ValueError("blanked pulses must leave at least one")
+    if any(not 0 <= d <= 90 for d in assumed_phase_errors_deg):
+        raise ValueError("phase errors must lie in [0, 90] degrees")
+    if any(s < 0 for s in assumed_phase_jitter_rad):
+        raise ValueError("phase jitter must be non-negative")
+    if any(b <= 0 for b in assumed_loss_budgets_db):
+        raise ValueError("loss budgets must be positive")
+    if assumed_carrier_period_us <= 0:
+        raise ValueError("carrier period must be positive")
+
+    n = assumed_group_size
+    speed_of_light = 299_792_458.0
+    sign_rows = []
+    for errors in assumed_sign_errors:
+        amplitude = n - 2 * errors
+        ratio = (amplitude / n) ** 2
+        sign_rows.append({
+            "assumed_sign_errors": errors,
+            "decoded_amplitude": amplitude,
+            "snr_ratio_vs_decoded": round(ratio, 4),
+            "snr_loss_db": round(-10.0 * math.log10(ratio), 4)
+            if ratio > 0 else None,
+        })
+    blank_rows = []
+    for blanked in assumed_blanked_pulses:
+        # Blanking removes signal and noise together, so the SNR
+        # ratio against the full decoded group is (N-b)/N, while a
+        # sign error keeps the noise and subtracts the signal.
+        ratio = (n - blanked) / n
+        blank_rows.append({
+            "assumed_blanked_pulses": blanked,
+            "snr_ratio_vs_decoded": round(ratio, 4),
+            "snr_loss_db": round(-10.0 * math.log10(ratio), 4),
+        })
+    phase_rows = []
+    for degrees in assumed_phase_errors_deg:
+        factor = math.cos(math.radians(degrees))
+        phase_rows.append({
+            "assumed_phase_error_deg": degrees,
+            "amplitude_factor": round(factor, 4),
+            "snr_loss_db": round(-20.0 * math.log10(factor), 4)
+            if factor > 1e-12 else None,
+            "equivalent_delay_us": round(
+                degrees / 360.0 * assumed_carrier_period_us, 4),
+            "equivalent_delay_m": round(
+                degrees / 360.0 * assumed_carrier_period_us
+                * 1e-6 * speed_of_light, 2),
+        })
+    jitter_rows = []
+    for sigma in assumed_phase_jitter_rad:
+        factor = math.exp(-sigma ** 2 / 2.0)
+        jitter_rows.append({
+            "assumed_phase_jitter_rad": sigma,
+            "expected_amplitude_factor": round(factor, 4),
+            "snr_loss_db": round(-20.0 * math.log10(factor), 4),
+        })
+    budget_rows = []
+    for budget in assumed_loss_budgets_db:
+        floor = 10.0 ** (-budget / 20.0)
+        budget_rows.append({
+            "assumed_loss_budget_db": budget,
+            "max_common_phase_error_deg": round(
+                math.degrees(math.acos(floor)), 4),
+            "min_group_for_one_sign_error": math.ceil(
+                2.0 / (1.0 - floor)),
+        })
+    return {
+        "decoded_snr_gain_db": round(10.0 * math.log10(n), 4),
+        "undecoded_amplitude": 0,
+        "sign_error_rows": sign_rows,
+        "blanked_rows": blank_rows,
+        "phase_error_rows": phase_rows,
+        "phase_jitter_rows": jitter_rows,
+        "budget_rows": budget_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -27479,6 +27589,8 @@ def run_all() -> dict[str, object]:
             eloran_pulse_spectrum_sensitivity(),
         "eloran_threshold_time_walk_sensitivity":
             eloran_threshold_time_walk_sensitivity(),
+        "eloran_phase_code_sensitivity":
+            eloran_phase_code_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
