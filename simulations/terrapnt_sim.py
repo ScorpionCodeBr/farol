@@ -23804,6 +23804,220 @@ real lot or supplier.
         },
     }}
 
+def nested_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Nested sampling: the live points
+are the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. The assumed likelihood
+as a function of prior mass X in (0, 1] is
+L(X) = exp(-X / 0.001), so the posterior
+occupies an assumed 0.1 percent of the
+prior: evidence Z is 0.001, log Z about
+-6.907755, and information H about
+5.907755 nats. Nested sampling replaces
+the worst of an assumed N live points each
+iteration, shrinking prior mass by a factor
+with mean log shrinkage -1/N and standard
+deviation 1/N a step, so reaching the
+posterior bulk at X = 0.001 takes about
+N times log(1000) iterations: about
+345.388/690.776/2763.102/6907.755 at
+assumed N 50/100/400/1000. The reported
+log-evidence standard deviation sqrt(H/N)
+reads about 0.343737/0.243059/0.121529/
+0.076862 at those N, and an assumed 0.1
+log-evidence standard deviation wants
+about 590.776 live points and about
+4080.933 iterations -- precision is bought
+with live points, not with iterations
+alone, and the shrinkage itself is noisy:
+the standard deviation of log X at the
+bulk is about 0.262826 at N = 100.
+Deterministic expected weights give
+posterior effective sample size exactly
+about 4N, 400/1600/4000 at N 100/400/
+1000, a ceiling real correlated
+replacements only lower. The live points
+must first find every mode: a mode
+occupying an assumed prior-mass share
+0.01/0.001/0.0001 contains none of 100
+assumed initial live points about
+36.603234/90.479215/99.004934 percent of
+the time, and even 1000 live points miss a
+0.001-share mode about 36.769542 percent
+of the time; if the missed mode carries
+an assumed 10/50/90 percent of the true
+evidence, log Z is biased by about
+-0.105361/-0.693147/-2.302585 while the
+reported standard deviation stays about
+0.243059 at N = 100, so nominal 95 percent
+coverage reads about 92.821534/18.625786/
+about 0 percent. The prior is part of the
+answer: widening the assumed prior by
+2/10/100 times with the same likelihood
+peak shifts log Z by about -0.693147/
+-2.302585/-4.605170, lifts H to about
+6.600902/8.210340/10.512925, lifts the
+N = 100 standard deviation to about
+0.256922/0.286537/0.324236 and adds about
+69.315/230.259/460.517 iterations, so
+evidence comparisons across different
+priors compare priors as much as data.
+The likelihood scale is too: tempering
+the assumed likelihood by beta
+0.5/0.9/1.1/2 shifts log Z by about
+0.693147/0.105361/-0.095310/-0.693147.
+Replacement quality is the hidden
+premise: drawing a replacement from the
+prior by rejection accepts with
+probability X, about 10/100/1000/10000
+tries a replacement at assumed X
+0.1/0.01/0.001/0.0001, so constrained
+sampling must do that work some other
+way, and if replacements carry an assumed
+design effect of 2/4/9/25 the true
+log-evidence standard deviation at
+N = 100 reads about 0.343737/0.486117/
+0.729176/1.215294 against the reported
+0.243059. Stopping early truncates the
+integral: stopping at assumed X
+0.001/0.0005/0.0001/0.00001 leaves about
+63.212056/39.346934/9.516258/0.995017
+percent of the evidence uncounted, log Z
+bias about -1/-0.5/-0.1/-0.01 if dropped
+rather than added from the surviving live
+points, and reaching X = 0.00001 already
+takes about 1151.293 iterations at
+N = 100. Imperfect classification scales
+the reading down together: inspector
+sensitivity of an assumed 90/50 percent
+recognises 45/25 of an assumed 50
+defective units in scope. Effective
+nested sampling control multiplies down:
+nominal 100 percent times assumed
+live-point-and-mode evidence share of 80
+percent times assumed prior-and-replacement
+documented share of 70 percent times
+assumed acted-on share of 75 percent
+reads 42 percent effective. No value
+states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import exp, log, sqrt
+    from statistics import NormalDist
+
+    x0 = 0.001
+
+    def stats(scale: float) -> tuple[float, float, float]:
+        z = scale * (1.0 - exp(-1.0 / scale))
+        log_z = log(z)
+        mean_x = (scale * scale
+                  - exp(-1.0 / scale) * (scale + scale * scale)) / z
+        info = -mean_x / scale - log_z
+        return z, log_z, info
+
+    z, log_z, info = stats(x0)
+    nd = NormalDist()
+
+    def ess(n: int) -> float:
+        weights = []
+        i = 1
+        while True:
+            x_prev = exp(-(i - 1) / n)
+            x = exp(-i / n)
+            weights.append(exp(-x / x0) * (x_prev - x))
+            if x < 1e-12:
+                break
+            i += 1
+        return sum(weights) ** 2 / sum(w * w for w in weights)
+
+    return {"nested_sampling": {
+        "assumed_design": {
+            "likelihood": "L(X) = exp(-X / 0.001), X prior mass",
+            "evidence_z": round(z, 6),
+            "log_z": round(log_z, 6),
+            "information_h_nats": round(info, 6),
+        },
+        "by_live_points": {
+            f"n_{n}": {
+                "iterations_to_bulk": round(n * log(1.0 / x0), 6),
+                "log_z_sd": round(sqrt(info / n), 6),
+            }
+            for n in (50, 100, 400, 1000)
+        },
+        "live_points_for_log_z_sd_0.1": round(info / 0.01, 6),
+        "iterations_for_log_z_sd_0.1": round(
+            info / 0.01 * log(1.0 / x0), 6),
+        "log_x_sd_at_bulk_n_100": round(sqrt(log(1.0 / x0) / 100), 6),
+        "posterior_ess_deterministic_weights": {
+            f"n_{n}": round(ess(n), 6) for n in (100, 400, 1000)
+        },
+        "mode_missed_percent": {
+            f"share_{share:g}": {
+                f"n_{n}": round((1.0 - share) ** n * 100.0, 6)
+                for n in (100, 1000)
+            }
+            for share in (0.01, 0.001, 0.0001)
+        },
+        "missed_mode_evidence_share_n_100": {
+            f"share_{share:g}": {
+                "log_z_bias": round(log(1.0 - share), 6),
+                "nominal_95_coverage_percent": round(
+                    (nd.cdf(1.96 - abs(log(1.0 - share))
+                            / sqrt(info / 100))
+                     - nd.cdf(-1.96 - abs(log(1.0 - share))
+                              / sqrt(info / 100))) * 100.0, 6),
+            }
+            for share in (0.1, 0.5, 0.9)
+        },
+        "prior_widening": {
+            f"x{mult}": {
+                "log_z_shift": round(stats(x0 / mult)[1] - log_z, 6),
+                "information_h_nats": round(stats(x0 / mult)[2], 6),
+                "log_z_sd_n_100": round(
+                    sqrt(stats(x0 / mult)[2] / 100), 6),
+                "extra_iterations_n_100": round(100 * log(mult), 6),
+            }
+            for mult in (2, 10, 100)
+        },
+        "likelihood_tempering_log_z_shift": {
+            f"beta_{beta:g}": round(
+                log((x0 / beta) * (1.0 - exp(-beta / x0))) - log_z, 6)
+            for beta in (0.5, 0.9, 1.1, 2.0)
+        },
+        "rejection_tries_per_replacement": {
+            f"x_{x:g}": round(1.0 / x, 6)
+            for x in (0.1, 0.01, 0.001, 0.0001)
+        },
+        "replacement_design_effect_log_z_sd_n_100": {
+            f"effect_{effect}": round(sqrt(info * effect / 100), 6)
+            for effect in (2, 4, 9, 25)
+        },
+        "stopping_remaining_evidence_percent": {
+            f"x_{x:g}": round((1.0 - exp(-x / x0)) * 100.0, 6)
+            for x in (0.001, 0.0005, 0.0001, 0.00001)
+        },
+        "iterations_to_x_0.00001_n_100": round(100 * log(100000), 6),
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_nested_sampling_control_percent": {
+            f"scope_{scope:g}": round(
+                scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -24151,6 +24365,8 @@ def run_all() -> dict[str, object]:
             subset_simulation_sensitivity(),
         "cross_entropy_sensitivity":
             cross_entropy_sensitivity(),
+        "nested_sampling_sensitivity":
+            nested_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

@@ -13427,3 +13427,127 @@ real.
 Reading: the cross-entropy method adapts an assumed proposal toward elite samples and cuts relative variance from about 31573.385535 a draw plain to about 4.511109 at mu 4 for an assumed X > 4 event, but the saving is rented from the elites: fitting proposal sigma to the elite standard deviation 0.216039 crosses the sigma 0.707107 cliff into infinite variance, adapting 100 coordinates from 100 elites carries vector RMSE about 0.41126, adaptation spends 40 percent overhead the final standard error never mentions, and a right-tail proposal misses half a two-sided event. Consequences for the plan: elite share and smoothing, adaptation draws excluded from the final estimate, adapted versus fixed parameters with the sigma cliff checked, elites per coordinate, mode reach, inspector sensitivity and effective control, all declared.
 
 Leitura: o método de entropia cruzada adapta uma proposta assumida rumo às amostras de elite e corta a variância relativa de cerca de 31573,385535 por sorteio no simples para cerca de 4,511109 com mu 4 num evento assumido X > 4, mas a economia é alugada das elites: ajustar o sigma da proposta ao desvio-padrão da elite 0,216039 cruza o precipício de sigma 0,707107 para variância infinita, adaptar 100 coordenadas a partir de 100 elites carrega EQM vetorial cerca de 0,41126, a adaptação gasta 40% de sobrecarga que o erro-padrão final nunca menciona, e proposta da cauda direita perde metade de evento bilateral. Consequências para o plano: parcela de elite e suavização, sorteios de adaptação excluídos da estimativa final, parâmetros adaptados versus fixos com precipício de sigma conferido, elites por coordenada, alcance de modos, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Nested sampling: the live points are the assumption / Amostragem aninhada: os pontos vivos são a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| L(X) = exp(-X / 0.001), H about 5.907755 nats / L(X) = exp(-X / 0,001), H cerca de 5,907755 nats | log Z about -6.907755, sd about 0.243059 at N = 100, about 690.776 iterations to the bulk / log Z cerca de -6,907755, DP cerca de 0,243059 com N = 100, cerca de 690,776 iterações até o grosso | iterations buy precision / iterações compram precisão |
+| Mode with prior-mass share 0.001 / Modo com parcela de massa da priori 0,001 | missed by 100 live points about 90.479215 percent of the time, by 1000 about 36.769542 percent / perdido por 100 pontos vivos cerca de 90,479215% das vezes, por 1000 cerca de 36,769542% | live points find every mode / pontos vivos acham cada modo |
+| Missed mode carrying 50 percent of evidence / Modo perdido carregando 50% da evidência | log Z bias about -0.693147, nominal 95 percent coverage about 18.625786 percent / viés de log Z cerca de -0,693147, cobertura nominal de 95% cerca de 18,625786% | small reported sd means complete / DP reportado pequeno significa completo |
+| Prior widened 10 times / Priori alargada 10 vezes | log Z shifts about -2.302585, H about 8.210340 / log Z desloca cerca de -2,302585, H cerca de 8,210340 | evidence compares only data / evidência compara só dados |
+| Replacement design effect 25 / Efeito de desenho da reposição 25 | true log Z sd about 1.215294 against reported 0.243059 at N = 100 / DP verdadeiro de log Z cerca de 1,215294 contra reportado 0,243059 com N = 100 | constrained sampling is exact / amostragem restrita é exata |
+| Stopping at X = 0.001 / Parar com X = 0,001 | about 63.212056 percent of evidence uncounted if survivors dropped / cerca de 63,212056% da evidência sem contar se sobreviventes descartados | bulk reached means integral done / grosso alcançado significa integral pronta |
+
+    Nested sampling: the live points
+    are the assumption.
+    
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. The assumed likelihood
+    as a function of prior mass X in (0, 1] is
+    L(X) = exp(-X / 0.001), so the posterior
+    occupies an assumed 0.1 percent of the
+    prior: evidence Z is 0.001, log Z about
+    -6.907755, and information H about
+    5.907755 nats. Nested sampling replaces
+    the worst of an assumed N live points each
+    iteration, shrinking prior mass by a factor
+    with mean log shrinkage -1/N and standard
+    deviation 1/N a step, so reaching the
+    posterior bulk at X = 0.001 takes about
+    N times log(1000) iterations: about
+    345.388/690.776/2763.102/6907.755 at
+    assumed N 50/100/400/1000. The reported
+    log-evidence standard deviation sqrt(H/N)
+    reads about 0.343737/0.243059/0.121529/
+    0.076862 at those N, and an assumed 0.1
+    log-evidence standard deviation wants
+    about 590.776 live points and about
+    4080.933 iterations -- precision is bought
+    with live points, not with iterations
+    alone, and the shrinkage itself is noisy:
+    the standard deviation of log X at the
+    bulk is about 0.262826 at N = 100.
+    Deterministic expected weights give
+    posterior effective sample size exactly
+    about 4N, 400/1600/4000 at N 100/400/
+    1000, a ceiling real correlated
+    replacements only lower. The live points
+    must first find every mode: a mode
+    occupying an assumed prior-mass share
+    0.01/0.001/0.0001 contains none of 100
+    assumed initial live points about
+    36.603234/90.479215/99.004934 percent of
+    the time, and even 1000 live points miss a
+    0.001-share mode about 36.769542 percent
+    of the time; if the missed mode carries
+    an assumed 10/50/90 percent of the true
+    evidence, log Z is biased by about
+    -0.105361/-0.693147/-2.302585 while the
+    reported standard deviation stays about
+    0.243059 at N = 100, so nominal 95 percent
+    coverage reads about 92.821534/18.625786/
+    about 0 percent. The prior is part of the
+    answer: widening the assumed prior by
+    2/10/100 times with the same likelihood
+    peak shifts log Z by about -0.693147/
+    -2.302585/-4.605170, lifts H to about
+    6.600902/8.210340/10.512925, lifts the
+    N = 100 standard deviation to about
+    0.256922/0.286537/0.324236 and adds about
+    69.315/230.259/460.517 iterations, so
+    evidence comparisons across different
+    priors compare priors as much as data.
+    The likelihood scale is too: tempering
+    the assumed likelihood by beta
+    0.5/0.9/1.1/2 shifts log Z by about
+    0.693147/0.105361/-0.095310/-0.693147.
+    Replacement quality is the hidden
+    premise: drawing a replacement from the
+    prior by rejection accepts with
+    probability X, about 10/100/1000/10000
+    tries a replacement at assumed X
+    0.1/0.01/0.001/0.0001, so constrained
+    sampling must do that work some other
+    way, and if replacements carry an assumed
+    design effect of 2/4/9/25 the true
+    log-evidence standard deviation at
+    N = 100 reads about 0.343737/0.486117/
+    0.729176/1.215294 against the reported
+    0.243059. Stopping early truncates the
+    integral: stopping at assumed X
+    0.001/0.0005/0.0001/0.00001 leaves about
+    63.212056/39.346934/9.516258/0.995017
+    percent of the evidence uncounted, log Z
+    bias about -1/-0.5/-0.1/-0.01 if dropped
+    rather than added from the surviving live
+    points, and reaching X = 0.00001 already
+    takes about 1151.293 iterations at
+    N = 100. Imperfect classification scales
+    the reading down together: inspector
+    sensitivity of an assumed 90/50 percent
+    recognises 45/25 of an assumed 50
+    defective units in scope. Effective
+    nested sampling control multiplies down:
+    nominal 100 percent times assumed
+    live-point-and-mode evidence share of 80
+    percent times assumed prior-and-replacement
+    documented share of 70 percent times
+    assumed acted-on share of 75 percent
+    reads 42 percent effective. No value
+    states any real lot or supplier.
+    
+
+
+
+Reading: nested sampling shrinks assumed prior mass toward an assumed posterior occupying 0.1 percent of the prior and reads log Z about -6.907755 with standard deviation about 0.243059 at 100 live points, but the precision is rented from the live points: a mode with prior-mass share 0.001 is missed about 90.479215 percent of the time at that N, widening the prior 10 times shifts log Z by about -2.302585, replacement design effect 25 makes the true standard deviation about 1.215294, and stopping at the bulk leaves about 63.212056 percent of the evidence uncounted. Consequences for the plan: live points and iterations, H and implied standard deviation, mode reach, prior width and likelihood scale, replacement design effect, stopping rule and survivor add-back, inspector sensitivity and effective control, all declared.
+
+Leitura: a amostragem aninhada encolhe a massa assumida da priori rumo a uma posterior assumida ocupando 0,1% da priori e lê log Z cerca de -6,907755 com desvio-padrão cerca de 0,243059 com 100 pontos vivos, mas a precisão é alugada dos pontos vivos: modo com parcela de massa da priori 0,001 é perdido cerca de 90,479215% das vezes com esse N, alargar a priori 10 vezes desloca log Z em cerca de -2,302585, efeito de desenho da reposição 25 faz o desvio-padrão verdadeiro cerca de 1,215294, e parar no grosso deixa cerca de 63,212056% da evidência sem contar. Consequências para o plano: pontos vivos e iterações, H e desvio-padrão implicado, alcance de modos, largura da priori e escala da verossimilhança, efeito de desenho da reposição, regra de parada e soma dos sobreviventes, sensibilidade do inspetor e controle efetivo, tudo declarado.

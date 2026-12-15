@@ -188,6 +188,7 @@ from terrapnt_sim import (
     conditional_monte_carlo_sensitivity,
     subset_simulation_sensitivity,
     cross_entropy_sensitivity,
+    nested_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9731,6 +9732,47 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             cross_entropy_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_nested_sampling_live_points_are_assumption(self):
+        block = nested_sampling_sensitivity()["nested_sampling"]
+        self.assertAlmostEqual(
+            block["assumed_design"]["log_z"], -6.907755, places=6)
+        self.assertAlmostEqual(
+            block["assumed_design"]["information_h_nats"],
+            5.907755, places=6)
+        self.assertAlmostEqual(
+            block["by_live_points"]["n_100"]["log_z_sd"],
+            0.243059, places=6)
+        self.assertAlmostEqual(
+            block["by_live_points"]["n_100"]
+            ["iterations_to_bulk"], 690.776, places=3)
+        self.assertAlmostEqual(
+            block["live_points_for_log_z_sd_0.1"],
+            590.776, places=3)
+        self.assertAlmostEqual(
+            block["posterior_ess_deterministic_weights"]["n_100"],
+            400.0, places=3)
+        self.assertAlmostEqual(
+            block["mode_missed_percent"]["share_0.001"]["n_100"],
+            90.479215, places=6)
+        self.assertAlmostEqual(
+            block["missed_mode_evidence_share_n_100"]["share_0.5"]
+            ["nominal_95_coverage_percent"], 18.625786, places=6)
+        self.assertAlmostEqual(
+            block["prior_widening"]["x10"]["log_z_shift"],
+            -2.302585, places=6)
+        self.assertAlmostEqual(
+            block["replacement_design_effect_log_z_sd_n_100"]
+            ["effect_25"], 1.215294, places=6)
+        self.assertAlmostEqual(
+            block["stopping_remaining_evidence_percent"]["x_0.001"],
+            63.212056, places=6)
+        self.assertAlmostEqual(
+            block["effective_nested_sampling_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            nested_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
