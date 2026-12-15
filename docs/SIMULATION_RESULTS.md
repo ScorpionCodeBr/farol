@@ -14180,3 +14180,26 @@ real.
 Reading: slice sampling draws uniformly from the slice of an assumed standard normal posterior with no acceptance tuning, but the independence is rented from the width: at assumed width 0.1 the expected stepping-out expansions read about 24.566283 and a fixed interval reads effective size about 2.083767 of 10000 draws, while an assumed Cauchy tail at x 100 needs 282 median expansions at width 1. Consequences for the plan: width against slice and expansions, fixed width against movement, stepping-out limit against truncation, tails and varying scale, dimension against evaluations, mode span, inspector sensitivity and effective control, all declared.
 
 Leitura: a amostragem por fatia desenha uniformemente da fatia de posterior normal padrão assumida sem ajuste de aceitação, mas a independência é alugada da largura: com largura assumida 0,1 as expansões esperadas leem cerca de 24,566283 e intervalo fixo lê tamanho efetivo cerca de 2,083767 de 10000 sorteios, enquanto cauda de Cauchy assumida em x 100 pede 282 expansões medianas com largura 1. Consequências para o plano: largura contra fatia e expansões, largura fixa contra movimento, limite de expansão contra truncamento, caudas e escala variável, dimensão contra avaliações, alcance entre modos, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Metropolis-Hastings: the proposal scale is the assumption / Metropolis-Hastings: a escala da proposta é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Standard normal, proposal scale 0.1 / Normal padrão, escala de proposta 0,1 | acceptance about 0.968195, jumping distance about 0.009364, effective size about 23.466034 of 10000 / aceitação cerca de 0,968195, distância do salto cerca de 0,009364, tamanho efetivo cerca de 23,466034 de 10000 | high acceptance means mixing / aceitação alta significa mistura |
+| Proposal scale 2.38 / Escala de proposta 2,38 | acceptance about 0.444906, jumping distance about 0.744032, the peak / aceitação cerca de 0,444906, distância do salto cerca de 0,744032, o pico | tune acceptance to one / ajustar a aceitação para um |
+| Proposal scale 10 / Escala de proposta 10 | acceptance about 0.125666, expected rejection run about 6.957607 / aceitação cerca de 0,125666, sequência esperada de rejeições cerca de 6,957607 | bold proposals explore / propostas ousadas exploram |
+| Dimension 100 / Dimensão 100 | usable proposal scale about 0.238 under assumed optimal scaling / escala de proposta utilizável cerca de 0,238 sob escala ótima assumida | one tuned scale travels / uma escala ajustada viaja |
+| Independent proposal tau 0.5 and 4 / Proposta independente tau 0,5 e 4 | acceptance about 0.590336 and 0.311918 / aceitação cerca de 0,590336 e 0,311918 | independent means efficient / independente significa eficiente |
+| Asymmetric proposal, no correction / Proposta assimétrica, sem correção | stationary share 0.1 against assumed target 0.5 / participação estacionária 0,1 contra alvo assumido 0,5 | the correction is bookkeeping / a correção é burocracia |
+| Funnel, proposal scale 1 / Funil, escala de proposta 1 | acceptance about 0.063183 at v -6, about 0.984156 at v 6 / aceitação cerca de 0,063183 com v -6, cerca de 0,984156 com v 6 | one scale serves every region / uma escala serve para toda região |
+
+Reading: Metropolis-Hastings accepts by density ratio with no normalising constant, but the movement is rented from the proposal scale: at assumed scale 0.1 acceptance reads about 0.968195 while effective size reads about 23.466034 of 10000 draws, the jumping distance peaks near assumed scale 2.38, and omitting the Hastings correction reads stationary share 0.1 against the assumed 0.5 target. Consequences for the plan: acceptance against jumping distance, scale against effective size and rejection runs, dimension against usable scale, independent proposal against tail mismatch, correction against stationary share, varying scale, inspector sensitivity and effective control, all declared.
+
+Leitura: Metropolis-Hastings aceita por razão de densidades sem constante de normalização, mas o movimento é alugado da escala da proposta: com escala assumida 0,1 a aceitação lê cerca de 0,968195 enquanto o tamanho efetivo lê cerca de 23,466034 de 10000 sorteios, a distância do salto tem pico perto da escala assumida 2,38, e omitir a correção de Hastings lê participação estacionária 0,1 contra o alvo assumido 0,5. Consequências para o plano: aceitação contra distância do salto, escala contra tamanho efetivo e sequências de rejeição, dimensão contra escala utilizável, proposta independente contra desencontro de caudas, correção contra participação estacionária, escala variável, sensibilidade do inspetor e controle efetivo, tudo declarado.

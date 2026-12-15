@@ -196,6 +196,7 @@ from terrapnt_sim import (
     hamiltonian_monte_carlo_sensitivity,
     gibbs_sampling_sensitivity,
     slice_sampling_sensitivity,
+    metropolis_hastings_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -10056,6 +10057,52 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             slice_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_metropolis_hastings_proposal_scale(self):
+        block = metropolis_hastings_sensitivity(
+        )["metropolis_hastings"]
+        self.assertAlmostEqual(
+            block["by_proposal_scale"]["s_0.1"]
+            ["acceptance_chance"], 0.968195, places=6)
+        self.assertAlmostEqual(
+            block["by_proposal_scale"]["s_0.1"]
+            ["expected_squared_jumping_distance"],
+            0.009364, places=6)
+        self.assertAlmostEqual(
+            block["by_proposal_scale"]["s_2"]
+            ["acceptance_chance"], 0.5, places=6)
+        self.assertAlmostEqual(
+            block["by_proposal_scale"]["s_2.38"]
+            ["expected_squared_jumping_distance"],
+            0.744032, places=6)
+        self.assertAlmostEqual(
+            block["by_proposal_scale"]["s_0.1"]
+            ["ess_of_10000"], 23.466034, places=6)
+        self.assertAlmostEqual(
+            block["by_proposal_scale"]["s_10"]
+            ["expected_rejection_run"], 6.957607, places=6)
+        self.assertAlmostEqual(
+            block["optimal_scaling_by_dimension"]["d_100"],
+            0.238, places=6)
+        self.assertAlmostEqual(
+            block["independent_proposal"]["tau_0.5"]
+            ["acceptance_chance"], 0.590336, places=6)
+        self.assertAlmostEqual(
+            block["hastings_correction_two_state"]
+            ["stationary_share_without_correction"],
+            0.1, places=6)
+        self.assertAlmostEqual(
+            block["hastings_correction_two_state"]
+            ["stationary_share_with_correction"], 0.5, places=6)
+        self.assertAlmostEqual(
+            block["funnel_scale_at_proposal_1"]["v_-6"]
+            ["acceptance_chance"], 0.063183, places=6)
+        self.assertAlmostEqual(
+            block["effective_metropolis_hastings_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            metropolis_hastings_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

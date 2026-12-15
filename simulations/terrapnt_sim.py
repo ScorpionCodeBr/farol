@@ -25387,6 +25387,180 @@ any real lot or supplier.
         },
     }}
 
+def metropolis_hastings_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Metropolis-Hastings: the proposal scale is the assumption.
+Exact arithmetic on assumed premises, not a claim
+about any real lot, supplier, site, region or
+delivery. Metropolis-Hastings proposes a move and
+accepts it with the density ratio, which needs no
+normalising constant, and installs the premises
+that the proposal scale matches the posterior
+scale, that the Hastings correction is applied
+when the proposal is asymmetric, and that one
+scale serves every region carrying mass. For an
+assumed standard normal posterior with an assumed
+random-walk proposal of scale s, the stationary
+acceptance chance reads (2/pi) arctan(2/s), about
+0.968195/0.844042/0.704833/0.5/0.295167/0.125666
+at assumed s 0.1/0.5/1/2/4/10, while the expected
+squared jumping distance reads about 0.009364/
+0.173562/0.450185/0.72676/0.648309/0.323904 --
+acceptance near one at assumed s 0.1 is movement
+near zero, and the jumping distance peaks near
+assumed s 2.38 (acceptance about 0.444906,
+jumping distance about 0.744032), not at either
+extreme. Under an assumed lag-one reading
+1-ESJD/2, the effective size of an assumed 10000
+draws reads about 23.466034/453.58692/
+1268.192392/2220.309407/1934.275162/881.107809 at
+the same scales, so tuning by acceptance alone
+buys repeats: the expected run of rejections
+between acceptances reads about 0.032849 at
+assumed s 0.1 and about 6.957607 at assumed s 10.
+Dimension shrinks the usable scale: under the
+assumed optimal-scaling premise s=2.38/sqrt(d)
+the proposal scale reads 2.38/0.752622/0.238/
+0.075262 at assumed dimension 1/10/100/1000, so a
+scale tuned in one dimension is ten times too
+wide in a hundred. An assumed independent
+proposal N(0,tau^2) against the standard normal
+target accepts about 0.590336/1/0.590471/0.311918
+at assumed tau 0.5/1/2/4 -- too narrow and too
+wide both strand the chain, one in the tails it
+never proposes and one on the rare centre point
+it never leaves. Omitting the Hastings correction
+breaks the target itself: in an assumed two-state
+chain with uniform target and assumed proposal
+chances 0.9 one way and 0.1 back, accepting every
+proposal reads stationary share 0.1 against the
+assumed 0.5, while the correction (acceptance
+1/9 one way, 1 back) restores 0.5 exactly.
+Varying scale does the same inside one posterior:
+in an assumed funnel with conditional sd
+exp(v/2), assumed proposal scale 1 accepts about
+0.063183 at assumed v -6 and about 0.984156 at
+v 6, rejecting almost everything where the
+posterior is narrow and crawling where it is
+wide. Inspector sensitivity of an assumed 90/50
+percent recognises 45/25 of an assumed 50
+defective units in scope. Effective
+Metropolis-Hastings control multiplies down:
+nominal 100 percent times assumed proposal-scale
+evidence share of 80 percent times assumed
+correction-and-dimension documented share of 70
+percent times assumed acted-on share of 75
+percent reads 42 percent effective. No value
+states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import atan, erf, exp, pi, sqrt
+
+    def phi_cdf(z: float) -> float:
+        return 0.5 * (1.0 + erf(z / sqrt(2.0)))
+
+    def esjd(s: float) -> float:
+        # E[u^2 * 2 Phi(-|u|/2)] for u ~ N(0, s^2),
+        # Simpson integration on a fixed grid.
+        lo, hi, n = -10.0 * s, 10.0 * s, 4000
+        h = (hi - lo) / n
+        total = 0.0
+        for i in range(n + 1):
+            u = lo + i * h
+            dens = exp(-u * u / (2.0 * s * s)) / (
+                s * sqrt(2.0 * pi))
+            term = u * u * 2.0 * phi_cdf(-abs(u) / 2.0) * dens
+            total += term * (1 if i in (0, n) else
+                             4 if i % 2 else 2)
+        return total * h / 3.0
+
+    def scale_block(s: float) -> dict[str, object]:
+        accept = 2.0 / pi * atan(2.0 / s)
+        jump = esjd(s)
+        rho = 1.0 - jump / 2.0
+        return {
+            "acceptance_chance": round(accept, 6),
+            "expected_squared_jumping_distance": round(jump, 6),
+            "lag_one_correlation_reading": round(rho, 6),
+            "ess_of_10000": round(
+                10000.0 * (1.0 - rho) / (1.0 + rho), 6),
+            "expected_rejection_run": round(
+                (1.0 - accept) / accept, 6),
+        }
+
+    def independent_block(tau: float) -> dict[str, object]:
+        # Stationary acceptance E[min(1, w(y)/w(x))],
+        # x from target, y from proposal, w = target/proposal.
+        def weight(x: float) -> float:
+            return tau * exp(-x * x / 2.0
+                             + x * x / (2.0 * tau * tau))
+
+        def simpson(func, lo: float, hi: float,
+                    n: int = 600) -> float:
+            h = (hi - lo) / n
+            total = func(lo) + func(hi)
+            for i in range(1, n):
+                total += (4 if i % 2 else 2) * func(lo + i * h)
+            return total * h / 3.0
+
+        accept = simpson(
+            lambda x: exp(-x * x / 2.0) / sqrt(2.0 * pi)
+            * simpson(
+                lambda y: min(1.0, weight(y) / weight(x))
+                * exp(-y * y / (2.0 * tau * tau))
+                / (tau * sqrt(2.0 * pi)),
+                -12.0 * tau, 12.0 * tau),
+            -8.0, 8.0, 200)
+        return {"acceptance_chance": round(accept, 6)}
+
+    return {"metropolis_hastings": {
+        "assumed_design": {
+            "posterior": "standard normal unless stated",
+            "move": "random-walk proposal, density-ratio acceptance",
+        },
+        "by_proposal_scale": {
+            f"s_{s:g}": scale_block(s)
+            for s in (0.1, 0.5, 1.0, 2.0, 2.38, 4.0, 10.0)
+        },
+        "optimal_scaling_by_dimension": {
+            f"d_{d}": round(2.38 / sqrt(d), 6)
+            for d in (1, 10, 100, 1000)
+        },
+        "independent_proposal": {
+            f"tau_{t:g}": independent_block(t)
+            for t in (0.5, 1.0, 2.0, 4.0)
+        },
+        "hastings_correction_two_state": {
+            "assumed_target_share": 0.5,
+            "stationary_share_without_correction": 0.1,
+            "acceptance_one_way_with_correction": round(1.0 / 9.0, 6),
+            "stationary_share_with_correction": 0.5,
+        },
+        "funnel_scale_at_proposal_1": {
+            f"v_{v:g}": {
+                "conditional_sd": round(exp(v / 2.0), 6),
+                "acceptance_chance": round(
+                    2.0 / pi * atan(2.0 * exp(v / 2.0)), 6),
+            }
+            for v in (-6, -2, 0, 2, 6)
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_metropolis_hastings_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -25750,6 +25924,8 @@ def run_all() -> dict[str, object]:
             gibbs_sampling_sensitivity(),
         "slice_sampling_sensitivity":
             slice_sampling_sensitivity(),
+        "metropolis_hastings_sensitivity":
+            metropolis_hastings_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
