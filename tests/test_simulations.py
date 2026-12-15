@@ -165,6 +165,7 @@ from terrapnt_sim import (
     continuous_sampling_sensitivity,
     chain_sampling_sensitivity,
     switching_rules_sensitivity,
+    finite_lot_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8588,6 +8589,55 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             switching_rules_sensitivity(
+                assumed_defect_percents=(101.0,))
+
+    def test_finite_lot_binomial_premise_is_not_the_lot(self):
+        block = finite_lot_sampling_sensitivity()[
+            "finite_lot_sampling"]
+        by = block["by_defect"]
+        self.assertAlmostEqual(
+            by["defect_percent_2"][
+                "binomial_acceptance_percent"],
+            92.157, places=3)
+        self.assertAlmostEqual(
+            by["defect_percent_2"][
+                "exact_acceptance_percent_by_lot_size"][
+                "lot_100"]["acceptance_percent"],
+            100.0, places=3)
+        self.assertAlmostEqual(
+            by["defect_percent_10"][
+                "exact_acceptance_percent_by_lot_size"][
+                "lot_100"]["acceptance_percent"],
+            4.582, places=3)
+        self.assertAlmostEqual(
+            by["defect_percent_10"][
+                "exact_acceptance_percent_by_lot_size"][
+                "lot_1000"]["acceptance_percent"],
+            10.564, places=3)
+        self.assertAlmostEqual(
+            block["finite_population_correction"][
+                "lot_100"], 0.711, places=3)
+        self.assertAlmostEqual(
+            block["granularity_lot_100"][
+                "defective_units_3"], 87.879, places=3)
+        self.assertAlmostEqual(
+            block["rectification_by_lot_size"]["lot_500"][
+                "defect_percent_5"][
+                "average_total_inspection_units"],
+            259.559, places=3)
+        self.assertAlmostEqual(
+            block["rectification_by_lot_size"]["lot_100"][
+                "aoql"]["aoql_percent"], 1.383, places=3)
+        self.assertAlmostEqual(
+            block["sensitivity_variants"][
+                "census_lot_100_defects_5"][
+                "sensitivity_0.5"], 50.0, places=3)
+        effective = block[
+            "effective_finite_lot_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            finite_lot_sampling_sensitivity(
                 assumed_defect_percents=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

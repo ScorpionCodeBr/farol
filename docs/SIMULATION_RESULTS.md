@@ -10441,3 +10441,128 @@ mudança em cada modo, retorno e descontinuação do
 apertado, agrupamento dentro de cada modo,
 sensibilidade do inspetor e controle efetivo de
 comutação, tudo declarado.
+
+## Finite-lot sampling: the binomial premise is not the lot / Amostragem de lote finito: a premissa binomial não é o lote
+
+Exact hypergeometric acceptance (sampling without
+replacement from a finite lot) beside the binomial
+approximation used in the earlier sampling rounds,
+on assumed premises, not a claim about any real
+lot, supplier or delivery.
+
+Aceitação hipergeométrica exata (amostragem sem
+reposição de lote finito) ao lado da aproximação
+binomial usada nas rodadas anteriores de
+amostragem, sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor ou entrega real.
+
+| Assumed defective / Defeitos assumidos | Binomial acceptance / Aceitação binomial | Exact N=100 / Exata N=100 | Exact N=500 / Exata N=500 | Exact N=1000 / Exata N=1000 |
+|---:|---:|---:|---:|---:|
+| 0.1% | 99.998% | 100% | 100% | 100% |
+| 0.5% | 99.794% | 100% | 100% | 99.890% |
+| 1% | 98.618% | 100% | 99.183% | 98.898% |
+| 2% | 92.157% | 100% | 93.173% | 92.642% |
+| 5% | 54.053% | 50.000% | 53.431% | 53.750% |
+| 10% | 11.173% | 4.582% | 9.942% | 10.564% |
+| 20% | 0.129% | 0.004% | 0.083% | 0.105% |
+
+Assumed plan n=50, c=2 and assumed lot sizes
+N=100/200/500/1000/10000, with the defective
+count D the nearest integer to the assumed
+percent of N. At assumed 0.1/0.5/1/2/5/10/20
+percent defective the binomial acceptance reads
+about 99.998/99.794/98.618/92.157/54.053/11.173/
+0.129 percent, while the exact finite-lot
+acceptance at an assumed N=100 reads 100/100/
+100/100/50.000/4.582/0.004, at N=200 about 100/
+100/100/95.099/52.367/8.001/0.037, at N=500
+about 100/100/99.183/93.173/53.431/9.942/0.083
+and at N=1000 about 100/99.890/98.898/92.642/
+53.750/10.564/0.105. Two opposite errors hide in
+one approximation: at good quality the binomial
+understates acceptance, because a small lot
+cannot hold a fractional defect -- at an assumed
+N=100 and 2 percent defective D=2 equals the
+acceptance number, so the lot is accepted with
+certainty, not the binomial 92.157 percent; at
+bad quality it overstates acceptance, because
+sampling half the lot without replacement leaves
+nowhere for defects to hide -- at an assumed 10
+percent defective and N=100 exact acceptance is
+about 4.582 percent against the binomial 11.173,
+roughly 2.4 times lower. The finite-population
+correction on the standard deviation,
+sqrt((N-n)/(N-1)), reads about 0.412/0.711/
+0.868/0.950/0.975 at assumed N=60/100/200/500/
+1000 with n=50, so the binomial spread is only
+honest once the sample is a small fraction of the
+lot. Granularity is its own risk: at an assumed
+N=100, n=50, c=2, acceptance steps through 100/
+100/100/87.879/69.135/50.000/33.887/21.802/
+13.433/7.975/4.582 percent as D runs 0 to 10, so
+one defective unit moves acceptance by up to
+about 19.1 percentage points and a
+percent-defective specification finer than 1/N
+names no possible lot. Rectification inherits
+the finiteness: with rejected lots screened
+completely, average total inspection at an
+assumed N=500 reads about 53.7/80.7/259.6/455.3/
+499.6 units at assumed 1/2/5/10/20 percent
+defective and average outgoing quality about
+0.893/1.677/2.404/0.895/0.015 percent, peaking at
+an AOQL of about 1.383 percent at D=4 for N=100,
+2.041 at D=8 for N=200 and 2.594 at D=44 for
+N=1000 -- the same plan bounds outgoing quality
+more tightly on a smaller lot only because
+screening covers more of it, at an inspection
+bill that approaches the whole lot. Sampling
+with replacement, or resampling units already
+inspected, wastes the finiteness: 50 draws with
+replacement from an assumed N=60/100/200/500
+cover only about 34.11/39.50/44.34/47.63
+distinct units in expectation. Imperfect
+detection still flatters the plan: at an assumed
+N=200, D=10 (5 percent), inspector sensitivity
+of an assumed 90/50 percent raises exact
+acceptance from about 52.367 to about 60.142/
+88.261 percent, and even a census of an assumed
+N=100 with D=5 accepts on c=2 about 0.856/
+50.000 percent of the time at assumed 90/50
+percent sensitivity, so inspecting everything is
+not finding everything. Effective finite-lot
+control multiplies down: nominal 100 percent
+times assumed recorded-lot-size share of 80
+percent times assumed without-replacement share
+of 70 percent times assumed acted-on share of 75
+percent reads 42 percent effective. No value
+states any real lot or supplier.
+
+Reading: a percent-defective plan silently
+assumes an infinite lot; on a small lot the same
+plan is certain to accept at good quality,
+far stricter than advertised at bad quality,
+and one defective unit is a cliff, not a
+rounding detail.
+Consequences for the plan: lot size, sample size,
+acceptance number and integer defective count,
+exact acceptance beside the binomial
+approximation, finite-population correction,
+granularity, rectification inspection and
+outgoing quality with AOQL, distinct units under
+replacement, inspector sensitivity and effective
+control, all declared.
+
+Leitura: plano em porcentagem de defeitos assume
+silenciosamente lote infinito; em lote pequeno o
+mesmo plano aceita com certeza em boa qualidade,
+é bem mais rigoroso que o anunciado em má
+qualidade, e uma unidade defeituosa é penhasco,
+não detalhe de arredondamento.
+Consequências para o plano: tamanho do lote,
+tamanho da amostra, número de aceitação e
+contagem inteira de defeituosos, aceitação exata
+ao lado da aproximação binomial, correção de
+população finita, granularidade, inspeção de
+retificação e qualidade de saída com AOQL,
+unidades distintas sob reposição, sensibilidade
+do inspetor e controle efetivo, tudo declarado.

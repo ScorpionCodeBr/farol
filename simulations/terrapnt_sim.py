@@ -18978,6 +18978,218 @@ def switching_rules_sensitivity(
     }}
 
 
+def finite_lot_sampling_sensitivity(
+    assumed_defect_percents: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Finite-lot sampling: the binomial premise
+    is not the lot.
+
+    Exact hypergeometric acceptance (sampling
+    without replacement from a finite lot) beside
+    the binomial approximation used in the earlier
+    sampling rounds, on assumed premises, not a
+    claim about any real lot, supplier or
+    delivery. Assumed plan n=50, c=2 and assumed
+    lot sizes N=100/200/500/1000/10000, with the
+    defective count D the nearest integer to the
+    assumed percent of N. At assumed 0.1/0.5/1/
+    2/5/10/20 percent defective the binomial
+    acceptance reads about 99.998/99.794/98.618/
+    92.157/54.053/11.173/0.129 percent, while the
+    exact finite-lot acceptance at an assumed
+    N=100 reads 100/100/100/100/50.000/4.582/
+    0.004, at N=200 about 100/100/100/95.099/
+    52.367/8.001/0.037, at N=500 about 100/100/
+    99.183/93.173/53.431/9.942/0.083 and at
+    N=1000 about 100/99.890/98.898/92.642/
+    53.750/10.564/0.105. Two opposite errors hide
+    in one approximation: at good quality the
+    binomial understates acceptance, because a
+    small lot cannot hold a fractional defect --
+    at an assumed N=100 and 2 percent defective
+    D=2 equals the acceptance number, so the lot
+    is accepted with certainty, not the binomial
+    92.157 percent; at bad quality it overstates
+    acceptance, because sampling half the lot
+    without replacement leaves nowhere for
+    defects to hide -- at an assumed 10 percent
+    defective and N=100 exact acceptance is
+    about 4.582 percent against the binomial
+    11.173, roughly 2.4 times lower. The
+    finite-population correction on the standard
+    deviation, sqrt((N-n)/(N-1)), reads about
+    0.412/0.711/0.868/0.950/0.975 at assumed
+    N=60/100/200/500/1000 with n=50, so the
+    binomial spread is only honest once the
+    sample is a small fraction of the lot.
+    Granularity is its own risk: at an assumed
+    N=100, n=50, c=2, acceptance steps through
+    100/100/100/87.879/69.135/50.000/33.887/
+    21.802/13.433/7.975/4.582 percent as D runs
+    0 to 10, so one defective unit moves
+    acceptance by up to about 19.1 percentage
+    points and a percent-defective specification
+    finer than 1/N names no possible lot.
+    Rectification inherits the finiteness: with
+    rejected lots screened completely, average
+    total inspection at an assumed N=500 reads
+    about 53.7/80.7/259.6/455.3/499.6 units at
+    assumed 1/2/5/10/20 percent defective and
+    average outgoing quality about 0.893/1.677/
+    2.404/0.895/0.015 percent, peaking at an
+    AOQL of about 1.383 percent at D=4 for
+    N=100, 2.041 at D=8 for N=200 and 2.594 at
+    D=44 for N=1000 -- the same plan bounds
+    outgoing quality more tightly on a smaller
+    lot only because screening covers more of
+    it, at an inspection bill that approaches
+    the whole lot. Sampling with replacement, or
+    resampling units already inspected, wastes
+    the finiteness: 50 draws with replacement
+    from an assumed N=60/100/200/500 cover only
+    about 34.11/39.50/44.34/47.63 distinct units
+    in expectation. Imperfect detection still
+    flatters the plan: at an assumed N=200,
+    D=10 (5 percent), inspector sensitivity of
+    an assumed 90/50 percent raises exact
+    acceptance from about 52.367 to about
+    60.142/88.261 percent, and even a census of
+    an assumed N=100 with D=5 accepts on c=2
+    about 0.856/50.000 percent of the time at
+    assumed 90/50 percent sensitivity, so
+    inspecting everything is not finding
+    everything. Effective finite-lot control
+    multiplies down: nominal 100 percent times
+    assumed recorded-lot-size share of 80
+    percent times assumed without-replacement
+    share of 70 percent times assumed acted-on
+    share of 75 percent reads 42 percent
+    effective. No value states any real lot or
+    supplier.
+    """
+    for pct in assumed_defect_percents:
+        if not 0.0 < pct < 100.0:
+            raise ValueError("defect percent in (0, 100)")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import comb, sqrt
+
+    def _binom_pa(p: float, n: int, c: int) -> float:
+        return sum(comb(n, k) * p ** k * (1.0 - p) ** (n - k)
+                   for k in range(c + 1))
+
+    def _hyper_pmf(lot: int, defects: int, n: int,
+                   k: int) -> float:
+        if k < 0 or k > defects or n - k < 0 \
+                or n - k > lot - defects:
+            return 0.0
+        return (comb(defects, k)
+                * comb(lot - defects, n - k)
+                / comb(lot, n))
+
+    def _hyper_pa(lot: int, defects: int, n: int,
+                  c: int) -> float:
+        return sum(_hyper_pmf(lot, defects, n, k)
+                   for k in range(c + 1))
+
+    def _by_defect(pct: float) -> dict[str, object]:
+        p = pct / 100.0
+        entry: dict[str, object] = {
+            "binomial_acceptance_percent": round(
+                100.0 * _binom_pa(p, 50, 2), 6),
+            "exact_acceptance_percent_by_lot_size": {}}
+        exact = entry[
+            "exact_acceptance_percent_by_lot_size"]
+        for lot in (100, 200, 500, 1000, 10000):
+            defects = round(lot * p)
+            exact[f"lot_{lot}"] = {
+                "defective_units": defects,
+                "acceptance_percent": round(
+                    100.0 * _hyper_pa(lot, defects, 50, 2),
+                    6)}
+        return entry
+
+    def _rectification(lot: int) -> dict[str, object]:
+        rows = {}
+        for pct in (1.0, 2.0, 5.0, 10.0, 20.0):
+            defects = round(lot * pct / 100.0)
+            pa = _hyper_pa(lot, defects, 50, 2)
+            rows[f"defect_percent_{pct:g}"] = {
+                "acceptance_percent": round(100.0 * pa, 6),
+                "average_total_inspection_units": round(
+                    50.0 + (1.0 - pa) * (lot - 50), 6),
+                "average_outgoing_quality_percent": round(
+                    100.0 * (defects / lot) * pa
+                    * (lot - 50) / lot, 6)}
+        aoql, aoql_defects = max(
+            ((d / lot) * _hyper_pa(lot, d, 50, 2)
+             * (lot - 50) / lot, d)
+            for d in range(lot + 1))
+        rows["aoql"] = {
+            "aoql_percent": round(100.0 * aoql, 6),
+            "at_defective_units": aoql_defects,
+            "at_defect_percent": round(
+                100.0 * aoql_defects / lot, 6)}
+        return rows
+
+    def _sensitivity_pa(lot: int, defects: int, n: int,
+                        c: int, sens: float) -> float:
+        total = 0.0
+        for k in range(min(defects, n) + 1):
+            found = sum(
+                comb(k, j) * sens ** j
+                * (1.0 - sens) ** (k - j)
+                for j in range(min(c, k) + 1))
+            total += _hyper_pmf(lot, defects, n, k) * found
+        return total
+
+    return {"finite_lot_sampling": {
+        "assumed_plan": {"sample_size": 50,
+                         "acceptance_number": 2,
+                         "lot_sizes": [100, 200, 500,
+                                       1000, 10000]},
+        "by_defect": {
+            f"defect_percent_{pct:g}": _by_defect(pct)
+            for pct in assumed_defect_percents},
+        "finite_population_correction": {
+            f"lot_{lot}": round(
+                sqrt((lot - 50) / (lot - 1)), 6)
+            for lot in (60, 100, 200, 500, 1000)},
+        "granularity_lot_100": {
+            f"defective_units_{d}": round(
+                100.0 * _hyper_pa(100, d, 50, 2), 6)
+            for d in range(11)},
+        "rectification_by_lot_size": {
+            f"lot_{lot}": _rectification(lot)
+            for lot in (100, 200, 500, 1000)},
+        "distinct_units_with_replacement": {
+            f"lot_{lot}": round(
+                lot * (1.0 - (1.0 - 1.0 / lot) ** 50), 6)
+            for lot in (60, 100, 200, 500)},
+        "sensitivity_variants": {
+            "lot_200_defects_10": {
+                f"sensitivity_{sens:g}": round(
+                    100.0 * _sensitivity_pa(
+                        200, 10, 50, 2, sens), 6)
+                for sens in (1.0, 0.9, 0.5)},
+            "census_lot_100_defects_5": {
+                f"sensitivity_{sens:g}": round(
+                    100.0 * _sensitivity_pa(
+                        100, 5, 100, 2, sens), 6)
+                for sens in (1.0, 0.9, 0.5)}},
+        "effective_finite_lot_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -19278,6 +19490,8 @@ def run_all() -> dict[str, object]:
             chain_sampling_sensitivity(),
         "switching_rules_sensitivity":
             switching_rules_sensitivity(),
+        "finite_lot_sampling_sensitivity":
+            finite_lot_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
