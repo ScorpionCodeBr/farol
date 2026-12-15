@@ -189,6 +189,7 @@ from terrapnt_sim import (
     subset_simulation_sensitivity,
     cross_entropy_sensitivity,
     nested_sampling_sensitivity,
+    approximate_bayesian_computation_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9773,6 +9774,49 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             nested_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_abc_tolerance_is_assumption(self):
+        block = approximate_bayesian_computation_sensitivity(
+        )["approximate_bayesian_computation"]
+        self.assertAlmostEqual(
+            block["assumed_design"]["true_posterior_sd"],
+            0.707107, places=6)
+        self.assertAlmostEqual(
+            block["by_tolerance"]["epsilon_0.5"]
+            ["acceptance_percent"], 27.632639, places=6)
+        self.assertAlmostEqual(
+            block["by_tolerance"]["epsilon_0.5"]["posterior_sd"],
+            0.721449, places=6)
+        self.assertAlmostEqual(
+            block["by_tolerance"]["epsilon_2"]
+            ["sd_inflation_percent"], 22.776553, places=6)
+        self.assertAlmostEqual(
+            block["by_tolerance"]["epsilon_0.01"]
+            ["mean_mc_standard_error"], 0.02977, places=6)
+        self.assertAlmostEqual(
+            block["observed_offset_epsilon_0.5"]["observed_2"]
+            ["abc_mean"], 0.959671, places=6)
+        self.assertAlmostEqual(
+            block["summary_dimension_epsilon_0.5"]["d_5"]
+            ["draws_for_1000_accepts"], 620709.199, places=3)
+        self.assertAlmostEqual(
+            block["summary_scaling_x10_epsilon_0.5"]
+            ["ratio_vs_unscaled"], 0.102066, places=6)
+        self.assertAlmostEqual(
+            block["simulator_shift_epsilon_0.5"]["shift_1"]
+            ["abc_mean"], -0.479594, places=6)
+        self.assertAlmostEqual(
+            block["prior_sd_epsilon_0.5"]["prior_sd_10"]
+            ["posterior_sd"], 1.03526, places=6)
+        self.assertAlmostEqual(
+            block["insufficient_summary"]["variance_ratio"],
+            2.0, places=6)
+        self.assertAlmostEqual(
+            block["effective_abc_control_percent"]["scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            approximate_bayesian_computation_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

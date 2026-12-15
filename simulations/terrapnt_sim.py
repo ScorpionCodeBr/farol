@@ -9097,7 +9097,7 @@ def preventive_replacement_sensitivity(
             1.0 + 1.0 / shape)
         by_age = {}
         for age in assumed_replacement_ages_days:
-            steps = 4000
+            steps = 20000
             step = age / steps
             total = 0.0
             for index in range(steps + 1):
@@ -24018,6 +24018,222 @@ states any real lot or supplier.
         },
     }}
 
+def approximate_bayesian_computation_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Approximate Bayesian computation: the
+tolerance is the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. The assumed prior is
+theta normal with mean 0 and standard
+deviation 1, the assumed summary S given
+theta is normal with mean theta and
+standard deviation 1, and the assumed
+observed summary is 0, so the true
+posterior is normal with mean 0 and
+standard deviation about 0.707107. ABC
+accepts a prior draw when the simulated
+summary lands within an assumed tolerance
+epsilon of the observed one. Acceptance
+reads about 0.564185/5.637198/27.632639/
+52.049988/84.270079/99.9593 percent at
+assumed epsilon 0.01/0.1/0.5/1/2/5, and
+the accepted standard deviation reads
+about 0.707113/0.707695/0.721449/0.760207/
+0.868161/0.998637 against the true
+0.707107: epsilon 2 inflates it about
+22.776553 percent and epsilon 5 about
+41.228612 percent, back toward the prior,
+while nominal 95 percent coverage against
+the true posterior reads about 95.447313/
+96.489848/98.389029/99.436125 percent at
+epsilon 0.5/1/2/5 -- a wide tolerance is
+not conservative about location, only
+vague. The trade is two-sided: with an
+assumed 100000 prior draws, epsilon 0.01
+accepts about 564.185 draws and the mean
+carries Monte Carlo standard error about
+0.02977, epsilon 0.5 accepts about
+27632.639 with standard error about
+0.00434, and epsilon 2 accepts about
+84270.079 with standard error about
+0.002991 around the wrong width. Location
+shrinks too: at epsilon 0.5 and assumed
+observed summary 1/2/3, acceptance reads
+about 21.7415/10.5872/3.1886 percent and
+the ABC mean about 0.479594/0.959671/
+1.440659 against true posterior means
+0.5/1/1.5. Summaries multiply the curse:
+with assumed independent summaries each
+accepting about 27.632639 percent at
+epsilon 0.5, assumed dimension 1/2/5/10/20
+accepts about 27.632639/7.635627/0.161106/
+0.00026/about 0 percent, and 1000 accepted
+draws want about 3618.909/13096.501/
+620709.199/about 385279910/about
+1.484e14 prior draws, so adding summaries
+without shrinking tolerance or changing
+the distance is a budget decision disguised
+as rigour. The distance itself is a
+premise: multiplying the summary by an
+assumed 10 while keeping epsilon 0.5 cuts
+acceptance from about 27.632639 to about
+2.82036 percent, about 0.102066 of the
+unscaled rate, with no change in the
+underlying problem. An insufficient
+summary cannot be repaired by tolerance:
+a second assumed parameter the summary
+never sees keeps its prior standard
+deviation 1 against about 0.707107 if
+observed the same way, twice the variance,
+at every epsilon. The simulator is part
+of the posterior: if simulated summaries
+carry an assumed shift of 0.5/1/2 the ABC
+mean at epsilon 0.5 reads about
+-0.239766/-0.479594/-0.959671 against a
+true mean of 0, and widening the assumed
+prior standard deviation to 0.5/1/2/10
+reads acceptance about 34.5279/27.632639/
+17.6937/3.968 percent and accepted
+standard deviation about 0.450827/
+0.721449/0.923568/1.03526, so prior,
+summary, distance, tolerance and simulator
+are one joint assumption. Imperfect
+classification scales the reading down
+together: inspector sensitivity of an
+assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope.
+Effective ABC control multiplies down:
+nominal 100 percent times assumed
+summary-and-tolerance evidence share of 80
+percent times assumed distance-and-simulator
+documented share of 70 percent times
+assumed acted-on share of 75 percent
+reads 42 percent effective. No value
+states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import exp, pi, sqrt
+    from statistics import NormalDist
+
+    nd = NormalDist()
+    true_sd = sqrt(0.5)
+
+    def abc(epsilon: float, observed: float = 0.0,
+            prior_sd: float = 1.0,
+            shift: float = 0.0) -> tuple[float, float, float]:
+        # Simpson integration of the exact ABC density
+        # prior(theta) * P(|S - observed| < epsilon | theta).
+        steps = 4000
+        low, high = -15.0, 15.0
+        width = (high - low) / steps
+        total = first = second = 0.0
+        for i in range(steps + 1):
+            theta = low + i * width
+            weight = 1.0 if i in (0, steps) else (
+                4.0 if i % 2 else 2.0)
+            density = (
+                exp(-theta * theta / (2.0 * prior_sd ** 2))
+                / (prior_sd * sqrt(2.0 * pi))
+                * (nd.cdf(observed + epsilon - theta - shift)
+                   - nd.cdf(observed - epsilon - theta - shift)))
+            total += weight * density
+            first += weight * density * theta
+            second += weight * density * theta * theta
+        total *= width / 3.0
+        first *= width / 3.0
+        second *= width / 3.0
+        mean = first / total
+        return total, mean, sqrt(second / total - mean ** 2)
+
+    by_tolerance = {}
+    for epsilon in (0.01, 0.1, 0.5, 1.0, 2.0, 5.0):
+        acceptance, mean, sd = abc(epsilon)
+        accepts = 100000.0 * acceptance
+        by_tolerance[f"epsilon_{epsilon:g}"] = {
+            "acceptance_percent": round(acceptance * 100.0, 6),
+            "posterior_mean": round(mean, 6),
+            "posterior_sd": round(sd, 6),
+            "sd_inflation_percent": round(
+                (sd / true_sd - 1.0) * 100.0, 6),
+            "nominal_95_coverage_percent": round(
+                (2.0 * nd.cdf(1.96 * sd / true_sd) - 1.0) * 100.0, 6),
+            "accepts_per_100000_draws": round(accepts, 6),
+            "mean_mc_standard_error": round(sd / sqrt(accepts), 6),
+        }
+
+    base_acceptance = abc(0.5)[0]
+    scaled_acceptance = abc(0.05)[0]
+
+    return {"approximate_bayesian_computation": {
+        "assumed_design": {
+            "prior": "theta ~ N(0, 1)",
+            "summary": "S | theta ~ N(theta, 1), observed 0",
+            "true_posterior_mean": 0.0,
+            "true_posterior_sd": round(true_sd, 6),
+        },
+        "by_tolerance": by_tolerance,
+        "observed_offset_epsilon_0.5": {
+            f"observed_{observed:g}": {
+                "acceptance_percent": round(
+                    abc(0.5, observed)[0] * 100.0, 6),
+                "abc_mean": round(abc(0.5, observed)[1], 6),
+                "true_posterior_mean": observed / 2.0,
+            }
+            for observed in (1.0, 2.0, 3.0)
+        },
+        "summary_dimension_epsilon_0.5": {
+            f"d_{dimension}": {
+                "acceptance_percent": round(
+                    base_acceptance ** dimension * 100.0, 6),
+                "draws_for_1000_accepts": round(
+                    1000.0 / base_acceptance ** dimension, 6),
+            }
+            for dimension in (1, 2, 5, 10, 20)
+        },
+        "summary_scaling_x10_epsilon_0.5": {
+            "acceptance_percent": round(scaled_acceptance * 100.0, 6),
+            "ratio_vs_unscaled": round(
+                scaled_acceptance / base_acceptance, 6),
+        },
+        "simulator_shift_epsilon_0.5": {
+            f"shift_{shift:g}": {
+                "abc_mean": round(abc(0.5, shift=shift)[1], 6),
+                "true_posterior_mean": 0.0,
+            }
+            for shift in (0.5, 1.0, 2.0)
+        },
+        "prior_sd_epsilon_0.5": {
+            f"prior_sd_{prior_sd:g}": {
+                "acceptance_percent": round(
+                    abc(0.5, prior_sd=prior_sd)[0] * 100.0, 6),
+                "posterior_sd": round(
+                    abc(0.5, prior_sd=prior_sd)[2], 6),
+            }
+            for prior_sd in (0.5, 1.0, 2.0, 10.0)
+        },
+        "insufficient_summary": {
+            "unseen_parameter_sd": 1.0,
+            "sd_if_observed_the_same_way": round(true_sd, 6),
+            "variance_ratio": 2.0,
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_abc_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -24367,6 +24583,8 @@ def run_all() -> dict[str, object]:
             cross_entropy_sensitivity(),
         "nested_sampling_sensitivity":
             nested_sampling_sensitivity(),
+        "approximate_bayesian_computation_sensitivity":
+            approximate_bayesian_computation_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

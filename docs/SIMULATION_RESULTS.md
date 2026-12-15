@@ -13551,3 +13551,120 @@ real.
 Reading: nested sampling shrinks assumed prior mass toward an assumed posterior occupying 0.1 percent of the prior and reads log Z about -6.907755 with standard deviation about 0.243059 at 100 live points, but the precision is rented from the live points: a mode with prior-mass share 0.001 is missed about 90.479215 percent of the time at that N, widening the prior 10 times shifts log Z by about -2.302585, replacement design effect 25 makes the true standard deviation about 1.215294, and stopping at the bulk leaves about 63.212056 percent of the evidence uncounted. Consequences for the plan: live points and iterations, H and implied standard deviation, mode reach, prior width and likelihood scale, replacement design effect, stopping rule and survivor add-back, inspector sensitivity and effective control, all declared.
 
 Leitura: a amostragem aninhada encolhe a massa assumida da priori rumo a uma posterior assumida ocupando 0,1% da priori e lê log Z cerca de -6,907755 com desvio-padrão cerca de 0,243059 com 100 pontos vivos, mas a precisão é alugada dos pontos vivos: modo com parcela de massa da priori 0,001 é perdido cerca de 90,479215% das vezes com esse N, alargar a priori 10 vezes desloca log Z em cerca de -2,302585, efeito de desenho da reposição 25 faz o desvio-padrão verdadeiro cerca de 1,215294, e parar no grosso deixa cerca de 63,212056% da evidência sem contar. Consequências para o plano: pontos vivos e iterações, H e desvio-padrão implicado, alcance de modos, largura da priori e escala da verossimilhança, efeito de desenho da reposição, regra de parada e soma dos sobreviventes, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Approximate Bayesian computation: the tolerance is the assumption / Computação bayesiana aproximada: a tolerância é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Prior N(0, 1), summary N(theta, 1), observed 0 / Priori N(0, 1), resumo N(theta, 1), observado 0 | true posterior sd about 0.707107; epsilon 0.5 accepts about 27.632639 percent, sd about 0.721449 / DP verdadeiro da posterior cerca de 0,707107; épsilon 0,5 aceita cerca de 27,632639%, DP cerca de 0,721449 | accepted means posterior / aceito significa posterior |
+| Tolerance epsilon 2 / Tolerância épsilon 2 | acceptance about 84.270079 percent, sd about 0.868161, inflated about 22.776553 percent / aceitação cerca de 84,270079%, DP cerca de 0,868161, inflado cerca de 22,776553% | wide tolerance is conservative / tolerância larga é conservadora |
+| Tolerance epsilon 0.01, 100000 draws / Tolerância épsilon 0,01, 100000 sorteios | about 564.185 accepts, mean Monte Carlo standard error about 0.02977 / cerca de 564,185 aceitos, erro-padrão de Monte Carlo da média cerca de 0,02977 | narrow tolerance is exact / tolerância estreita é exata |
+| 5 independent summaries, epsilon 0.5 / 5 resumos independentes, épsilon 0,5 | joint acceptance about 0.161106 percent, about 620709.199 draws for 1000 accepts / aceitação conjunta cerca de 0,161106%, cerca de 620709,199 sorteios para 1000 aceitos | more summaries, same budget / mais resumos, mesmo orçamento |
+| Summary scaled by 10, epsilon kept 0.5 / Resumo multiplicado por 10, épsilon mantido 0,5 | acceptance falls to about 2.82036 percent, about 0.102066 of unscaled / aceitação cai para cerca de 2,82036%, cerca de 0,102066 da sem escala | distance units do not matter / unidades da distância não importam |
+| Simulator shift 1 / Deslocamento do simulador 1 | ABC mean about -0.479594 against true mean 0 / média ABC cerca de -0,479594 contra média verdadeira 0 | simulator is not part of the posterior / simulador não é parte da posterior |
+
+    Approximate Bayesian computation: the
+    tolerance is the assumption.
+    
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. The assumed prior is
+    theta normal with mean 0 and standard
+    deviation 1, the assumed summary S given
+    theta is normal with mean theta and
+    standard deviation 1, and the assumed
+    observed summary is 0, so the true
+    posterior is normal with mean 0 and
+    standard deviation about 0.707107. ABC
+    accepts a prior draw when the simulated
+    summary lands within an assumed tolerance
+    epsilon of the observed one. Acceptance
+    reads about 0.564185/5.637198/27.632639/
+    52.049988/84.270079/99.9593 percent at
+    assumed epsilon 0.01/0.1/0.5/1/2/5, and
+    the accepted standard deviation reads
+    about 0.707113/0.707695/0.721449/0.760207/
+    0.868161/0.998637 against the true
+    0.707107: epsilon 2 inflates it about
+    22.776553 percent and epsilon 5 about
+    41.228612 percent, back toward the prior,
+    while nominal 95 percent coverage against
+    the true posterior reads about 95.447313/
+    96.489848/98.389029/99.436125 percent at
+    epsilon 0.5/1/2/5 -- a wide tolerance is
+    not conservative about location, only
+    vague. The trade is two-sided: with an
+    assumed 100000 prior draws, epsilon 0.01
+    accepts about 564.185 draws and the mean
+    carries Monte Carlo standard error about
+    0.02977, epsilon 0.5 accepts about
+    27632.639 with standard error about
+    0.00434, and epsilon 2 accepts about
+    84270.079 with standard error about
+    0.002991 around the wrong width. Location
+    shrinks too: at epsilon 0.5 and assumed
+    observed summary 1/2/3, acceptance reads
+    about 21.7415/10.5872/3.1886 percent and
+    the ABC mean about 0.479594/0.959671/
+    1.440659 against true posterior means
+    0.5/1/1.5. Summaries multiply the curse:
+    with assumed independent summaries each
+    accepting about 27.632639 percent at
+    epsilon 0.5, assumed dimension 1/2/5/10/20
+    accepts about 27.632639/7.635627/0.161106/
+    0.00026/about 0 percent, and 1000 accepted
+    draws want about 3618.909/13096.501/
+    620709.199/about 385279910/about
+    1.484e14 prior draws, so adding summaries
+    without shrinking tolerance or changing
+    the distance is a budget decision disguised
+    as rigour. The distance itself is a
+    premise: multiplying the summary by an
+    assumed 10 while keeping epsilon 0.5 cuts
+    acceptance from about 27.632639 to about
+    2.82036 percent, about 0.102066 of the
+    unscaled rate, with no change in the
+    underlying problem. An insufficient
+    summary cannot be repaired by tolerance:
+    a second assumed parameter the summary
+    never sees keeps its prior standard
+    deviation 1 against about 0.707107 if
+    observed the same way, twice the variance,
+    at every epsilon. The simulator is part
+    of the posterior: if simulated summaries
+    carry an assumed shift of 0.5/1/2 the ABC
+    mean at epsilon 0.5 reads about
+    -0.239766/-0.479594/-0.959671 against a
+    true mean of 0, and widening the assumed
+    prior standard deviation to 0.5/1/2/10
+    reads acceptance about 34.5279/27.632639/
+    17.6937/3.968 percent and accepted
+    standard deviation about 0.450827/
+    0.721449/0.923568/1.03526, so prior,
+    summary, distance, tolerance and simulator
+    are one joint assumption. Imperfect
+    classification scales the reading down
+    together: inspector sensitivity of an
+    assumed 90/50 percent recognises 45/25 of
+    an assumed 50 defective units in scope.
+    Effective ABC control multiplies down:
+    nominal 100 percent times assumed
+    summary-and-tolerance evidence share of 80
+    percent times assumed distance-and-simulator
+    documented share of 70 percent times
+    assumed acted-on share of 75 percent
+    reads 42 percent effective. No value
+    states any real lot or supplier.
+    
+
+
+Reading: ABC accepts simulated summaries within an assumed tolerance of the observed one and reads posterior sd about 0.721449 at epsilon 0.5 against a true 0.707107, but the precision is rented from the tolerance: epsilon 2 inflates sd about 22.776553 percent, epsilon 0.01 accepts only about 564.185 of 100000 draws with mean standard error about 0.02977, 5 summaries want about 620709.199 draws for 1000 accepts, scaling the summary by 10 cuts acceptance to about 0.102066 of unscaled, and a simulator shift of 1 biases the mean to about -0.479594. Consequences for the plan: summary sufficiency and blind parameters, distance scaling, tolerance with acceptance and Monte Carlo error, summary dimension and draw budget, simulator shift, prior width, inspector sensitivity and effective control, all declared.
+
+Leitura: a ABC aceita resumos simulados dentro de uma tolerância assumida do observado e lê DP da posterior cerca de 0,721449 com épsilon 0,5 contra 0,707107 verdadeiros, mas a precisão é alugada da tolerância: épsilon 2 infla o DP cerca de 22,776553%, épsilon 0,01 aceita só cerca de 564,185 de 100000 sorteios com erro-padrão da média cerca de 0,02977, 5 resumos pedem cerca de 620709,199 sorteios para 1000 aceitos, multiplicar o resumo por 10 corta a aceitação para cerca de 0,102066 da sem escala, e deslocamento do simulador de 1 enviesa a média para cerca de -0,479594. Consequências para o plano: suficiência do resumo e parâmetros cegos, escala da distância, tolerância com aceitação e erro de Monte Carlo, dimensão do resumo e orçamento de sorteios, deslocamento do simulador, largura da priori, sensibilidade do inspetor e controle efetivo, tudo declarado.
