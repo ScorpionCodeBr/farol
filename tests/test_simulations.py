@@ -158,6 +158,7 @@ from terrapnt_sim import (
     control_chart_sensitivity,
     ewma_cusum_sensitivity,
     acceptance_sampling_sensitivity,
+    double_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8256,6 +8257,55 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_plans=((10, 11),))
         with self.assertRaises(ValueError):
             acceptance_sampling_sensitivity(
+                assumed_defect_percents=(101.0,))
+    def test_smaller_average_sample_is_not_same_plan(self):
+        block = double_sampling_sensitivity()[
+            "double_sampling"]
+        rows = block["acceptance_percent_by_defect"]
+        self.assertAlmostEqual(
+            rows["defect_percent_1"][
+                "double_50_0_3_50_2"], 92.899, places=3)
+        self.assertAlmostEqual(
+            rows["defect_percent_5"][
+                "double_50_0_3_50_2"], 15.362, places=3)
+        self.assertAlmostEqual(
+            rows["defect_percent_5"]["single_100_2"],
+            11.826, places=3)
+        # more lenient than single at every stated point
+        for row in rows.values():
+            self.assertGreater(
+                row["double_50_0_3_50_2"],
+                row["single_100_2"])
+        self.assertAlmostEqual(
+            rows["defect_percent_2"][
+                "average_sample_number"], 77.870, places=3)
+        self.assertAlmostEqual(
+            block["maximum_asn"]["asn"], 79.696, places=3)
+        self.assertAlmostEqual(
+            block["maximum_asn"]["at_defect_percent"],
+            2.83, places=2)
+        self.assertAlmostEqual(
+            rows["defect_percent_5"]["curtailed_asn"],
+            53.538, places=3)
+        bias = block["second_sample_bias_percent"]
+        self.assertAlmostEqual(
+            bias["defect_percent_5"][
+                "second_share_factor_0"], 54.053, places=3)
+        self.assertAlmostEqual(
+            bias["defect_percent_5"][
+                "second_share_factor_0.5"], 28.087, places=3)
+        again = block[
+            "re_presented_lot_defect_5_percent"]
+        self.assertAlmostEqual(
+            again["attempts_5"], 56.565, places=3)
+        self.assertAlmostEqual(
+            again["attempts_10"], 81.134, places=3)
+        effective = block[
+            "effective_staged_screening_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 57.375, places=6)
+        with self.assertRaises(ValueError):
+            double_sampling_sensitivity(
                 assumed_defect_percents=(101.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

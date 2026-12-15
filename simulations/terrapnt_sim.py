@@ -17573,6 +17573,145 @@ def acceptance_sampling_sensitivity(
             for scope in assumed_scope_shares_percent},
     }}
 
+def double_sampling_sensitivity(
+    assumed_defect_percents: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 3.0, 5.0, 10.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Double sampling: a smaller average sample is
+    not the same plan, and the second sample is a
+    second chance.
+
+    Exact binomial arithmetic on assumed premises,
+    not a claim about any real lot or delivery.
+    Assumed double plan: first sample 50, accept at
+    0 defects, reject at 3 or more, otherwise a
+    second sample of 50 and accept at 2 or fewer
+    defects in total; assumed single comparator
+    (100,2). The double plan accepts assumed
+    0.5/1/2/3/5/10-percent-defective lots about
+    98.750/92.899/70.525/46.103/15.362/0.652
+    percent of the time against about 98.590/
+    92.063/67.669/41.978/11.826/0.194 percent for
+    the single plan, so it is more lenient at every
+    stated point and about 3.3 times as lenient at
+    an assumed 10 percent: average-sample savings
+    bought a different operating curve. Average
+    sample number (ASN) reads about 60.98/69.06/
+    77.87/79.64/73.18/55.33 units at those defect
+    shares, saving about 39.02/30.94/22.13/20.36/
+    26.82/44.67 units against 100, and peaks near
+    79.70 units at an assumed 2.83 percent
+    defective, so the saving is smallest exactly
+    in the indifference zone where decisions are
+    hardest. The second sample is taken about
+    21.963/38.118/55.740/59.273/46.359/10.657
+    percent of the time; at an assumed 7-day
+    second-sample delay that is an expected delay
+    of about 2.668/3.902/3.245 days at assumed
+    1/2/5 percent defective, before any dispute.
+    Curtailment (stop as soon as rejection is
+    certain) cuts ASN further, to about 60.73/
+    67.61/71.55/67.64/53.54/29.83, but only by
+    inspecting bad lots least, so curtailed data
+    cannot estimate the defect share. Where the
+    second sample is drawn rewrites the plan: at
+    an assumed 5 percent defective in the first
+    sample, a second sample from a sublot with
+    assumed 0/half/equal/double defect share
+    accepts about 54.053/28.087/15.362/8.513
+    percent of the time. Re-presenting a rejected
+    lot is optional stopping: an assumed
+    5-percent-defective lot accepted about
+    15.362 percent once is accepted at least once
+    in an assumed 2/3/5/10 independent
+    re-presentations about 28.364/39.368/56.565/
+    81.134 percent of the time. Effective staged
+    screening multiplies down: nominal 100 percent
+    times assumed sampled share of 90 percent
+    times assumed pre-registered-plan share of
+    85 percent times assumed acted-on share of
+    75 percent reads 57.375 percent effective.
+    No value states any real lot or delivery.
+    """
+    import math as _math
+    for pct in assumed_defect_percents:
+        if not 0.0 <= pct <= 100.0:
+            raise ValueError("defect percent in [0, 100]")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _pmf(n: int, k: int, p: float) -> float:
+        return (_math.comb(n, k) * p ** k
+                * (1.0 - p) ** (n - k))
+
+    def _cum(n: int, c: int, p: float) -> float:
+        if c < 0:
+            return 0.0
+        return sum(_pmf(n, k, p) for k in range(c + 1))
+
+    def _double(p: float, p2: float | None = None):
+        q = p if p2 is None else p2
+        pa = _cum(50, 0, p) + sum(
+            _pmf(50, d, p) * _cum(50, 2 - d, q)
+            for d in (1, 2))
+        p_second = sum(_pmf(50, d, p) for d in (1, 2))
+        return pa, p_second, 50.0 + 50.0 * p_second
+
+    def _curtailed_asn(p: float) -> float:
+        total = sum(_cum(t, 2, p) for t in range(50))
+        for d1 in (1, 2):
+            total += _pmf(50, d1, p) * sum(
+                _cum(t, 2 - d1, p) for t in range(50))
+        return total
+
+    best_asn, best_pct = 0.0, 0.0
+    for i in range(1, 2000):
+        asn = _double(i / 10000.0)[2]
+        if asn > best_asn:
+            best_asn, best_pct = asn, i / 100.0
+    pa5 = _double(0.05)[0]
+    return {"double_sampling": {
+        "acceptance_percent_by_defect": {
+            f"defect_percent_{pct:g}": {
+                "double_50_0_3_50_2": round(
+                    100.0 * _double(pct / 100.0)[0], 6),
+                "single_100_2": round(
+                    100.0 * _cum(100, 2, pct / 100.0), 6),
+                "second_sample_percent": round(
+                    100.0 * _double(pct / 100.0)[1], 6),
+                "average_sample_number": round(
+                    _double(pct / 100.0)[2], 6),
+                "asn_saving_vs_100": round(
+                    100.0 - _double(pct / 100.0)[2], 6),
+                "curtailed_asn": round(
+                    _curtailed_asn(pct / 100.0), 6),
+                "expected_delay_days_assumed_7": round(
+                    7.0 * _double(pct / 100.0)[1], 6)}
+            for pct in assumed_defect_percents},
+        "maximum_asn": {
+            "asn": round(best_asn, 6),
+            "at_defect_percent": round(best_pct, 6)},
+        "second_sample_bias_percent": {
+            f"defect_percent_{pct:g}": {
+                f"second_share_factor_{f:g}": round(
+                    100.0 * _double(pct / 100.0,
+                                    pct / 100.0 * f)[0], 6)
+                for f in (0.0, 0.5, 1.0, 2.0)}
+            for pct in (1.0, 2.0, 5.0)},
+        "re_presented_lot_defect_5_percent": {
+            f"attempts_{k}": round(
+                100.0 * (1.0 - (1.0 - pa5) ** k), 6)
+            for k in (1, 2, 3, 5, 10)},
+        "effective_staged_screening_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.90 * 0.85 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -17860,6 +17999,8 @@ def run_all() -> dict[str, object]:
             ewma_cusum_sensitivity(),
         "acceptance_sampling_sensitivity":
             acceptance_sampling_sensitivity(),
+        "double_sampling_sensitivity":
+            double_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

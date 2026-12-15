@@ -9521,3 +9521,118 @@ e do consumidor, custo de prova de aceitação zero, total
 inspecionado retificador e AOQL, sensibilidade e falsos
 positivos do inspetor, amostragem aleatória contra
 agrupamento e triagem efetiva, tudo declarado.
+
+## Double sampling: a smaller average sample is not the same plan / Amostragem dupla: amostra média menor não é o mesmo plano
+
+Exact binomial arithmetic on assumed premises,
+not a claim about any real lot or delivery.
+
+Aritmética binomial exata sobre premissas
+assumidas, sem afirmar nada sobre lote ou
+entrega real.
+
+| Assumed defective / Defeitos assumidos | Double accepts / Duplo aceita | Single (100,2) accepts / Simples (100,2) aceita | Second sample / Segunda amostra | ASN / Número médio | Curtailed ASN / Médio interrompido |
+|---:|---:|---:|---:|---:|---:|
+| 0.5% | 98.750% | 98.590% | 21.963% | 60.98 | 60.73 |
+| 1% | 92.899% | 92.063% | 38.118% | 69.06 | 67.61 |
+| 2% | 70.525% | 67.669% | 55.740% | 77.87 | 71.55 |
+| 3% | 46.103% | 41.978% | 59.273% | 79.64 | 67.64 |
+| 5% | 15.362% | 11.826% | 46.359% | 73.18 | 53.54 |
+| 10% | 0.652% | 0.194% | 10.657% | 55.33 | 29.83 |
+
+Assumed double plan (first sample 50, accept at
+0 defects, reject at 3 or more, otherwise a
+second sample of 50 and accept at 2 or fewer in
+total) is more lenient than assumed single plan
+(100,2) at every stated point and about 3.3
+times as lenient at an assumed 10 percent
+defective, so the average-sample saving bought
+a different operating curve. Average sample
+number saves about 39.02/30.94/22.13/20.36/
+26.82/44.67 units against 100 at assumed
+0.5/1/2/3/5/10 percent defective and peaks near
+79.70 units at an assumed 2.83 percent, so the
+saving is smallest in the indifference zone.
+At an assumed 7-day second-sample delay the
+expected delay reads about 2.668/3.902/3.245
+days at assumed 1/2/5 percent defective.
+Curtailment inspects bad lots least, so
+curtailed data cannot estimate the defect
+share. At an assumed 5 percent defective in
+the first sample, a second sample from a sublot
+with assumed 0/half/equal/double defect share
+accepts about 54.053/28.087/15.362/8.513
+percent of the time. An assumed
+5-percent-defective lot accepted about 15.362
+percent once is accepted at least once in an
+assumed 2/3/5/10 independent re-presentations
+about 28.364/39.368/56.565/81.134 percent of
+the time. Nominal 100 percent times assumed
+sampled share of 90 percent times assumed
+pre-registered-plan share of 85 percent times
+assumed acted-on share of 75 percent reads
+57.375 percent effective staged screening.
+
+Plano duplo assumido (primeira amostra 50,
+aceita com 0 defeitos, rejeita com 3 ou mais,
+senão segunda amostra de 50 e aceita com 2 ou
+menos no total) é mais leniente que o plano
+simples assumido (100,2) em todo ponto
+declarado e cerca de 3,3 vezes mais leniente
+com 10% assumidos de defeitos, logo a economia
+de amostra média comprou outra curva de
+operação. O número médio de amostra economiza
+cerca de 39,02/30,94/22,13/20,36/26,82/44,67
+unidades contra 100 com 0,5/1/2/3/5/10%
+assumidos de defeitos e tem pico perto de
+79,70 unidades com 2,83% assumidos, logo a
+economia é menor na zona de indiferença. Com
+atraso assumido de 7 dias da segunda amostra o
+atraso esperado lê cerca de 2,668/3,902/3,245
+dias com 1/2/5% assumidos de defeitos.
+Interrupção antecipada inspeciona menos os
+lotes ruins, logo dado interrompido não pode
+estimar a parcela de defeito. Com 5% assumidos
+de defeitos na primeira amostra, segunda
+amostra de sublote com parcela assumida
+0/metade/igual/dobro aceita cerca de
+54,053/28,087/15,362/8,513% das vezes. Lote
+assumido com 5% de defeitos aceito cerca de
+15,362% uma vez é aceito pelo menos uma vez
+em 2/3/5/10 reapresentações independentes
+assumidas cerca de 28,364/39,368/56,565/
+81,134% das vezes. Cem por cento nominais
+vezes parcela assumida amostrada de 90% vezes
+parcela assumida de plano pré-registrado de
+85% vezes parcela assumida com ação de 75% lê
+57,375% de triagem efetiva em estágios.
+
+Reading: staged sampling saves units by
+changing the operating curve, the saving
+shrinks where the decision is hardest, the
+second sample adds delay and a drawing rule
+that can rewrite the plan, curtailment biases
+estimation and re-presentation is optional
+stopping. Consequences for the plan: both
+operating curves, average sample number with
+its maximum, second-sample probability and
+expected delay, curtailment rule and estimation
+ban, second-sample drawing rule,
+re-presentation ban with lot identity and
+effective staged screening, all declared.
+
+Leitura: amostragem em estágios economiza
+unidades mudando a curva de operação, a
+economia encolhe onde a decisão é mais
+difícil, a segunda amostra soma atraso e uma
+regra de sorteio que pode reescrever o plano,
+interrupção antecipada enviesa a estimação e
+reapresentação é parada opcional.
+Consequências para o plano: as duas curvas de
+operação, número médio de amostra com seu
+máximo, probabilidade da segunda amostra e
+atraso esperado, regra de interrupção
+antecipada e proibição de estimação, regra de
+sorteio da segunda amostra, proibição de
+reapresentação com identidade do lote e
+triagem efetiva em estágios, tudo declarado.
