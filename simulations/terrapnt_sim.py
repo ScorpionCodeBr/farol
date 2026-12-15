@@ -19458,6 +19458,270 @@ def stratified_sampling_sensitivity(
     }}
 
 
+def cluster_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Cluster sampling: units are not observations.
+
+    Exact design-effect arithmetic for a cluster
+    sample of an overall defect rate (normal
+    approximation only where a threshold-crossing
+    probability is stated, exact binomial where a
+    two-point cluster model is stated), on assumed
+    premises, not a claim about any real lot,
+    supplier, site, region or delivery. Assumed
+    true defect rate 5 percent and an assumed
+    sample of 200 units, so simple random sampling
+    reads a standard error of about 1.541
+    percentage points. The same 200 units taken as
+    clusters of assumed size m with assumed
+    intracluster correlation rho carry design
+    effect 1 + (m - 1) rho: at assumed m=10 and
+    rho=0.1 the design effect is 1.9, the standard
+    error about 2.124 points and the effective
+    sample about 105.3 units, not 200; at assumed
+    m=20 and rho=0.2 the design effect is 4.8,
+    the standard error about 3.376 points and the
+    effective sample about 41.7 units; at assumed
+    m=50 and rho=0.2 only 4 clusters carry the
+    whole estimate, design effect 10.8, standard
+    error about 5.065 points, effective sample
+    about 18.5 units. Even a small assumed
+    rho=0.01 is not free at large m: m=50 reads
+    design effect 1.49. At the assumed extreme
+    rho=1, where each cluster is homogeneous, the
+    effective sample is exactly the number of
+    clusters -- 10 clusters of 20 read a standard
+    error of about 6.892 points however many units
+    each cluster holds. Threshold decisions
+    inherit the inflation: at the assumed true 5
+    percent, the estimate exceeds an assumed 8
+    percent limit about 2.579 percent of the time
+    under simple random sampling, about 7.894 at
+    assumed m=10/rho=0.1, about 18.713 at assumed
+    m=20/rho=0.2 and about 27.681 at assumed
+    m=50/rho=0.2 (normal approximation); if the
+    true rate is an assumed 10 percent the
+    estimate still falls below 8 about 17.289
+    percent of the time under simple random
+    sampling and about 33.348 at assumed
+    m=20/rho=0.2. Precision targets price the
+    clustering: a standard error of an assumed 1
+    percentage point needs an effective sample of
+    475 units, which is a raw sample of about
+    902.5 units at assumed m=10/rho=0.1, about
+    2,280 at m=20/rho=0.2 and about 5,130 at
+    m=50/rho=0.2. Clustering is bought for cost,
+    and the optimum is a cost statement: at an
+    assumed budget of 1,000 cost units, an assumed
+    20 units to reach a cluster and 1 per unit
+    inspected, and assumed rho=0.1, sampling one
+    unit per cluster reaches about 47.6 clusters
+    and an effective sample of about 47.6 units,
+    m=5 reads effective about 142.9, m=10 about
+    175.4, m=13 about 179.1 (near the assumed
+    optimum of about 13.416 units per cluster),
+    m=20 about 172.4 and m=100 about 76.5 -- the
+    cheapest unit is not the cheapest
+    information, and past the optimum more units
+    per cluster buy less precision at the same
+    budget. The optimum moves with rho: at
+    assumed rho=0.01/0.05/0.1/0.2/0.5 it reads
+    about 44.497/19.494/13.416/8.944/4.472 units
+    per cluster under the same assumed costs, so
+    a cluster size chosen without a declared rho
+    and cost ratio is a guess wearing a design.
+    A two-point assumed cluster model shows the
+    granularity: half of clusters at an assumed 0
+    percent defective and half at an assumed 10
+    percent (overall 5 percent, implied
+    intracluster correlation about 0.053), sampled
+    as 10 whole clusters of 20, the estimate moves
+    in steps of exactly 1 percentage point, shows
+    zero defects about 0.098 percent of the time
+    against about 0.004 percent under simple
+    random sampling of 200 units, and reads at or
+    below 2 percent, and at or above 8 percent,
+    about 5.469 percent of the time each, against
+    about 2.645 and about 4.436 percent under
+    simple random sampling. Unequal cluster sizes
+    are a weighting failure of their own: assumed
+    clusters of 10 units at 20 percent defective
+    and 90 units at 2 percent, equally numerous,
+    hold a true overall rate of 3.8 percent, but
+    the unweighted mean of cluster rates reads 11
+    percent. Few clusters also mean the precision
+    itself is poorly measured: the relative
+    standard deviation of a variance estimate
+    from an assumed 4/10/20/40 clusters reads
+    about 81.6/47.1/32.4/22.6 percent, so a design
+    effect quoted from 4 clusters is itself a
+    wide estimate. Losing one cluster is not
+    losing one unit: with an assumed 10 clusters,
+    nine at 1 percent defective and one at 41
+    percent (overall 5 percent), dropping the
+    worst cluster reads 1 percent and dropping a
+    good one reads about 5.444 percent.
+    Imperfect detection scales the whole design
+    down together: inspector sensitivity of an
+    assumed 90/50 percent reads an overall about
+    4.5/2.5 percent against the true 5, and no
+    cluster count repairs a detector that misses
+    half the defects. Effective cluster control
+    multiplies down: nominal 100 percent times
+    assumed recorded-cluster share of 80 percent
+    times assumed random-cluster-selection share
+    of 70 percent times assumed acted-on share of
+    75 percent reads 42 percent effective. No
+    value states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import comb, erf, sqrt
+
+    rate = 0.05
+    total_n = 200
+
+    def _phi(x: float) -> float:
+        return 0.5 * (1.0 + erf(x / sqrt(2.0)))
+
+    def _deff(m: float, rho: float) -> float:
+        return 1.0 + (m - 1.0) * rho
+
+    def _se_pp(true_rate: float, m: float,
+               rho: float) -> float:
+        return 100.0 * sqrt(
+            true_rate * (1.0 - true_rate)
+            * _deff(m, rho) / total_n)
+
+    design_rows = {}
+    for m in (5, 10, 20, 50):
+        design_rows[f"cluster_size_{m}"] = {
+            "clusters": total_n // m,
+            "by_rho": {
+                f"rho_{rho:g}": {
+                    "design_effect": round(_deff(m, rho), 6),
+                    "standard_error_percentage_points":
+                        round(_se_pp(rate, m, rho), 6),
+                    "effective_sample_units": round(
+                        total_n / _deff(m, rho), 6),
+                }
+                for rho in (0.01, 0.05, 0.1, 0.2, 0.5, 1.0)},
+        }
+
+    def _exceeds(m: float, rho: float) -> float:
+        se = _se_pp(rate, m, rho) / 100.0
+        return round(100.0 * (1.0 - _phi(
+            (0.08 - rate) / se)), 6)
+
+    budget = 1000.0
+    visit_cost = 20.0
+    budget_rows = {}
+    for m in (1, 5, 10, 13, 20, 100):
+        clusters = budget / (visit_cost + m)
+        raw = clusters * m
+        budget_rows[f"cluster_size_{m}"] = {
+            "clusters": round(clusters, 6),
+            "raw_units": round(raw, 6),
+            "effective_sample_units": round(
+                raw / _deff(m, 0.1), 6),
+        }
+
+    def _binom_cdf(n: int, p: float, upto: int) -> float:
+        return sum(comb(n, i) * p ** i * (1.0 - p) ** (n - i)
+                   for i in range(upto + 1))
+
+    return {"cluster_sampling": {
+        "assumed_design": {
+            "true_defect_percent": 100.0 * rate,
+            "total_sample_units": total_n,
+            "simple_random_standard_error_"
+            "percentage_points": round(
+                _se_pp(rate, 1, 0.0), 6)},
+        "designs": design_rows,
+        "estimate_above_8_percent_probability_percent": {
+            "simple_random": _exceeds(1, 0.0),
+            "m10_rho_0.1": _exceeds(10, 0.1),
+            "m20_rho_0.2": _exceeds(20, 0.2),
+            "m50_rho_0.2": _exceeds(50, 0.2),
+        },
+        "true_10_percent_estimate_below_8_percent_"
+        "probability_percent": {
+            "simple_random": round(100.0 * _phi(
+                (0.08 - 0.10)
+                / (_se_pp(0.10, 1, 0.0) / 100.0)), 6),
+            "m20_rho_0.2": round(100.0 * _phi(
+                (0.08 - 0.10)
+                / (_se_pp(0.10, 20, 0.2) / 100.0)), 6),
+        },
+        "raw_units_for_1_point_standard_error": {
+            "effective_units_needed": round(
+                rate * (1.0 - rate) / 0.01 ** 2, 6),
+            "m10_rho_0.1": round(
+                475.0 * _deff(10, 0.1), 6),
+            "m20_rho_0.2": round(
+                475.0 * _deff(20, 0.2), 6),
+            "m50_rho_0.2": round(
+                475.0 * _deff(50, 0.2), 6),
+        },
+        "budget_variants_rho_0.1": budget_rows,
+        "optimal_cluster_size_by_rho": {
+            f"rho_{rho:g}": round(
+                sqrt(visit_cost * (1.0 - rho) / rho), 6)
+            for rho in (0.01, 0.05, 0.1, 0.2, 0.5)},
+        "two_point_cluster_variants": {
+            "implied_intracluster_correlation": round(
+                0.0025 / (rate * (1.0 - rate)), 6),
+            "zero_defects_probability_percent": {
+                "clusters_10_of_20": round(
+                    100.0 * 0.5 ** 10, 6),
+                "simple_random_200": round(
+                    100.0 * (1.0 - rate) ** total_n, 6)},
+            "estimate_at_or_below_2_percent_"
+            "probability_percent": {
+                "clusters_10_of_20": round(100.0 * sum(
+                    comb(10, i) for i in range(3)) / 1024, 6),
+                "simple_random_200": round(
+                    100.0 * _binom_cdf(200, rate, 4), 6)},
+            "estimate_at_or_above_8_percent_"
+            "probability_percent": {
+                "clusters_10_of_20": round(100.0 * sum(
+                    comb(10, i)
+                    for i in range(8, 11)) / 1024, 6),
+                "simple_random_200": round(
+                    100.0 * (1.0 - _binom_cdf(
+                        200, rate, 15)), 6)},
+        },
+        "unequal_cluster_size_variants": {
+            "true_overall_percent": round(
+                100.0 * (10 * 0.20 + 90 * 0.02) / 100, 6),
+            "unweighted_cluster_mean_percent": round(
+                100.0 * (0.20 + 0.02) / 2, 6),
+        },
+        "variance_estimate_relative_sd_percent": {
+            f"clusters_{k}": round(
+                100.0 * sqrt(2.0 / (k - 1)), 6)
+            for k in (4, 10, 20, 40)},
+        "dropped_cluster_variants": {
+            "worst_cluster_dropped_percent": 1.0,
+            "good_cluster_dropped_percent": round(
+                (8 * 1.0 + 41.0) / 9, 6),
+        },
+        "sensitivity_variants": {
+            f"sensitivity_{sens:g}": round(
+                100.0 * sens * rate, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_cluster_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -19762,6 +20026,8 @@ def run_all() -> dict[str, object]:
             finite_lot_sampling_sensitivity(),
         "stratified_sampling_sensitivity":
             stratified_sampling_sensitivity(),
+        "cluster_sampling_sensitivity":
+            cluster_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

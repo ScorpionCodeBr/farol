@@ -10710,3 +10710,181 @@ menor estrato, probabilidades de cruzar
 limiar, má classificação, sensibilidade
 do inspetor e controle efetivo, tudo
 declarado.
+
+## Cluster sampling: units are not observations / Amostragem por conglomerados: unidades não são observações
+
+Exact design-effect arithmetic for a cluster
+sample of an overall defect rate (normal
+approximation only where a threshold-crossing
+probability is stated, exact binomial where a
+two-point cluster model is stated), on assumed
+premises, not a claim about any real lot,
+supplier, site, region or delivery.
+
+Aritmética exata de efeito do desenho para
+amostra por conglomerados de taxa geral de
+defeitos (aproximação normal só onde se declara
+probabilidade de cruzar limiar, binomial exata
+onde se declara modelo de conglomerados de dois
+pontos), sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou
+entrega real.
+
+| Assumed design / Desenho assumido | Clusters / Conglomerados | Design effect / Efeito do desenho | Standard error / Erro-padrão | Effective units / Unidades efetivas |
+|---|---:|---:|---:|---:|
+| Simple random, 200 units / Aleatória simples, 200 unidades | — | 1.0 | 1.541 pp | 200 |
+| Clusters of 10, rho=0.1 / Conglomerados de 10, rho=0,1 | 20 | 1.9 | 2.124 pp | 105.3 |
+| Clusters of 20, rho=0.2 / Conglomerados de 20, rho=0,2 | 10 | 4.8 | 3.376 pp | 41.7 |
+| Clusters of 50, rho=0.2 / Conglomerados de 50, rho=0,2 | 4 | 10.8 | 5.065 pp | 18.5 |
+| Clusters of 20, rho=1 / Conglomerados de 20, rho=1 | 10 | 20.0 | 6.892 pp | 10 |
+
+Assumed
+    true defect rate 5 percent and an assumed
+    sample of 200 units, so simple random sampling
+    reads a standard error of about 1.541
+    percentage points. The same 200 units taken as
+    clusters of assumed size m with assumed
+    intracluster correlation rho carry design
+    effect 1 + (m - 1) rho: at assumed m=10 and
+    rho=0.1 the design effect is 1.9, the standard
+    error about 2.124 points and the effective
+    sample about 105.3 units, not 200; at assumed
+    m=20 and rho=0.2 the design effect is 4.8,
+    the standard error about 3.376 points and the
+    effective sample about 41.7 units; at assumed
+    m=50 and rho=0.2 only 4 clusters carry the
+    whole estimate, design effect 10.8, standard
+    error about 5.065 points, effective sample
+    about 18.5 units. Even a small assumed
+    rho=0.01 is not free at large m: m=50 reads
+    design effect 1.49. At the assumed extreme
+    rho=1, where each cluster is homogeneous, the
+    effective sample is exactly the number of
+    clusters -- 10 clusters of 20 read a standard
+    error of about 6.892 points however many units
+    each cluster holds. Threshold decisions
+    inherit the inflation: at the assumed true 5
+    percent, the estimate exceeds an assumed 8
+    percent limit about 2.579 percent of the time
+    under simple random sampling, about 7.894 at
+    assumed m=10/rho=0.1, about 18.713 at assumed
+    m=20/rho=0.2 and about 27.681 at assumed
+    m=50/rho=0.2 (normal approximation); if the
+    true rate is an assumed 10 percent the
+    estimate still falls below 8 about 17.289
+    percent of the time under simple random
+    sampling and about 33.348 at assumed
+    m=20/rho=0.2. Precision targets price the
+    clustering: a standard error of an assumed 1
+    percentage point needs an effective sample of
+    475 units, which is a raw sample of about
+    902.5 units at assumed m=10/rho=0.1, about
+    2,280 at m=20/rho=0.2 and about 5,130 at
+    m=50/rho=0.2. Clustering is bought for cost,
+    and the optimum is a cost statement: at an
+    assumed budget of 1,000 cost units, an assumed
+    20 units to reach a cluster and 1 per unit
+    inspected, and assumed rho=0.1, sampling one
+    unit per cluster reaches about 47.6 clusters
+    and an effective sample of about 47.6 units,
+    m=5 reads effective about 142.9, m=10 about
+    175.4, m=13 about 179.1 (near the assumed
+    optimum of about 13.416 units per cluster),
+    m=20 about 172.4 and m=100 about 76.5 -- the
+    cheapest unit is not the cheapest
+    information, and past the optimum more units
+    per cluster buy less precision at the same
+    budget. The optimum moves with rho: at
+    assumed rho=0.01/0.05/0.1/0.2/0.5 it reads
+    about 44.497/19.494/13.416/8.944/4.472 units
+    per cluster under the same assumed costs, so
+    a cluster size chosen without a declared rho
+    and cost ratio is a guess wearing a design.
+    A two-point assumed cluster model shows the
+    granularity: half of clusters at an assumed 0
+    percent defective and half at an assumed 10
+    percent (overall 5 percent, implied
+    intracluster correlation about 0.053), sampled
+    as 10 whole clusters of 20, the estimate moves
+    in steps of exactly 1 percentage point, shows
+    zero defects about 0.098 percent of the time
+    against about 0.004 percent under simple
+    random sampling of 200 units, and reads at or
+    below 2 percent, and at or above 8 percent,
+    about 5.469 percent of the time each, against
+    about 2.645 and about 4.436 percent under
+    simple random sampling. Unequal cluster sizes
+    are a weighting failure of their own: assumed
+    clusters of 10 units at 20 percent defective
+    and 90 units at 2 percent, equally numerous,
+    hold a true overall rate of 3.8 percent, but
+    the unweighted mean of cluster rates reads 11
+    percent. Few clusters also mean the precision
+    itself is poorly measured: the relative
+    standard deviation of a variance estimate
+    from an assumed 4/10/20/40 clusters reads
+    about 81.6/47.1/32.4/22.6 percent, so a design
+    effect quoted from 4 clusters is itself a
+    wide estimate. Losing one cluster is not
+    losing one unit: with an assumed 10 clusters,
+    nine at 1 percent defective and one at 41
+    percent (overall 5 percent), dropping the
+    worst cluster reads 1 percent and dropping a
+    good one reads about 5.444 percent.
+    Imperfect detection scales the whole design
+    down together: inspector sensitivity of an
+    assumed 90/50 percent reads an overall about
+    4.5/2.5 percent against the true 5, and no
+    cluster count repairs a detector that misses
+    half the defects. Effective cluster control
+    multiplies down: nominal 100 percent times
+    assumed recorded-cluster share of 80 percent
+    times assumed random-cluster-selection share
+    of 70 percent times assumed acted-on share of
+    75 percent reads 42 percent effective. No
+    value states any real lot or supplier.
+
+Reading: a cluster sample's precision is set
+by the number of clusters and the correlation
+inside them, not by the unit count; its optimal
+cluster size is optimal only for a declared
+correlation and cost ratio, and unequal sizes
+or a dropped cluster bias the estimate in ways
+more units per cluster cannot repair.
+Consequences for the plan: cluster definition
+and count, units per cluster, intracluster
+correlation and its estimation, selection
+probability and weighting for unequal sizes,
+cost to reach a cluster against cost per unit,
+design effect and effective sample size,
+threshold-crossing probabilities, precision-
+target raw size, budget-optimal cluster size,
+cluster granularity, weighting bias, variance-
+estimate uncertainty, dropped-cluster
+treatment, inspector sensitivity and effective
+control, all declared.
+
+Leitura: a precisão de uma amostra por
+conglomerados é fixada pelo número de
+conglomerados e pela correlação dentro deles,
+não pela contagem de unidades; seu tamanho
+ótimo de conglomerado só é ótimo para correlação
+e razão de custos declaradas, e tamanhos
+desiguais ou conglomerado omitido enviesam a
+estimativa de jeitos que mais unidades por
+conglomerado não reparam.
+Consequências para o plano: definição e
+contagem dos conglomerados, unidades por
+conglomerado, correlação intraconglomerado e
+sua estimação, probabilidade de seleção e
+ponderação para tamanhos desiguais, custo de
+alcançar um conglomerado contra custo por
+unidade, efeito do desenho e tamanho efetivo
+da amostra, probabilidades de cruzar limiar,
+tamanho bruto para meta de precisão, tamanho
+ótimo de conglomerado em orçamento,
+granularidade dos conglomerados, viés de
+ponderação, incerteza da estimativa de
+variância, tratamento de conglomerado omitido,
+sensibilidade do inspetor e controle efetivo,
+tudo declarado.

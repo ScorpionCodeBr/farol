@@ -167,6 +167,7 @@ from terrapnt_sim import (
     switching_rules_sensitivity,
     finite_lot_sampling_sensitivity,
     stratified_sampling_sensitivity,
+    cluster_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8693,6 +8694,71 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             stratified_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_cluster_units_are_not_observations(self):
+        block = cluster_sampling_sensitivity()[
+            "cluster_sampling"]
+        self.assertAlmostEqual(
+            block["assumed_design"][
+                "simple_random_standard_error_"
+                "percentage_points"], 1.541, places=3)
+        designs = block["designs"]
+        self.assertAlmostEqual(
+            designs["cluster_size_10"]["by_rho"]["rho_0.1"][
+                "design_effect"], 1.9, places=6)
+        self.assertAlmostEqual(
+            designs["cluster_size_20"]["by_rho"]["rho_0.2"][
+                "effective_sample_units"], 41.667, places=3)
+        self.assertAlmostEqual(
+            designs["cluster_size_50"]["by_rho"]["rho_0.2"][
+                "standard_error_percentage_points"],
+            5.065, places=3)
+        self.assertAlmostEqual(
+            designs["cluster_size_20"]["by_rho"]["rho_1"][
+                "effective_sample_units"], 10.0, places=6)
+        exceeds = block[
+            "estimate_above_8_percent_probability_percent"]
+        self.assertAlmostEqual(
+            exceeds["simple_random"], 2.579, places=3)
+        self.assertAlmostEqual(
+            exceeds["m20_rho_0.2"], 18.713, places=3)
+        self.assertAlmostEqual(
+            block["raw_units_for_1_point_standard_error"][
+                "m50_rho_0.2"], 5130.0, places=6)
+        self.assertAlmostEqual(
+            block["budget_variants_rho_0.1"][
+                "cluster_size_13"][
+                "effective_sample_units"], 179.1, places=1)
+        self.assertAlmostEqual(
+            block["optimal_cluster_size_by_rho"]["rho_0.1"],
+            13.416, places=3)
+        two_point = block["two_point_cluster_variants"]
+        self.assertAlmostEqual(
+            two_point["zero_defects_probability_percent"][
+                "clusters_10_of_20"], 0.098, places=3)
+        self.assertAlmostEqual(
+            two_point[
+                "estimate_at_or_below_2_percent_"
+                "probability_percent"]["clusters_10_of_20"],
+            5.469, places=3)
+        self.assertAlmostEqual(
+            block["unequal_cluster_size_variants"][
+                "unweighted_cluster_mean_percent"],
+            11.0, places=6)
+        self.assertAlmostEqual(
+            block["variance_estimate_relative_sd_percent"][
+                "clusters_4"], 81.6, places=1)
+        self.assertAlmostEqual(
+            block["dropped_cluster_variants"][
+                "good_cluster_dropped_percent"],
+            5.444, places=3)
+        effective = block[
+            "effective_cluster_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            cluster_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
