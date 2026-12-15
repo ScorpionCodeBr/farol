@@ -12972,3 +12972,111 @@ real.
 Reading: sequential Monte Carlo buys a running posterior from 1000 assumed particles, but the information is rented from the weight spread: one particle at weight 0.5 leaves an effective size of about 3.996, log-weight standard deviation 2 leaves about 18.316, degeneracy compounds over steps and dimensions, a sharp measurement arriving where few particles are cuts the bootstrap filter to about 9.398, and resampling itself keeps only about 632.305 distinct particles and about 231.868 ancestors after 20 rounds. Consequences for the plan: degeneracy and proposal evidence, effective sample size, weight spread against particle count, step and dimension accumulation, innovation, resampling scheme and distinct ancestors, tempering, collapse and log-space arithmetic, inspector sensitivity and effective control, all declared.
 
 Leitura: o Monte Carlo sequencial compra um posterior corrente de 1000 partículas assumidas, mas a informação é alugada do espalhamento dos pesos: uma partícula com peso 0,5 deixa tamanho efetivo de cerca de 3,996, desvio do log-peso de 2 deixa cerca de 18,316, a degenerescência compõe por passos e dimensões, medição nítida chegando onde há poucas partículas corta o filtro bootstrap para cerca de 9,398, e a própria reamostragem mantém só cerca de 632,305 partículas distintas e cerca de 231,868 ancestrais após 20 rodadas. Consequências para o plano: evidência de degenerescência e proposta, tamanho efetivo de amostra, espalhamento de pesos contra contagem de partículas, acúmulo por passo e dimensão, inovação, esquema de reamostragem e ancestrais distintos, tempering, colapso e aritmética em espaço log, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Multilevel Monte Carlo: the coupling is the assumption / Monte Carlo multinível: o acoplamento é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Fine-coarse correlation 0.99, variances 1 each / Correlação fina-grossa 0,99, variâncias 1 cada | difference variance 0.02 / variância da diferença 0,02 | difference variance near 0 / variância da diferença perto de 0 |
+| Coupling rho 0.99 delivered, 0.999 assumed / Acoplamento rho 0,99 entregue, 0,999 assumido | 10 times assumed difference variance / 10 vezes a variância de diferença assumida | assumed variance delivered / variância assumida entregue |
+| Beta 2, target 0.01, levels 0 to 5 / Beta 2, meta 0,01, níveis 0 a 5 | cost 720000, about 28.444 times saving / custo 720000, cerca de 28,444 vezes de economia | multilevel always cheaper / multinível sempre mais barato |
+| Beta 0, target 0.01 / Beta 0, meta 0,01 | cost 79380000, about 3.876 times plain Monte Carlo / custo 79380000, cerca de 3,876 vezes o Monte Carlo simples | multilevel always cheaper / multinível sempre mais barato |
+| Alpha 1, finest level 5, target 0.01 / Alfa 1, nível mais fino 5, meta 0,01 | bias 0.03125, delivered RMSE about 0.03204 / viés 0,03125, RMSE entregue de cerca de 0,03204 | variance budget met, target met / orçamento de variância cumprido, meta cumprida |
+| Pilot of 10 samples per level variance / Piloto de 10 amostras por variância de nível | relative sd about 47.14 percent / desvio relativo de cerca de 47,14% | allocation optimal as computed / alocação ótima como calculada |
+
+    Multilevel Monte Carlo: the coupling is the
+    assumption.
+    
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. An assumed multilevel
+    estimator telescopes over levels 0 to 5 with
+    refinement factor 2, but the telescope is
+    exact only as algebra: the saving lives in
+    the coupling, because with assumed fine and
+    coarse variances of 1 each the level
+    difference variance 2(1-rho) reads
+    2/1/0.2/0.02/0.002 at assumed fine-coarse
+    correlation rho 0/0.5/0.9/0.99/0.999, so
+    independent fine and coarse runs pay double
+    variance for the difference and a coupling
+    that delivers rho 0.99 where 0.999 was
+    assumed leaves ten times the assumed
+    difference variance. Variance decay is the
+    second premise: with assumed level variance
+    2^(-beta l) and assumed level cost 2^(2l),
+    optimal allocation for an assumed root mean
+    square error target of 0.01 with half the
+    mean square error budget on variance costs
+    about 79380000/5711858.582/720000/
+    178495.581 cost units at assumed beta
+    0/1/2/3, against 20480000 for the finest
+    level alone, so beta 2 buys about 28.444
+    times saving, beta 1 about 3.586, and beta
+    0 loses about 3.876 times against plain
+    Monte Carlo -- multilevel is a bet on beta
+    against the cost exponent, not a discount.
+    At beta 2 every level spends equally:
+    assumed optimal samples read
+    120000/30000/7500/1875/468.75/117.1875 at
+    levels 0 to 5, each level costing 120000 of
+    the 720000 total, while at beta 1 the finest
+    level alone takes about 33.474 percent of
+    spend, so where the money sits diagnoses
+    the regime. The target itself is quadratic:
+    at beta 2 an assumed target of 0.1/0.01/
+    0.001 costs 7200/720000/72000000, a hundred
+    times per digit, and the finest level then
+    wants only about 1.172 samples at target
+    0.1, so integer rounding and a minimum
+    sample floor are premises at loose targets.
+    Bias is the silent half: with assumed bias
+    2^(-alpha L) at finest level 5, bias reads
+    about 0.176777/0.03125/0.000977 at assumed
+    alpha 0.5/1/2, so at alpha 1 the bias alone
+    is over three times the 0.01 target and the
+    delivered root mean square error reads about
+    0.03204 even with the variance budget met
+    exactly; reaching bias at most target over
+    sqrt(2) needs finest level 15/8/4 at alpha
+    0.5/1/2, and extrapolating the bias from
+    the last difference with assumed alpha 1
+    when the true alpha is 0.5 understates it
+    by a factor of about 2.414. The allocation
+    is only as good as its pilot: estimating a
+    level variance from an assumed 10/100/1000
+    Gaussian pilot samples carries relative
+    standard deviation about 47.14/14.213/4.474
+    percent, and if every true level variance
+    is an assumed 4 times its pilot estimate
+    the delivered variance is 4 times budget,
+    root mean square error about 0.014142
+    before bias, so pilot size and variance
+    re-estimation are declared, not assumed.
+    Imperfect classification scales the reading
+    down together: inspector sensitivity of an
+    assumed 90/50 percent recognises 45/25 of
+    an assumed 50 defective units in scope.
+    Effective multilevel Monte Carlo control
+    multiplies down: nominal 100 percent times
+    assumed coupling-and-beta evidence share of
+    80 percent times assumed bias-and-pilot
+    documented share of 70 percent times
+    assumed acted-on share of 75 percent reads
+    42 percent effective. No value states any
+    real lot or supplier.
+    
+        
+
+
+
+Reading: multilevel Monte Carlo telescopes exactly over assumed levels 0 to 5, but the saving is rented from the coupling and the decay rates: correlation 0.99 still leaves difference variance 0.02 and ten times the variance assumed at 0.999, beta 2 costs 720000 against 20480000 for the finest level alone while beta 0 costs 79380000 and loses, and alpha 1 bias at level 5 alone delivers RMSE about 0.03204 against a 0.01 target. Consequences for the plan: coupling evidence, measured beta against cost growth, alpha and finest level, optimal allocation and spend location, target and integer floors, pilot size and variance re-estimation, inspector sensitivity and effective control, all declared.
+
+Leitura: o Monte Carlo multinível telescopa exatamente sobre níveis assumidos 0 a 5, mas a economia é alugada do acoplamento e das taxas de decaimento: correlação 0,99 ainda deixa variância de diferença 0,02 e dez vezes a variância assumida com 0,999, beta 2 custa 720000 contra 20480000 só do nível mais fino enquanto beta 0 custa 79380000 e perde, e o viés com alfa 1 no nível 5 sozinho entrega RMSE de cerca de 0,03204 contra meta de 0,01. Consequências para o plano: evidência de acoplamento, beta medido contra crescimento de custo, alfa e nível mais fino, alocação ótima e localização do gasto, meta e pisos inteiros, tamanho do piloto e reestimação de variância, sensibilidade do inspetor e controle efetivo, tudo declarado.

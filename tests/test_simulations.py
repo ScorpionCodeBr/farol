@@ -184,6 +184,7 @@ from terrapnt_sim import (
     quasi_monte_carlo_sensitivity,
     markov_chain_monte_carlo_sensitivity,
     sequential_monte_carlo_sensitivity,
+    multilevel_monte_carlo_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9566,6 +9567,45 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             sequential_monte_carlo_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_multilevel_monte_carlo_coupling_is_assumption(self):
+        block = multilevel_monte_carlo_sensitivity()[
+            "multilevel_monte_carlo"]
+        coupling = block["coupling_difference_variance"]
+        self.assertAlmostEqual(coupling["rho_0"], 2.0, places=6)
+        self.assertAlmostEqual(coupling["rho_0.99"], 0.02, places=6)
+        self.assertAlmostEqual(
+            block["coupling_shortfall_factor_rho_0.99_vs_0.999"],
+            10.0, places=6)
+        self.assertAlmostEqual(
+            block["total_cost_by_beta"]["beta_2"], 720000.0,
+            places=6)
+        self.assertGreater(
+            block["total_cost_by_beta"]["beta_0"],
+            block["finest_level_alone_cost"])
+        self.assertAlmostEqual(
+            block["saving_factor_beta_2"], 28.444444, places=6)
+        self.assertAlmostEqual(
+            block["optimal_samples"]["beta_2"]["level_0"],
+            120000.0, places=6)
+        self.assertAlmostEqual(
+            block["optimal_samples"]["beta_2"]["level_5"],
+            117.1875, places=6)
+        self.assertAlmostEqual(
+            block["bias_by_alpha"]["alpha_1"]["bias_at_level_5"],
+            0.03125, places=6)
+        self.assertEqual(
+            block["bias_by_alpha"]["alpha_1"]
+            ["finest_level_for_bias_target"], 8)
+        self.assertGreater(
+            block["delivered_rmse_alpha_1_level_5"], 0.03)
+        self.assertAlmostEqual(
+            block["effective_multilevel_monte_carlo"
+                  "_control_percent"]["scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            multilevel_monte_carlo_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

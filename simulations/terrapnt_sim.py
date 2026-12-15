@@ -23004,6 +23004,188 @@ value states any real lot or supplier.
         },
     }}
 
+def multilevel_monte_carlo_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Multilevel Monte Carlo: the coupling is the
+assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. An assumed multilevel
+estimator telescopes over levels 0 to 5 with
+refinement factor 2, but the telescope is
+exact only as algebra: the saving lives in
+the coupling, because with assumed fine and
+coarse variances of 1 each the level
+difference variance 2(1-rho) reads
+2/1/0.2/0.02/0.002 at assumed fine-coarse
+correlation rho 0/0.5/0.9/0.99/0.999, so
+independent fine and coarse runs pay double
+variance for the difference and a coupling
+that delivers rho 0.99 where 0.999 was
+assumed leaves ten times the assumed
+difference variance. Variance decay is the
+second premise: with assumed level variance
+2^(-beta l) and assumed level cost 2^(2l),
+optimal allocation for an assumed root mean
+square error target of 0.01 with half the
+mean square error budget on variance costs
+about 79380000/5711858.582/720000/
+178495.581 cost units at assumed beta
+0/1/2/3, against 20480000 for the finest
+level alone, so beta 2 buys about 28.444
+times saving, beta 1 about 3.586, and beta
+0 loses about 3.876 times against plain
+Monte Carlo -- multilevel is a bet on beta
+against the cost exponent, not a discount.
+At beta 2 every level spends equally:
+assumed optimal samples read
+120000/30000/7500/1875/468.75/117.1875 at
+levels 0 to 5, each level costing 120000 of
+the 720000 total, while at beta 1 the finest
+level alone takes about 33.474 percent of
+spend, so where the money sits diagnoses
+the regime. The target itself is quadratic:
+at beta 2 an assumed target of 0.1/0.01/
+0.001 costs 7200/720000/72000000, a hundred
+times per digit, and the finest level then
+wants only about 1.172 samples at target
+0.1, so integer rounding and a minimum
+sample floor are premises at loose targets.
+Bias is the silent half: with assumed bias
+2^(-alpha L) at finest level 5, bias reads
+about 0.176777/0.03125/0.000977 at assumed
+alpha 0.5/1/2, so at alpha 1 the bias alone
+is over three times the 0.01 target and the
+delivered root mean square error reads about
+0.03204 even with the variance budget met
+exactly; reaching bias at most target over
+sqrt(2) needs finest level 15/8/4 at alpha
+0.5/1/2, and extrapolating the bias from
+the last difference with assumed alpha 1
+when the true alpha is 0.5 understates it
+by a factor of about 2.414. The allocation
+is only as good as its pilot: estimating a
+level variance from an assumed 10/100/1000
+Gaussian pilot samples carries relative
+standard deviation about 47.14/14.213/4.474
+percent, and if every true level variance
+is an assumed 4 times its pilot estimate
+the delivered variance is 4 times budget,
+root mean square error about 0.014142
+before bias, so pilot size and variance
+re-estimation are declared, not assumed.
+Imperfect classification scales the reading
+down together: inspector sensitivity of an
+assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope.
+Effective multilevel Monte Carlo control
+multiplies down: nominal 100 percent times
+assumed coupling-and-beta evidence share of
+80 percent times assumed bias-and-pilot
+documented share of 70 percent times
+assumed acted-on share of 75 percent reads
+42 percent effective. No value states any
+real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, log2, sqrt
+
+    levels = range(6)
+    costs = {level: 2.0 ** (2 * level) for level in levels}
+
+    coupling = {}
+    for rho in (0.0, 0.5, 0.9, 0.99, 0.999):
+        coupling[f"rho_{rho:g}"] = round(2.0 * (1.0 - rho), 6)
+
+    beta_cost = {}
+    for beta in (0, 1, 2, 3):
+        total = sum(
+            sqrt(2.0 ** (-beta * level) * costs[level])
+            for level in levels)
+        beta_cost[f"beta_{beta}"] = round(
+            2.0 / 0.01 ** 2 * total * total, 6)
+
+    allocation = {}
+    for beta in (1, 2):
+        total = sum(
+            sqrt(2.0 ** (-beta * level) * costs[level])
+            for level in levels)
+        allocation[f"beta_{beta}"] = {
+            f"level_{level}": round(
+                2.0 / 0.01 ** 2
+                * sqrt(2.0 ** (-beta * level) / costs[level])
+                * total, 6)
+            for level in levels
+        }
+
+    bias = {}
+    for alpha in (0.5, 1.0, 2.0):
+        bias[f"alpha_{alpha:g}"] = {
+            "bias_at_level_5": round(2.0 ** (-alpha * 5), 6),
+            "finest_level_for_bias_target": ceil(
+                log2(1.0 / (0.01 / sqrt(2.0))) / alpha),
+        }
+
+    return {"multilevel_monte_carlo": {
+        "assumed_design": {
+            "levels": 6,
+            "refinement_factor": 2,
+            "cost_exponent_gamma": 2,
+            "rmse_target": 0.01,
+        },
+        "coupling_difference_variance": coupling,
+        "coupling_shortfall_factor_rho_0.99_vs_0.999": round(
+            2.0 * (1.0 - 0.99) / (2.0 * (1.0 - 0.999)), 6),
+        "total_cost_by_beta": beta_cost,
+        "finest_level_alone_cost": round(
+            2.0 / 0.01 ** 2 * costs[5], 6),
+        "saving_factor_beta_2": round(
+            20480000.0 / beta_cost["beta_2"], 6),
+        "loss_factor_beta_0": round(
+            beta_cost["beta_0"] / 20480000.0, 6),
+        "optimal_samples": allocation,
+        "cost_per_level_beta_2": 120000.0,
+        "finest_cost_share_percent_beta_1": round(
+            sqrt(2.0 ** -5 * costs[5]) / sum(
+                sqrt(2.0 ** (-level) * costs[level])
+                for level in levels) * 100.0, 6),
+        "cost_by_target_beta_2": {
+            f"target_{target:g}": round(
+                2.0 / target ** 2 * 36.0, 6)
+            for target in (0.1, 0.01, 0.001)
+        },
+        "finest_samples_target_0.1_beta_2": round(
+            2.0 / 0.1 ** 2 * 2.0 ** -10 * 6.0, 6),
+        "bias_by_alpha": bias,
+        "delivered_rmse_alpha_1_level_5": round(
+            sqrt(0.03125 ** 2 + 0.01 ** 2 / 2.0), 6),
+        "bias_extrapolation_understatement_factor": round(
+            (2.0 ** 1 - 1.0) / (2.0 ** 0.5 - 1.0), 6),
+        "pilot_variance_relative_sd_percent": {
+            f"pilot_{n}": round(sqrt(2.0 / (n - 1)) * 100.0, 6)
+            for n in (10, 100, 1000)
+        },
+        "delivered_rmse_variance_4x_estimate": round(
+            sqrt(4.0 * 0.01 ** 2 / 2.0), 6),
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_multilevel_monte_carlo"
+        "_control_percent": {
+            f"scope_{scope:g}": round(
+                scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -23343,6 +23525,8 @@ def run_all() -> dict[str, object]:
             markov_chain_monte_carlo_sensitivity(),
         "sequential_monte_carlo_sensitivity":
             sequential_monte_carlo_sensitivity(),
+        "multilevel_monte_carlo_sensitivity":
+            multilevel_monte_carlo_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
