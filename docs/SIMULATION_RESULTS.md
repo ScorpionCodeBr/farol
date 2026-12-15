@@ -14126,3 +14126,57 @@ real.
 Reading: Gibbs sampling redraws each coordinate of an assumed bivariate normal posterior from its full conditional with no tuning and no rejection, but the near-independence is rented from the conditional structure: at assumed rho 0.99 the effective size of 10000 sweeps reads about 100.499975, at rho exactly 1 the chain never moves, and incompatible assumed conditionals settle at a stationary distribution that is the posterior of nothing declared. Consequences for the plan: autocorrelation and effective size against correlation, conditional sd against the deterministic limit, burn-in, blocking, thinning, mode crossing, conditional compatibility, inspector sensitivity and effective control, all declared.
 
 Leitura: a amostragem de Gibbs redesenha cada coordenada de posterior normal bivariada assumida da sua condicional completa sem ajuste e sem rejeição, mas a quase independência é alugada da estrutura condicional: com rho assumido 0,99 o tamanho efetivo de 10000 varreduras lê cerca de 100,499975, com rho exatamente 1 a cadeia nunca se move, e condicionais assumidas incompatíveis assentam em distribuição estacionária que é posterior de nada declarado. Consequências para o plano: autocorrelação e tamanho efetivo contra a correlação, DP condicional contra o limite determinístico, aquecimento, bloqueio, desbaste, cruzamento de modos, compatibilidade condicional, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+## Slice sampling: the width is the assumption / Amostragem por fatia: a largura é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| Standard normal at x 0, width 0.1 / Normal padrão em x 0, largura 0,1 | slice wider than width with chance about 0.998751, expected expansions about 24.566283 / fatia mais larga que a largura com chance cerca de 0,998751, expansões esperadas cerca de 24,566283 | narrow width is harmless / largura estreita é inofensiva |
+| Width 1 / Largura 1 | expected slice full width about 2.506628, expected expansions about 2.006628 / largura total esperada da fatia cerca de 2,506628, expansões esperadas cerca de 2,006628 | one width fits the posterior / uma largura serve para a posterior |
+| Fixed width 0.1, no stepping out / Largura fixa 0,1, sem expansão | effective size about 2.083767 of 10000 draws, about 3600 draws to cross 6 sd / tamanho efetivo cerca de 2,083767 de 10000 sorteios, cerca de 3600 sorteios para cruzar 6 DP | no rejection means mixing / sem rejeição significa mistura |
+| Stepping-out limit 2 at width 1 / Limite de expansão 2 com largura 1 | slice exceeds widest reachable interval with chance about 0.324652 / fatia excede o intervalo mais largo alcançável com chance cerca de 0,324652 | the limit only saves evaluations / o limite só economiza avaliações |
+| Cauchy target at x 100 / Alvo de Cauchy em x 100 | median slice full width about 282.849783, median expansions 282 at width 1 / largura total mediana da fatia cerca de 282,849783, expansões medianas 282 com largura 1 | tail cost equals centre cost / custo na cauda igual ao do centro |
+| Funnel, width 1 / Funil, largura 1 | 20.085537 conditional sd at v -6, 0.049787 at v 6 / 20,085537 DP condicionais com v -6, 0,049787 com v 6 | one width serves every scale / uma largura serve para toda escala |
+| Dimension 100 / Dimensão 100 | about 500.662827 evaluations per sweep / cerca de 500,662827 avaliações por varredura | coordinate cost is the sweep cost / custo por coordenada é o custo da varredura |
+
+    Slice sampling: the width is the assumption.
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. For an assumed standard
+    normal posterior at x 0 the expected slice
+    full width reads about 2.506628 and expected
+    stepping-out expansions read about 24.566283/
+    2.006628/0.135671 at assumed width 0.1/1/4.
+    Without stepping out, assumed width 0.1 reads
+    effective size about 2.083767 of 10000 draws
+    under an assumed diffusion reading. A
+    stepping-out limit of an assumed 2 at width 1
+    truncates the slice with chance about
+    0.324652. An assumed Cauchy target at x 100
+    reads median slice full width about
+    282.849783 and 282 median expansions at width
+    1. In an assumed funnel, width 1 reads
+    20.085537 conditional sd at v -6 and 0.049787
+    at v 6. Evaluations per sweep read about
+    500.662827 at assumed dimension 100.
+    Inspector sensitivity of an assumed 90/50
+    percent recognises 45/25 of an assumed 50
+    defective units in scope. Effective slice
+    sampling control multiplies down: nominal 100
+    percent times assumed width-and-stepping-out
+    evidence share of 80 percent times assumed
+    scale-and-dimension documented share of 70
+    percent times assumed acted-on share of 75
+    percent reads 42 percent effective. No value
+    states any real lot or supplier.
+
+Reading: slice sampling draws uniformly from the slice of an assumed standard normal posterior with no acceptance tuning, but the independence is rented from the width: at assumed width 0.1 the expected stepping-out expansions read about 24.566283 and a fixed interval reads effective size about 2.083767 of 10000 draws, while an assumed Cauchy tail at x 100 needs 282 median expansions at width 1. Consequences for the plan: width against slice and expansions, fixed width against movement, stepping-out limit against truncation, tails and varying scale, dimension against evaluations, mode span, inspector sensitivity and effective control, all declared.
+
+Leitura: a amostragem por fatia desenha uniformemente da fatia de posterior normal padrão assumida sem ajuste de aceitação, mas a independência é alugada da largura: com largura assumida 0,1 as expansões esperadas leem cerca de 24,566283 e intervalo fixo lê tamanho efetivo cerca de 2,083767 de 10000 sorteios, enquanto cauda de Cauchy assumida em x 100 pede 282 expansões medianas com largura 1. Consequências para o plano: largura contra fatia e expansões, largura fixa contra movimento, limite de expansão contra truncamento, caudas e escala variável, dimensão contra avaliações, alcance entre modos, sensibilidade do inspetor e controle efetivo, tudo declarado.

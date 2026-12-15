@@ -25229,6 +25229,165 @@ supplier.
     }}
 
 
+def slice_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Slice sampling: the width is the assumption.
+Exact arithmetic on assumed premises, not a claim
+about any real lot, supplier, site, region or
+delivery. Slice sampling draws a height under the
+density and then a point uniformly from the slice
+at that height, which needs no acceptance tuning,
+and installs the premises that the initial width
+matches the local scale, that stepping out is
+allowed far enough to cover the slice, and that
+one width serves every region carrying mass. For
+an assumed standard normal posterior at x 0 the
+slice half-width is sqrt(-2 ln U), expected full
+width about 2.506628, and the chance the slice is
+wider than the initial width w reads exp(-w^2/8),
+about 0.998751/0.969233/0.882497/0.606531/
+0.135335 at assumed w 0.1/0.5/1/2/4, with expected
+stepping-out expansions about 24.566283/4.513257/
+2.006628/0.753314/0.135671 -- a width ten times too
+small is paid for in expansions, not rejections.
+Without stepping out the width caps movement: under
+an assumed diffusion reading with lag-one
+correlation 1-w^2/24, the effective size of an
+assumed 10000 draws reads about 2.083767/52.356021/
+212.765957/909.090909 at assumed w 0.1/0.5/1/2 and
+crossing an assumed 6 sd takes about 3600/144/36/9
+draws, so a fixed narrow interval is a random walk
+wearing a slice costume. A stepping-out limit
+truncates the slice: at assumed w 1 the chance the
+slice exceeds the widest reachable interval reads
+about 0.882497/0.606531/0.324652/0.011109 with
+assumed expansion limit 0/1/2/5, and the truncated
+region is exactly the tail the draw never reaches.
+Heavy tails invert the bill: for an assumed Cauchy
+target the median slice full width reads about
+2/3.464102/8.717798/28.354894/282.849783 at assumed
+x 0/1/3/10/100, so at assumed w 1 the median
+stepping-out expansions read 1/3/8/28/282 -- the
+same width is generous at the centre and two
+hundred expansions short in the tail. Varying scale
+does the same inside one posterior: in an assumed
+funnel with conditional sd exp(v/2), assumed w 1
+reads 20.085537 conditional sd at assumed v -6 and
+0.049787 at v 6, about 4.328085 halvings of
+shrinkage at one end and the same factor of
+expansions at the other. Dimension multiplies the
+bill coordinate by coordinate: at assumed w 1 with
+an assumed 2 shrinkage evaluations, evaluations per
+sweep read about 5.006628/50.066283/500.662827/
+5006.628275 at assumed dimension 1/10/100/1000
+before adaptation or replication. Separated modes
+cross only through the interval: under assumed
+geometry with mode width 1 each and gap 2/6/18, a
+uniform draw from an interval spanning both modes
+lands in the other mode about 25/12.5/5 percent of
+the time, an expected wait of 4/8/20 draws, and a
+width that never spans the gap never crosses at
+all. Inspector sensitivity of an assumed 90/50
+percent recognises 45/25 of an assumed 50 defective
+units in scope. Effective slice sampling control
+multiplies down: nominal 100 percent times assumed
+width-and-stepping-out evidence share of 80 percent
+times assumed scale-and-dimension documented share
+of 70 percent times assumed acted-on share of 75
+percent reads 42 percent effective. No value states
+any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, exp, log, pi, sqrt
+
+    def width_block(w: float) -> dict[str, object]:
+        expansions = sum(
+            exp(-(k * w) ** 2 / 8.0) for k in range(1, 10000))
+        rho = 1.0 - w * w / 24.0
+        return {
+            "slice_wider_than_width_chance": round(
+                exp(-w * w / 8.0), 6),
+            "expected_stepping_out_expansions": round(
+                expansions, 6),
+            "fixed_width_lag_one_correlation": round(rho, 6),
+            "fixed_width_ess_of_10000": round(
+                10000.0 * (1.0 - rho) / (1.0 + rho), 6),
+            "fixed_width_draws_to_cross_6_sd": round(
+                (6.0 / w) ** 2, 6),
+        }
+
+    def cauchy_block(x: float) -> dict[str, object]:
+        full = 2.0 * sqrt(2.0 * (1.0 + x * x) - 1.0)
+        return {
+            "median_slice_full_width": round(full, 6),
+            "median_expansions_at_width_1": ceil(full) - 1,
+        }
+
+    per_coordinate = 1.0 + sum(
+        exp(-k * k / 8.0) for k in range(1, 10000)) + 2.0
+
+    return {"slice_sampling": {
+        "assumed_design": {
+            "posterior": "standard normal at x 0 unless stated",
+            "move": "uniform draw from the slice",
+        },
+        "expected_slice_full_width_at_x_0": round(
+            2.0 * sqrt(pi / 2.0), 6),
+        "by_width": {
+            f"w_{w:g}": width_block(w)
+            for w in (0.1, 0.5, 1.0, 2.0, 4.0)
+        },
+        "stepping_out_limit_at_width_1": {
+            f"limit_{m}": {
+                "widest_reachable_interval": float(m + 1),
+                "slice_exceeds_chance": round(
+                    exp(-(m + 1) ** 2 / 8.0), 6),
+            }
+            for m in (0, 1, 2, 5, 10)
+        },
+        "cauchy_tail": {
+            f"x_{x:g}": cauchy_block(float(x))
+            for x in (0, 1, 3, 10, 100)
+        },
+        "funnel_scale_at_width_1": {
+            f"v_{v:g}": {
+                "conditional_sd": round(exp(v / 2.0), 6),
+                "width_in_conditional_sd": round(
+                    exp(-v / 2.0), 6),
+                "log2_scale_mismatch": round(
+                    abs(log(exp(-v / 2.0), 2.0)), 6),
+            }
+            for v in (-6, -2, 0, 2, 6)
+        },
+        "evaluations_per_sweep_by_dimension": {
+            f"d_{d}": round(per_coordinate * d, 6)
+            for d in (1, 10, 100, 1000)
+        },
+        "separated_modes": {
+            f"gap_{g}": {
+                "crossing_chance_percent": round(
+                    100.0 / (g + 2.0), 6),
+                "expected_wait_draws": float(g + 2),
+            }
+            for g in (2, 6, 18)
+        },
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_slice_sampling_control_percent": {
+            f"scope_{scope:g}": round(scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -25589,6 +25748,8 @@ def run_all() -> dict[str, object]:
             hamiltonian_monte_carlo_sensitivity(),
         "gibbs_sampling_sensitivity":
             gibbs_sampling_sensitivity(),
+        "slice_sampling_sensitivity":
+            slice_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

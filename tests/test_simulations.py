@@ -195,6 +195,7 @@ from terrapnt_sim import (
     laplace_approximation_sensitivity,
     hamiltonian_monte_carlo_sensitivity,
     gibbs_sampling_sensitivity,
+    slice_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -10016,6 +10017,45 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             gibbs_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_slice_sampling_width(self):
+        block = slice_sampling_sensitivity()["slice_sampling"]
+        self.assertAlmostEqual(
+            block["expected_slice_full_width_at_x_0"],
+            2.506628, places=6)
+        self.assertAlmostEqual(
+            block["by_width"]["w_0.1"]
+            ["expected_stepping_out_expansions"], 24.566283, places=6)
+        self.assertAlmostEqual(
+            block["by_width"]["w_1"]
+            ["slice_wider_than_width_chance"], 0.882497, places=6)
+        self.assertAlmostEqual(
+            block["by_width"]["w_0.1"]
+            ["fixed_width_ess_of_10000"], 2.083767, places=6)
+        self.assertAlmostEqual(
+            block["stepping_out_limit_at_width_1"]["limit_2"]
+            ["slice_exceeds_chance"], 0.324652, places=6)
+        self.assertAlmostEqual(
+            block["cauchy_tail"]["x_100"]
+            ["median_slice_full_width"], 282.849783, places=6)
+        self.assertEqual(
+            block["cauchy_tail"]["x_100"]
+            ["median_expansions_at_width_1"], 282)
+        self.assertAlmostEqual(
+            block["funnel_scale_at_width_1"]["v_-6"]
+            ["width_in_conditional_sd"], 20.085537, places=6)
+        self.assertAlmostEqual(
+            block["evaluations_per_sweep_by_dimension"]["d_100"],
+            500.662827, places=6)
+        self.assertAlmostEqual(
+            block["separated_modes"]["gap_6"]
+            ["crossing_chance_percent"], 12.5, places=6)
+        self.assertAlmostEqual(
+            block["effective_slice_sampling_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            slice_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
