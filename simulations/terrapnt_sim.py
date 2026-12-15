@@ -16276,6 +16276,177 @@ def acceptance_testing_sensitivity(
     }}
 
 
+def handover_documentation_sensitivity(
+    assumed_item_counts: tuple[int, ...] = (
+        20, 50, 100, 200),
+    assumed_present_probabilities: tuple[float, ...] = (
+        0.95, 0.99, 0.999),
+    assumed_change_rates_per_month: tuple[float, ...] = (
+        0.01, 0.05, 0.10),
+    assumed_update_lags_months: tuple[float, ...] = (
+        1.0, 3.0, 6.0, 12.0),
+    assumed_retrieval_means_minutes: tuple[float, ...] = (
+        5.0, 15.0, 60.0),
+    assumed_copy_loss_probabilities: tuple[float, ...] = (
+        0.05, 0.10, 0.20),
+    assumed_format_survival_annual: tuple[float, ...] = (
+        0.95, 0.98, 0.99),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Handover documentation: delivered documents are
+    not operable knowledge, and a complete-looking set
+    is not a correct, current, findable one.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real site or supplier. Completeness
+    compounds against the set: with each item present
+    with assumed probability 0.99, all of an assumed
+    20/50/100/200 items are present only about
+    81.791/60.501/36.603/13.398 percent of the time
+    (expected missing 0.2/0.5/1/2 items), and at an
+    assumed 0.95 an assumed 100-item set is complete
+    only about 0.592 percent of the time. Present is
+    not correct: assumed 95 percent present times
+    assumed 90 percent correct reads 85.5 percent
+    usable with 9.5 percent present-but-wrong, which
+    misleads instead of merely missing. Currency
+    decays with update lag: at an assumed change rate
+    of 0.05 a month affecting an item, an assumed
+    1/3/6/12-month lag leaves it stale about
+    4.877/13.929/25.918/45.119 percent of the time
+    (about 69.881 percent at an assumed 0.10 a month
+    and 12 months). Findability is a race: retrieval
+    with an assumed exponential mean of 5/15/60
+    minutes succeeds within an assumed 10 minutes
+    only about 86.466/48.658/15.352 percent of the
+    time, and within an assumed 30 minutes about
+    99.752/86.466/39.347 percent. Copies help only
+    when independent: losing every copy at an assumed
+    0.10 loss each falls from 10 to 1 to 0.1 percent
+    at an assumed 1/2/3 copies, but an assumed 5
+    percent common cause floors it near 5 percent
+    however many copies share the same fate. Format
+    survival compounds too: assumed annual readable
+    probability of 0.95/0.98/0.99 leaves a document
+    readable after an assumed 10 years only about
+    59.874/81.707/90.438 percent of the time, and
+    after an assumed 20 years about
+    35.849/66.761/81.791 percent. Field verification
+    is sampling: checking an assumed 20/30/50 items
+    detects an assumed 5 percent discrepancy rate
+    only about 64.151/78.536/92.306 percent of the
+    time, and assumed 95 percent detection needs 59
+    checked items (149 at an assumed 2 percent).
+    Effective operability multiplies down: nominal
+    100 percent times assumed completeness of 90
+    percent times assumed correctness of 90 percent
+    times assumed currency of 80 percent times
+    assumed findability of 85 percent reads 55.08
+    percent effective. No value states any real
+    document set, site or supplier.
+    """
+    import math as _math
+    for n in assumed_item_counts:
+        if n <= 0:
+            raise ValueError("item count must be > 0")
+    for prob in assumed_present_probabilities:
+        if not 0.0 < prob <= 1.0:
+            raise ValueError("present probability in (0, 1]")
+    for rate in assumed_change_rates_per_month:
+        if rate < 0.0:
+            raise ValueError("change rate must be >= 0")
+    for lag in assumed_update_lags_months:
+        if lag < 0.0:
+            raise ValueError("update lag must be >= 0")
+    for mean in assumed_retrieval_means_minutes:
+        if mean <= 0.0:
+            raise ValueError("retrieval mean must be > 0")
+    for prob in assumed_copy_loss_probabilities:
+        if not 0.0 <= prob <= 1.0:
+            raise ValueError("copy loss probability in [0, 1]")
+    for prob in assumed_format_survival_annual:
+        if not 0.0 < prob <= 1.0:
+            raise ValueError("format survival in (0, 1]")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    return {"handover_documentation": {
+        "all_items_present_percent": {
+            f"present_probability_{prob:g}": {
+                f"items_{n}": round(
+                    100.0 * prob ** n, 6)
+                for n in assumed_item_counts}
+            for prob in assumed_present_probabilities},
+        "expected_missing_items": {
+            f"present_probability_{prob:g}": {
+                f"items_{n}": round(
+                    n * (1.0 - prob), 6)
+                for n in assumed_item_counts}
+            for prob in assumed_present_probabilities},
+        "usable_present_and_correct_percent": {
+            "present_0.95_correct_0.90": round(
+                100.0 * 0.95 * 0.90, 6),
+            "present_0.99_correct_0.95": round(
+                100.0 * 0.99 * 0.95, 6),
+            "present_0.90_correct_0.90": round(
+                100.0 * 0.90 * 0.90, 6)},
+        "present_but_wrong_percent": {
+            "present_0.95_correct_0.90": round(
+                100.0 * 0.95 * 0.10, 6),
+            "present_0.99_correct_0.95": round(
+                100.0 * 0.99 * 0.05, 6),
+            "present_0.90_correct_0.90": round(
+                100.0 * 0.90 * 0.10, 6)},
+        "stale_percent": {
+            f"change_rate_{rate:g}": {
+                f"lag_months_{lag:g}": round(
+                    100.0 * (1.0 - _math.exp(
+                        -rate * lag)), 6)
+                for lag in assumed_update_lags_months}
+            for rate in assumed_change_rates_per_month},
+        "retrieval_within_minutes_percent": {
+            f"mean_minutes_{mean:g}": {
+                f"within_{deadline:g}": round(
+                    100.0 * (1.0 - _math.exp(
+                        -deadline / mean)), 6)
+                for deadline in (10.0, 30.0, 60.0)}
+            for mean in assumed_retrieval_means_minutes},
+        "all_copies_lost_percent": {
+            f"loss_probability_{prob:g}": {
+                f"copies_{k}": round(
+                    100.0 * prob ** k, 6)
+                for k in (1, 2, 3)}
+            for prob in assumed_copy_loss_probabilities},
+        "all_copies_lost_common_cause_5_percent": {
+            f"copies_{k}": round(
+                100.0 * (0.05 + 0.95 * 0.10 ** k), 6)
+            for k in (1, 2, 3, 5)},
+        "format_readable_percent": {
+            f"annual_survival_{prob:g}": {
+                f"years_{years}": round(
+                    100.0 * prob ** years, 6)
+                for years in (5, 10, 20)}
+            for prob in assumed_format_survival_annual},
+        "field_check_detection_percent": {
+            f"discrepancy_rate_{rate:g}": {
+                f"checked_{n}": round(
+                    100.0 * (1.0 - (1.0 - rate) ** n), 6)
+                for n in (20, 30, 50)}
+            for rate in (0.02, 0.05, 0.10)},
+        "checked_for_95_percent_detection": {
+            f"discrepancy_rate_{rate:g}": _math.ceil(
+                _math.log(0.05) / _math.log(1.0 - rate))
+            for rate in (0.02, 0.05, 0.10)},
+        "effective_operability_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.90 * 0.90 * 0.80 * 0.85
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -16548,6 +16719,8 @@ def run_all() -> dict[str, object]:
             warranty_defect_period_sensitivity(),
         "acceptance_testing_sensitivity":
             acceptance_testing_sensitivity(),
+        "handover_documentation_sensitivity":
+            handover_documentation_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

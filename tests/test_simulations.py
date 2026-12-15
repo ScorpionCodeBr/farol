@@ -151,6 +151,7 @@ from terrapnt_sim import (
     subcontracting_chain_sensitivity,
     warranty_defect_period_sensitivity,
     acceptance_testing_sensitivity,
+    handover_documentation_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7693,6 +7694,83 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             acceptance_testing_sensitivity(
                 assumed_retest_pass_probabilities=(0.0,))
+    def test_delivered_documents_are_not_operable_knowledge(self):
+        block = handover_documentation_sensitivity()[
+            "handover_documentation"]
+        present = block["all_items_present_percent"]
+        self.assertAlmostEqual(
+            present["present_probability_0.99"]["items_50"],
+            60.501, places=3)
+        self.assertAlmostEqual(
+            present["present_probability_0.99"]["items_100"],
+            36.603, places=3)
+        self.assertAlmostEqual(
+            present["present_probability_0.95"]["items_100"],
+            0.592, places=3)
+        missing = block["expected_missing_items"]
+        self.assertAlmostEqual(
+            missing["present_probability_0.99"]["items_200"],
+            2.0, places=6)
+        usable = block[
+            "usable_present_and_correct_percent"]
+        self.assertAlmostEqual(
+            usable["present_0.95_correct_0.90"], 85.5,
+            places=6)
+        wrong = block["present_but_wrong_percent"]
+        self.assertAlmostEqual(
+            wrong["present_0.95_correct_0.90"], 9.5,
+            places=6)
+        stale = block["stale_percent"]
+        self.assertAlmostEqual(
+            stale["change_rate_0.05"]["lag_months_6"],
+            25.918, places=3)
+        self.assertAlmostEqual(
+            stale["change_rate_0.1"]["lag_months_12"],
+            69.881, places=3)
+        retrieval = block[
+            "retrieval_within_minutes_percent"]
+        self.assertAlmostEqual(
+            retrieval["mean_minutes_15"]["within_10"],
+            48.658, places=3)
+        self.assertAlmostEqual(
+            retrieval["mean_minutes_60"]["within_30"],
+            39.347, places=3)
+        copies = block["all_copies_lost_percent"]
+        self.assertAlmostEqual(
+            copies["loss_probability_0.1"]["copies_3"],
+            0.1, places=6)
+        common = block[
+            "all_copies_lost_common_cause_5_percent"]
+        self.assertAlmostEqual(
+            common["copies_5"], 5.001, places=3)
+        readable = block["format_readable_percent"]
+        self.assertAlmostEqual(
+            readable["annual_survival_0.98"]["years_10"],
+            81.707, places=3)
+        detection = block[
+            "field_check_detection_percent"]
+        self.assertAlmostEqual(
+            detection["discrepancy_rate_0.05"][
+                "checked_30"], 78.536, places=3)
+        needed = block[
+            "checked_for_95_percent_detection"]
+        self.assertEqual(
+            needed["discrepancy_rate_0.05"], 59)
+        self.assertEqual(
+            needed["discrepancy_rate_0.02"], 149)
+        effective = block[
+            "effective_operability_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 55.08, places=6)
+        with self.assertRaises(ValueError):
+            handover_documentation_sensitivity(
+                assumed_item_counts=(0,))
+        with self.assertRaises(ValueError):
+            handover_documentation_sensitivity(
+                assumed_present_probabilities=(0.0,))
+        with self.assertRaises(ValueError):
+            handover_documentation_sensitivity(
+                assumed_retrieval_means_minutes=(0.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
         high = delayed_orders_scenario(productivity_loss_fraction=0.50)

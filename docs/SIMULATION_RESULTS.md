@@ -8680,3 +8680,103 @@ retestes com falhas registradas, dinheiro retido por
 item pendente, incerteza da aceleração, cobertura e
 representatividade e garantia efetiva, tudo
 declarado.
+
+## Handover documentation: delivered documents are not operable knowledge / Documentação de entrega: documento entregue não é conhecimento operável
+
+Exact arithmetic on assumed premises, not a claim
+about any real site or supplier.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre sítio ou fornecedor real.
+
+| Assumed items in the set / Itens assumidos no conjunto | All present at assumed 0.99 each / Todos presentes com 0,99 assumido cada | Expected missing / Faltantes esperados |
+|---:|---:|---:|
+| 20 | 81.791% | 0.2 |
+| 50 | 60.501% | 0.5 |
+| 100 | 36.603% | 1 |
+| 200 | 13.398% | 2 |
+
+At an assumed 0.95 present each, an assumed
+100-item set is complete only about 0.592 percent
+of the time. Assumed 95 percent present times
+assumed 90 percent correct reads 85.5 percent
+usable, with 9.5 percent present-but-wrong. At an
+assumed change rate of 0.05 a month, an assumed
+update lag of 1/3/6/12 months leaves an item stale
+about 4.877/13.929/25.918/45.119 percent of the
+time (about 69.881 percent at an assumed 0.10 a
+month and 12 months). Retrieval with an assumed
+exponential mean of 5/15/60 minutes succeeds
+within an assumed 10 minutes only about
+86.466/48.658/15.352 percent of the time, and
+within an assumed 30 minutes about
+99.752/86.466/39.347 percent. Losing every copy at
+an assumed 0.10 loss each falls from 10 to 1 to
+0.1 percent at an assumed 1/2/3 copies, but an
+assumed 5 percent common cause floors it near 5
+percent. Assumed annual readable probability of
+0.95/0.98/0.99 leaves a document readable after an
+assumed 10 years only about 59.874/81.707/90.438
+percent of the time, and after an assumed 20 years
+about 35.849/66.761/81.791 percent. Checking an
+assumed 20/30/50 items detects an assumed 5
+percent discrepancy rate only about
+64.151/78.536/92.306 percent of the time, and
+assumed 95 percent detection needs 59 checked
+items (149 at an assumed 2 percent). Nominal 100
+percent times assumed completeness of 90 percent
+times assumed correctness of 90 percent times
+assumed currency of 80 percent times assumed
+findability of 85 percent reads 55.08 percent
+effective operability.
+
+Com 0,95 assumido presente cada, conjunto assumido
+de 100 itens só está completo cerca de 0,592% das
+vezes. Noventa e cinco por cento assumidos
+presentes vezes 90% assumidos corretos lê 85,5%
+utilizável, com 9,5% presente-mas-errado. Com taxa
+assumida de mudança de 0,05 por mês, defasagem
+assumida de atualização de 1/3/6/12 meses deixa o
+item desatualizado cerca de
+4,877/13,929/25,918/45,119% das vezes (cerca de
+69,881% com 0,10 assumido por mês e 12 meses).
+Recuperação com média exponencial assumida de
+5/15/60 minutos sucede dentro de 10 minutos
+assumidos só cerca de 86,466/48,658/15,352% das
+vezes, e dentro de 30 minutos assumidos cerca de
+99,752/86,466/39,347%. Perder todas as cópias com
+perda assumida de 0,10 cada cai de 10 para 1 para
+0,1% com 1/2/3 cópias assumidas, mas causa comum
+assumida de 5% impõe piso perto de 5%.
+Probabilidade anual assumida de legibilidade de
+0,95/0,98/0,99 deixa o documento legível após 10
+anos assumidos só cerca de 59,874/81,707/90,438%
+das vezes, e após 20 anos assumidos cerca de
+35,849/66,761/81,791%. Conferir 20/30/50 itens
+assumidos detecta taxa assumida de discrepância
+de 5% só cerca de 64,151/78,536/92,306% das vezes,
+e detecção assumida de 95% pede 59 itens
+conferidos (149 com 2% assumidos). Cem por cento
+nominais vezes completude assumida de 90% vezes
+correção assumida de 90% vezes atualidade assumida
+de 80% vezes localizabilidade assumida de 85% lê
+55,08% de operabilidade efetiva.
+
+Reading: a delivered set can be incomplete, wrong,
+stale, unfindable, jointly lost or unreadable, and
+each factor multiplies the rest down. Consequences
+for the plan: missing items named, field-checked
+correctness, maximum update lag with a stale mark,
+timed retrieval, copies in independent fates, open
+formats with scheduled migration, and effective
+operability, all declared.
+
+Leitura: conjunto entregue pode estar incompleto,
+errado, desatualizado, não localizável, perdido em
+conjunto ou ilegível, e cada fator multiplica os
+demais para baixo. Consequências para o plano:
+faltantes nomeados, correção conferida em campo,
+defasagem máxima com marca de desatualizado,
+recuperação cronometrada, cópias em destinos
+independentes, formatos abertos com migração
+programada e operabilidade efetiva, tudo declarado.
