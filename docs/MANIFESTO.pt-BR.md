@@ -1,4 +1,4 @@
-# Manifesto TerraPNT Brasil
+# Manifesto Farol
 
 ## O Brasil não pode ficar sem saber onde está
 
@@ -20,7 +20,7 @@ A resposta brasileira não precisa começar do zero. O Brasil já possui uma mal
 
 O que falta é transformar esses ativos dispersos em um sistema público de resiliência.
 
-Propomos o **TerraPNT Brasil**: uma arquitetura nacional, em camadas, para que o cidadão continue sabendo onde está e que horas são mesmo quando os sistemas de satélite estiverem degradados, bloqueados, falsificados ou indisponíveis.
+Propomos o **Farol**: uma arquitetura nacional, em camadas, para que o cidadão continue sabendo onde está e que horas são mesmo quando os sistemas de satélite estiverem degradados, bloqueados, falsificados ou indisponíveis.
 
 Nas cidades, as antenas de celular devem fornecer posicionamento terrestre padronizado, calculado preferencialmente no próprio aparelho, com mapas previamente baixados e fusão com Wi-Fi e sensores. No território amplo, no litoral e nas áreas rurais, uma rede eLoran brasileira deve fornecer posição e tempo de longo alcance. Para aeronaves, a rede terrestre de navegação aérea deve ser completada e integrada. Para infraestrutura crítica, o tempo nacional deve ser distribuído por fibra, rádio de baixa frequência e relógios locais de alta estabilidade. Em emergências, rádio civil, redes mesh e sinais de oportunidade devem funcionar como camadas adicionais, nunca como desculpa para não construir a base.
 

@@ -1,12 +1,14 @@
-# TerraPNT Brazil
+# Farol
 
 **Knowing where we are, even when the sky fails.**
+
+*Farol — resilient terrestrial positioning for Brazil (formerly TerraPNT Brazil).*
 
 [Português brasileiro](README.pt-BR.md) · [Manifesto](docs/MANIFESTO.en.md) · [Full plan](docs/PLAN.en.md) · [Sources](docs/SOURCES.md) · [Simulation results](docs/SIMULATION_RESULTS.md)
 
 Brazil depends on foreign satellite navigation for deliveries, road freight, ambulances, aviation, ports, agriculture, telecommunications, energy, finance, and public safety. A severe solar storm, electronic warfare, spoofing, or an extreme electromagnetic event could degrade that reference precisely when the country most needs coordination.
 
-TerraPNT Brazil is an open proposal for a layered civil terrestrial backup:
+Farol is an open proposal for a layered civil terrestrial backup:
 
 - **Cities:** positioning from mobile-network antennas, calculated preferably on the phone, with pre-downloaded offline maps, Wi-Fi, Bluetooth, and onboard sensors.
 - **Wide territory and coast:** a Brazilian eLoran network for long-range position and time, using dedicated receivers and phone accessories first, with future device integration assessed honestly.
@@ -33,7 +35,7 @@ What it does not yet have publicly is a civil terrestrial layer that lets an ord
 The repository includes reproducible simulations and unit tests:
 
 ```bash
-python3 simulations/terrapnt_sim.py
+python3 simulations/farol_sim.py
 python3 -m unittest discover -s tests -v
 ```
 

@@ -6,7 +6,7 @@ Versão 0.1 — modelos reproduzíveis de planejamento, não medições de campo
 Run / Execute:
 
 ```bash
-python3 simulations/terrapnt_sim.py
+python3 simulations/farol_sim.py
 python3 -m unittest discover -s tests -v
 ```
 

@@ -1,4 +1,4 @@
-# TerraPNT Brazil Manifesto
+# Farol Manifesto
 
 ## Brazil must never lose track of where it is
 
@@ -20,7 +20,7 @@ Brazil does not need to start from zero. It already has a dense mobile-network f
 
 What is missing is turning these scattered assets into a public resilience system.
 
-We propose **TerraPNT Brazil**: a layered national architecture that lets citizens keep knowing where they are and what time it is even when satellite systems are degraded, jammed, spoofed, or unavailable.
+We propose **Farol**: a layered national architecture that lets citizens keep knowing where they are and what time it is even when satellite systems are degraded, jammed, spoofed, or unavailable.
 
 In cities, mobile-network antennas should provide standardized terrestrial positioning, preferably calculated on the device itself, combined with pre-downloaded maps and fusion with Wi-Fi and onboard sensors. Across the wider territory, along the coast, and in rural areas, a Brazilian eLoran network should provide long-range position and time. For aircraft, the terrestrial air-navigation network should be completed and integrated. For critical infrastructure, national time should be distributed by fiber, low-frequency radio, and highly stable local clocks. In emergencies, civil radio, mesh networks, and signals of opportunity should act as additional layers — never as an excuse not to build the foundation.
 

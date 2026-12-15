@@ -1,4 +1,4 @@
-"""Reproducible feasibility simulations for the TerraPNT Brazil proposal.
+"""Reproducible feasibility simulations for the Farol proposal.
 
 These are deliberately transparent order-of-magnitude models, not field
 measurements. They test three claims used in the plan:

@@ -1,12 +1,14 @@
-# TerraPNT Brasil
+# Farol
 
 **Saber onde estamos, mesmo quando o céu falha.**
+
+*Farol — posicionamento terrestre resiliente para o Brasil (antes TerraPNT Brasil).*
 
 [English](README.md) · [Manifesto](docs/MANIFESTO.pt-BR.md) · [Plano completo](docs/PLAN.pt-BR.md) · [Fontes](docs/SOURCES.md) · [Resultados das simulações](docs/SIMULATION_RESULTS.md)
 
 O Brasil depende de navegação estrangeira por satélite para entregas, cargas rodoviárias, ambulâncias, aviação, portos, agricultura, telecomunicações, energia, finanças e segurança pública. Uma tempestade solar severa, guerra eletrônica, falsificação de sinal ou evento eletromagnético extremo pode degradar essa referência justamente quando o país mais precisa de coordenação.
 
-O TerraPNT Brasil é uma proposta aberta de reserva terrestre civil em camadas:
+O Farol é uma proposta aberta de reserva terrestre civil em camadas:
 
 - **Cidades:** posicionamento pelas antenas de telefonia móvel, calculado preferencialmente no celular, com mapas offline previamente baixados, Wi-Fi, Bluetooth e sensores do aparelho.
 - **Território amplo e litoral:** rede brasileira eLoran para posição e tempo de longo alcance, primeiro com receptores dedicados e acessórios para celular, avaliando com honestidade a integração futura em aparelhos novos.
@@ -33,7 +35,7 @@ O que ainda não possui publicamente é uma camada terrestre civil que permita a
 O repositório inclui simulações reproduzíveis e testes automatizados:
 
 ```bash
-python3 simulations/terrapnt_sim.py
+python3 simulations/farol_sim.py
 python3 -m unittest discover -s tests -v
 ```
 
