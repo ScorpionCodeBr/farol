@@ -7876,6 +7876,106 @@ def eloran_pulse_spectrum_sensitivity(
         })
     return {"rows": rows, "budget_rows": budget_rows}
 
+def eloran_threshold_time_walk_sensitivity(
+    assumed_envelope_sigma_us: float = 30.0,
+    assumed_reference_peak_to_threshold_ratio: float = 10.0,
+    assumed_amplitude_ratios: tuple[float, ...] = (0.5, 2.0, 10.0, 100.0),
+    assumed_walk_budgets_ns: tuple[float, ...] = (100.0, 1_000.0, 5_000.0),
+    assumed_cfd_fraction: float = 0.1,
+    assumed_peak_estimate_errors: tuple[float, ...] = (0.01, 0.10),
+    assumed_noise_to_threshold_ratio: float = 0.01,
+) -> dict[str, object]:
+    """eLoran threshold time walk: amplitude moves a fixed threshold.
+
+    Exact Gaussian-envelope arithmetic under assumed premises, an
+    emulation of the receiver-design space, not a claim about any
+    real pulse, receiver or station: the envelope is Gaussian with
+    an assumed rms width sigma_t and a fixed threshold sits at an
+    assumed fraction of the reference peak, so the leading-edge
+    crossing time is -sigma_t * sqrt(2 * ln(A / threshold)) and
+    moves earlier as the received amplitude A grows -- time walk.
+    A constant-fraction discriminator, which triggers at an assumed
+    fraction of the measured peak, has zero walk by construction
+    and pays instead for peak-estimate error. The walk matters
+    because the envelope estimate is what identifies which carrier
+    cycle to track: a walk past half a cycle can hand the tracker
+    the neighbouring cycle, a discrete error no averaging removes.
+    Noise jitter at the crossing is the noise sigma divided by the
+    envelope slope there. No value states any real envelope,
+    threshold, amplitude range or receiver.
+    """
+    if assumed_envelope_sigma_us <= 0:
+        raise ValueError("envelope sigma must be positive")
+    if assumed_reference_peak_to_threshold_ratio <= 1:
+        raise ValueError("reference peak must exceed the threshold")
+    if any(r * assumed_reference_peak_to_threshold_ratio <= 1
+           for r in assumed_amplitude_ratios):
+        raise ValueError("every amplitude must exceed the threshold")
+    if any(b <= 0 for b in assumed_walk_budgets_ns):
+        raise ValueError("walk budgets must be positive")
+    if not 0 < assumed_cfd_fraction < 1:
+        raise ValueError("constant fraction must be between 0 and 1")
+    if any(not 0 < e < 1 for e in assumed_peak_estimate_errors):
+        raise ValueError("peak-estimate errors must be between 0 and 1")
+    if assumed_noise_to_threshold_ratio <= 0:
+        raise ValueError("noise ratio must be positive")
+
+    sigma = assumed_envelope_sigma_us
+    ratio = assumed_reference_peak_to_threshold_ratio
+    speed_of_light = 299_792_458.0
+    reference_crossing_us = -sigma * math.sqrt(2.0 * math.log(ratio))
+    rows = []
+    for amplitude in assumed_amplitude_ratios:
+        crossing_us = -sigma * math.sqrt(
+            2.0 * math.log(amplitude * ratio))
+        walk_us = crossing_us - reference_crossing_us
+        rows.append({
+            "assumed_amplitude_ratio": amplitude,
+            "fixed_threshold_crossing_us": round(crossing_us, 4),
+            "fixed_threshold_walk_us": round(walk_us, 4),
+            "fixed_threshold_walk_m": round(
+                walk_us * 1e-6 * speed_of_light, 2),
+            "constant_fraction_walk_us": 0.0,
+        })
+    budget_rows = []
+    root = math.sqrt(2.0 * math.log(ratio))
+    for budget_ns in assumed_walk_budgets_ns:
+        delta = budget_ns / 1_000.0 / sigma
+        budget_rows.append({
+            "assumed_walk_budget_ns": budget_ns,
+            "max_amplitude_ratio": round(
+                math.exp((root + delta) ** 2 / 2.0) / ratio, 4),
+            "min_amplitude_ratio": round(
+                math.exp((root - delta) ** 2 / 2.0) / ratio, 4),
+        })
+    cfd_crossing_us = -sigma * math.sqrt(
+        2.0 * math.log(1.0 / assumed_cfd_fraction))
+    peak_error_rows = []
+    for error in assumed_peak_estimate_errors:
+        effective = assumed_cfd_fraction * (1.0 + error)
+        crossing_us = -sigma * math.sqrt(
+            2.0 * math.log(1.0 / effective))
+        peak_error_rows.append({
+            "assumed_peak_estimate_error": error,
+            "constant_fraction_walk_ns": round(
+                (crossing_us - cfd_crossing_us) * 1_000.0, 1),
+        })
+    # Slope at the fixed-threshold crossing is threshold *
+    # |crossing| / sigma^2, so jitter is noise/threshold *
+    # sigma^2 / |crossing|; at the constant-fraction point the
+    # slope scales with amplitude, so jitter falls as 1/amplitude.
+    jitter_ns = round(
+        assumed_noise_to_threshold_ratio * sigma ** 2
+        / abs(reference_crossing_us) * 1_000.0, 2)
+    return {
+        "reference_crossing_us": round(reference_crossing_us, 4),
+        "rows": rows,
+        "budget_rows": budget_rows,
+        "peak_error_rows": peak_error_rows,
+        "fixed_threshold_noise_jitter_ns": jitter_ns,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -27377,6 +27477,8 @@ def run_all() -> dict[str, object]:
             eloran_sferic_impulse_sensitivity(),
         "eloran_pulse_spectrum_sensitivity":
             eloran_pulse_spectrum_sensitivity(),
+        "eloran_threshold_time_walk_sensitivity":
+            eloran_threshold_time_walk_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

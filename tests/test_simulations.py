@@ -72,6 +72,7 @@ from farol_sim import (
     eloran_antenna_q_sensitivity,
     eloran_sferic_impulse_sensitivity,
     eloran_pulse_spectrum_sensitivity,
+    eloran_threshold_time_walk_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3925,6 +3926,58 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_pulse_spectrum_sensitivity(
                 assumed_rms_durations_us=(0.0,))
+
+    def test_eloran_fixed_threshold_walks_with_amplitude(self):
+        result = eloran_threshold_time_walk_sensitivity()
+        rows = {r["assumed_amplitude_ratio"]: r
+                for r in result["rows"]}
+        # Assumed Gaussian envelope sigma 30 us, threshold at an
+        # assumed tenth of the reference peak: doubling the
+        # amplitude moves the fixed-threshold crossing about
+        # 9.0534 us earlier (about 2714.15 m), past an assumed
+        # half cycle of 5 us; halving it moves about 10.5553 us
+        # later. A constant-fraction discriminator walks zero by
+        # construction.
+        self.assertAlmostEqual(
+            rows[2.0]["fixed_threshold_walk_us"], -9.0534, places=4)
+        self.assertAlmostEqual(
+            rows[2.0]["fixed_threshold_walk_m"], -2714.15, places=2)
+        self.assertAlmostEqual(
+            rows[0.5]["fixed_threshold_walk_us"], 10.5553, places=4)
+        self.assertAlmostEqual(
+            rows[10.0]["fixed_threshold_walk_us"], -26.6666,
+            places=4)
+        self.assertEqual(rows[100.0]["constant_fraction_walk_us"], 0.0)
+        # Inverted: an assumed 100 ns walk budget confines the
+        # amplitude to about 0.9929--1.0072 of reference, and an
+        # assumed 5000 ns (half-cycle) budget is spent by an
+        # amplitude ratio of about 1.45.
+        budgets = {r["assumed_walk_budget_ns"]: r
+                   for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budgets[100.0]["max_amplitude_ratio"], 1.0072, places=4)
+        self.assertAlmostEqual(
+            budgets[100.0]["min_amplitude_ratio"], 0.9929, places=4)
+        self.assertAlmostEqual(
+            budgets[5000.0]["max_amplitude_ratio"], 1.45, places=4)
+        # The constant-fraction price is peak-estimate error: an
+        # assumed 1% error walks about 139.3 ns, an assumed 10%
+        # error about 1346.5 ns; noise jitter at the fixed
+        # threshold is about 139.8 ns at the assumed noise ratio.
+        errors = {r["assumed_peak_estimate_error"]: r
+                  for r in result["peak_error_rows"]}
+        self.assertAlmostEqual(
+            errors[0.01]["constant_fraction_walk_ns"], 139.3,
+            places=1)
+        self.assertAlmostEqual(
+            errors[0.10]["constant_fraction_walk_ns"], 1346.5,
+            places=1)
+        self.assertAlmostEqual(
+            result["fixed_threshold_noise_jitter_ns"], 139.8,
+            places=2)
+        with self.assertRaises(ValueError):
+            eloran_threshold_time_walk_sensitivity(
+                assumed_amplitude_ratios=(0.05,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

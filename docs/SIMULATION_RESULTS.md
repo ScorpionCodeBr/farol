@@ -2132,6 +2132,27 @@ Reading: at the assumed 30 µs rms the rectangular edge density (about -28.4838 
 
 Leitura: aos 30 µs rms assumidos a densidade retangular na borda (cerca de -28,4838 dB) parece melhor que a borda gaussiana (cerca de -15,4307 dB) enquanto seu vazamento integrado (cerca de 9,7139%) é mais de dez vezes o vazamento gaussiano (cerca de 0,768214%) -- densidade pontual na borda mente quando os lóbulos laterais carregam a potência. Consequências para o plano: forma de envoltória, energia integrada fora de faixa em percentagem com método de integração, duração rms e o sigma de envoltória que ela compra declarados por transmissor; nenhum valor afirma forma de pulso, máscara, estação ou resultado de destinação reais.
 
+## eLoran threshold time walk / Time walk do limiar eLoran
+
+Exact Gaussian-envelope arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real pulse, receiver or station: the envelope is Gaussian with assumed rms sigma 30 µs and a fixed threshold sits at an assumed tenth of the reference peak, so the leading-edge crossing is -sigma x sqrt(2 ln(A/threshold)) and moves with received amplitude A; a constant-fraction discriminator triggering at an assumed fraction 0.1 of the measured peak walks zero by construction.
+
+Aritmética exata de envoltória gaussiana sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre pulso, receptor ou estação reais: a envoltória é gaussiana com sigma rms assumido de 30 µs e um limiar fixo fica a um décimo assumido do pico de referência, logo o cruzamento da borda de subida é -sigma x raiz de 2 ln(A/limiar) e anda com a amplitude recebida A; discriminador de fração constante disparando a fração assumida de 0,1 do pico medido anda zero por construção.
+
+| Assumed amplitude ratio / Razão de amplitude assumida | Fixed-threshold walk / Walk do limiar fixo | Walk in pseudorange / Walk em pseudodistância | Constant-fraction walk / Walk da fração constante |
+|---:|---:|---:|---:|
+| 0.5 / 0,5 | about +10.5553 µs / cerca de +10,5553 µs | about +3,164.4 m / cerca de +3.164,4 m | 0 |
+| 2 / 2 | about -9.0534 µs / cerca de -9,0534 µs | about -2,714.15 m / cerca de -2.714,15 m | 0 |
+| 10 / 10 | about -26.6666 µs / cerca de -26,6666 µs | about -7,994.46 m / cerca de -7.994,46 m | 0 |
+| 100 / 100 | about -47.1287 µs / cerca de -47,1287 µs | about -14,128.82 m / cerca de -14.128,82 m | 0 |
+
+Inverted, an assumed walk budget of 100 ns confines the amplitude between about 0.9929 and 1.0072 of the reference, an assumed 1,000 ns budget between about 0.9315 and 1.0747, and an assumed 5,000 ns budget -- an assumed half cycle -- is spent by an amplitude ratio of about 1.45 upward or about 0.7091 downward. The constant-fraction price is peak-estimate error: an assumed 1% error walks about 139.3 ns and an assumed 10% error about 1,346.5 ns; noise jitter at the fixed threshold is about 139.8 ns at the assumed noise-to-threshold ratio 0.01.
+
+Invertendo, orçamento assumido de walk de 100 ns confina a amplitude entre cerca de 0,9929 e 1,0072 da referência, orçamento assumido de 1.000 ns entre cerca de 0,9315 e 1,0747, e orçamento assumido de 5.000 ns — meio ciclo assumido — é gasto por razão de amplitude de cerca de 1,45 para cima ou cerca de 0,7091 para baixo. O preço da fração constante é o erro de estimativa do pico: erro assumido de 1% anda cerca de 139,3 ns e erro assumido de 10% cerca de 1.346,5 ns; o jitter de ruído no limiar fixo é cerca de 139,8 ns à razão ruído-limiar assumida de 0,01.
+
+Reading: doubling the received amplitude walks a fixed threshold about 9.0534 µs, past an assumed half cycle of 5 µs, so the envelope estimate that identifies which carrier cycle to track can hand the tracker the neighbouring cycle under ordinary fading -- a discrete error averaging cannot remove. Consequences for the plan: discriminator type, fraction or threshold, amplitude range over which walk stays inside the cycle budget and peak-estimate error declared per receiver; no value states any real envelope, threshold, amplitude range or receiver.
+
+Leitura: dobrar a amplitude recebida anda um limiar fixo cerca de 9,0534 µs, além de meio ciclo assumido de 5 µs, logo a estimativa de envoltória que identifica qual ciclo da portadora rastrear pode entregar ao rastreador o ciclo vizinho sob desvanecimento comum — erro discreto que a média não remove. Consequências para o plano: tipo de discriminador, fração ou limiar, faixa de amplitude em que o walk fica dentro do orçamento de ciclo e erro de estimativa de pico declarados por receptor; nenhum valor afirma envoltória, limiar, faixa de amplitude ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.
