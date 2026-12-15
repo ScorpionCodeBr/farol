@@ -18703,6 +18703,280 @@ def chain_sampling_sensitivity(
             for scope in assumed_scope_shares_percent},
     }}
 
+def switching_rules_sensitivity(
+    assumed_defect_percents: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Switching rules: the inspection severity
+    a supplier has earned is not the severity
+    the next lot needs.
+
+    Exact binomial acceptance per mode plus a
+    finite Markov chain over modes, on assumed
+    premises, not a claim about any real lot,
+    supplier or delivery. Assumed simplified
+    switching scheme: normal plan n=50, c=2;
+    tightened plan n=50, c=1; reduced plan
+    n=20, c=1. Normal switches to tightened
+    when 2 of the last 5 lots are rejected, to
+    reduced after 10 consecutive accepted lots;
+    tightened returns to normal after 5
+    consecutive accepted lots, and 10 lots in
+    tightened without returning count as
+    discontinuation, modelled as a restart to
+    normal after corrective action; reduced
+    returns to normal on any rejection. Mode
+    shares are the long-run (Cesaro-averaged)
+    Markov distribution. At assumed 0.1/0.5/1/
+    2/5/10/20 percent defective, acceptance by
+    mode reads normal about 99.998/99.794/
+    98.618/92.157/54.053/11.173/0.129 percent,
+    tightened about 99.881/97.387/91.056/
+    73.577/27.943/3.379/0.019 and reduced about
+    99.981/99.553/98.314/94.010/73.584/39.175/
+    6.918, so reduced is more lenient than
+    normal at every quality, not only in
+    sample size. Long-run overall acceptance
+    reads about 99.981/99.563/98.356/91.821/
+    36.171/4.811/0.037 percent with average
+    sample size about 20.056/21.299/24.640/
+    35.731/49.965/50/50 units: good quality
+    earns reduced inspection and roughly halves
+    the sample, bad quality is pushed into
+    tightened and acceptance falls well below
+    the normal plan alone. The middle is the
+    exposure: at an assumed 2 percent
+    defective the long-run shares read about
+    45.885 percent normal, 6.551 tightened and
+    47.564 reduced, because 10 consecutive
+    normal acceptances still occur about
+    44.187 percent of the time from a given
+    start (87.011 at an assumed 1 percent,
+    0.213 at 5), so reduced status is weak
+    evidence of good quality. Triggers lag: a
+    specific 5-lot normal window contains 2 or
+    more rejections about 0.186/5.242/75.774
+    percent of the time at assumed 1/2/5
+    percent defective, and a supplier already
+    in reduced inspection whose quality shifts
+    to an assumed 5 percent still has lots
+    accepted about 73.584 percent of the time
+    and remains in reduced after 5 such lots
+    about 21.573 percent of the time (4.654
+    after 10); shifted to an assumed 10
+    percent the first lot is accepted about
+    39.175 percent of the time. Return from
+    tightened is also slow: 5 consecutive
+    tightened acceptances occur about 62.597/
+    21.563/0.170 percent of the time from a
+    given start at assumed 1/2/5 percent, and
+    failing to return within 10 tightened lots
+    (discontinuation) reads about 9.411/
+    49.949/99.216 percent, so at an assumed
+    2 percent about half of tightened episodes
+    end in discontinuation rather than return.
+    Clustered defects break the binomial
+    premise inside every mode: a mixture half
+    clean and half assumed 10-percent
+    defective, same assumed 5 percent mean, is
+    accepted about 55.586 percent of the time
+    under normal against 54.053 homogeneous
+    and about 51.689 under tightened against
+    27.943, and an assumed 90/10 mixture of
+    1/41 percent defective about 88.756 under
+    normal. Imperfect detection flatters the
+    scheme: at an assumed 1 percent defective,
+    inspector sensitivity of an assumed 90/50
+    percent raises long-run acceptance to
+    about 98.659/99.563 percent and lowers the
+    average sample to about 23.84/21.299 units,
+    because missed defects earn reduced
+    status. Effective switching control
+    multiplies down: nominal 100 percent times
+    assumed recorded-history share of 80
+    percent times assumed same-process share
+    of 70 percent times assumed acted-on share
+    of 75 percent reads 42 percent effective.
+    No value states any real lot or supplier.
+    """
+    for pct in assumed_defect_percents:
+        if not 0.0 < pct < 100.0:
+            raise ValueError("defect percent in (0, 100)")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    plans = {"normal": (50, 2), "tightened": (50, 1),
+             "reduced": (20, 1)}
+
+    def _pa(p: float, mode: str,
+            sensitivity: float = 1.0) -> float:
+        n, c = plans[mode]
+        q = p * sensitivity
+        return sum(
+            math.comb(n, k) * q ** k * (1.0 - q) ** (n - k)
+            for k in range(c + 1))
+
+    def _steady(p: float,
+                sensitivity: float = 1.0) -> dict:
+        pas = {m: _pa(p, m, sensitivity) for m in plans}
+        dist = {("normal", 0, ()): 1.0}
+        totals = {m: 0.0 for m in plans}
+        counted = 0
+        for step in range(6000):
+            if step >= 2000:
+                for state, weight in dist.items():
+                    totals[state[0]] += weight
+                counted += 1
+            nxt: dict = {}
+
+            def _add(state, weight):
+                if weight > 0.0:
+                    nxt[state] = nxt.get(state, 0.0) + weight
+
+            for state, weight in dist.items():
+                mode = state[0]
+                accept = pas[mode]
+                for accepted, prob in (
+                        (True, accept), (False, 1.0 - accept)):
+                    w = weight * prob
+                    if mode == "normal":
+                        _, consec, window = state
+                        window2 = (
+                            window + (not accepted,))[-4:]
+                        if accepted:
+                            _add(("reduced", 0, ())
+                                 if consec + 1 >= 10 else
+                                 ("normal", consec + 1,
+                                  window2), w)
+                        elif sum(window + (True,)) >= 2:
+                            _add(("tightened", 0, 0), w)
+                        else:
+                            _add(("normal", 0, window2), w)
+                    elif mode == "tightened":
+                        _, consec, lots = state
+                        if accepted and consec + 1 >= 5:
+                            _add(("normal", 0, ()), w)
+                        elif lots + 1 >= 10:
+                            _add(("normal", 0, ()), w)
+                        else:
+                            _add(("tightened",
+                                  consec + 1 if accepted
+                                  else 0, lots + 1), w)
+                    elif accepted:
+                        _add(("reduced", 0, ()), w)
+                    else:
+                        _add(("normal", 0, ()), w)
+            dist = nxt
+        shares = {m: totals[m] / counted for m in plans}
+        return {
+            "acceptance_percent_by_mode": {
+                m: round(100.0 * pas[m], 6) for m in plans},
+            "long_run_share_percent_by_mode": {
+                m: round(100.0 * shares[m], 6)
+                for m in plans},
+            "overall_acceptance_percent": round(
+                100.0 * sum(shares[m] * pas[m]
+                            for m in plans), 6),
+            "average_sample_size": round(
+                sum(shares[m] * plans[m][0]
+                    for m in plans), 6)}
+
+    def _discontinuation(p: float) -> float:
+        accept = _pa(p, "tightened")
+        dist = {0: 1.0}
+        returned = 0.0
+        for _lot in range(10):
+            nxt: dict = {}
+            for consec, weight in dist.items():
+                if consec + 1 >= 5:
+                    returned += weight * accept
+                else:
+                    nxt[consec + 1] = nxt.get(
+                        consec + 1, 0.0) + weight * accept
+                nxt[0] = nxt.get(0, 0.0) + weight * (
+                    1.0 - accept)
+            dist = nxt
+        return 100.0 * (1.0 - returned)
+
+    def _triggers(p: float) -> dict:
+        accept_n = _pa(p, "normal")
+        reject_n = 1.0 - accept_n
+        accept_t = _pa(p, "tightened")
+        accept_r = _pa(p, "reduced")
+        return {
+            "two_rejections_in_5_normal_lots_percent":
+                round(100.0 * sum(
+                    math.comb(5, k) * reject_n ** k
+                    * accept_n ** (5 - k)
+                    for k in range(2, 6)), 6),
+            "earn_reduced_10_consecutive_percent": round(
+                100.0 * accept_n ** 10, 6),
+            "expected_lots_to_earn_reduced": round(
+                (1.0 - accept_n ** 10)
+                / (reject_n * accept_n ** 10), 6),
+            "return_from_tightened_5_consecutive_percent":
+                round(100.0 * accept_t ** 5, 6),
+            "discontinuation_within_10_tightened_percent":
+                round(_discontinuation(p), 6),
+            "still_reduced_after_5_lots_percent": round(
+                100.0 * accept_r ** 5, 6),
+            "still_reduced_after_10_lots_percent": round(
+                100.0 * accept_r ** 10, 6)}
+
+    return {"switching_rules": {
+        "assumed_scheme": {
+            "normal": {"sample_size": 50,
+                       "acceptance_number": 2},
+            "tightened": {"sample_size": 50,
+                          "acceptance_number": 1},
+            "reduced": {"sample_size": 20,
+                        "acceptance_number": 1},
+            "normal_to_tightened":
+                "2 of last 5 lots rejected",
+            "normal_to_reduced":
+                "10 consecutive lots accepted",
+            "tightened_to_normal":
+                "5 consecutive lots accepted",
+            "discontinuation":
+                "10 tightened lots without return, "
+                "modelled as restart to normal",
+            "reduced_to_normal": "any rejection"},
+        "by_defect": {
+            f"defect_percent_{pct:g}": _steady(pct / 100.0)
+            for pct in assumed_defect_percents},
+        "triggers": {
+            f"defect_percent_{pct:g}": _triggers(
+                pct / 100.0)
+            for pct in (1.0, 2.0, 5.0, 10.0)},
+        "clustered_at_mean_5_percent": {
+            "normal_homogeneous_percent": round(
+                100.0 * _pa(0.05, "normal"), 6),
+            "normal_half_clean_half_10_percent": round(
+                100.0 * (0.5 + 0.5 * _pa(0.10, "normal")),
+                6),
+            "normal_90_10_mixture_1_41_percent": round(
+                100.0 * (0.9 * _pa(0.01, "normal")
+                         + 0.1 * _pa(0.41, "normal")), 6),
+            "tightened_homogeneous_percent": round(
+                100.0 * _pa(0.05, "tightened"), 6),
+            "tightened_half_clean_half_10_percent": round(
+                100.0 * (0.5
+                         + 0.5 * _pa(0.10, "tightened")),
+                6)},
+        "sensitivity_variants_at_1_percent": {
+            f"sensitivity_{sens:g}": _steady(
+                0.01, sensitivity=sens)
+            for sens in (0.9, 0.5)},
+        "effective_switching_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -19002,6 +19276,8 @@ def run_all() -> dict[str, object]:
             continuous_sampling_sensitivity(),
         "chain_sampling_sensitivity":
             chain_sampling_sensitivity(),
+        "switching_rules_sensitivity":
+            switching_rules_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

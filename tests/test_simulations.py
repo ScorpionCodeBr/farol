@@ -164,6 +164,7 @@ from terrapnt_sim import (
     skip_lot_inspection_sensitivity,
     continuous_sampling_sensitivity,
     chain_sampling_sensitivity,
+    switching_rules_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8546,6 +8547,49 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             chain_sampling_sensitivity(
                 assumed_defect_percents=(101.0,))
+    def test_switching_rules_earned_severity_lags_quality(self):
+        block = switching_rules_sensitivity()[
+            "switching_rules"]
+        by = block["by_defect"]
+        self.assertAlmostEqual(
+            by["defect_percent_1"][
+                "overall_acceptance_percent"],
+            98.356, places=3)
+        self.assertAlmostEqual(
+            by["defect_percent_1"]["average_sample_size"],
+            24.640, places=3)
+        self.assertAlmostEqual(
+            by["defect_percent_2"][
+                "long_run_share_percent_by_mode"]["reduced"],
+            47.564, places=3)
+        self.assertAlmostEqual(
+            by["defect_percent_5"][
+                "overall_acceptance_percent"],
+            36.171, places=3)
+        self.assertAlmostEqual(
+            by["defect_percent_5"][
+                "acceptance_percent_by_mode"]["reduced"],
+            73.584, places=3)
+        self.assertAlmostEqual(
+            block["triggers"]["defect_percent_5"][
+                "still_reduced_after_5_lots_percent"],
+            21.573, places=3)
+        self.assertAlmostEqual(
+            block["triggers"]["defect_percent_2"][
+                "discontinuation_within_10_tightened_percent"],
+            49.949, places=3)
+        self.assertAlmostEqual(
+            block["clustered_at_mean_5_percent"][
+                "tightened_half_clean_half_10_percent"],
+            51.689, places=3)
+        effective = block[
+            "effective_switching_control_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            switching_rules_sensitivity(
+                assumed_defect_percents=(101.0,))
+
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
         high = delayed_orders_scenario(productivity_loss_fraction=0.50)

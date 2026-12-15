@@ -10258,3 +10258,186 @@ AOQL, exposição a mudança e agrupamento com histórico
 limpo, tratamento de histórico faltante, sensibilidade
 do inspetor e controle efetivo de amostragem em cadeia,
 tudo declarado.
+
+## Switching rules: earned severity is not needed severity / Regras de comutação: severidade conquistada não é severidade necessária
+
+Exact binomial acceptance per mode plus a finite
+Markov chain over modes, on assumed premises, not a
+claim about any real lot, supplier or delivery.
+
+Aceitação binomial exata por modo mais cadeia de
+Markov finita sobre os modos, sobre premissas
+assumidas, sem afirmar nada sobre lote, fornecedor
+ou entrega real.
+
+| Assumed defective / Defeitos assumidos | Overall acceptance / Aceitação geral | Average sample / Amostra média |
+|---:|---:|---:|
+| 0.1% | 99.981% | 20.056 |
+| 0.5% | 99.563% | 21.299 |
+| 1% | 98.356% | 24.640 |
+| 2% | 91.821% | 35.731 |
+| 5% | 36.171% | 49.965 |
+| 10% | 4.811% | 50 |
+| 20% | 0.037% | 50 |
+
+Assumed simplified scheme: normal n=50, c=2;
+tightened n=50, c=1; reduced n=20, c=1; normal to
+tightened on 2 rejections in the last 5 lots, normal
+to reduced after 10 consecutive accepted lots,
+tightened back to normal after 5 consecutive
+accepted lots, 10 tightened lots without return
+count as discontinuation modelled as restart to
+normal, reduced back to normal on any rejection. At
+assumed 0.1/0.5/1/2/5/10/20 percent defective,
+acceptance reads normal about 99.998/99.794/98.618/
+92.157/54.053/11.173/0.129 percent, tightened about
+99.881/97.387/91.056/73.577/27.943/3.379/0.019 and
+reduced about 99.981/99.553/98.314/94.010/73.584/
+39.175/6.918, so reduced is more lenient than normal
+at every quality, not only in sample size. Long-run
+overall acceptance reads about 99.981/99.563/98.356/
+91.821/36.171/4.811/0.037 percent with average
+sample size about 20.056/21.299/24.640/35.731/
+49.965/50/50 units: good quality earns reduced
+inspection and roughly halves the sample, bad
+quality is pushed into tightened and acceptance
+falls well below the normal plan alone. The middle
+is the exposure: at an assumed 2 percent defective
+the long-run shares read about 45.885 percent
+normal, 6.551 tightened and 47.564 reduced, because
+10 consecutive normal acceptances still occur about
+44.187 percent of the time from a given start
+(87.011 at an assumed 1 percent, 0.213 at 5), so
+reduced status is weak evidence of good quality.
+Triggers lag: a specific 5-lot normal window
+contains 2 or more rejections about 0.186/5.242/
+75.774 percent of the time at assumed 1/2/5 percent
+defective, and a supplier already in reduced
+inspection whose quality shifts to an assumed
+5 percent still has lots accepted about 73.584
+percent of the time and remains in reduced after
+5 such lots about 21.573 percent of the time (4.654
+after 10); shifted to an assumed 10 percent the
+first lot is accepted about 39.175 percent of the
+time. Return from tightened is also slow: 5
+consecutive tightened acceptances occur about
+62.597/21.563/0.170 percent of the time from a given
+start at assumed 1/2/5 percent, and failing to
+return within 10 tightened lots (discontinuation)
+reads about 9.411/49.949/99.216 percent, so at an
+assumed 2 percent about half of tightened episodes
+end in discontinuation rather than return. Clustered
+defects break the binomial premise inside every
+mode: a mixture half clean and half assumed
+10-percent defective, same assumed 5 percent mean,
+is accepted about 55.586 percent of the time under
+normal against 54.053 homogeneous and about 51.689
+under tightened against 27.943, and an assumed
+90/10 mixture of 1/41 percent defective about 88.756
+under normal. Imperfect detection flatters the
+scheme: at an assumed 1 percent defective, inspector
+sensitivity of an assumed 90/50 percent raises
+long-run acceptance to about 98.659/99.563 percent
+and lowers the average sample to about 23.84/21.299
+units, because missed defects earn reduced status.
+Effective switching control multiplies down: nominal
+100 percent times assumed recorded-history share of
+80 percent times assumed same-process share of 70
+percent times assumed acted-on share of 75 percent
+reads 42 percent effective.
+
+Esquema simplificado assumido: normal n=50, c=2;
+apertado n=50, c=1; reduzido n=20, c=1; normal para
+apertado com 2 rejeições nos últimos 5 lotes, normal
+para reduzido após 10 lotes aceitos consecutivos,
+apertado de volta a normal após 5 lotes aceitos
+consecutivos, 10 lotes apertados sem retorno contam
+como descontinuação modelada como reinício para
+normal, reduzido de volta a normal a qualquer
+rejeição. Com 0,1/0,5/1/2/5/10/20% assumidos de
+defeitos, a aceitação lê normal cerca de 99,998/
+99,794/98,618/92,157/54,053/11,173/0,129%, apertado
+cerca de 99,881/97,387/91,056/73,577/27,943/3,379/
+0,019% e reduzido cerca de 99,981/99,553/98,314/
+94,010/73,584/39,175/6,918%, de modo que o reduzido
+é mais leniente que o normal em toda qualidade, não
+só no tamanho da amostra. A aceitação geral de longo
+prazo lê cerca de 99,981/99,563/98,356/91,821/
+36,171/4,811/0,037% com tamanho médio de amostra de
+cerca de 20,056/21,299/24,640/35,731/49,965/50/50
+unidades: qualidade boa conquista inspeção reduzida
+e corta a amostra mais ou menos pela metade,
+qualidade ruim é empurrada para o apertado e a
+aceitação cai bem abaixo do plano normal sozinho. O
+meio é a exposição: com 2% assumidos de defeitos as
+parcelas de longo prazo leem cerca de 45,885% normal,
+6,551% apertado e 47,564% reduzido, porque 10
+aceitações normais consecutivas ainda ocorrem cerca
+de 44,187% das vezes a partir de um início dado
+(87,011% com 1% assumido, 0,213% com 5%), logo status
+reduzido é evidência fraca de qualidade boa. Os
+gatilhos atrasam: janela normal específica de 5 lotes
+contém 2 ou mais rejeições cerca de 0,186/5,242/
+75,774% das vezes com 1/2/5% assumidos de defeitos, e
+fornecedor já em inspeção reduzida cuja qualidade
+muda para 5% assumidos ainda tem lotes aceitos cerca
+de 73,584% das vezes e permanece em reduzido após 5
+lotes assim cerca de 21,573% das vezes (4,654% após
+10); mudando para 10% assumidos, o primeiro lote é
+aceito cerca de 39,175% das vezes. O retorno do
+apertado também é lento: 5 aceitações apertadas
+consecutivas ocorrem cerca de 62,597/21,563/0,170%
+das vezes a partir de um início dado com 1/2/5%
+assumidos, e não retornar em 10 lotes apertados
+(descontinuação) lê cerca de 9,411/49,949/99,216%, de
+modo que com 2% assumidos cerca de metade dos
+episódios apertados termina em descontinuação, não em
+retorno. Defeitos agrupados quebram a premissa
+binomial dentro de cada modo: mistura metade limpa e
+metade com 10% assumidos de defeitos, mesma média
+assumida de 5%, é aceita cerca de 55,586% das vezes
+sob normal contra 54,053% homogêneo e cerca de
+51,689% sob apertado contra 27,943%, e mistura
+assumida 90/10 de 1/41% de defeitos cerca de 88,756%
+sob normal. Detecção imperfeita bajula o esquema: com
+1% assumido de defeitos, sensibilidade do inspetor
+assumida de 90/50% sobe a aceitação de longo prazo
+para cerca de 98,659/99,563% e baixa a amostra média
+para cerca de 23,84/21,299 unidades, porque defeitos
+perdidos conquistam status reduzido. Controle
+efetivo de comutação multiplica para baixo: 100%
+nominais vezes parcela assumida de histórico
+registrado de 80% vezes parcela assumida de mesmo
+processo de 70% vezes parcela assumida com ação de
+75% lê 42% efetivo.
+
+Reading: switching rules reward a clean run with
+cheaper, more lenient inspection and punish
+rejections with tighter inspection, but every
+trigger lags the quality it reacts to, reduced
+status at middling quality is common, and a shift
+arriving in reduced inspection is accepted for
+several lots before severity catches up.
+Consequences for the plan: the three mode plans and
+every trigger, acceptance by mode beside long-run
+overall acceptance, mode shares and average sample
+size, trigger lag after a shift in each mode, return
+and discontinuation from tightened, clustering
+inside each mode, inspector sensitivity and
+effective switching control, all declared.
+
+Leitura: as regras de comutação recompensam uma
+sequência limpa com inspeção mais barata e leniente
+e punem rejeições com inspeção mais apertada, mas
+todo gatilho atrasa em relação à qualidade a que
+reage, status reduzido em qualidade mediana é comum,
+e mudança chegando em inspeção reduzida é aceita por
+vários lotes antes de a severidade alcançar.
+Consequências para o plano: os três planos de modo e
+cada gatilho, aceitação por modo ao lado da
+aceitação geral de longo prazo, parcelas dos modos e
+tamanho médio de amostra, atraso dos gatilhos após
+mudança em cada modo, retorno e descontinuação do
+apertado, agrupamento dentro de cada modo,
+sensibilidade do inspetor e controle efetivo de
+comutação, tudo declarado.
