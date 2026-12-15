@@ -44,6 +44,10 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - Environmental-licensing competence: single licensing entity, Union/State/Municipality attributions including Indigenous lands, federal conservation units and multi-state enterprises (Complementary Law 140/2011, arts. 7-9, 13): https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp140.htm
 - Native-vegetation protection: Permanent Preservation Area intervention only for public utility, social interest or low impact, telecommunications infrastructure as public utility (Law 12,651/2012, arts. 3, VIII, and 8): https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651compilado.htm
 
+- Expropriation for public utility: declaration by decree, public-utility cases, who may promote it under express authorisation, temporary occupation and easement creation against compensation (Decree-Law 3,365/1941, arts. 2, 3, 5-7, 36 and 40): https://portaldalegislacao.presidencia.gov.br/ccivil_03/decreto-lei/del3365compilado.htm
+- Telecommunications public-utility declaration for expropriation or easement under the public regime, agency proposal role, and collective-interest providers' right to use poles, ducts, conduits and easements (Law 9,472/1997, arts. 19, XX, 73 and 100): https://informacoes.anatel.gov.br/legislacao/leis/2-lei-9472
+- Union real-estate assignment: eligible assignees, resolvable real-right-of-use concession, purpose-and-term instrument void on different use, onerous assignment for for-profit enterprise, lease term beyond 20 years, and precarious short-event use permission (Law 9,636/1998, arts. 18, 21 and 22): https://portaldalegislacao.presidencia.gov.br/ccivil_03/leis/l9636compilado.htm
+
 ## Risks: space weather, interference, EMP, dependence
 
 - Ionospheric scintillation and position errors during the May 2024 solar storm: https://par.nsf.gov/servlets/purl/10612854
