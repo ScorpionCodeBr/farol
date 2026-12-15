@@ -11603,3 +11603,133 @@ limite inferior, estimador e erro-padrão,
 comportamento com sobreposição pequena, sensibilidade
 à dependência, sensibilidade do inspetor e controle
 efetivo, tudo declarado.
+
+## Snowball / respondent-driven sampling: the network is the assumption / Bola de neve / orientada por respondentes: a rede é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | True share A / Parcela verdadeira de A |
+|---|---:|---:|
+| Naive referral pool, degree 10 vs 5 / Reservatório ingênuo, grau 10 contra 5 | about 33.333% / cerca de 33,333% | 20% / 20% |
+| Inverse-degree weighted / Ponderado pelo inverso do grau | 20% / 20% | 20% / 20% |
+| Equilibrium (RDS-I) / Equilíbrio (RDS-I) | 20% / 20% | 20% / 20% |
+| A underreports degree by half / A subrelata o grau pela metade | about 33.333% / cerca de 33,333% | 20% / 20% |
+| All-A seeds, wave 10 / Sementes todas de A, onda 10 | about 35.217% / cerca de 35,217% | 20% / 20% |
+| Bottleneck 2% cross, wave 10 / Gargalo de 2% cruzado, onda 10 | about 83.242% / cerca de 83,242% | 20% / 20% |
+| Differential redemption 80%/40% / Resgate diferencial 80%/40% | about 62.069% / cerca de 62,069% | 20% / 20% |
+| Duplicates +10%, all A / Duplicatas +10%, todas de A | about 35.484% / cerca de 35,484% | 20% / 20% |
+| Design effect, autocorrelation 0.7 / Efeito de desenho, autocorrelação 0,7 | about 5.667 (effective n about 70.588 of 400) / cerca de 5,667 (n efetivo de cerca de 70,588 de 400) | 20% / 20% |
+
+    Snowball / respondent-driven sampling: the
+    network is the assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed true share of
+    group A (say, sites with a hidden defect)
+    20 percent, assumed mean network degree 10
+    in A against 5 in B, and assumed recruitment
+    A-to-A 80 percent and B-to-A 10 percent
+    (homophily indices about 0.750 and 0.500):
+    the referral pool and the long-run chain
+    composition both sit at about 33.333 percent
+    A, not 20, because better-connected A
+    members are recruited at twice the rate --
+    the naive sample share overstates A by about
+    13.333 points with no one lying.
+    Inverse-degree weighting and the equilibrium
+    (RDS-I) estimator both recover exactly 20
+    percent under these premises, but they spend
+    the degree reports: if A underreports degree
+    by half (5 instead of 10) the weighted
+    reading is about 33.333 percent, the naive
+    bias back in full, and if A overreports
+    twofold (20) it reads about 11.111 percent.
+    Seeds are not forgotten quickly: from assumed
+    all-A seeds the A share by wave is
+    100/80/66/56.2/44.538 percent at waves
+    0/1/2/3/5 and still about 35.217 percent at
+    wave 10, converging to 33.333 percent by a
+    factor 0.7 per wave; under an assumed
+    bottleneck (cross-recruitment 2 percent
+    each way) all-A seeds still read about
+    83.242 percent at wave 10 and about 72.1
+    percent at wave 20 against a 50 percent
+    stationary share, so a short chain reports
+    its seeds and its bottleneck, not the
+    population. The chain must also survive:
+    assumed 3 coupons with 50 percent redemption
+    branch at 1.5 per participant and 5 seeds
+    reach about 374.434 expected participants by
+    wave 8, but assumed 30 percent redemption
+    branches at 0.9, below the one-third
+    survival threshold, and the whole forest
+    expects only 50 participants ever -- a dying
+    chain is a convenience sample with extra
+    steps. Differential redemption reopens bias
+    inside the estimator premises: coupons
+    landing in A assumed redeemed at 80 percent
+    against 40 percent in B move the stationary
+    composition to about 62.069 percent A.
+    Duplicates do the same quietly: assumed 10
+    percent extra duplicate participations, all
+    from A, move a 33.333 percent reading to
+    about 35.484 percent. Precision is not the
+    nominal n: under an assumed chain
+    autocorrelation of 0.7 the design effect is
+    about 5.667, so 400 participants carry the
+    information of about 70.588 independent draws
+    and the standard error at 20 percent is
+    about 4.761 points against 2 points naive.
+    Imperfect classification scales the reading
+    down together: inspector sensitivity of an
+    assumed 90/50 percent reads 18/10 percent
+    against the true 20 percent after weighting.
+    Effective snowball control multiplies down:
+    nominal 100 percent times assumed
+    seed-and-wave-documented share of 80 percent
+    times assumed degree-validated share of 70
+    percent times assumed acted-on share of 75
+    percent reads 42 percent effective. No value
+    states any real lot or supplier.
+
+Reading: a referral chain samples the network, not
+the population: better-connected groups are recruited
+at higher rates, so the naive share is biased before
+anyone answers; weighting repairs it only by spending
+degree reports that can be wrong by the same factor,
+seeds and bottlenecks persist for many waves, a chain
+below the redemption threshold dies into convenience,
+and differential redemption, duplicates and chain
+autocorrelation each reopen bias or inflate variance
+silently. Consequences for the plan: seeds, coupons
+and redemption by group, waves and stabilisation,
+degree measurement and validation, homophily,
+bottlenecks, duplicate controls, differential
+redemption, estimator choice, design effect, naive
+against weighted readings, seed dependence by wave,
+inspector sensitivity and effective control, all
+declared.
+
+Leitura: uma cadeia de indicações amostra a rede, não
+a população: grupos mais conectados são recrutados a
+taxas maiores, de modo que a parcela ingênua é viesada
+antes de alguém responder; a ponderação repara só
+gastando relatos de grau que podem errar pelo mesmo
+fator, sementes e gargalos persistem por muitas
+ondas, uma cadeia abaixo do limiar de resgate morre
+em conveniência, e resgate diferencial, duplicatas e
+autocorrelação da cadeia reabrem viés ou inflam a
+variância em silêncio. Consequências para o plano:
+sementes, cupons e resgate por grupo, ondas e
+estabilização, medição e validação do grau,
+homofilia, gargalos, controles de duplicatas, resgate
+diferencial, escolha do estimador, efeito de desenho,
+leituras ingênua contra ponderada, dependência das
+sementes por onda, sensibilidade do inspetor e
+controle efetivo, tudo declarado.

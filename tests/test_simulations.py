@@ -173,6 +173,7 @@ from terrapnt_sim import (
     pps_sampling_sensitivity,
     two_phase_sampling_sensitivity,
     capture_recapture_sensitivity,
+    snowball_rds_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9040,6 +9041,61 @@ class TimingAndPlanningTests(unittest.TestCase):
             42.0, places=6)
         with self.assertRaises(ValueError):
             capture_recapture_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_snowball_rds_network_is_assumption(self):
+        block = snowball_rds_sensitivity()["snowball_rds"]
+        self.assertAlmostEqual(
+            block["naive_pool_share_a_percent"],
+            33.333, places=3)
+        self.assertAlmostEqual(
+            block["stationary_share_a_percent"],
+            33.333, places=3)
+        self.assertAlmostEqual(
+            block["inverse_degree_estimate_percent"],
+            20.0, places=6)
+        self.assertAlmostEqual(
+            block["equilibrium_rds1_estimate_percent"],
+            20.0, places=6)
+        mis = block["degree_misreport_percent"]
+        self.assertAlmostEqual(
+            mis["a_reports_half"], 33.333, places=3)
+        self.assertAlmostEqual(
+            mis["a_reports_double"], 11.111, places=3)
+        seeds = block["seed_dependence_all_a_seeds_percent"]
+        self.assertAlmostEqual(seeds["wave_5"], 44.538, places=3)
+        self.assertAlmostEqual(seeds["wave_10"], 35.217, places=3)
+        bottle = block["bottleneck_cross_2_percent"]
+        self.assertAlmostEqual(
+            bottle["all_a_seeds_wave_10_percent"],
+            83.242, places=3)
+        chain = block["chain_survival"]
+        self.assertAlmostEqual(
+            chain["expected_participants_5_seeds_by_wave_8"],
+            374.434, places=3)
+        self.assertAlmostEqual(
+            chain["expected_participants_ever_30_percent"],
+            50.0, places=6)
+        self.assertAlmostEqual(
+            block["differential_redemption_stationary_percent"],
+            62.069, places=3)
+        self.assertAlmostEqual(
+            block["duplicates_10_percent_all_a_percent"],
+            35.484, places=3)
+        prec = block["precision"]
+        self.assertAlmostEqual(
+            prec["design_effect"], 5.667, places=3)
+        self.assertAlmostEqual(
+            prec["effective_n_of_400"], 70.588, places=3)
+        self.assertAlmostEqual(
+            prec["standard_error_adjusted_points"],
+            4.761, places=3)
+        self.assertAlmostEqual(
+            block["effective_snowball_control_percent"][
+                "scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            snowball_rds_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

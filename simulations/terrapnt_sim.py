@@ -20749,6 +20749,202 @@ real lot or supplier.
     }}
 
 
+def snowball_rds_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Snowball / respondent-driven sampling: the
+network is the assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed true share of
+group A (say, sites with a hidden defect)
+20 percent, assumed mean network degree 10
+in A against 5 in B, and assumed recruitment
+A-to-A 80 percent and B-to-A 10 percent
+(homophily indices about 0.750 and 0.500):
+the referral pool and the long-run chain
+composition both sit at about 33.333 percent
+A, not 20, because better-connected A
+members are recruited at twice the rate --
+the naive sample share overstates A by about
+13.333 points with no one lying.
+Inverse-degree weighting and the equilibrium
+(RDS-I) estimator both recover exactly 20
+percent under these premises, but they spend
+the degree reports: if A underreports degree
+by half (5 instead of 10) the weighted
+reading is about 33.333 percent, the naive
+bias back in full, and if A overreports
+twofold (20) it reads about 11.111 percent.
+Seeds are not forgotten quickly: from assumed
+all-A seeds the A share by wave is
+100/80/66/56.2/44.538 percent at waves
+0/1/2/3/5 and still about 35.217 percent at
+wave 10, converging to 33.333 percent by a
+factor 0.7 per wave; under an assumed
+bottleneck (cross-recruitment 2 percent
+each way) all-A seeds still read about
+83.242 percent at wave 10 and about 72.1
+percent at wave 20 against a 50 percent
+stationary share, so a short chain reports
+its seeds and its bottleneck, not the
+population. The chain must also survive:
+assumed 3 coupons with 50 percent redemption
+branch at 1.5 per participant and 5 seeds
+reach about 374.434 expected participants by
+wave 8, but assumed 30 percent redemption
+branches at 0.9, below the one-third
+survival threshold, and the whole forest
+expects only 50 participants ever -- a dying
+chain is a convenience sample with extra
+steps. Differential redemption reopens bias
+inside the estimator premises: coupons
+landing in A assumed redeemed at 80 percent
+against 40 percent in B move the stationary
+composition to about 62.069 percent A.
+Duplicates do the same quietly: assumed 10
+percent extra duplicate participations, all
+from A, move a 33.333 percent reading to
+about 35.484 percent. Precision is not the
+nominal n: under an assumed chain
+autocorrelation of 0.7 the design effect is
+about 5.667, so 400 participants carry the
+information of about 70.588 independent draws
+and the standard error at 20 percent is
+about 4.761 points against 2 points naive.
+Imperfect classification scales the reading
+down together: inspector sensitivity of an
+assumed 90/50 percent reads 18/10 percent
+against the true 20 percent after weighting.
+Effective snowball control multiplies down:
+nominal 100 percent times assumed
+seed-and-wave-documented share of 80 percent
+times assumed degree-validated share of 70
+percent times assumed acted-on share of 75
+percent reads 42 percent effective. No value
+states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import sqrt
+
+    true_a = 0.20
+    deg_a, deg_b = 10.0, 5.0
+    a_to_a, b_to_a = 0.80, 0.10
+
+    def _stationary(from_a: float, from_b: float) -> float:
+        return from_b / ((1.0 - from_a) + from_b)
+
+    def _wave(p0: float, from_a: float, from_b: float,
+              waves: int) -> float:
+        p = p0
+        for _ in range(waves):
+            p = from_a * p + from_b * (1.0 - p)
+        return p
+
+    pool_a = (true_a * deg_a
+              / (true_a * deg_a + (1.0 - true_a) * deg_b))
+
+    def _inverse_degree(reported_deg_a: float) -> float:
+        wa = pool_a / reported_deg_a
+        wb = (1.0 - pool_a) / deg_b
+        return wa / (wa + wb)
+
+    rds1 = ((b_to_a * deg_b)
+            / ((1.0 - a_to_a) * deg_a + b_to_a * deg_b))
+
+    # Differential redemption: coupons landing in A
+    # redeemed 80 percent, in B 40 percent.
+    eff_from_a = (a_to_a * 0.80
+                  / (a_to_a * 0.80 + (1.0 - a_to_a) * 0.40))
+    eff_from_b = (b_to_a * 0.80
+                  / (b_to_a * 0.80 + (1.0 - b_to_a) * 0.40))
+
+    total_branching = 5.0
+    current = 5.0
+    for _ in range(8):
+        current *= 1.5
+        total_branching += current
+
+    deff = (1.0 + 0.7) / (1.0 - 0.7)
+    se_naive = sqrt(true_a * (1.0 - true_a) / 400.0)
+
+    return {"snowball_rds": {
+        "assumed_design": {
+            "true_share_a_percent": 20.0,
+            "mean_degree_a": deg_a,
+            "mean_degree_b": deg_b,
+            "recruitment_a_to_a_percent": 80.0,
+            "recruitment_b_to_a_percent": 10.0,
+            "homophily_a": round(
+                (a_to_a - true_a) / (1.0 - true_a), 6),
+            "homophily_b": round(
+                ((1.0 - b_to_a) - (1.0 - true_a)) / true_a, 6),
+        },
+        "naive_pool_share_a_percent": round(pool_a * 100.0, 6),
+        "stationary_share_a_percent": round(
+            _stationary(a_to_a, b_to_a) * 100.0, 6),
+        "inverse_degree_estimate_percent": round(
+            _inverse_degree(deg_a) * 100.0, 6),
+        "equilibrium_rds1_estimate_percent": round(
+            rds1 * 100.0, 6),
+        "degree_misreport_percent": {
+            "a_reports_half": round(
+                _inverse_degree(5.0) * 100.0, 6),
+            "a_reports_double": round(
+                _inverse_degree(20.0) * 100.0, 6),
+        },
+        "seed_dependence_all_a_seeds_percent": {
+            f"wave_{w}": round(
+                _wave(1.0, a_to_a, b_to_a, w) * 100.0, 6)
+            for w in (0, 1, 2, 3, 5, 10)},
+        "bottleneck_cross_2_percent": {
+            "stationary_percent": round(
+                _stationary(0.98, 0.02) * 100.0, 6),
+            "all_a_seeds_wave_10_percent": round(
+                _wave(1.0, 0.98, 0.02, 10) * 100.0, 6),
+            "all_a_seeds_wave_20_percent": round(
+                _wave(1.0, 0.98, 0.02, 20) * 100.0, 6),
+        },
+        "chain_survival": {
+            "branching_50_percent_redemption": 1.5,
+            "expected_participants_5_seeds_by_wave_8":
+                round(total_branching, 6),
+            "branching_30_percent_redemption": 0.9,
+            "survival_redemption_threshold_percent": round(
+                100.0 / 3.0, 6),
+            "expected_participants_ever_30_percent":
+                round(5.0 / (1.0 - 0.9), 6),
+        },
+        "differential_redemption_stationary_percent": round(
+            _stationary(eff_from_a, eff_from_b) * 100.0, 6),
+        "duplicates_10_percent_all_a_percent": round(
+            pool_a * 1.10 / (1.0 + pool_a * 0.10) * 100.0, 6),
+        "precision": {
+            "assumed_chain_autocorrelation": 0.7,
+            "design_effect": round(deff, 6),
+            "effective_n_of_400": round(400.0 / deff, 6),
+            "standard_error_naive_points": round(
+                se_naive * 100.0, 6),
+            "standard_error_adjusted_points": round(
+                se_naive * sqrt(deff) * 100.0, 6),
+        },
+        "inspector_sensitivity_percent": {
+            f"sensitivity_{sens:g}": round(
+                true_a * sens * 100.0, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_snowball_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -21065,6 +21261,8 @@ def run_all() -> dict[str, object]:
             two_phase_sampling_sensitivity(),
         "capture_recapture_sensitivity":
             capture_recapture_sensitivity(),
+        "snowball_rds_sensitivity":
+            snowball_rds_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
