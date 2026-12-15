@@ -12413,3 +12413,106 @@ real.
 Reading: control variates buy precision from a correlated control with a known mean -- variance factor 0.0625 here at the same 20 evaluations -- but the gain is rented from the correlation and that known mean: rho 0.5 buys less than a quarter of the variance, double the optimal beta buys nothing, the wrong sign is worse than doing nothing, a wrong known mean biases every reading and bigger samples make coverage worse, and a noisy or costly control spends the gain. Consequences for the plan: correlation evidence, control and known mean and its provenance, beta and its pilot, correlation achieved, control noise and cost, wrong-mean bias, beta-misspecification and coverage readings, inspector sensitivity and effective control, all declared.
 
 Leitura: as variáveis de controle compram precisão de um controle correlacionado com média conhecida — fator de variância 0,0625 aqui nas mesmas 20 avaliações — mas o ganho é alugado da correlação e dessa média conhecida: rho 0,5 compra menos de um quarto da variância, o dobro do beta ótimo não compra nada, o sinal errado é pior que não fazer nada, uma média conhecida errada viesa toda leitura e amostras maiores pioram a cobertura, e um controle ruidoso ou caro gasta o ganho. Consequências para o plano: evidência de correlação, controle e média conhecida e sua procedência, beta e seu piloto, correlação alcançada, ruído e custo do controle, viés por média errada, leituras de beta mal especificado e de cobertura, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+
+## Importance sampling: the proposal is the assumption / Amostragem por importância: a proposta é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | True p / p verdadeiro |
+|---|---:|---:|
+| Proposal N(3, 1), 10000 evaluations / Proposta N(3, 1), 10000 avaliações | standard error about 0.000025, variance factor about 0.004579, about 2279.376 effective samples / erro-padrão de cerca de 0,000025, fator de variância de cerca de 0,004579, cerca de 2279,376 amostras efetivas | 0.001350 / 0,001350 |
+| Simple random sampling of 10000 / Amostragem aleatória simples de 10000 | standard error about 0.000367, relative about 27.199 percent / erro-padrão de cerca de 0,000367, relativo de cerca de 27,199% | 0.001350 / 0,001350 |
+| Overshoot proposal mu 6 / Proposta exagerada mu 6 | hit rate 99.865 percent, variance factor about 0.359578, about 37.451 effective samples / taxa de acerto de 99,865%, fator de variância de cerca de 0,359578, cerca de 37,451 amostras efetivas | 0.001350 / 0,001350 |
+| Narrow proposal sigma 0.5 / Proposta estreita sigma 0,5 | variance infinite / variância infinita | 0.001350 / 0,001350 |
+| Proposal capped at x 4 / Proposta com teto em x 4 | bias low about 2.346 percent of p, nominal 95 percent coverage about 75.278 percent / viés para baixo de cerca de 2,346% de p, cobertura nominal de 95% de cerca de 75,278% | 0.001350 / 0,001350 |
+| Defensive mixture, share 0.1 / Mistura defensiva, parcela 0,1 | every weight capped at 10 / todo peso limitado a 10 | 0.001350 / 0,001350 |
+
+    Importance sampling: the proposal is the
+    assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed target: estimate
+    p = P(X > 3) for X standard normal, p about
+    0.001350, with assumed 10000 evaluations.
+    Simple random sampling reads standard error
+    about 0.000367, relative about 27.199
+    percent, and only about 13.499 effective
+    samples, because almost every draw misses
+    the tail. An assumed proposal N(mu, 1)
+    reweights each hit by phi(x)/phi(x - mu);
+    its second moment is exactly exp(mu squared)
+    times P(Z > 3 + mu). Centring on the tail
+    (mu 3, assumed) hits 50 percent of draws,
+    variance factor about 0.004579 against
+    simple random, standard error about
+    0.000025, relative about 1.840 percent and
+    about 2279.376 effective samples -- about
+    218.412 times less variance, rented
+    entirely from the proposal. The mu ladder
+    is a valley, not a ramp: mu 0/1/2/3/4/5/6
+    gives variance factor about
+    1/0.062511/0.010258/0.004579/0.007084/
+    0.031876/0.359578, so overshooting to mu 6
+    hits 99.865 percent of draws yet keeps only
+    about 37.451 effective samples, because the
+    weights, not the hits, carry the estimate:
+    at mu 3 the weight falls from about
+    0.011109 at x 3 to about 0.000001371 at
+    x 6, and reading the unweighted hit rate
+    0.5 as the answer overstates p by factor
+    about 370.398. Proposal width has a cliff:
+    with assumed proposal N(3, sigma squared)
+    the variance is finite only for sigma above
+    1/sqrt(2), about 0.707107; sigma 0.75/0.9/
+    1/1.5/2 gives factor about 0.003186/
+    0.004017/0.004579/0.007427/0.010301, so
+    narrower looks better right up to sigma 0.5,
+    where the variance is infinite and the
+    sample variance still looks calm until one
+    rare huge weight arrives. Support is the
+    other load-bearing premise: an assumed
+    proposal capped at x 4 never sees
+    P(X > 4), biasing the reading low by about
+    2.346 percent of p and dropping nominal 95
+    percent coverage to about 75.278 percent
+    at this standard error; a cap at 3.5 biases
+    low by about 17.233 percent, a cap at 5 by
+    about 0.021 percent, and no sample size
+    repairs a region the proposal cannot reach.
+    A defensive mixture with assumed share 0.1
+    of the original density caps every weight
+    at 10 and the second moment at 10 p, a
+    guarantee bought with some of the gain, not
+    a repair for a badly centred proposal. A
+    target relative standard error of an
+    assumed 5 percent needs about 1354.866
+    importance evaluations (1355 whole) against
+    about 295918.678 simple random (295919
+    whole); an assumed 1 percent needs about
+    33871.661 (33872 whole) against about
+    7397966.947 (7397967 whole). Imperfect
+    classification scales the reading down
+    together: inspector sensitivity of an
+    assumed 90/50 percent recognises 45/25 of
+    an assumed 50 defective units in scope.
+    Effective importance-sampling control
+    multiplies down: nominal 100 percent times
+    assumed proposal-evidence share of 80
+    percent times assumed support-and-weights
+    documented share of 70 percent times
+    assumed acted-on share of 75 percent reads
+    42 percent effective. No value states any
+    real lot or supplier.
+
+
+
+Reading: importance sampling buys rare-event precision from a proposal centred where the event lives — variance factor about 0.004579 here at the same 10000 evaluations — but the gain is rented from that proposal: overshooting the centre keeps the hits and loses the effective samples, a too-narrow width has infinite variance behind a calm sample variance, a support cap biases every reading no sample size repairs, and the unweighted hit rate overstates the answer by orders of magnitude. Consequences for the plan: proposal evidence, centre and width and their provenance, weights and effective sample size, hit rate against weighted reading, support cap, defensive share, infinite-variance and overshoot readings, inspector sensitivity and effective control, all declared.
+
+Leitura: a amostragem por importância compra precisão de evento raro de uma proposta centrada onde o evento vive — fator de variância de cerca de 0,004579 aqui nas mesmas 10000 avaliações — mas o ganho é alugado dessa proposta: exagerar o centro guarda os acertos e perde as amostras efetivas, uma largura estreita demais tem variância infinita atrás de uma variância amostral calma, um teto de suporte viesa toda leitura que nenhum tamanho de amostra conserta, e a taxa de acerto não ponderada superestima a resposta por ordens de magnitude. Consequências para o plano: evidência da proposta, centro e largura e sua procedência, pesos e tamanho efetivo de amostra, taxa de acerto contra leitura ponderada, teto do suporte, parcela defensiva, leituras de variância infinita e de excesso de centro, sensibilidade do inspetor e controle efetivo, tudo declarado.

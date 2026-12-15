@@ -22014,6 +22014,217 @@ lot or supplier.
     }}
 
 
+def importance_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Importance sampling: the proposal is the
+assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed target: estimate
+p = P(X > 3) for X standard normal, p about
+0.001350, with assumed 10000 evaluations.
+Simple random sampling reads standard error
+about 0.000367, relative about 27.199
+percent, and only about 13.499 effective
+samples, because almost every draw misses
+the tail. An assumed proposal N(mu, 1)
+reweights each hit by phi(x)/phi(x - mu);
+its second moment is exactly exp(mu squared)
+times P(Z > 3 + mu). Centring on the tail
+(mu 3, assumed) hits 50 percent of draws,
+variance factor about 0.004579 against
+simple random, standard error about
+0.000025, relative about 1.840 percent and
+about 2279.376 effective samples -- about
+218.412 times less variance, rented
+entirely from the proposal. The mu ladder
+is a valley, not a ramp: mu 0/1/2/3/4/5/6
+gives variance factor about
+1/0.062511/0.010258/0.004579/0.007084/
+0.031876/0.359578, so overshooting to mu 6
+hits 99.865 percent of draws yet keeps only
+about 37.451 effective samples, because the
+weights, not the hits, carry the estimate:
+at mu 3 the weight falls from about
+0.011109 at x 3 to about 0.000001371 at
+x 6, and reading the unweighted hit rate
+0.5 as the answer overstates p by factor
+about 370.398. Proposal width has a cliff:
+with assumed proposal N(3, sigma squared)
+the variance is finite only for sigma above
+1/sqrt(2), about 0.707107; sigma 0.75/0.9/
+1/1.5/2 gives factor about 0.003186/
+0.004017/0.004579/0.007427/0.010301, so
+narrower looks better right up to sigma 0.5,
+where the variance is infinite and the
+sample variance still looks calm until one
+rare huge weight arrives. Support is the
+other load-bearing premise: an assumed
+proposal capped at x 4 never sees
+P(X > 4), biasing the reading low by about
+2.346 percent of p and dropping nominal 95
+percent coverage to about 75.278 percent
+at this standard error; a cap at 3.5 biases
+low by about 17.233 percent, a cap at 5 by
+about 0.021 percent, and no sample size
+repairs a region the proposal cannot reach.
+A defensive mixture with assumed share 0.1
+of the original density caps every weight
+at 10 and the second moment at 10 p, a
+guarantee bought with some of the gain, not
+a repair for a badly centred proposal. A
+target relative standard error of an
+assumed 5 percent needs about 1354.866
+importance evaluations (1355 whole) against
+about 295918.678 simple random (295919
+whole); an assumed 1 percent needs about
+33871.661 (33872 whole) against about
+7397966.947 (7397967 whole). Imperfect
+classification scales the reading down
+together: inspector sensitivity of an
+assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope.
+Effective importance-sampling control
+multiplies down: nominal 100 percent times
+assumed proposal-evidence share of 80
+percent times assumed support-and-weights
+documented share of 70 percent times
+assumed acted-on share of 75 percent reads
+42 percent effective. No value states any
+real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, erfc, exp, inf, log, sqrt
+    from statistics import NormalDist
+
+    def _sf(z: float) -> float:
+        return 0.5 * erfc(z / sqrt(2.0))
+
+    def _log_sf(z: float) -> float:
+        if z < 10.0:
+            return log(_sf(z))
+        return (-z * z / 2.0 - log(z * sqrt(2.0 * 3.141592653589793))
+                + log(1.0 - 1.0 / z ** 2 + 3.0 / z ** 4
+                      - 15.0 / z ** 6 + 105.0 / z ** 8))
+
+    evals = 10000
+    p = _sf(3.0)
+    srs_var = p * (1.0 - p)
+
+    def _reading(second_moment: float) -> dict[str, float]:
+        variance = second_moment - p * p
+        return {
+            "second_moment": round(second_moment, 9),
+            "variance_factor_vs_srs": round(
+                variance / srs_var, 6),
+            "standard_error": round(
+                sqrt(variance / evals), 9),
+            "relative_standard_error_percent": round(
+                sqrt(variance / evals) / p * 100.0, 6),
+            "effective_sample_size": round(
+                evals * p * p / second_moment, 6),
+        }
+
+    def _m2_shift(mu: float) -> float:
+        return exp(mu * mu + _log_sf(3.0 + mu))
+
+    def _m2_width(sigma: float) -> float:
+        a = -1.0 + 1.0 / (2.0 * sigma * sigma)
+        if a >= 0.0:
+            return inf
+        b = -3.0 / (sigma * sigma)
+        c = 9.0 / (2.0 * sigma * sigma)
+        mean = -b / (2.0 * a)
+        tau = sqrt(-1.0 / (2.0 * a))
+        return exp(log(sigma * tau) + c - b * b / (4.0 * a)
+                   + _log_sf((3.0 - mean) / tau))
+
+    centred = _reading(_m2_shift(3.0))
+    se_centred = sqrt((_m2_shift(3.0) - p * p) / evals)
+
+    return {"importance_sampling": {
+        "assumed_design": {
+            "target": "p_x_above_3_standard_normal",
+            "true_p": round(p, 9),
+            "evaluations": evals,
+            "proposal": "normal_mu_sigma",
+        },
+        "simple_random_sampling": {
+            **_reading(p),
+            "hit_rate": round(p, 9),
+        },
+        "proposal_centre_ladder": {
+            f"mu_{mu:g}": {
+                **_reading(_m2_shift(mu)),
+                "hit_rate": round(_sf(3.0 - mu), 6),
+            } for mu in (0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0)},
+        "centred_proposal_mu_3": {
+            **centred,
+            "weight_at_x_3": round(exp(-9.0 + 4.5), 9),
+            "weight_at_x_6": round(exp(-18.0 + 4.5), 9),
+            "unweighted_hit_rate_overstatement_factor": round(
+                0.5 / p, 6),
+            "breakeven_cost_multiplier": round(
+                srs_var / (_m2_shift(3.0) - p * p), 6),
+        },
+        "proposal_width": {
+            "finite_variance_sigma_above": round(
+                1.0 / sqrt(2.0), 6),
+            **{f"sigma_{sigma:g}": (
+                {"variance": "infinite",
+                 "effective_sample_size": 0.0}
+                if _m2_width(sigma) == inf
+                else _reading(_m2_width(sigma)))
+               for sigma in (0.5, 0.75, 0.9, 1.0, 1.5, 2.0)},
+        },
+        "support_cap": {
+            f"cap_{cap:g}": {
+                "missed_mass": round(_sf(cap), 9),
+                "bias_percent_of_p": round(
+                    _sf(cap) / p * 100.0, 6),
+                "nominal_coverage_percent": 95.0,
+                "actual_coverage_percent": round(
+                    (NormalDist().cdf(
+                        1.96 - _sf(cap) / se_centred)
+                     - NormalDist().cdf(
+                        -1.96 - _sf(cap) / se_centred))
+                    * 100.0, 6),
+            } for cap in (3.5, 4.0, 4.5, 5.0)},
+        "defensive_mixture": {
+            "assumed_original_density_share": 0.1,
+            "weight_cap": 10.0,
+            "second_moment_bound": round(10.0 * p, 9),
+            "variance_factor_bound_vs_srs": round(
+                (10.0 * p - p * p) / srs_var, 6),
+        },
+        "target_relative_standard_error": {
+            f"relative_{rel:g}": {
+                "importance_evaluations_exact": round(
+                    (_m2_shift(3.0) - p * p) / (rel * p) ** 2, 6),
+                "importance_evaluations_whole": ceil(
+                    (_m2_shift(3.0) - p * p) / (rel * p) ** 2),
+                "srs_evaluations_exact": round(
+                    srs_var / (rel * p) ** 2, 6),
+                "srs_evaluations_whole": ceil(
+                    srs_var / (rel * p) ** 2),
+            } for rel in (0.05, 0.01)},
+        "inspector_sensitivity_recognised_of_50": {
+            f"sensitivity_{sens:g}": round(50.0 * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_importance_sampling_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -22342,6 +22553,8 @@ def run_all() -> dict[str, object]:
             antithetic_variates_sensitivity(),
         "control_variates_sensitivity":
             control_variates_sensitivity(),
+        "importance_sampling_sensitivity":
+            importance_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

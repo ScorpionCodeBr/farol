@@ -179,6 +179,7 @@ from terrapnt_sim import (
     latin_hypercube_sampling_sensitivity,
     antithetic_variates_sensitivity,
     control_variates_sensitivity,
+    importance_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9332,6 +9333,55 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             control_variates_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_importance_sampling_proposal_is_assumption(self):
+        block = importance_sampling_sensitivity()[
+            "importance_sampling"]
+        centred = block["centred_proposal_mu_3"]
+        self.assertAlmostEqual(
+            block["assumed_design"]["true_p"],
+            0.001349898, places=9)
+        self.assertAlmostEqual(
+            block["simple_random_sampling"]
+            ["relative_standard_error_percent"],
+            27.199204, places=6)
+        self.assertAlmostEqual(
+            centred["variance_factor_vs_srs"],
+            0.004579, places=6)
+        self.assertAlmostEqual(
+            centred["effective_sample_size"],
+            2279.375723, places=6)
+        self.assertAlmostEqual(
+            block["proposal_centre_ladder"]["mu_6"]
+            ["variance_factor_vs_srs"], 0.359578, places=6)
+        self.assertAlmostEqual(
+            centred["unweighted_hit_rate_overstatement_factor"],
+            370.398347, places=6)
+        self.assertEqual(
+            block["proposal_width"]["sigma_0.5"]["variance"],
+            "infinite")
+        self.assertAlmostEqual(
+            block["proposal_width"]["sigma_0.75"]
+            ["variance_factor_vs_srs"], 0.003186, places=6)
+        self.assertAlmostEqual(
+            block["support_cap"]["cap_4"]
+            ["bias_percent_of_p"], 2.346195, places=6)
+        self.assertAlmostEqual(
+            block["support_cap"]["cap_4"]
+            ["actual_coverage_percent"], 75.277898, places=6)
+        self.assertAlmostEqual(
+            block["defensive_mixture"]["weight_cap"],
+            10.0, places=6)
+        self.assertEqual(
+            block["target_relative_standard_error"]
+            ["relative_0.05"]
+            ["importance_evaluations_whole"], 1355)
+        self.assertAlmostEqual(
+            block["effective_importance_sampling_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            importance_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
