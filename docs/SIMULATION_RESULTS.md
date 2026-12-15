@@ -12730,3 +12730,117 @@ real.
 Reading: quasi-Monte Carlo buys very fast convergence on a smooth, low-dimensional integrand — error about 0.000008333 at N 100 here against a Monte Carlo standard error of about 0.029814 — but the rate is rented from smoothness, dimension and non-periodicity: a step drops it to order 1/N with alignment luck, a period matched to the points aliases to exactly 0 or 2 with a naive error bar of 0, a singularity decays only about 3.162-fold per tenfold N, and the discrepancy bound is vacuous in 5 dimensions at N 1000. Consequences for the plan: smoothness and variation evidence, sequence, points and dimension, discontinuity, singularity and periodicity readings, randomised replicates and degrees of freedom, naive error-bar ban, inspector sensitivity and effective control, all declared.
 
 Leitura: o quase-Monte Carlo compra convergência muito rápida num integrando suave e de baixa dimensão — erro de cerca de 0,000008333 com N 100 aqui contra erro-padrão de Monte Carlo de cerca de 0,029814 — mas a taxa é alugada da suavidade, da dimensão e da não periodicidade: um degrau a derruba para ordem 1/N com sorte de alinhamento, um período casado com os pontos faz aliasing para exatamente 0 ou 2 com barra de erro ingênua de 0, uma singularidade decai só cerca de 3,162 vezes por dez vezes N, e o limite de discrepância é vazio em 5 dimensões com N 1000. Consequências para o plano: evidência de suavidade e variação, sequência, pontos e dimensão, leituras de descontinuidade, singularidade e periodicidade, réplicas aleatorizadas e graus de liberdade, proibição da barra de erro ingênua, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+
+## Markov chain Monte Carlo: the mixing is the assumption / Monte Carlo por cadeias de Markov: a mistura é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | Naive reading / Leitura ingênua |
+|---|---:|---:|
+| 10000 draws, rho 0.99 / 10000 sorteios, rho 0,99 | effective size about 50.251, MCSE about 0.141067 / tamanho efetivo de cerca de 50,251, erro de cerca de 0,141067 | effective size 10000, MCSE 0.01 / tamanho efetivo 10000, erro 0,01 |
+| Nominal 95 percent interval, rho 0.99 / Intervalo nominal de 95%, rho 0,99 | covers about 11.05 percent / cobre cerca de 11,05% | covers 95 percent / cobre 95% |
+| Burn-in 100 discarded, rho 0.99, offset 5 sd / Burn-in de 100 descartados, rho 0,99, deslocamento de 5 desvios | offset still about 1.830162 sd / deslocamento ainda de cerca de 1,830162 desvios | offset gone / deslocamento sumido |
+| Thinning every 100, rho 0.99 / Thinning de 1 em 100, rho 0,99 | effective size about 46.409 / tamanho efetivo de cerca de 46,409 | cleaner sample, more information / amostra mais limpa, mais informação |
+| Mode switch 0.0001 a step, 10000 draws / Troca de modo de 0,0001 por passo, 10000 sorteios | never switches about 36.786 percent / nunca troca cerca de 36,786% | both modes explored / ambos os modos explorados |
+| Two chains stuck in same mode / Duas cadeias presas no mesmo modo | R-hat about 1.0, mean 3 below truth / R-hat de cerca de 1,0, média 3 abaixo da verdade | converged / convergiu |
+
+    Markov chain Monte Carlo: the mixing is the
+    assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. An assumed chain of
+    10000 draws from a target with standard
+    deviation 1 and assumed lag-1 autocorrelation
+    rho has integrated autocorrelation time
+    (1 + rho)/(1 - rho): rho 0/0.5/0.9/0.99/0.999
+    reads time 1/3/19/199/1999, effective sample
+    size about 10000/3333.333/526.316/50.251/
+    5.003 and Monte Carlo standard error about
+    0.01/0.017321/0.043589/0.141067/0.447102 --
+    10000 correlated draws at rho 0.99 carry
+    about as much information about the mean as
+    50 independent ones, and the naive
+    independent-sample standard error understates
+    the truth by a factor of about 1/1.732/4.359/
+    14.107/44.71, so a nominal 95 percent
+    interval built on it covers only about
+    95/74.22/34.704/11.05/3.497 percent. A Monte
+    Carlo standard error target of an assumed
+    0.01 at rho 0.99 needs about 1990000 draws,
+    199 times the naive 10000. Negative
+    autocorrelation would help -- assumed rho
+    -0.5 reads time about 0.333, effective size
+    30000 and error about 0.005774 -- but a
+    random-walk chain does not deliver it for
+    free. Burn-in is rented from the same rho:
+    an assumed starting offset of 5 standard
+    deviations at rho 0.99 still stands at about
+    5/1.830162/0.032852/0.000216 after
+    0/100/500/1000 discarded draws, biasing the
+    mean of the next 10000 by about 0.05/
+    0.018302/0.000329/0.000002, while at rho 0.9
+    50 discarded draws already leave only about
+    0.025769 -- a fixed burn-in number means
+    nothing without rho. Thinning creates no
+    information: at rho 0.99 keeping every
+    1/10/50/100-th of 10000 draws retains
+    10000/1000/200/100 draws with effective size
+    about 50.251/50.209/49.22/46.409, never above
+    the unthinned chain, so thinning only saves
+    storage. Multimodality breaks what
+    autocorrelation only taxes: an assumed target
+    with equal modes at -3 and +3, each of
+    standard deviation 1 (true mean 0, true
+    standard deviation about 3.162), read by a
+    chain that never leaves the left mode,
+    reports mean -3 and within-chain standard
+    deviation 1, missing half the target; with
+    an assumed mode-switch probability of 0.0001
+    a step, 10000 draws still never switch with
+    probability about 36.786 percent (expected
+    switches 1), and even 0.001 over 1000 draws
+    never switches about 36.77 percent of the
+    time, against about 0.004317 percent at
+    0.01 over 1000. Convergence diagnostics
+    share the blind spot: two assumed chains of
+    10000 stuck in the same mode read R-hat
+    about 1.0 while both sit 3 below the true
+    mean, while chains stuck in opposite modes
+    read R-hat about 4.359 -- the diagnostic
+    sees disagreement, not a shared omission.
+    Proposal scale trades one failure for
+    another: random-walk Metropolis on an
+    assumed standard normal target with assumed
+    proposal standard deviation 0.1/0.5/1/2.38/
+    5/10 accepts about 96.82/84.404/70.483/
+    44.491/24.224/12.567 percent of proposals,
+    so near-total acceptance means tiny steps
+    and slow mixing, near-total rejection means
+    the same point repeated, and the familiar
+    acceptance guideline is dimension-dependent,
+    not a universal constant. Imperfect
+    classification scales the reading down
+    together: inspector sensitivity of an
+    assumed 90/50 percent recognises 45/25 of
+    an assumed 50 defective units in scope.
+    Effective Markov chain Monte Carlo control
+    multiplies down: nominal 100 percent times
+    assumed mixing-and-modes evidence share of
+    80 percent times assumed chain-and-diagnostic
+    documented share of 70 percent times assumed
+    acted-on share of 75 percent reads 42
+    percent effective. No value states any real
+    lot or supplier.
+
+
+
+Reading: Markov chain Monte Carlo buys draws from a hard target with a chain that must mix — 10000 draws here — but the information is rented from the mixing: at rho 0.99 the effective size is about 50.251 and a nominal 95 percent naive interval covers about 11.05 percent, burn-in and thinning cannot manufacture independence, a chain that never leaves one of two modes reports mean -3 against a true 0 while R-hat reads about 1.0, and proposal scale only trades tiny steps against repeated points. Consequences for the plan: mixing and modes evidence, autocorrelation time and effective sample size, burn-in against autocorrelation, thinning, mode-switch, stuck-chain and diagnostic blind-spot readings, proposal scale and acceptance against dimension, inspector sensitivity and effective control, all declared.
+
+Leitura: o Monte Carlo por cadeias de Markov compra sorteios de um alvo difícil com uma cadeia que precisa misturar — 10000 sorteios aqui — mas a informação é alugada da mistura: com rho 0,99 o tamanho efetivo é de cerca de 50,251 e um intervalo ingênuo nominal de 95% cobre cerca de 11,05%, burn-in e thinning não fabricam independência, uma cadeia que nunca sai de um de dois modos reporta média -3 contra 0 verdadeiro enquanto o R-hat lê cerca de 1,0, e a escala da proposta só troca passos minúsculos por pontos repetidos. Consequências para o plano: evidência de mistura e modos, tempo de autocorrelação e tamanho efetivo de amostra, burn-in contra a autocorrelação, leituras de thinning, troca de modo, cadeia presa e ponto cego do diagnóstico, escala da proposta e aceitação contra a dimensão, sensibilidade do inspetor e controle efetivo, tudo declarado.

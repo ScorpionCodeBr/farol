@@ -22607,6 +22607,194 @@ value states any real lot or supplier.
             for scope in assumed_scope_shares_percent},
     }}
 
+def markov_chain_monte_carlo_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Markov chain Monte Carlo: the mixing is the
+assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. An assumed chain of
+10000 draws from a target with standard
+deviation 1 and assumed lag-1 autocorrelation
+rho has integrated autocorrelation time
+(1 + rho)/(1 - rho): rho 0/0.5/0.9/0.99/0.999
+reads time 1/3/19/199/1999, effective sample
+size about 10000/3333.333/526.316/50.251/
+5.003 and Monte Carlo standard error about
+0.01/0.017321/0.043589/0.141067/0.447102 --
+10000 correlated draws at rho 0.99 carry
+about as much information about the mean as
+50 independent ones, and the naive
+independent-sample standard error understates
+the truth by a factor of about 1/1.732/4.359/
+14.107/44.71, so a nominal 95 percent
+interval built on it covers only about
+95/74.22/34.704/11.05/3.497 percent. A Monte
+Carlo standard error target of an assumed
+0.01 at rho 0.99 needs about 1990000 draws,
+199 times the naive 10000. Negative
+autocorrelation would help -- assumed rho
+-0.5 reads time about 0.333, effective size
+30000 and error about 0.005774 -- but a
+random-walk chain does not deliver it for
+free. Burn-in is rented from the same rho:
+an assumed starting offset of 5 standard
+deviations at rho 0.99 still stands at about
+5/1.830162/0.032852/0.000216 after
+0/100/500/1000 discarded draws, biasing the
+mean of the next 10000 by about 0.05/
+0.018302/0.000329/0.000002, while at rho 0.9
+50 discarded draws already leave only about
+0.025769 -- a fixed burn-in number means
+nothing without rho. Thinning creates no
+information: at rho 0.99 keeping every
+1/10/50/100-th of 10000 draws retains
+10000/1000/200/100 draws with effective size
+about 50.251/50.209/49.22/46.409, never above
+the unthinned chain, so thinning only saves
+storage. Multimodality breaks what
+autocorrelation only taxes: an assumed target
+with equal modes at -3 and +3, each of
+standard deviation 1 (true mean 0, true
+standard deviation about 3.162), read by a
+chain that never leaves the left mode,
+reports mean -3 and within-chain standard
+deviation 1, missing half the target; with
+an assumed mode-switch probability of 0.0001
+a step, 10000 draws still never switch with
+probability about 36.786 percent (expected
+switches 1), and even 0.001 over 1000 draws
+never switches about 36.77 percent of the
+time, against about 0.004317 percent at
+0.01 over 1000. Convergence diagnostics
+share the blind spot: two assumed chains of
+10000 stuck in the same mode read R-hat
+about 1.0 while both sit 3 below the true
+mean, while chains stuck in opposite modes
+read R-hat about 4.359 -- the diagnostic
+sees disagreement, not a shared omission.
+Proposal scale trades one failure for
+another: random-walk Metropolis on an
+assumed standard normal target with assumed
+proposal standard deviation 0.1/0.5/1/2.38/
+5/10 accepts about 96.82/84.404/70.483/
+44.491/24.224/12.567 percent of proposals,
+so near-total acceptance means tiny steps
+and slow mixing, near-total rejection means
+the same point repeated, and the familiar
+acceptance guideline is dimension-dependent,
+not a universal constant. Imperfect
+classification scales the reading down
+together: inspector sensitivity of an
+assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope.
+Effective Markov chain Monte Carlo control
+multiplies down: nominal 100 percent times
+assumed mixing-and-modes evidence share of
+80 percent times assumed chain-and-diagnostic
+documented share of 70 percent times assumed
+acted-on share of 75 percent reads 42
+percent effective. No value states any real
+lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import atan, erf, pi, sqrt
+
+    n = 10000
+    autocorr = {}
+    for rho in (0.0, 0.5, 0.9, 0.99, 0.999, -0.5):
+        tau = (1.0 + rho) / (1.0 - rho)
+        autocorr[f"rho_{rho:g}"] = {
+            "integrated_autocorrelation_time": round(tau, 6),
+            "effective_sample_size": round(n / tau, 6),
+            "monte_carlo_standard_error": round(
+                sqrt(tau / n), 6),
+            "naive_understatement_factor": round(
+                sqrt(tau), 6),
+            "naive_nominal_95_coverage_percent": round(
+                erf(1.96 / sqrt(tau) / sqrt(2.0)) * 100.0, 6),
+        }
+
+    burn = {}
+    for discarded in (0, 100, 500, 1000):
+        rho = 0.99
+        offset = 5.0 * rho ** discarded
+        burn[f"discarded_{discarded}"] = {
+            "remaining_offset_sd": round(offset, 6),
+            "mean_bias_next_10000": round(
+                offset * (1.0 - rho ** n) / (n * (1.0 - rho)), 9),
+        }
+
+    thinning = {}
+    for k in (1, 10, 50, 100):
+        r = 0.99 ** k
+        tau = (1.0 + r) / (1.0 - r)
+        thinning[f"every_{k}"] = {
+            "retained": n // k,
+            "lag_autocorrelation": round(r, 6),
+            "effective_sample_size": round((n // k) / tau, 6),
+        }
+
+    modes = {}
+    for q, draws in ((0.01, 1000), (0.001, 1000),
+                     (0.0001, 10000)):
+        modes[f"q_{q:g}_n_{draws}"] = {
+            "expected_switches": round(q * draws, 6),
+            "never_switch_percent": round(
+                (1.0 - q) ** draws * 100.0, 6),
+        }
+
+    acceptance = {}
+    for s in (0.1, 0.5, 1.0, 2.38, 5.0, 10.0):
+        acceptance[f"proposal_sd_{s:g}"] = round(
+            2.0 / pi * atan(2.0 / s) * 100.0, 6)
+
+    return {"markov_chain_monte_carlo": {
+        "assumed_design": {
+            "draws": n,
+            "target_standard_deviation": 1.0,
+            "modes": "equal_at_minus_3_plus_3_sd_1",
+        },
+        "autocorrelation": autocorr,
+        "target_mcse_0_01_rho_0_99": {
+            "draws_needed": 1990000,
+            "naive_draws": 10000,
+            "factor": 199.0,
+        },
+        "burn_in_rho_0_99_start_offset_5sd": burn,
+        "burn_in_rho_0_9_discarded_50_offset_sd": round(
+            5.0 * 0.9 ** 50, 6),
+        "thinning_rho_0_99": thinning,
+        "multimodal_never_switch": modes,
+        "stuck_chain": {
+            "reported_mean": -3.0,
+            "true_mean": 0.0,
+            "within_chain_sd": 1.0,
+            "true_sd": round(sqrt(10.0), 6),
+            "r_hat_same_mode": round(sqrt(0.9999), 6),
+            "r_hat_opposite_modes": round(
+                sqrt(0.9999 + 18.0), 6),
+        },
+        "random_walk_metropolis_acceptance_percent":
+            acceptance,
+        "inspector_sensitivity": {
+            "assumed_defective_in_scope": 50,
+            "recognised_at_90_percent": 45,
+            "recognised_at_50_percent": 25,
+        },
+        "effective_markov_chain_monte_carlo_control_percent": {
+            f"scope_{scope:g}": round(
+                scope * 0.80 * 0.70 * 0.75, 6)
+            for scope in assumed_scope_shares_percent
+        },
+    }}
+
 
 def run_all() -> dict[str, object]:
     return {
@@ -22942,6 +23130,8 @@ def run_all() -> dict[str, object]:
             rejection_sampling_sensitivity(),
         "quasi_monte_carlo_sensitivity":
             quasi_monte_carlo_sensitivity(),
+        "markov_chain_monte_carlo_sensitivity":
+            markov_chain_monte_carlo_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

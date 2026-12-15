@@ -182,6 +182,7 @@ from terrapnt_sim import (
     importance_sampling_sensitivity,
     rejection_sampling_sensitivity,
     quasi_monte_carlo_sensitivity,
+    markov_chain_monte_carlo_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9477,6 +9478,51 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             quasi_monte_carlo_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_markov_chain_monte_carlo_mixing_is_assumption(self):
+        block = markov_chain_monte_carlo_sensitivity()[
+            "markov_chain_monte_carlo"]
+        ac = block["autocorrelation"]
+        self.assertAlmostEqual(
+            ac["rho_0.99"]["integrated_autocorrelation_time"],
+            199.0, places=6)
+        self.assertAlmostEqual(
+            ac["rho_0.99"]["effective_sample_size"],
+            50.251256, places=6)
+        self.assertAlmostEqual(
+            ac["rho_0.99"]["monte_carlo_standard_error"],
+            0.141067, places=6)
+        self.assertAlmostEqual(
+            ac["rho_0.99"]["naive_nominal_95_coverage_percent"],
+            11.0503, places=3)
+        self.assertEqual(
+            block["target_mcse_0_01_rho_0_99"]["draws_needed"],
+            1990000)
+        self.assertAlmostEqual(
+            block["burn_in_rho_0_99_start_offset_5sd"]
+            ["discarded_100"]["remaining_offset_sd"],
+            1.830162, places=6)
+        self.assertLess(
+            block["thinning_rho_0_99"]["every_100"]
+            ["effective_sample_size"],
+            block["thinning_rho_0_99"]["every_1"]
+            ["effective_sample_size"])
+        self.assertAlmostEqual(
+            block["multimodal_never_switch"]["q_0.0001_n_10000"]
+            ["never_switch_percent"], 36.786, places=3)
+        self.assertAlmostEqual(
+            block["stuck_chain"]["r_hat_opposite_modes"],
+            4.3589, places=3)
+        self.assertAlmostEqual(
+            block["random_walk_metropolis_acceptance_percent"]
+            ["proposal_sd_1"], 70.4833, places=3)
+        self.assertAlmostEqual(
+            block["effective_markov_chain_monte_carlo"
+                  "_control_percent"]["scope_100"],
+            42.0, places=6)
+        with self.assertRaises(ValueError):
+            markov_chain_monte_carlo_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):
