@@ -48,6 +48,10 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - Telecommunications public-utility declaration for expropriation or easement under the public regime, agency proposal role, and collective-interest providers' right to use poles, ducts, conduits and easements (Law 9,472/1997, arts. 19, XX, 73 and 100): https://informacoes.anatel.gov.br/legislacao/leis/2-lei-9472
 - Union real-estate assignment: eligible assignees, resolvable real-right-of-use concession, purpose-and-term instrument void on different use, onerous assignment for for-profit enterprise, lease term beyond 20 years, and precarious short-event use permission (Law 9,636/1998, arts. 18, 21 and 22): https://portaldalegislacao.presidencia.gov.br/ccivil_03/leis/l9636compilado.htm
 
+- Telecommunications universalisation fund: connectivity purposes, eligible programmes, non-reimbursable/reimbursable/guarantee modalities, 50% non-reimbursable cap, 18% education floor, management-council approval and provider contribution-reduction benefit running until 31 December 2026 (Law 9,998/2000, arts. 1, 2, 5 and 6-A, as amended): https://www.planalto.gov.br/ccivil_03/leis/l9998.htm
+- Telecommunications technological-development fund: innovation, training, jobs and small-firm capital objective, resources exclusively in the telecommunications sector's interest, council-approved priority programmes (Law 10,052/2000, arts. 1, 2, 3 and 6): https://www.planalto.gov.br/ccivil_03/leis/l10052.htm
+- National scientific and technological development fund: accounting-and-financial nature, science/technology/innovation object including research infrastructure, and protection against commitment and financial-execution limits (Law 11,540/2007, arts. 1 and 11, as worded by Complementary Law 177/2021): https://portaldalegislacao.presidencia.gov.br/ccivil_03/leis/lcp/lcp177.htm
+
 ## Risks: space weather, interference, EMP, dependence
 
 - Ionospheric scintillation and position errors during the May 2024 solar storm: https://par.nsf.gov/servlets/purl/10612854
