@@ -181,6 +181,7 @@ from terrapnt_sim import (
     control_variates_sensitivity,
     importance_sampling_sensitivity,
     rejection_sampling_sensitivity,
+    quasi_monte_carlo_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9423,6 +9424,59 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             rejection_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_quasi_monte_carlo_discrepancy_is_assumption(self):
+        block = quasi_monte_carlo_sensitivity()[
+            "quasi_monte_carlo"]
+        smooth = block["smooth_x_squared"]
+        self.assertAlmostEqual(
+            smooth["n_10"]["approximation"], 0.3325,
+            places=9)
+        self.assertAlmostEqual(
+            smooth["n_100"]["error"], -0.000008333,
+            places=9)
+        self.assertAlmostEqual(
+            smooth["n_100"]["monte_carlo_standard_error"],
+            0.029814, places=6)
+        self.assertEqual(
+            block["target_absolute_error_0_001"]
+            ["qmc_n_whole"], 10)
+        self.assertEqual(
+            block["target_absolute_error_0_001"]
+            ["monte_carlo_n_whole_for_se"], 88889)
+        self.assertAlmostEqual(
+            block["step_function"]["n_10"]["bias_percent"],
+            18.343195, places=6)
+        self.assertAlmostEqual(
+            block["step_function"]["n_1000"]["error"],
+            -0.0005, places=9)
+        self.assertAlmostEqual(
+            block["periodic_aliasing_n_10"]["k_10"]
+            ["approximation"], 0.0, places=9)
+        self.assertAlmostEqual(
+            block["periodic_aliasing_n_10"]["k_20"]
+            ["bias_percent"], 100.0, places=6)
+        self.assertAlmostEqual(
+            block["periodic_aliasing_n_10"]["k_10"]
+            ["naive_iid_standard_error"], 0.0, places=9)
+        self.assertAlmostEqual(
+            block["singular_inverse_sqrt"]["n_100"]
+            ["bias_percent"], -3.024389, places=6)
+        self.assertEqual(
+            block["grid_points_10_per_dimension"]["d_5"],
+            100000)
+        self.assertAlmostEqual(
+            block["koksma_hlawka_factor_n_1000"]["d_5"],
+            15.728406, places=6)
+        self.assertAlmostEqual(
+            block["naive_iid_error_bar_smooth_n_100"]
+            ["overstatement_factor"], 3595.508, places=3)
+        self.assertAlmostEqual(
+            block["effective_quasi_monte_carlo_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            quasi_monte_carlo_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

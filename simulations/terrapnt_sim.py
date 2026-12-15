@@ -22412,6 +22412,202 @@ real lot or supplier.
     }}
 
 
+def quasi_monte_carlo_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Quasi-Monte Carlo: the discrepancy is the
+assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed deterministic
+midpoint points (i + 0.5)/N on [0, 1] stand
+in for a low-discrepancy sequence. On a
+smooth assumed integrand f(x) = x squared
+(true integral 1/3, about 0.333333) the
+reading at assumed N 10/100/1000 is
+0.3325/0.333325/about 0.33333325, error
+about -0.000833/-0.000008333/-0.0000000833:
+error falls as 1/(12 N squared), while
+ordinary Monte Carlo at the same N reads
+standard error about 0.094281/0.029814/
+0.009428, about 113/3578/113591 times the
+deterministic error. An assumed absolute
+error target of 0.001 needs N of about
+9.129 (10 whole points) here against about
+88888.889 Monte Carlo draws (88889 whole)
+for a standard error of 0.001 -- and a
+standard error is not an error bound. The
+gain is rented from smoothness. An assumed
+step f(x) = 1 above x 0.9155 (true integral
+0.0845) reads 0.1/0.08/0.084/0.0845 at
+assumed N 10/100/1000/10000, error about
++0.0155/-0.0045/-0.0005/0: only order 1/N,
+sign flipping with alignment, and the exact
+reading at 10000 is alignment luck, not a
+rate. Periodicity aliases outright: an
+assumed f(x) = 1 + cos(2 pi k x) (true
+integral 1) at assumed N 10 reads exactly
+1 at k 5, exactly 0 at k 10 and exactly 2
+at k 20, bias -100/+100 percent, with every
+sampled value identical, so the naive
+independent-sample standard error reads 0
+while the error is 1, and rerunning the
+same points reproduces the same wrong
+answer exactly. A singularity decays
+slowly: an assumed f(x) = 1/sqrt(x) (true
+integral 2) reads about 1.808922/1.939512/
+1.980871 at assumed N 10/100/1000, bias
+about -9.554/-3.024/-0.956 percent, roughly
+a factor 3.162 per tenfold N, while the
+milder assumed f(x) = sqrt(x) (true about
+0.666667) errs only about +0.001717/
++0.000059/+0.000002. Dimension taxes the
+guarantee: an assumed grid of 10 points a
+dimension costs 10/100/1000/10000/100000
+points in 1/2/3/4/5 dimensions and even 2
+a dimension costs 1024 in 10 dimensions
+and 1048576 in 20, and the Koksma-Hlawka
+discrepancy factor (ln N) to the d over N
+at assumed N 1000 reads about 0.006908/
+0.047717/15.728/247382.763 in 1/2/5/10
+dimensions, vacuous above 1 before the
+integrand variation is even multiplied in;
+low-discrepancy sequences beat a grid, but
+no bound survives dimension and variation
+unexamined. The error bar is the other
+premise: treating the points as independent
+overstates the smooth-case error about
+3595.5 times at assumed N 100 (naive
+standard error about 0.029963 against
+actual error about 0.000008333) and
+understates the aliased case to exactly 0,
+so one deterministic run carries no honest
+standard error of its own; randomised
+replicates buy one at a price, an assumed
+10 scrambles giving 9 degrees of freedom
+and a t multiplier of about 2.262 against
+1.96, about 15.4 percent wider. Imperfect
+classification scales the reading down
+together: inspector sensitivity of an
+assumed 90/50 percent recognises 45/25 of
+an assumed 50 defective units in scope.
+Effective quasi-Monte Carlo control
+multiplies down: nominal 100 percent times
+assumed smoothness-and-variation evidence
+share of 80 percent times assumed
+sequence-and-dimension documented share of
+70 percent times assumed acted-on share of
+75 percent reads 42 percent effective. No
+value states any real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, cos, log, pi, sqrt
+
+    def _midpoint(n: int, f) -> float:
+        return sum(f((i + 0.5) / n)
+                   for i in range(n)) / n
+
+    def _reading(n: int, f, true: float) -> dict[str, float]:
+        approx = _midpoint(n, f)
+        return {
+            "approximation": round(approx, 9),
+            "error": round(approx - true, 9),
+            "bias_percent": round(
+                (approx / true - 1.0) * 100.0, 6),
+        }
+
+    smooth = {}
+    for n in (10, 100, 1000):
+        entry = _reading(n, lambda x: x * x, 1.0 / 3.0)
+        mc_se = sqrt((4.0 / 45.0) / n)
+        entry["monte_carlo_standard_error"] = round(mc_se, 6)
+        entry["se_over_abs_error"] = round(
+            mc_se / abs(entry["error"]), 3)
+        smooth[f"n_{n:g}"] = entry
+
+    naive_vals = [((i + 0.5) / 100.0) ** 2
+                  for i in range(100)]
+    naive_mean = sum(naive_vals) / 100.0
+    naive_var = sum((v - naive_mean) ** 2
+                    for v in naive_vals) / 99.0
+    naive_se = sqrt(naive_var / 100.0)
+
+    return {"quasi_monte_carlo": {
+        "assumed_design": {
+            "points": "midpoint_i_plus_0_5_over_n_on_0_1",
+            "smooth_integrand": "x_squared_true_1_over_3",
+            "step_threshold": 0.9155,
+            "step_true_integral": 0.0845,
+        },
+        "smooth_x_squared": smooth,
+        "target_absolute_error_0_001": {
+            "qmc_n_exact": round(sqrt(1.0 / 0.012), 6),
+            "qmc_n_whole": ceil(sqrt(1.0 / 0.012)),
+            "monte_carlo_n_exact_for_se": round(
+                (4.0 / 45.0) / 1e-6, 6),
+            "monte_carlo_n_whole_for_se": ceil(
+                (4.0 / 45.0) / 1e-6),
+        },
+        "step_function": {
+            f"n_{n:g}": _reading(
+                n, lambda x: 1.0 if x > 0.9155 else 0.0,
+                0.0845)
+            for n in (10, 100, 1000, 10000)},
+        "periodic_aliasing_n_10": {
+            f"k_{k:g}": {
+                **_reading(
+                    10,
+                    lambda x, k=k: 1.0 + cos(2.0 * pi * k * x),
+                    1.0),
+                "naive_iid_standard_error": 0.0
+                if k in (10, 20) else round(
+                    sqrt(0.5 / 10.0), 6),
+            } for k in (5, 10, 20)},
+        "singular_inverse_sqrt": {
+            f"n_{n:g}": _reading(
+                n, lambda x: x ** -0.5, 2.0)
+            for n in (10, 100, 1000)},
+        "mild_sqrt": {
+            f"n_{n:g}": _reading(
+                n, lambda x: sqrt(x), 2.0 / 3.0)
+            for n in (10, 100, 1000)},
+        "grid_points_10_per_dimension": {
+            f"d_{d:g}": 10 ** d for d in (1, 2, 3, 4, 5)},
+        "grid_points_2_per_dimension": {
+            f"d_{d:g}": 2 ** d for d in (10, 20)},
+        "koksma_hlawka_factor_n_1000": {
+            f"d_{d:g}": round(log(1000.0) ** d / 1000.0, 6)
+            for d in (1, 2, 5, 10)},
+        "naive_iid_error_bar_smooth_n_100": {
+            "naive_standard_error": round(naive_se, 6),
+            "actual_abs_error": round(
+                abs(naive_mean - 1.0 / 3.0), 9),
+            "overstatement_factor": round(
+                naive_se / abs(naive_mean - 1.0 / 3.0), 3),
+        },
+        "randomised_replicates": {
+            "assumed_scrambles": 10,
+            "degrees_of_freedom": 9,
+            "t_multiplier": 2.262,
+            "normal_multiplier": 1.96,
+            "width_ratio": round(2.262 / 1.96, 6),
+        },
+        "inspector_sensitivity_recognised_of_50": {
+            f"sensitivity_{sens:g}": round(50.0 * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_quasi_monte_carlo_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -22744,6 +22940,8 @@ def run_all() -> dict[str, object]:
             importance_sampling_sensitivity(),
         "rejection_sampling_sensitivity":
             rejection_sampling_sensitivity(),
+        "quasi_monte_carlo_sensitivity":
+            quasi_monte_carlo_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

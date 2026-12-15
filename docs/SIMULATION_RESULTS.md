@@ -12619,3 +12619,114 @@ real.
 Reading: rejection sampling buys exact draws from a hard target with an envelope that bounds it everywhere — acceptance 0.5 here — but the exactness is rented from that envelope and its support: too high is honest waste, too low is silent bias wearing a better acceptance rate, a pilot maximum is always below the true bound, and a truncated support can accept at the perfect rate over the wrong region. Consequences for the plan: envelope evidence and value and its provenance, acceptance rate against sampled mean and tail, pilot-maximum and truncated-support readings, too-low and too-high envelope readings, inspector sensitivity and effective control, all declared.
 
 Leitura: a amostragem por rejeição compra sorteios exatos de um alvo difícil com um envelope que o limita em toda parte — aceitação 0,5 aqui — mas a exatidão é alugada desse envelope e de seu suporte: alto demais é desperdício honesto, baixo demais é viés silencioso vestindo uma taxa de aceitação melhor, um máximo de piloto está sempre abaixo do limite verdadeiro, e um suporte truncado pode aceitar na taxa perfeita sobre a região errada. Consequências para o plano: evidência e valor do envelope e sua procedência, taxa de aceitação contra média e cauda amostradas, leituras de máximo de piloto e de suporte truncado, leituras de envelope baixo demais e alto demais, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+
+## Quasi-Monte Carlo: the discrepancy is the assumption / Quase-Monte Carlo: a discrepância é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | True integral / Integral verdadeira |
+|---|---:|---:|
+| Smooth x squared, N 100 / x ao quadrado suave, N 100 | about 0.333325, error about -0.000008333 / cerca de 0,333325, erro de cerca de -0,000008333 | about 0.333333 / cerca de 0,333333 |
+| Step above 0.9155, N 10 / Degrau acima de 0,9155, N 10 | 0.1, error +0.0155 / 0,1, erro de +0,0155 | 0.0845 / 0,0845 |
+| Periodic k 10, N 10 / Periódico k 10, N 10 | exactly 0, naive standard error 0 / exatamente 0, erro-padrão ingênuo 0 | 1 / 1 |
+| Periodic k 20, N 10 / Periódico k 20, N 10 | exactly 2, bias +100 percent / exatamente 2, viés de +100% | 1 / 1 |
+| Singular 1/sqrt(x), N 100 / Singular 1/raiz(x), N 100 | about 1.939512, bias about -3.024 percent / cerca de 1,939512, viés de cerca de -3,024% | 2 / 2 |
+| Koksma-Hlawka factor, N 1000, d 5 / Fator de Koksma-Hlawka, N 1000, d 5 | about 15.728, vacuous / cerca de 15,728, vazio | bound below 1 to bind / limite abaixo de 1 para valer |
+
+    Quasi-Monte Carlo: the discrepancy is the
+    assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed deterministic
+    midpoint points (i + 0.5)/N on [0, 1] stand
+    in for a low-discrepancy sequence. On a
+    smooth assumed integrand f(x) = x squared
+    (true integral 1/3, about 0.333333) the
+    reading at assumed N 10/100/1000 is
+    0.3325/0.333325/about 0.33333325, error
+    about -0.000833/-0.000008333/-0.0000000833:
+    error falls as 1/(12 N squared), while
+    ordinary Monte Carlo at the same N reads
+    standard error about 0.094281/0.029814/
+    0.009428, about 113/3578/113591 times the
+    deterministic error. An assumed absolute
+    error target of 0.001 needs N of about
+    9.129 (10 whole points) here against about
+    88888.889 Monte Carlo draws (88889 whole)
+    for a standard error of 0.001 -- and a
+    standard error is not an error bound. The
+    gain is rented from smoothness. An assumed
+    step f(x) = 1 above x 0.9155 (true integral
+    0.0845) reads 0.1/0.08/0.084/0.0845 at
+    assumed N 10/100/1000/10000, error about
+    +0.0155/-0.0045/-0.0005/0: only order 1/N,
+    sign flipping with alignment, and the exact
+    reading at 10000 is alignment luck, not a
+    rate. Periodicity aliases outright: an
+    assumed f(x) = 1 + cos(2 pi k x) (true
+    integral 1) at assumed N 10 reads exactly
+    1 at k 5, exactly 0 at k 10 and exactly 2
+    at k 20, bias -100/+100 percent, with every
+    sampled value identical, so the naive
+    independent-sample standard error reads 0
+    while the error is 1, and rerunning the
+    same points reproduces the same wrong
+    answer exactly. A singularity decays
+    slowly: an assumed f(x) = 1/sqrt(x) (true
+    integral 2) reads about 1.808922/1.939512/
+    1.980871 at assumed N 10/100/1000, bias
+    about -9.554/-3.024/-0.956 percent, roughly
+    a factor 3.162 per tenfold N, while the
+    milder assumed f(x) = sqrt(x) (true about
+    0.666667) errs only about +0.001717/
+    +0.000059/+0.000002. Dimension taxes the
+    guarantee: an assumed grid of 10 points a
+    dimension costs 10/100/1000/10000/100000
+    points in 1/2/3/4/5 dimensions and even 2
+    a dimension costs 1024 in 10 dimensions
+    and 1048576 in 20, and the Koksma-Hlawka
+    discrepancy factor (ln N) to the d over N
+    at assumed N 1000 reads about 0.006908/
+    0.047717/15.728/247382.763 in 1/2/5/10
+    dimensions, vacuous above 1 before the
+    integrand variation is even multiplied in;
+    low-discrepancy sequences beat a grid, but
+    no bound survives dimension and variation
+    unexamined. The error bar is the other
+    premise: treating the points as independent
+    overstates the smooth-case error about
+    3595.5 times at assumed N 100 (naive
+    standard error about 0.029963 against
+    actual error about 0.000008333) and
+    understates the aliased case to exactly 0,
+    so one deterministic run carries no honest
+    standard error of its own; randomised
+    replicates buy one at a price, an assumed
+    10 scrambles giving 9 degrees of freedom
+    and a t multiplier of about 2.262 against
+    1.96, about 15.4 percent wider. Imperfect
+    classification scales the reading down
+    together: inspector sensitivity of an
+    assumed 90/50 percent recognises 45/25 of
+    an assumed 50 defective units in scope.
+    Effective quasi-Monte Carlo control
+    multiplies down: nominal 100 percent times
+    assumed smoothness-and-variation evidence
+    share of 80 percent times assumed
+    sequence-and-dimension documented share of
+    70 percent times assumed acted-on share of
+    75 percent reads 42 percent effective. No
+    value states any real lot or supplier.
+
+
+
+Reading: quasi-Monte Carlo buys very fast convergence on a smooth, low-dimensional integrand — error about 0.000008333 at N 100 here against a Monte Carlo standard error of about 0.029814 — but the rate is rented from smoothness, dimension and non-periodicity: a step drops it to order 1/N with alignment luck, a period matched to the points aliases to exactly 0 or 2 with a naive error bar of 0, a singularity decays only about 3.162-fold per tenfold N, and the discrepancy bound is vacuous in 5 dimensions at N 1000. Consequences for the plan: smoothness and variation evidence, sequence, points and dimension, discontinuity, singularity and periodicity readings, randomised replicates and degrees of freedom, naive error-bar ban, inspector sensitivity and effective control, all declared.
+
+Leitura: o quase-Monte Carlo compra convergência muito rápida num integrando suave e de baixa dimensão — erro de cerca de 0,000008333 com N 100 aqui contra erro-padrão de Monte Carlo de cerca de 0,029814 — mas a taxa é alugada da suavidade, da dimensão e da não periodicidade: um degrau a derruba para ordem 1/N com sorte de alinhamento, um período casado com os pontos faz aliasing para exatamente 0 ou 2 com barra de erro ingênua de 0, uma singularidade decai só cerca de 3,162 vezes por dez vezes N, e o limite de discrepância é vazio em 5 dimensões com N 1000. Consequências para o plano: evidência de suavidade e variação, sequência, pontos e dimensão, leituras de descontinuidade, singularidade e periodicidade, réplicas aleatorizadas e graus de liberdade, proibição da barra de erro ingênua, sensibilidade do inspetor e controle efetivo, tudo declarado.
