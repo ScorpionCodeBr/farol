@@ -180,6 +180,7 @@ from terrapnt_sim import (
     antithetic_variates_sensitivity,
     control_variates_sensitivity,
     importance_sampling_sensitivity,
+    rejection_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -9382,6 +9383,46 @@ class TimingAndPlanningTests(unittest.TestCase):
             ["scope_100"], 42.0, places=6)
         with self.assertRaises(ValueError):
             importance_sampling_sensitivity(
+                assumed_scope_shares_percent=(101.0,))
+
+    def test_rejection_sampling_envelope_is_assumption(self):
+        block = rejection_sampling_sensitivity()[
+            "rejection_sampling"]
+        correct = block["correct_envelope"]
+        self.assertAlmostEqual(
+            correct["acceptance_probability"], 0.5, places=6)
+        self.assertAlmostEqual(
+            correct["mean_standard_error_1000_accepted"],
+            0.007454, places=6)
+        self.assertAlmostEqual(
+            block["steepness_ladder"]["k_9"]
+            ["acceptance_probability"], 0.1, places=6)
+        self.assertAlmostEqual(
+            block["envelope_ladder"]["m_1.5"]
+            ["acceptance_probability"], 0.625, places=6)
+        self.assertAlmostEqual(
+            block["envelope_ladder"]["m_1.5"]
+            ["mean_bias_percent"], -2.5, places=6)
+        self.assertAlmostEqual(
+            block["envelope_ladder"]["m_1"]
+            ["tail_bias_percent"], -29.824561, places=6)
+        self.assertAlmostEqual(
+            block["envelope_ladder"]["m_10"]
+            ["mean_bias_percent"], 0.0, places=6)
+        self.assertAlmostEqual(
+            block["pilot_maximum_envelope"]["pilot_9"]
+            ["mean_bias_percent"], -0.454545, places=6)
+        self.assertAlmostEqual(
+            block["truncated_support"]["sampled_mean"],
+            0.6, places=6)
+        self.assertEqual(
+            block["target_standard_error"]["se_0.01"]
+            ["accepted_whole"], 556)
+        self.assertAlmostEqual(
+            block["effective_rejection_sampling_control_percent"]
+            ["scope_100"], 42.0, places=6)
+        with self.assertRaises(ValueError):
+            rejection_sampling_sensitivity(
                 assumed_scope_shares_percent=(101.0,))
 
     def test_delayed_orders_scale_with_capacity_loss(self):

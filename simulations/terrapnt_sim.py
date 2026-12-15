@@ -22225,6 +22225,193 @@ real lot or supplier.
     }}
 
 
+def rejection_sampling_sensitivity(
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Rejection sampling: the envelope is the
+assumption.
+
+Exact arithmetic on assumed premises, not a
+claim about any real lot, supplier, site,
+region or delivery. Assumed target density
+f(x) = 2x on [0, 1] (mean 2/3, about
+0.666667; variance 1/18, about 0.055556),
+assumed proposal uniform on [0, 1] and
+assumed envelope M = 2, the exact maximum
+of f/g. Acceptance probability is exactly
+1/M = 0.5: an assumed 1000 accepted draws
+need about 2000 proposals on average
+(negative-binomial standard deviation about
+44.721), an assumed 2000 proposals accept
+about 1000 (binomial standard deviation
+about 22.361), and the mean of 1000 accepted
+reads standard error about 0.007454 -- the
+rejected half buys exactness, not precision.
+Steepness is the price: for assumed targets
+f_k(x) = (k+1) x^k the envelope is k+1 and
+acceptance 1/(k+1), so k 0/1/2/3/5/9 accepts
+1/0.5/about 0.333/0.25/about 0.167/0.1 while
+the mean rises 0.5/about 0.667/0.75/0.8/
+about 0.857/about 0.909. An envelope set too
+high is honest waste: assumed M 3/4/10
+accepts about 0.333/0.25/0.1, needs about
+3000/4000/10000 proposals per assumed 1000
+accepted and stays unbiased. An envelope set
+too low is silent bias wearing a better
+acceptance rate: assumed M 1.9/1.5/1 caps
+the sampled density at min(2x, M), accepts
+0.525/0.625/0.75 -- better than the correct
+0.5 -- yet reads mean about 0.665873/0.65/
+about 0.611111, bias about -0.119/-2.5/
+-8.333 percent, and P(X > 0.9) about
+0.187970/0.16/about 0.133333 against the
+true 0.19, about -1.068/-15.789/-29.825
+percent, because the cap bites exactly where
+the target is largest and no accepted-sample
+diagnostic sees the missing peak. Learning
+the envelope from a pilot maximum repeats
+the error: plugging in the expected maximum
+of an assumed pilot of 9/99 uniform draws
+gives M about 1.8/1.98, always below 2,
+acceptance about 0.55/0.505 and mean bias
+about -0.455/-0.005 percent (plug-in at the
+expected maximum, not the expected bias).
+Support is the other load-bearing premise:
+an assumed proposal uniform only on [0, 0.9]
+with its exact envelope 1.62 still accepts
+0.5, yet reads mean 0.6, bias -10 percent,
+and P(X > 0.9) exactly 0 against 0.19 -- a
+perfect acceptance rate over the wrong
+region. A target standard error of an
+assumed 0.01 needs about 555.556 accepted
+draws (556 whole), about 1111.111 proposals
+at M 2; an assumed 0.005 needs about
+2222.222 accepted (2223 whole), about
+4444.444 proposals, and every proposal
+evaluation, accepted or not, is paid for.
+An unnormalised target changes only the
+rate, not the shape: if f integrates to an
+assumed 0.9 instead of 1, acceptance at
+M 2 reads 0.45 and accepted draws still
+follow f/0.9. Imperfect classification
+scales the reading down together: inspector
+sensitivity of an assumed 90/50 percent
+recognises 45/25 of an assumed 50 defective
+units in scope. Effective rejection-sampling
+control multiplies down: nominal 100 percent
+times assumed envelope-evidence share of 80
+percent times assumed support-and-acceptance
+documented share of 70 percent times
+assumed acted-on share of 75 percent reads
+42 percent effective. No value states any
+real lot or supplier.
+    """
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    from math import ceil, sqrt
+
+    mean = 2.0 / 3.0
+    variance = 1.0 / 18.0
+    true_tail = 0.19
+
+    def _capped(m: float) -> dict[str, float]:
+        threshold = m / 2.0
+        if threshold >= 1.0:
+            norm, numerator, tail_num = 1.0, mean, true_tail
+        else:
+            norm = threshold ** 2 + (1.0 - threshold) * m
+            numerator = (2.0 * threshold ** 3 / 3.0
+                         + m * (1.0 - threshold ** 2) / 2.0)
+            if threshold <= 0.9:
+                tail_num = m * 0.1
+            else:
+                tail_num = (threshold ** 2 - 0.81
+                            + m * (1.0 - threshold))
+        sampled_mean = numerator / norm
+        sampled_tail = tail_num / norm
+        return {
+            "acceptance_probability": round(norm / m, 6),
+            "proposals_per_1000_accepted": round(
+                1000.0 * m / norm, 6),
+            "sampled_mean": round(sampled_mean, 6),
+            "mean_bias_percent": round(
+                (sampled_mean / mean - 1.0) * 100.0, 6),
+            "sampled_p_above_0_9": round(sampled_tail, 6),
+            "tail_bias_percent": round(
+                (sampled_tail / true_tail - 1.0) * 100.0, 6),
+        }
+
+    return {"rejection_sampling": {
+        "assumed_design": {
+            "target": "f_x_equals_2x_on_0_1",
+            "proposal": "uniform_on_0_1",
+            "exact_envelope_m": 2.0,
+            "true_mean": round(mean, 6),
+            "true_variance": round(variance, 6),
+            "true_p_above_0_9": true_tail,
+        },
+        "correct_envelope": {
+            **_capped(2.0),
+            "proposals_for_1000_accepted_mean": 2000.0,
+            "proposals_for_1000_accepted_sd": round(
+                sqrt(1000.0 * 0.5 / 0.25), 6),
+            "accepted_from_2000_proposals_mean": 1000.0,
+            "accepted_from_2000_proposals_sd": round(
+                sqrt(2000.0 * 0.5 * 0.5), 6),
+            "mean_standard_error_1000_accepted": round(
+                sqrt(variance / 1000.0), 6),
+        },
+        "steepness_ladder": {
+            f"k_{k:g}": {
+                "envelope_m": float(k + 1),
+                "acceptance_probability": round(
+                    1.0 / (k + 1), 6),
+                "true_mean": round((k + 1) / (k + 2), 6),
+            } for k in (0, 1, 2, 3, 5, 9)},
+        "envelope_ladder": {
+            f"m_{m:g}": _capped(m)
+            for m in (1.0, 1.5, 1.9, 2.0, 3.0, 4.0, 10.0)},
+        "pilot_maximum_envelope": {
+            f"pilot_{n:g}": {
+                "expected_maximum": round(n / (n + 1), 6),
+                "plug_in_envelope_m": round(
+                    2.0 * n / (n + 1), 6),
+                **_capped(2.0 * n / (n + 1)),
+            } for n in (9, 99)},
+        "truncated_support": {
+            "proposal": "uniform_on_0_0_9",
+            "exact_envelope_m": 1.62,
+            "acceptance_probability": 0.5,
+            "sampled_mean": 0.6,
+            "mean_bias_percent": -10.0,
+            "sampled_p_above_0_9": 0.0,
+        },
+        "unnormalised_target": {
+            "assumed_integral": 0.9,
+            "acceptance_probability_at_m_2": 0.45,
+            "accepted_shape": "f_over_0_9",
+        },
+        "target_standard_error": {
+            f"se_{se:g}": {
+                "accepted_exact": round(variance / se ** 2, 6),
+                "accepted_whole": ceil(variance / se ** 2),
+                "expected_proposals_at_m_2": round(
+                    2.0 * variance / se ** 2, 6),
+            } for se in (0.01, 0.005)},
+        "inspector_sensitivity_recognised_of_50": {
+            f"sensitivity_{sens:g}": round(50.0 * sens, 6)
+            for sens in (1.0, 0.9, 0.5)},
+        "effective_rejection_sampling_control_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.80 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -22555,6 +22742,8 @@ def run_all() -> dict[str, object]:
             control_variates_sensitivity(),
         "importance_sampling_sensitivity":
             importance_sampling_sensitivity(),
+        "rejection_sampling_sensitivity":
+            rejection_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

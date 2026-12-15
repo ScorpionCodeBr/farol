@@ -12516,3 +12516,106 @@ real.
 Reading: importance sampling buys rare-event precision from a proposal centred where the event lives — variance factor about 0.004579 here at the same 10000 evaluations — but the gain is rented from that proposal: overshooting the centre keeps the hits and loses the effective samples, a too-narrow width has infinite variance behind a calm sample variance, a support cap biases every reading no sample size repairs, and the unweighted hit rate overstates the answer by orders of magnitude. Consequences for the plan: proposal evidence, centre and width and their provenance, weights and effective sample size, hit rate against weighted reading, support cap, defensive share, infinite-variance and overshoot readings, inspector sensitivity and effective control, all declared.
 
 Leitura: a amostragem por importância compra precisão de evento raro de uma proposta centrada onde o evento vive — fator de variância de cerca de 0,004579 aqui nas mesmas 10000 avaliações — mas o ganho é alugado dessa proposta: exagerar o centro guarda os acertos e perde as amostras efetivas, uma largura estreita demais tem variância infinita atrás de uma variância amostral calma, um teto de suporte viesa toda leitura que nenhum tamanho de amostra conserta, e a taxa de acerto não ponderada superestima a resposta por ordens de magnitude. Consequências para o plano: evidência da proposta, centro e largura e sua procedência, pesos e tamanho efetivo de amostra, taxa de acerto contra leitura ponderada, teto do suporte, parcela defensiva, leituras de variância infinita e de excesso de centro, sensibilidade do inspetor e controle efetivo, tudo declarado.
+
+
+## Rejection sampling: the envelope is the assumption / Amostragem por rejeição: o envelope é a premissa
+
+Exact arithmetic on assumed premises, not a claim about
+any real lot, supplier, site, region or delivery.
+
+Aritmética exata sobre premissas assumidas, sem afirmar
+nada sobre lote, fornecedor, sítio, região ou entrega
+real.
+
+| Assumed design / Desenho assumido | Reading / Leitura | True mean / Média verdadeira |
+|---|---:|---:|
+| Exact envelope M 2, uniform proposal / Envelope exato M 2, proposta uniforme | acceptance 0.5, about 2000 proposals per 1000 accepted / aceitação 0,5, cerca de 2000 propostas por 1000 aceitos | about 0.666667 / cerca de 0,666667 |
+| Envelope too high, M 10 / Envelope alto demais, M 10 | acceptance 0.1, unbiased / aceitação 0,1, sem viés | about 0.666667 / cerca de 0,666667 |
+| Envelope too low, M 1.5 / Envelope baixo demais, M 1,5 | acceptance 0.625, mean 0.65, bias -2.5 percent / aceitação 0,625, média 0,65, viés de -2,5% | about 0.666667 / cerca de 0,666667 |
+| Envelope too low, M 1 / Envelope baixo demais, M 1 | acceptance 0.75, mean about 0.611111, bias about -8.333 percent / aceitação 0,75, média de cerca de 0,611111, viés de cerca de -8,333% | about 0.666667 / cerca de 0,666667 |
+| Pilot maximum, pilot 9 / Máximo de piloto, piloto 9 | envelope about 1.8, acceptance about 0.55, bias about -0.455 percent / envelope de cerca de 1,8, aceitação de cerca de 0,55, viés de cerca de -0,455% | about 0.666667 / cerca de 0,666667 |
+| Truncated support [0, 0.9] / Suporte truncado [0, 0,9] | acceptance 0.5, mean 0.6, bias -10 percent / aceitação 0,5, média 0,6, viés de -10% | about 0.666667 / cerca de 0,666667 |
+
+    Rejection sampling: the envelope is the
+    assumption.
+
+    Exact arithmetic on assumed premises, not a
+    claim about any real lot, supplier, site,
+    region or delivery. Assumed target density
+    f(x) = 2x on [0, 1] (mean 2/3, about
+    0.666667; variance 1/18, about 0.055556),
+    assumed proposal uniform on [0, 1] and
+    assumed envelope M = 2, the exact maximum
+    of f/g. Acceptance probability is exactly
+    1/M = 0.5: an assumed 1000 accepted draws
+    need about 2000 proposals on average
+    (negative-binomial standard deviation about
+    44.721), an assumed 2000 proposals accept
+    about 1000 (binomial standard deviation
+    about 22.361), and the mean of 1000 accepted
+    reads standard error about 0.007454 -- the
+    rejected half buys exactness, not precision.
+    Steepness is the price: for assumed targets
+    f_k(x) = (k+1) x^k the envelope is k+1 and
+    acceptance 1/(k+1), so k 0/1/2/3/5/9 accepts
+    1/0.5/about 0.333/0.25/about 0.167/0.1 while
+    the mean rises 0.5/about 0.667/0.75/0.8/
+    about 0.857/about 0.909. An envelope set too
+    high is honest waste: assumed M 3/4/10
+    accepts about 0.333/0.25/0.1, needs about
+    3000/4000/10000 proposals per assumed 1000
+    accepted and stays unbiased. An envelope set
+    too low is silent bias wearing a better
+    acceptance rate: assumed M 1.9/1.5/1 caps
+    the sampled density at min(2x, M), accepts
+    0.525/0.625/0.75 -- better than the correct
+    0.5 -- yet reads mean about 0.665873/0.65/
+    about 0.611111, bias about -0.119/-2.5/
+    -8.333 percent, and P(X > 0.9) about
+    0.187970/0.16/about 0.133333 against the
+    true 0.19, about -1.068/-15.789/-29.825
+    percent, because the cap bites exactly where
+    the target is largest and no accepted-sample
+    diagnostic sees the missing peak. Learning
+    the envelope from a pilot maximum repeats
+    the error: plugging in the expected maximum
+    of an assumed pilot of 9/99 uniform draws
+    gives M about 1.8/1.98, always below 2,
+    acceptance about 0.55/0.505 and mean bias
+    about -0.455/-0.005 percent (plug-in at the
+    expected maximum, not the expected bias).
+    Support is the other load-bearing premise:
+    an assumed proposal uniform only on [0, 0.9]
+    with its exact envelope 1.62 still accepts
+    0.5, yet reads mean 0.6, bias -10 percent,
+    and P(X > 0.9) exactly 0 against 0.19 -- a
+    perfect acceptance rate over the wrong
+    region. A target standard error of an
+    assumed 0.01 needs about 555.556 accepted
+    draws (556 whole), about 1111.111 proposals
+    at M 2; an assumed 0.005 needs about
+    2222.222 accepted (2223 whole), about
+    4444.444 proposals, and every proposal
+    evaluation, accepted or not, is paid for.
+    An unnormalised target changes only the
+    rate, not the shape: if f integrates to an
+    assumed 0.9 instead of 1, acceptance at
+    M 2 reads 0.45 and accepted draws still
+    follow f/0.9. Imperfect classification
+    scales the reading down together: inspector
+    sensitivity of an assumed 90/50 percent
+    recognises 45/25 of an assumed 50 defective
+    units in scope. Effective rejection-sampling
+    control multiplies down: nominal 100 percent
+    times assumed envelope-evidence share of 80
+    percent times assumed support-and-acceptance
+    documented share of 70 percent times
+    assumed acted-on share of 75 percent reads
+    42 percent effective. No value states any
+    real lot or supplier.
+
+
+
+Reading: rejection sampling buys exact draws from a hard target with an envelope that bounds it everywhere — acceptance 0.5 here — but the exactness is rented from that envelope and its support: too high is honest waste, too low is silent bias wearing a better acceptance rate, a pilot maximum is always below the true bound, and a truncated support can accept at the perfect rate over the wrong region. Consequences for the plan: envelope evidence and value and its provenance, acceptance rate against sampled mean and tail, pilot-maximum and truncated-support readings, too-low and too-high envelope readings, inspector sensitivity and effective control, all declared.
+
+Leitura: a amostragem por rejeição compra sorteios exatos de um alvo difícil com um envelope que o limita em toda parte — aceitação 0,5 aqui — mas a exatidão é alugada desse envelope e de seu suporte: alto demais é desperdício honesto, baixo demais é viés silencioso vestindo uma taxa de aceitação melhor, um máximo de piloto está sempre abaixo do limite verdadeiro, e um suporte truncado pode aceitar na taxa perfeita sobre a região errada. Consequências para o plano: evidência e valor do envelope e sua procedência, taxa de aceitação contra média e cauda amostradas, leituras de máximo de piloto e de suporte truncado, leituras de envelope baixo demais e alto demais, sensibilidade do inspetor e controle efetivo, tudo declarado.
