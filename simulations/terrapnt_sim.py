@@ -17904,6 +17904,282 @@ def sequential_sampling_sensitivity(
     }}
 
 
+def variables_sampling_sensitivity(
+    assumed_defect_percents: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 3.0, 5.0, 10.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Variables sampling: measuring how far is
+    cheaper than counting how many, until the
+    sigma or the shape is wrong.
+
+    Exact normal arithmetic plus deterministic
+    quadrature on assumed premises, not a claim
+    about any real lot or delivery. Assumed
+    one-sided upper specification limit, assumed
+    normal quality index Q = (limit - mean) /
+    sigma, so assumed 1-percent and 5-percent
+    defective lots sit at Q about 2.326 and
+    1.645, and assumed producer and consumer
+    risks of 5 percent each. With sigma assumed
+    known, accept when the sample mean plus
+    k sigma stays under the limit: k about
+    1.986 and n about 23.30, so n=24 delivers
+    risks about 4.753 and 4.753 percent,
+    against the assumed attributes plan
+    n=181, acceptance number 4 from the
+    sequential round -- measuring is about
+    7.5 times cheaper than counting, if sigma
+    and shape are truly known. Estimating
+    sigma from the same sample (accept when
+    (limit - mean) / s reaches k) raises the
+    smallest assumed plan to n=70 with k about
+    1.990, about 2.9 times the known-sigma n
+    and still about 2.6 times cheaper than
+    attributes: s at n=24 would wander with
+    coefficient of variation about 14.74
+    percent and fall under 0.8 sigma about
+    9.561 percent of the time, against about
+    8.51 percent and 0.863 percent at n=70.
+    The saving is bought with premises. If
+    true sigma is an assumed 1.25 times the
+    assumed sigma, a lot truly 5-percent
+    defective is accepted about 60.879 percent
+    of the time by the known-sigma plan, not
+    about 4.753, and a lot at the nominal
+    1-percent distance is really about 3.137
+    percent defective yet accepted about
+    90.914 percent; at an assumed 1.5 times,
+    about 6.046 percent defective and about
+    86.712 percent accepted. Same mean and
+    sigma distance Q about 2.326 is not the
+    same defect share under another assumed
+    shape: about 1.000 percent normal, about
+    1.449 logistic, about 1.499 t with 5
+    degrees of freedom, about 1.863 Laplace
+    and 0 uniform, all scaled to unit
+    variance. Measurement error inflates the
+    observed sigma and shrinks the effective
+    Q: assumed measurement sigma of 0.3/0.5/1.0
+    times process sigma cuts acceptance of an
+    assumed 1-percent lot under the
+    unknown-sigma plan from 95.000 to about
+    88.122/68.368/4.992 percent, rejecting
+    good lots for the gauge, not the process.
+    Effective variables screening multiplies
+    down: nominal 100 percent times assumed
+    measured share of 90 percent times assumed
+    sigma-and-shape-verified share of 70
+    percent times assumed acted-on share of
+    75 percent reads 47.25 percent effective.
+    No value states any real lot or delivery.
+    """
+    import math as _math
+    for pct in assumed_defect_percents:
+        if not 0.0 < pct < 100.0:
+            raise ValueError("defect percent in (0, 100)")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _phi(x: float) -> float:
+        return 0.5 * (1.0 + _math.erf(x / _math.sqrt(2.0)))
+
+    def _phi_inv(p: float) -> float:
+        lo, hi = -10.0, 10.0
+        for _ in range(100):
+            mid = (lo + hi) / 2.0
+            if _phi(mid) < p:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2.0
+
+    q0, q1 = _phi_inv(0.99), _phi_inv(0.95)
+    z95 = _phi_inv(0.95)
+    k_known = (q0 + q1) / 2.0
+    n_exact = (2.0 * z95 / (q0 - q1)) ** 2
+    n_known = _math.ceil(n_exact)
+
+    def _nodes(n: int, steps: int = 600, top: float = 3.0):
+        nu = n - 1
+        logc = (_math.log(2.0 * nu)
+                - (nu / 2.0) * _math.log(2.0)
+                - _math.lgamma(nu / 2.0)
+                + (nu / 2.0 - 1.0) * _math.log(nu))
+        h = top / steps
+        out = []
+        for i in range(steps + 1):
+            u = i * h
+            dens = 0.0 if u == 0.0 else _math.exp(
+                logc + (nu - 1) * _math.log(u)
+                - nu * u * u / 2.0)
+            weight = h / 3.0 * (
+                1 if i in (0, steps)
+                else (4 if i % 2 else 2))
+            out.append((u, weight * dens))
+        return out
+
+    def _pa_unknown(nodes, n: int, k: float,
+                    q: float) -> float:
+        root_n = _math.sqrt(n)
+        return sum(w * _phi(root_n * (q - k * u))
+                   for u, w in nodes)
+
+    n_unknown = k_unknown = None
+    nodes_unknown = None
+    for n in range(n_known, 400):
+        nodes = _nodes(n)
+        lo, hi = 0.0, 4.0
+        for _ in range(45):
+            mid = (lo + hi) / 2.0
+            if _pa_unknown(nodes, n, mid, q0) > 0.95:
+                lo = mid
+            else:
+                hi = mid
+        k_try = (lo + hi) / 2.0
+        if _pa_unknown(nodes, n, k_try, q1) <= 0.05:
+            n_unknown, k_unknown = n, k_try
+            nodes_unknown = nodes
+            break
+
+    def _cum(n: int, c: int, p: float) -> float:
+        return sum(_math.comb(n, i) * p ** i
+                   * (1.0 - p) ** (n - i)
+                   for i in range(c + 1))
+
+    def _chi2_cdf(x: float, nu: int,
+                  steps: int = 2000) -> float:
+        logc = (-(nu / 2.0) * _math.log(2.0)
+                - _math.lgamma(nu / 2.0))
+        h = x / steps
+
+        def _f(v: float) -> float:
+            return 0.0 if v == 0.0 else _math.exp(
+                logc + (nu / 2.0 - 1.0) * _math.log(v)
+                - v / 2.0)
+        total = _f(0.0) + _f(x)
+        for i in range(1, steps):
+            total += (4 if i % 2 else 2) * _f(i * h)
+        return total * h / 3.0
+
+    def _t5_tail_percent(q: float) -> float:
+        df = 5
+        start = q / _math.sqrt((df - 2) / df)
+        const = (_math.gamma((df + 1) / 2.0)
+                 / (_math.sqrt(df * _math.pi)
+                    * _math.gamma(df / 2.0)))
+        steps, top = 4000, 100.0
+        h = (top - start) / steps
+
+        def _f(t: float) -> float:
+            return const * (1.0 + t * t / df) ** (
+                -(df + 1) / 2.0)
+        total = _f(start) + _f(top)
+        for i in range(1, steps):
+            total += (4 if i % 2 else 2) * _f(start + i * h)
+        return 100.0 * total * h / 3.0
+
+    rows = {}
+    for pct in assumed_defect_percents:
+        q = _phi_inv(1.0 - pct / 100.0)
+        rows[f"defect_percent_{pct:g}"] = {
+            "quality_index_q": round(q, 6),
+            "known_sigma_acceptance_percent": round(
+                100.0 * _phi(_math.sqrt(n_known)
+                             * (q - k_known)), 6),
+            "unknown_sigma_acceptance_percent": round(
+                100.0 * _pa_unknown(
+                    nodes_unknown, n_unknown,
+                    k_unknown, q), 6),
+            "attributes_181_4_acceptance_percent": round(
+                100.0 * _cum(181, 4, pct / 100.0), 6)}
+    return {"variables_sampling": {
+        "quality_indices": {
+            "q_at_1_percent": round(q0, 6),
+            "q_at_5_percent": round(q1, 6)},
+        "known_sigma_plan": {
+            "k": round(k_known, 6),
+            "n_exact": round(n_exact, 6),
+            "n": n_known,
+            "producer_risk_percent": round(
+                100.0 * (1.0 - _phi(
+                    _math.sqrt(n_known) * (q0 - k_known))), 6),
+            "consumer_risk_percent": round(
+                100.0 * _phi(
+                    _math.sqrt(n_known) * (q1 - k_known)), 6)},
+        "unknown_sigma_plan": {
+            "k": round(k_unknown, 6),
+            "n": n_unknown,
+            "producer_risk_percent": round(
+                100.0 * (1.0 - _pa_unknown(
+                    nodes_unknown, n_unknown,
+                    k_unknown, q0)), 6),
+            "consumer_risk_percent": round(
+                100.0 * _pa_unknown(
+                    nodes_unknown, n_unknown,
+                    k_unknown, q1), 6)},
+        "sample_size_ratios": {
+            "attributes_over_known_sigma": round(
+                181.0 / n_known, 6),
+            "attributes_over_unknown_sigma": round(
+                181.0 / n_unknown, 6),
+            "unknown_over_known_sigma": round(
+                n_unknown / n_known, 6)},
+        "acceptance_percent_by_defect": rows,
+        "sigma_misspecification_known_plan": {
+            f"true_sigma_ratio_{ratio:g}": {
+                "true_defect_percent_at_nominal_distance":
+                    round(100.0 * (1.0 - _phi(q0 / ratio)), 6),
+                "acceptance_percent_at_nominal_distance":
+                    round(100.0 * _phi(
+                        _math.sqrt(n_known)
+                        * (q0 - k_known) / ratio), 6),
+                "acceptance_percent_truly_5_percent":
+                    round(100.0 * _phi(
+                        _math.sqrt(n_known)
+                        * (ratio * q1 - k_known) / ratio), 6)}
+            for ratio in (0.8, 1.0, 1.25, 1.5)},
+        "defect_percent_same_q_by_shape": {
+            "normal": round(100.0 * (1.0 - _phi(q0)), 6),
+            "logistic": round(
+                100.0 / (1.0 + _math.exp(
+                    _math.pi * q0 / _math.sqrt(3.0))), 6),
+            "t_5_degrees": round(_t5_tail_percent(q0), 6),
+            "laplace": round(
+                50.0 * _math.exp(-_math.sqrt(2.0) * q0), 6),
+            "uniform": 0.0 if q0 > _math.sqrt(3.0) else round(
+                100.0 * (0.5 - q0 / (2.0 * _math.sqrt(3.0))), 6)},
+        "measurement_error_unknown_plan": {
+            f"gauge_ratio_{ratio:g}": {
+                "acceptance_percent_at_1_percent": round(
+                    100.0 * _pa_unknown(
+                        nodes_unknown, n_unknown, k_unknown,
+                        q0 / _math.sqrt(1.0 + ratio ** 2)), 6),
+                "acceptance_percent_at_5_percent": round(
+                    100.0 * _pa_unknown(
+                        nodes_unknown, n_unknown, k_unknown,
+                        q1 / _math.sqrt(1.0 + ratio ** 2)), 6)}
+            for ratio in (0.3, 0.5, 1.0)},
+        "sample_sigma_wander": {
+            f"n_{n}": {
+                "coefficient_of_variation_percent": round(
+                    100.0 / _math.sqrt(2.0 * (n - 1)), 6),
+                "percent_below_0_8_sigma": round(
+                    100.0 * _chi2_cdf(0.64 * (n - 1), n - 1), 6),
+                "percent_above_1_2_sigma": round(
+                    100.0 * (1.0 - _chi2_cdf(
+                        1.44 * (n - 1), n - 1)), 6)}
+            for n in (n_known, n_unknown)},
+        "effective_variables_screening_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.90 * 0.70 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -18194,6 +18470,8 @@ def run_all() -> dict[str, object]:
             double_sampling_sensitivity(),
         "sequential_sampling_sensitivity":
             sequential_sampling_sensitivity(),
+        "variables_sampling_sensitivity":
+            variables_sampling_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),

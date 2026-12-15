@@ -160,6 +160,7 @@ from terrapnt_sim import (
     acceptance_sampling_sensitivity,
     double_sampling_sensitivity,
     sequential_sampling_sensitivity,
+    variables_sampling_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -8350,6 +8351,57 @@ class TimingAndPlanningTests(unittest.TestCase):
             effective["scope_100"], 54.0, places=6)
         with self.assertRaises(ValueError):
             sequential_sampling_sensitivity(
+                assumed_defect_percents=(101.0,))
+    def test_variables_sampling_measuring_needs_sigma(self):
+        block = variables_sampling_sensitivity()[
+            "variables_sampling"]
+        known = block["known_sigma_plan"]
+        self.assertEqual(known["n"], 24)
+        self.assertAlmostEqual(known["k"], 1.985601, places=6)
+        self.assertAlmostEqual(
+            known["consumer_risk_percent"], 4.753, places=3)
+        unknown = block["unknown_sigma_plan"]
+        self.assertEqual(unknown["n"], 70)
+        self.assertAlmostEqual(
+            unknown["consumer_risk_percent"], 4.986, places=3)
+        ratios = block["sample_size_ratios"]
+        self.assertAlmostEqual(
+            ratios["attributes_over_known_sigma"], 7.542,
+            places=3)
+        self.assertAlmostEqual(
+            ratios["unknown_over_known_sigma"], 2.917, places=3)
+        miss = block["sigma_misspecification_known_plan"]
+        self.assertAlmostEqual(
+            miss["true_sigma_ratio_1.25"][
+                "acceptance_percent_truly_5_percent"],
+            60.879, places=3)
+        self.assertAlmostEqual(
+            miss["true_sigma_ratio_1.5"][
+                "true_defect_percent_at_nominal_distance"],
+            6.046, places=3)
+        shapes = block["defect_percent_same_q_by_shape"]
+        self.assertAlmostEqual(shapes["normal"], 1.0, places=6)
+        self.assertAlmostEqual(shapes["laplace"], 1.863, places=3)
+        self.assertEqual(shapes["uniform"], 0.0)
+        gauge = block["measurement_error_unknown_plan"]
+        self.assertAlmostEqual(
+            gauge["gauge_ratio_0.5"][
+                "acceptance_percent_at_1_percent"],
+            68.368, places=3)
+        self.assertAlmostEqual(
+            gauge["gauge_ratio_1"][
+                "acceptance_percent_at_1_percent"],
+            4.992, places=3)
+        wander = block["sample_sigma_wander"]
+        self.assertAlmostEqual(
+            wander["n_24"]["percent_below_0_8_sigma"],
+            9.561, places=3)
+        effective = block[
+            "effective_variables_screening_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 47.25, places=6)
+        with self.assertRaises(ValueError):
+            variables_sampling_sensitivity(
                 assumed_defect_percents=(101.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)

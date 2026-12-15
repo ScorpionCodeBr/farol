@@ -9760,3 +9760,112 @@ de amostra com seu máximo, o comparador fixo,
 teto de truncamento com parcela indecisa e
 regra de decisão forçada, proibição de espiar
 e triagem sequencial efetiva, tudo declarado.
+
+## Variables sampling: measuring is cheaper until sigma is wrong / Amostragem por variáveis: medir é mais barato até o sigma errar
+
+Exact normal arithmetic plus deterministic quadrature on
+assumed premises, not a claim about any real lot or
+delivery.
+
+Aritmética normal exata mais quadratura determinística
+sobre premissas assumidas, sem afirmar nada sobre lote ou
+entrega real.
+
+| Assumed defective / Defeitos assumidos | Known sigma n=24 / Sigma conhecido n=24 | Estimated sigma n=70 / Sigma estimado n=70 | Attributes 181/4 / Atributos 181/4 |
+|---:|---:|---:|---:|
+| 0.5% | 99.808% | 99.753% | 99.769% |
+| 1% | 95.247% | 95.000% | 96.367% |
+| 2% | 63.076% | 63.627% | 70.336% |
+| 3% | 30.382% | 31.299% | 36.507% |
+| 5% | 4.753% | 4.986% | 4.916% |
+| 10% | 0.028% | 0.025% | 0.004% |
+
+Assumed one-sided upper specification limit with assumed
+normal quality index Q = (limit - mean) / sigma puts
+assumed 1-percent and 5-percent defective lots at Q about
+2.326 and 1.645. At assumed producer and consumer risks of
+5 percent each, known sigma needs k about 1.986 and n
+about 23.30, so n=24 delivers risks about 4.753 percent
+each, against the assumed attributes plan n=181 with
+acceptance number 4: measuring about 7.5 times cheaper
+than counting, if sigma and shape are truly known.
+Estimating sigma from the same sample raises the smallest
+assumed plan to n=70 with k about 1.990, about 2.9 times
+the known-sigma n and still about 2.6 times cheaper than
+attributes, because s at n=24 wanders with coefficient of
+variation about 14.74 percent and falls under 0.8 sigma
+about 9.561 percent of the time, against about 8.51
+percent and 0.863 percent at n=70. If true sigma is an
+assumed 1.25 times the assumed sigma, a lot truly
+5-percent defective is accepted about 60.879 percent of
+the time by the known-sigma plan, not about 4.753, and a
+lot at the nominal 1-percent distance is really about
+3.137 percent defective yet accepted about 90.914 percent;
+at an assumed 1.5 times, about 6.046 percent defective and
+about 86.712 percent accepted. The same Q about 2.326 is
+about 1.000 percent defective normal, about 1.449
+logistic, about 1.499 t with 5 degrees of freedom, about
+1.863 Laplace and 0 uniform, all scaled to unit variance.
+Assumed measurement sigma of 0.3/0.5/1.0 times process
+sigma cuts acceptance of an assumed 1-percent lot under
+the unknown-sigma plan from 95.000 to about
+88.122/68.368/4.992 percent. Nominal 100 percent times
+assumed measured share of 90 percent times assumed sigma-
+and-shape-verified share of 70 percent times assumed
+acted-on share of 75 percent reads 47.25 percent effective
+variables screening.
+
+Limite superior unilateral assumido com índice de
+qualidade normal assumido Q = (limite - média) / sigma põe
+lotes assumidos com 1% e 5% de defeitos em Q cerca de
+2,326 e 1,645. Com riscos assumidos de produtor e
+consumidor de 5% cada, sigma conhecido exige k cerca de
+1,986 e n cerca de 23,30, logo n=24 entrega riscos cerca
+de 4,753% cada, contra o plano por atributos assumido
+n=181 com número de aceitação 4: medir cerca de 7,5 vezes
+mais barato que contar, se sigma e forma forem de fato
+conhecidos. Estimar o sigma da mesma amostra eleva o menor
+plano assumido para n=70 com k cerca de 1,990, cerca de
+2,9 vezes o n de sigma conhecido e ainda cerca de 2,6
+vezes mais barato que atributos, porque s com n=24 deriva
+com coeficiente de variação cerca de 14,74% e cai abaixo
+de 0,8 sigma cerca de 9,561% das vezes, contra cerca de
+8,51% e 0,863% com n=70. Se o sigma verdadeiro for 1,25
+vez assumida o sigma assumido, lote verdadeiramente com 5%
+de defeitos é aceito cerca de 60,879% das vezes pelo plano
+de sigma conhecido, não cerca de 4,753%, e lote na
+distância nominal de 1% tem de fato cerca de 3,137% de
+defeitos e ainda é aceito cerca de 90,914%; com 1,5 vez
+assumida, cerca de 6,046% de defeitos e cerca de 86,712%
+de aceitação. O mesmo Q cerca de 2,326 é cerca de 1,000%
+de defeitos normal, cerca de 1,449% logística, cerca de
+1,499% t com 5 graus de liberdade, cerca de 1,863% Laplace
+e 0 uniforme, todas escaladas a variância unitária. Sigma
+de medição assumido de 0,3/0,5/1,0 vez o sigma do processo
+corta a aceitação de lote assumido com 1% pelo plano de
+sigma desconhecido de 95,000% para cerca de
+88,122/68,368/4,992%. Cem por cento nominais vezes parcela
+assumida medida de 90% vezes parcela assumida com sigma e
+forma verificados de 70% vezes parcela assumida com ação
+de 75% lê 47,25% de triagem efetiva por variáveis.
+
+Reading: variables sampling buys a several-fold smaller
+sample with sigma and shape premises; estimating sigma
+triples n, misspecified sigma or a heavier tail silently
+rewrites the defect share, and gauge error rejects good
+lots. Consequences for the plan: quality index with shape
+premise, known- against estimated-sigma n with the
+attributes comparator, misspecification acceptance,
+measurement-error inflation and effective variables
+screening, all declared.
+
+Leitura: amostragem por variáveis compra amostra várias
+vezes menor com premissas de sigma e forma; estimar o
+sigma triplica o n, sigma mal especificado ou cauda mais
+pesada reescreve em silêncio a parcela de defeitos, e erro
+do instrumento rejeita lotes bons. Consequências para o
+plano: índice de qualidade com premissa de forma, n com
+sigma conhecido contra estimado com o comparador por
+atributos, aceitação sob má especificação, inflação por
+erro de medição e triagem efetiva por variáveis, tudo
+declarado.
