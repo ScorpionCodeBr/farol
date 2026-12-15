@@ -64,6 +64,7 @@ from farol_sim import (
     eloran_data_channel_sensitivity,
     eloran_cycle_selection_sensitivity,
     eloran_emission_time_sync_sensitivity,
+    eloran_pulse_group_budget_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3423,6 +3424,59 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_emission_time_sync_sensitivity(
                 assumed_drifts_ppb=(0.0,))
+
+
+    def test_eloran_pulse_group_budget_prices_averaging(self):
+        result = eloran_pulse_group_budget_sensitivity()
+        # Assumed single-pulse sigma 300 ns: reaching assumed
+        # targets of 30 / 10 ns needs 100 / 900 independent pulses.
+        needed = result["pulses_needed_by_target_sigma_ns"]
+        self.assertEqual(needed["30.0"], 100)
+        self.assertEqual(needed["10.0"], 900)
+        rows = {r["assumed_repetition_interval_ms"]: r
+                for r in result["rows"]}
+        # Assumed 8 pulses per group every assumed 100 ms is
+        # 80 pulses/s: 1.25 s to the 30 ns target, 11.25 s to 10 ns.
+        self.assertAlmostEqual(rows[100.0]["pulses_per_second"],
+                               80.0, places=4)
+        self.assertAlmostEqual(
+            rows[100.0]["seconds_to_target_sigma_ns"]["30.0"],
+            1.25, places=4)
+        self.assertAlmostEqual(
+            rows[100.0]["seconds_to_target_sigma_ns"]["10.0"],
+            11.25, places=4)
+        # Halving the assumed interval doubles rate and duty cycle
+        # together: assumed 50 ms is 160 pulses/s at 3.2 percent
+        # duty (assumed 200 us pulses), peak-to-average about
+        # 14.9485 dB against about 17.9588 dB at 100 ms.
+        self.assertAlmostEqual(rows[50.0]["pulses_per_second"],
+                               160.0, places=4)
+        self.assertAlmostEqual(rows[50.0]["duty_cycle_percent"],
+                               3.2, places=4)
+        self.assertAlmostEqual(rows[100.0]["duty_cycle_percent"],
+                               1.6, places=4)
+        self.assertAlmostEqual(
+            rows[50.0]["peak_to_average_power_db"], 14.9485, places=4)
+        self.assertAlmostEqual(
+            rows[100.0]["peak_to_average_power_db"], 17.9588, places=4)
+        # One assumed second at the reference rate averages 80
+        # pulses: sigma about 33.541 ns, still above the assumed
+        # 30 ns target; assumed 10 s reaches about 10.6066 ns.
+        windows = {r["assumed_averaging_window_s"]: r
+                   for r in result["window_rows"]}
+        self.assertAlmostEqual(windows[1.0]["averaged_sigma_ns"],
+                               33.541, places=4)
+        self.assertAlmostEqual(windows[10.0]["averaged_sigma_ns"],
+                               10.6066, places=4)
+        with self.assertRaises(ValueError):
+            eloran_pulse_group_budget_sensitivity(
+                assumed_repetition_intervals_ms=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_pulse_group_budget_sensitivity(
+                assumed_target_sigmas_ns=(300.0,))
+        with self.assertRaises(ValueError):
+            eloran_pulse_group_budget_sensitivity(
+                assumed_pulses_per_group=(0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

@@ -7054,6 +7054,142 @@ def eloran_emission_time_sync_sensitivity(
     }
 
 
+
+def eloran_pulse_group_budget_sensitivity(
+    assumed_repetition_intervals_ms: tuple[float, ...] = (
+        50.0, 75.0, 100.0, 150.0),
+    assumed_pulses_per_group: tuple[int, ...] = (4, 8, 16),
+    assumed_reference_pulses_per_group: int = 8,
+    assumed_reference_interval_ms: float = 100.0,
+    assumed_pulse_widths_us: tuple[float, ...] = (100.0, 200.0, 400.0),
+    assumed_reference_pulse_width_us: float = 200.0,
+    assumed_single_pulse_sigma_ns: float = 300.0,
+    assumed_target_sigmas_ns: tuple[float, ...] = (100.0, 30.0, 10.0),
+    assumed_averaging_windows_s: tuple[float, ...] = (0.1, 1.0, 10.0, 60.0),
+) -> dict[str, object]:
+    """Pulse-group budget: repetition interval prices averaging time.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    signal-design space, not a claim about any real transmitter,
+    standard or receiver: a station that emits an assumed group of
+    pulses every assumed repetition interval offers the receiver
+    pulses-per-group divided by interval pulses per second, and no
+    processing creates more. Averaging independent pulses shrinks
+    timing sigma by sqrt(N), so reaching an assumed target sigma
+    from an assumed single-pulse sigma needs
+    (single/target)^2 pulses and that count divided by the pulse
+    rate in seconds -- the interval therefore sets how long a fix
+    must integrate before its noise floor is the advertised one,
+    and a faster interval is bought with duty cycle: pulses times
+    assumed effective pulse width over interval, whose reciprocal
+    is the peak-to-average power ratio the transmitter and the
+    spectrum mask must absorb. Halving the interval doubles the
+    pulse rate and the duty cycle together; there is no free
+    averaging. No value states any real interval, group size,
+    pulse width, sigma or network.
+    """
+    if any(i <= 0 for i in assumed_repetition_intervals_ms):
+        raise ValueError("repetition intervals must be positive")
+    if any(n <= 0 for n in assumed_pulses_per_group):
+        raise ValueError("pulses per group must be positive")
+    if assumed_reference_pulses_per_group <= 0:
+        raise ValueError("reference pulses per group must be positive")
+    if assumed_reference_interval_ms <= 0:
+        raise ValueError("reference interval must be positive")
+    if any(w <= 0 for w in assumed_pulse_widths_us):
+        raise ValueError("pulse widths must be positive")
+    if assumed_reference_pulse_width_us <= 0:
+        raise ValueError("reference pulse width must be positive")
+    if assumed_single_pulse_sigma_ns <= 0:
+        raise ValueError("single-pulse sigma must be positive")
+    if any(t <= 0 or t >= assumed_single_pulse_sigma_ns
+           for t in assumed_target_sigmas_ns):
+        raise ValueError("target sigmas must lie below single-pulse sigma")
+    if any(w <= 0 for w in assumed_averaging_windows_s):
+        raise ValueError("averaging windows must be positive")
+
+    def pulses_per_second(pulses: int, interval_ms: float) -> float:
+        return pulses / (interval_ms / 1000.0)
+
+    def duty_cycle(pulses: int, width_us: float,
+                   interval_ms: float) -> float:
+        return pulses * width_us * 1e-6 / (interval_ms / 1000.0)
+
+    needed = {
+        target: math.ceil(
+            (assumed_single_pulse_sigma_ns / target) ** 2)
+        for target in assumed_target_sigmas_ns
+    }
+    rows = []
+    for interval in assumed_repetition_intervals_ms:
+        rate = pulses_per_second(
+            assumed_reference_pulses_per_group, interval)
+        duty = duty_cycle(assumed_reference_pulses_per_group,
+                          assumed_reference_pulse_width_us, interval)
+        rows.append({
+            "assumed_repetition_interval_ms": interval,
+            "groups_per_second": round(1000.0 / interval, 4),
+            "pulses_per_second": round(rate, 4),
+            "seconds_to_target_sigma_ns": {
+                str(target): round(needed[target] / rate, 4)
+                for target in assumed_target_sigmas_ns
+            },
+            "duty_cycle_percent": round(duty * 100.0, 4),
+            "peak_to_average_power_db": round(
+                -10.0 * math.log10(duty), 4),
+        })
+    group_rows = []
+    for pulses in assumed_pulses_per_group:
+        rate = pulses_per_second(pulses, assumed_reference_interval_ms)
+        duty = duty_cycle(pulses, assumed_reference_pulse_width_us,
+                          assumed_reference_interval_ms)
+        group_rows.append({
+            "assumed_pulses_per_group": pulses,
+            "pulses_per_second": round(rate, 4),
+            "duty_cycle_percent": round(duty * 100.0, 4),
+            "peak_to_average_power_db": round(
+                -10.0 * math.log10(duty), 4),
+        })
+    width_rows = []
+    for width in assumed_pulse_widths_us:
+        duty = duty_cycle(assumed_reference_pulses_per_group, width,
+                          assumed_reference_interval_ms)
+        width_rows.append({
+            "assumed_pulse_width_us": width,
+            "duty_cycle_percent": round(duty * 100.0, 4),
+            "peak_to_average_power_db": round(
+                -10.0 * math.log10(duty), 4),
+        })
+    reference_rate = pulses_per_second(
+        assumed_reference_pulses_per_group,
+        assumed_reference_interval_ms)
+    window_rows = []
+    for window in assumed_averaging_windows_s:
+        count = reference_rate * window
+        window_rows.append({
+            "assumed_averaging_window_s": window,
+            "pulses_averaged": round(count, 4),
+            "averaged_sigma_ns": round(
+                assumed_single_pulse_sigma_ns / math.sqrt(count), 4),
+        })
+    return {
+        "assumed_reference_pulses_per_group":
+            assumed_reference_pulses_per_group,
+        "assumed_reference_interval_ms": assumed_reference_interval_ms,
+        "assumed_reference_pulse_width_us":
+            assumed_reference_pulse_width_us,
+        "assumed_single_pulse_sigma_ns": assumed_single_pulse_sigma_ns,
+        "pulses_needed_by_target_sigma_ns": {
+            str(target): needed[target]
+            for target in assumed_target_sigmas_ns
+        },
+        "rows": rows,
+        "group_rows": group_rows,
+        "width_rows": width_rows,
+        "window_rows": window_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -26539,6 +26675,8 @@ def run_all() -> dict[str, object]:
             eloran_cycle_selection_sensitivity(),
         "eloran_emission_time_sync_sensitivity":
             eloran_emission_time_sync_sensitivity(),
+        "eloran_pulse_group_budget_sensitivity":
+            eloran_pulse_group_budget_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
