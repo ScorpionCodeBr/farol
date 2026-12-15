@@ -153,6 +153,7 @@ from terrapnt_sim import (
     acceptance_testing_sensitivity,
     handover_documentation_sensitivity,
     calibration_traceability_sensitivity,
+    proficiency_testing_sensitivity,
     phantom_inventory_sensitivity,
     rssi_ranging_sensitivity,
     smoothing_lag_sensitivity,
@@ -7851,6 +7852,99 @@ class TimingAndPlanningTests(unittest.TestCase):
             calibration_traceability_sensitivity(
                 assumed_out_of_tolerance_probabilities=(
                     1.5,))
+    def test_passing_one_round_is_not_competent_lab(self):
+        block = proficiency_testing_sensitivity()[
+            "proficiency_testing"]
+        flags = block["flag_percent_by_bias"]
+        self.assertAlmostEqual(
+            flags["bias_sigma_0"]["warning_abs_z_gt_2"],
+            4.550, places=3)
+        self.assertAlmostEqual(
+            flags["bias_sigma_0"]["action_abs_z_gt_3"],
+            0.270, places=3)
+        self.assertAlmostEqual(
+            flags["bias_sigma_1"]["warning_abs_z_gt_2"],
+            16.001, places=3)
+        self.assertAlmostEqual(
+            flags["bias_sigma_2"]["action_abs_z_gt_3"],
+            15.866, places=3)
+        delay = block["detection_delay"]
+        self.assertAlmostEqual(
+            delay["bias_sigma_1"][
+                "expected_rounds_to_warning"],
+            6.250, places=3)
+        self.assertAlmostEqual(
+            delay["bias_sigma_0.5"][
+                "detected_within_4_rounds_percent"],
+            26.161, places=3)
+        false_flag = block[
+            "false_flag_at_least_once_percent"]
+        self.assertAlmostEqual(
+            false_flag["rounds_12"]["warning"],
+            42.811, places=3)
+        self.assertAlmostEqual(
+            false_flag["rounds_20"]["action"],
+            5.263, places=3)
+        consensus = block["consensus_uncertainty"]
+        self.assertAlmostEqual(
+            consensus["participants_5"][
+                "consensus_se_sigma"], 0.447, places=3)
+        self.assertAlmostEqual(
+            consensus["participants_5"][
+                "warning_percent_unbiased"],
+            6.789, places=3)
+        contamination = block["contamination"]
+        self.assertAlmostEqual(
+            contamination["share_0.2"]["mean_shift_sigma"],
+            1.0, places=6)
+        self.assertAlmostEqual(
+            contamination["share_0.2"]["outlier_z"],
+            1.789, places=3)
+        self.assertAlmostEqual(
+            contamination["share_0.3"]["outlier_z"],
+            1.4, places=6)
+        common = block["common_bias_warning_percent"]
+        self.assertAlmostEqual(
+            common["consensus_value"], 4.550, places=3)
+        self.assertAlmostEqual(
+            common["independent_reference_value"],
+            50.003, places=3)
+        mismatch = block[
+            "sigma_pt_mismatch_warning_percent"]
+        self.assertAlmostEqual(
+            mismatch["factor_0.5"]["warning"],
+            31.731, places=3)
+        self.assertAlmostEqual(
+            mismatch["factor_2"]["warning"],
+            0.006, places=3)
+        en = block["en_failure_percent"]
+        self.assertAlmostEqual(
+            en["claimed_expanded_uncertainty_2"],
+            4.550, places=3)
+        self.assertAlmostEqual(
+            en["claimed_expanded_uncertainty_0.5"],
+            59.207, places=3)
+        drift = block["artefact_drift_total_sd_sigma"]
+        self.assertAlmostEqual(
+            drift["drift_sigma_2"], 1.155, places=3)
+        coverage = block["all_labs_covered_percent"]
+        self.assertAlmostEqual(
+            coverage["rounds_1"], 1.153, places=3)
+        self.assertAlmostEqual(
+            coverage["rounds_4"], 96.848, places=3)
+        effective = block[
+            "effective_proficiency_percent"]
+        self.assertAlmostEqual(
+            effective["scope_100"], 54.0, places=6)
+        with self.assertRaises(ValueError):
+            proficiency_testing_sensitivity(
+                assumed_participant_counts=(0,))
+        with self.assertRaises(ValueError):
+            proficiency_testing_sensitivity(
+                assumed_contamination_shares=(1.5,))
+        with self.assertRaises(ValueError):
+            proficiency_testing_sensitivity(
+                assumed_biases_sigma=(-1.0,))
     def test_delayed_orders_scale_with_capacity_loss(self):
         low = delayed_orders_scenario(productivity_loss_fraction=0.10)
         high = delayed_orders_scenario(productivity_loss_fraction=0.50)

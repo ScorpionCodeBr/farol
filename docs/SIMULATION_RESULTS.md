@@ -8909,3 +8909,134 @@ deriva medida e intervalo derivado, regra de
 recolhimento, banda de guarda declarada,
 sobressalente ou escalonamento, risco da frota e
 rastreabilidade efetiva, tudo declarado.
+
+## Proficiency testing: passing one round is not a competent laboratory / Ensaio de proficiência: passar numa rodada não é laboratório competente
+
+Exact arithmetic on assumed premises, not a claim
+about any real laboratory or scheme.
+
+Aritmética exata sobre premissas assumidas, sem
+afirmar nada sobre laboratório ou programa real.
+
+| Assumed bias / Viés assumido | Warning |z| > 2 / Advertência |z| > 2 | Action |z| > 3 / Ação |z| > 3 |
+|---:|---:|---:|
+| 0 sigma | 4.550% | 0.270% |
+| 0.5 sigma | 7.302% | 0.644% |
+| 1 sigma | 16.001% | 2.278% |
+| 1.5 sigma | 30.877% | 6.681% |
+| 2 sigma | 50.003% | 15.866% |
+| 3 sigma | 84.135% | 50.000% |
+
+A single round has weak power: with an assumed warning
+limit of |z| above 2 and action limit above 3, an
+unbiased laboratory is warned about 4.550 percent and
+acted on about 0.270 percent of rounds by chance alone,
+while an assumed bias of 0.5/1/1.5/2 sigma is warned
+only about 7.302/16.001/30.877/50.003 percent of rounds
+and acted on about 0.644/2.278/6.681/15.866 percent. At
+an assumed quarterly cadence, warning detection of an
+assumed 0.5/1/2 sigma bias takes an expected about
+13.695/6.250/2.000 rounds, about 41.086/18.749/6.000
+months, and within an assumed 4 rounds succeeds only
+about 26.161/50.214/93.752 percent of the time. An
+unbiased laboratory collects at least one warning in an
+assumed 4/12/20 rounds about 16.995/42.811/60.598
+percent of the time, and at least one action about
+1.076/3.192/5.263 percent. With an assumed 5/10/20/50
+participants the consensus standard error is about
+0.447/0.316/0.224/0.141 sigma, inflating the unbiased
+warning rate to about 6.789/5.653/5.096/4.767 percent.
+An assumed share of 0.05/0.10/0.20/0.30 of results at an
+assumed +5 sigma shifts the plain mean by 0.25/0.5/1/1.5
+sigma and inflates the plain spread to about
+1.479/1.803/2.236/2.5 sigma, so the outlying result
+reads z of about 3.212/2.496/1.789/1.4 and at the
+assumed 0.20 share no longer even warns. If every
+laboratory shares an assumed +2 sigma bias, consensus
+z-scores warn only about 4.550 percent, where an
+independent reference value warns about 50.003 percent.
+An assumed assessment sigma of 0.5/0.8/1.25/2 times the
+true spread warns an unbiased laboratory about
+31.731/10.960/1.242/0.006 percent of rounds. With
+assumed true spread of 1 unit and assumed reference
+expanded uncertainty of 0.2 units, claimed expanded
+uncertainty of 2/1/0.5 units fails |En| at most 1 about
+4.550/31.023/59.207 percent of rounds, while an assumed
+padded claim of 4 fails only about 0.007 percent.
+Assumed artefact drift of 0.5/1/2 sigma across a round
+inflates total spread to about 1.010/1.041/1.155 sigma.
+With an assumed 20 laboratories each joining with
+assumed probability 0.8, all have joined at least once
+after an assumed 1/2/3/4 rounds only about
+1.153/44.200/85.160/96.848 percent of the time. Nominal
+100 percent times assumed participation of 90 percent
+times assumed timely corrective action of 80 percent
+times assumed independent reference share of 75 percent
+reads 54 percent effective proficiency.
+
+Uma rodada tem poder fraco: com limite assumido de
+advertência de |z| acima de 2 e de ação acima de 3,
+laboratório sem viés é advertido cerca de 4,550% e sofre
+ação cerca de 0,270% das rodadas só por acaso, enquanto
+viés assumido de 0,5/1/1,5/2 sigma só é advertido cerca
+de 7,302/16,001/30,877/50,003% das rodadas e sofre ação
+cerca de 0,644/2,278/6,681/15,866%. Com cadência
+trimestral assumida, detectar por advertência viés
+assumido de 0,5/1/2 sigma leva em expectativa cerca de
+13,695/6,250/2,000 rodadas, cerca de 41,086/18,749/6,000
+meses, e dentro de 4 rodadas assumidas só sucede cerca
+de 26,161/50,214/93,752% das vezes. Laboratório sem viés
+acumula pelo menos uma advertência em 4/12/20 rodadas
+assumidas cerca de 16,995/42,811/60,598% das vezes, e
+pelo menos uma ação cerca de 1,076/3,192/5,263%. Com
+5/10/20/50 participantes assumidos, o erro-padrão do
+consenso é cerca de 0,447/0,316/0,224/0,141 sigma,
+inflando a taxa de advertência sem viés para cerca de
+6,789/5,653/5,096/4,767%. Parcela assumida de
+0,05/0,10/0,20/0,30 dos resultados em +5 sigma assumidos
+desloca a média simples em 0,25/0,5/1/1,5 sigma e infla
+a dispersão simples para cerca de 1,479/1,803/2,236/2,5
+sigma, de modo que o resultado discrepante lê z de cerca
+de 3,212/2,496/1,789/1,4 e, com parcela assumida de
+0,20, nem adverte mais. Se todo laboratório compartilha
+viés assumido de +2 sigma, os z de consenso advertem só
+cerca de 4,550%, onde valor de referência independente
+adverte cerca de 50,003%. Sigma assumido de avaliação de
+0,5/0,8/1,25/2 vezes a dispersão verdadeira adverte
+laboratório sem viés cerca de 31,731/10,960/1,242/0,006%
+das rodadas. Com dispersão verdadeira assumida de 1
+unidade e incerteza expandida de referência assumida de
+0,2 unidades, incerteza expandida declarada de 2/1/0,5
+unidades reprova em |En| no máximo 1 cerca de
+4,550/31,023/59,207% das rodadas, enquanto declaração
+inflada assumida de 4 só reprova cerca de 0,007%. Deriva
+assumida do artefato de 0,5/1/2 sigma ao longo da rodada
+infla a dispersão total para cerca de 1,010/1,041/1,155
+sigma. Com 20 laboratórios assumidos, cada um entrando
+com probabilidade assumida de 0,8, todos entraram pelo
+menos uma vez após 1/2/3/4 rodadas assumidas só cerca de
+1,153/44,200/85,160/96,848% das vezes. Cem por cento
+nominais vezes participação assumida de 90% vezes ação
+corretiva tempestiva assumida de 80% vezes parcela
+assumida de referência independente de 75% lê 54% de
+proficiência efetiva.
+
+Reading: one round barely tests, detection takes
+rounds, repetition flags the innocent, consensus is
+uncertain and blind to common bias, contamination
+masks itself, and who sets sigma sets the pass rate.
+Consequences for the plan: power and rounds to
+detection, flag denominator, robust estimator,
+independent reference, declared assessment sigma, En
+audit, artefact stability, coverage and effective
+proficiency, all declared.
+
+Leitura: uma rodada mal testa, a detecção leva
+rodadas, a repetição sinaliza o inocente, o consenso
+é incerto e cego ao viés comum, a contaminação se
+mascara e quem define o sigma define a aprovação.
+Consequências para o plano: poder e rodadas até
+detecção, denominador de sinalizações, estimador
+robusto, referência independente, sigma de avaliação
+declarado, auditoria En, estabilidade do artefato,
+cobertura e proficiência efetiva, tudo declarado.

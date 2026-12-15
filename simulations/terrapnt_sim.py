@@ -16635,6 +16635,207 @@ def calibration_traceability_sensitivity(
     }}
 
 
+def proficiency_testing_sensitivity(
+    assumed_biases_sigma: tuple[float, ...] = (
+        0.0, 0.5, 1.0, 1.5, 2.0, 3.0),
+    assumed_participant_counts: tuple[int, ...] = (
+        5, 10, 20, 50),
+    assumed_contamination_shares: tuple[float, ...] = (
+        0.05, 0.10, 0.20, 0.30),
+    assumed_round_counts: tuple[int, ...] = (
+        4, 12, 20),
+    assumed_artefact_drifts_sigma: tuple[float, ...] = (
+        0.5, 1.0, 2.0),
+    assumed_scope_shares_percent: tuple[float, ...] = (
+        50.0, 80.0, 100.0),
+) -> dict[str, object]:
+    """Proficiency testing: passing one round is not a
+    competent laboratory, and a consensus value is not
+    a reference value.
+
+    Exact arithmetic on assumed premises, not a claim
+    about any real laboratory or scheme. A single round
+    has weak power: with an assumed warning limit of
+    |z| above 2 and action limit above 3, an unbiased
+    laboratory is warned about 4.550 percent and acted
+    on about 0.270 percent of rounds by chance alone,
+    while an assumed bias of 0.5/1/1.5/2 sigma is
+    warned only about 7.302/16.001/30.877/50.003
+    percent of rounds and acted on about
+    0.644/2.278/6.681/15.866 percent, so passing once
+    clears almost nothing. Detection is slow: at an
+    assumed quarterly cadence, warning detection of an
+    assumed 0.5/1/2 sigma bias takes an expected about
+    13.695/6.250/2.000 rounds, about 41.086/18.749/
+    6.000 months, and within an assumed 4 rounds it
+    succeeds only about 26.161/50.214/93.752 percent
+    of the time. Repetition also manufactures false
+    flags: an unbiased laboratory collects at least
+    one warning in an assumed 4/12/20 rounds about
+    16.995/42.811/60.598 percent of the time, and at
+    least one action about 1.076/3.192/5.263 percent,
+    so a flag history needs its denominator. The
+    consensus value itself is uncertain: with an
+    assumed 5/10/20/50 participants its standard error
+    is about 0.447/0.316/0.224/0.141 sigma, inflating
+    the z spread to about 1.095/1.049/1.025/1.010 and
+    the unbiased warning rate to about 6.789/5.653/
+    5.096/4.767 percent. Contamination hides itself:
+    an assumed share of 0.05/0.10/0.20/0.30 of results
+    at an assumed +5 sigma shifts the plain mean by
+    0.25/0.5/1/1.5 sigma and inflates the plain spread
+    to about 1.479/1.803/2.236/2.5 sigma, so the
+    outlying result reads z of about 3.212/2.496/
+    1.789/1.4 -- at the assumed 0.20 share it no longer
+    even warns, while a good laboratory reads about
+    -0.447 -- and a robust estimator is a requirement,
+    not a refinement. A common bias is invisible to
+    consensus: if every laboratory shares an assumed
+    +2 sigma bias, consensus z-scores still warn only
+    about 4.550 percent, where an independent reference
+    value warns about 50.003 percent. The yardstick
+    width decides the verdict: an assumed sigma for
+    proficiency assessment of 0.5/0.8/1.25/2 times the
+    true spread warns an unbiased laboratory about
+    31.731/10.960/1.242/0.006 percent of rounds, so
+    who sets sigma sets the pass rate. En scores audit
+    claimed uncertainty: with assumed true spread of
+    1 unit and assumed reference expanded uncertainty
+    of 0.2 units, claimed expanded uncertainty of
+    2/1/0.5 units (honest, half, quarter) fails
+    |En| at most 1 about 4.550/31.023/59.207 percent
+    of rounds, while an assumed padded claim of 4
+    fails only about 0.007 percent and proves nothing.
+    The artefact moves too: assumed drift of 0.5/1/2
+    sigma across a round, spread uniformly, inflates
+    total spread to about 1.010/1.041/1.155 sigma
+    before any laboratory is judged. Coverage
+    compounds: with an assumed 20 laboratories each
+    joining a round with assumed probability 0.8, all
+    have joined at least once after an assumed 1/2/3/4
+    rounds only about 1.153/44.200/85.160/96.848
+    percent of the time. Effective proficiency
+    multiplies down: nominal 100 percent times assumed
+    participation of 90 percent times assumed timely
+    corrective action of 80 percent times assumed
+    independent reference share of 75 percent reads
+    54 percent effective. No value states any real
+    laboratory, scheme or artefact.
+    """
+    import math as _math
+    for bias in assumed_biases_sigma:
+        if bias < 0.0:
+            raise ValueError("bias must be >= 0")
+    for n in assumed_participant_counts:
+        if n <= 0:
+            raise ValueError("participants must be > 0")
+    for share in assumed_contamination_shares:
+        if not 0.0 <= share <= 1.0:
+            raise ValueError("contamination share in [0, 1]")
+    for rounds in assumed_round_counts:
+        if rounds <= 0:
+            raise ValueError("rounds must be > 0")
+    for drift in assumed_artefact_drifts_sigma:
+        if drift < 0.0:
+            raise ValueError("artefact drift must be >= 0")
+    for scope in assumed_scope_shares_percent:
+        if not 0.0 <= scope <= 100.0:
+            raise ValueError("scope share in [0, 100]")
+
+    def _phi(x: float) -> float:
+        return 0.5 * (1.0 + _math.erf(x / _math.sqrt(2.0)))
+
+    def _flag(bias: float, limit: float) -> float:
+        return round(100.0 * (1.0 - (
+            _phi(limit - bias) - _phi(-limit - bias))), 6)
+
+    warn_p = _flag(0.0, 2.0) / 100.0
+    action_p = _flag(0.0, 3.0) / 100.0
+    return {"proficiency_testing": {
+        "flag_percent_by_bias": {
+            f"bias_sigma_{bias:g}": {
+                "warning_abs_z_gt_2": _flag(bias, 2.0),
+                "action_abs_z_gt_3": _flag(bias, 3.0)}
+            for bias in assumed_biases_sigma},
+        "detection_delay": {
+            f"bias_sigma_{bias:g}": {
+                "expected_rounds_to_warning": round(
+                    100.0 / _flag(bias, 2.0), 6),
+                "expected_months_quarterly": round(
+                    300.0 / _flag(bias, 2.0), 6),
+                "detected_within_4_rounds_percent": round(
+                    100.0 * (1.0 - (
+                        1.0 - _flag(bias, 2.0) / 100.0) ** 4),
+                    6)}
+            for bias in (0.5, 1.0, 2.0)},
+        "false_flag_at_least_once_percent": {
+            f"rounds_{rounds}": {
+                "warning": round(
+                    100.0 * (1.0 - (1.0 - warn_p) ** rounds),
+                    6),
+                "action": round(
+                    100.0 * (1.0 - (1.0 - action_p) ** rounds),
+                    6)}
+            for rounds in assumed_round_counts},
+        "consensus_uncertainty": {
+            f"participants_{n}": {
+                "consensus_se_sigma": round(
+                    1.0 / _math.sqrt(n), 6),
+                "z_sd_inflation": round(
+                    _math.sqrt(1.0 + 1.0 / n), 6),
+                "warning_percent_unbiased": round(
+                    100.0 * 2.0 * (1.0 - _phi(
+                        2.0 / _math.sqrt(1.0 + 1.0 / n))), 6)}
+            for n in assumed_participant_counts},
+        "contamination": {
+            f"share_{share:g}": {
+                "mean_shift_sigma": round(5.0 * share, 6),
+                "sd_sigma": round(_math.sqrt(
+                    (1.0 - share) + share * 26.0
+                    - (5.0 * share) ** 2), 6),
+                "good_lab_z": round(
+                    -5.0 * share / _math.sqrt(
+                        (1.0 - share) + share * 26.0
+                        - (5.0 * share) ** 2), 6),
+                "outlier_z": round(
+                    (5.0 - 5.0 * share) / _math.sqrt(
+                        (1.0 - share) + share * 26.0
+                        - (5.0 * share) ** 2), 6)}
+            for share in assumed_contamination_shares},
+        "common_bias_warning_percent": {
+            "consensus_value": _flag(0.0, 2.0),
+            "independent_reference_value": _flag(2.0, 2.0)},
+        "sigma_pt_mismatch_warning_percent": {
+            f"factor_{factor:g}": {
+                "warning": round(
+                    100.0 * 2.0 * (1.0 - _phi(2.0 * factor)),
+                    6),
+                "action": round(
+                    100.0 * 2.0 * (1.0 - _phi(3.0 * factor)),
+                    6)}
+            for factor in (0.5, 0.8, 1.0, 1.25, 2.0)},
+        "en_failure_percent": {
+            f"claimed_expanded_uncertainty_{unc:g}": round(
+                100.0 * 2.0 * (1.0 - _phi(
+                    _math.sqrt(unc ** 2 + 0.2 ** 2)
+                    / _math.sqrt(1.0 + 0.1 ** 2))), 6)
+            for unc in (2.0, 1.0, 0.5, 4.0)},
+        "artefact_drift_total_sd_sigma": {
+            f"drift_sigma_{drift:g}": round(
+                _math.sqrt(1.0 + drift ** 2 / 12.0), 6)
+            for drift in assumed_artefact_drifts_sigma},
+        "all_labs_covered_percent": {
+            f"rounds_{rounds}": round(
+                100.0 * (1.0 - 0.2 ** rounds) ** 20, 6)
+            for rounds in (1, 2, 3, 4)},
+        "effective_proficiency_percent": {
+            f"scope_{scope:g}": round(
+                100.0 * 0.90 * 0.80 * 0.75
+                * scope / 100.0, 6)
+            for scope in assumed_scope_shares_percent},
+    }}
+
+
 def run_all() -> dict[str, object]:
     return {
         "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
@@ -16911,6 +17112,8 @@ def run_all() -> dict[str, object]:
             handover_documentation_sensitivity(),
         "calibration_traceability_sensitivity":
             calibration_traceability_sensitivity(),
+        "proficiency_testing_sensitivity":
+            proficiency_testing_sensitivity(),
         "delayed_orders_one_day": {
             "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
             "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
