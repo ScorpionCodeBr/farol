@@ -7190,6 +7190,108 @@ def eloran_pulse_group_budget_sensitivity(
     }
 
 
+def eloran_station_identification_sensitivity(
+    assumed_audible_station_counts: tuple[int, ...] = (4, 8, 16, 24),
+    assumed_occupied_fractions: tuple[float, ...] = (0.008, 0.016, 0.032),
+    assumed_reference_occupied_fraction: float = 0.016,
+    assumed_code_lengths: tuple[int, ...] = (8, 16, 24, 32),
+    assumed_groups_per_second: float = 10.0,
+    assumed_stations_searched: int = 24,
+    assumed_confirmation_groups: tuple[int, ...] = (1, 2, 3),
+    assumed_reference_code_length: int = 16,
+) -> dict[str, object]:
+    """Station identification: sharing the band taxes every pulse.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    signal-design space, not a claim about any real station,
+    standard, code or receiver: every station shares one band,
+    so a receiver must tell stations apart and survive their
+    pulses landing on each other. With an assumed occupied
+    fraction d per station and random relative phase, the chance
+    that a pulse start lands inside another station's pulse is
+    1 - (1 - d)^(N - 1) for N audible stations -- a lower bound,
+    since partial overlap is not counted. Blanking overlapped
+    pulses keeps only the unoverlapped fraction, multiplying
+    timing sigma by 1/sqrt(1 - p) and the averaging time for the
+    same sigma by 1/(1 - p): adding stations for geometry taxes
+    every station unless emission timing is coordinated. The
+    other half is identification: an assumed binary phase code
+    of L signs false-matches random signs with chance 2^-L per
+    trial and gives 10*log10(L) dB of correlation gain, but
+    search multiplies trials -- groups per second times stations
+    searched times 3600 trials per hour -- so a code that looks
+    safe per trial can false-match many times per hour, and
+    requiring consecutive matching groups divides that rate by
+    the per-group chance each extra group. No value states any
+    real station count, duty cycle, code or network.
+    """
+    if any(n < 2 for n in assumed_audible_station_counts):
+        raise ValueError("audible station counts must be at least 2")
+    if any(d <= 0 or d >= 1 for d in assumed_occupied_fractions):
+        raise ValueError("occupied fractions must lie in (0, 1)")
+    if not 0 < assumed_reference_occupied_fraction < 1:
+        raise ValueError("reference occupied fraction must lie in (0, 1)")
+    if any(length <= 0 for length in assumed_code_lengths):
+        raise ValueError("code lengths must be positive")
+    if assumed_groups_per_second <= 0:
+        raise ValueError("groups per second must be positive")
+    if assumed_stations_searched <= 0:
+        raise ValueError("stations searched must be positive")
+    if any(k <= 0 for k in assumed_confirmation_groups):
+        raise ValueError("confirmation groups must be positive")
+    if assumed_reference_code_length <= 0:
+        raise ValueError("reference code length must be positive")
+
+    def overlap(stations: int, fraction: float) -> float:
+        return 1.0 - (1.0 - fraction) ** (stations - 1)
+
+    rows = []
+    for stations in assumed_audible_station_counts:
+        p = overlap(stations, assumed_reference_occupied_fraction)
+        rows.append({
+            "assumed_audible_stations": stations,
+            "overlap_percent_at_reference": round(p * 100.0, 4),
+            "blanking_sigma_multiplier": round(
+                1.0 / math.sqrt(1.0 - p), 4),
+            "blanking_time_multiplier": round(1.0 / (1.0 - p), 4),
+            "blanking_loss_db": round(-10.0 * math.log10(1.0 - p), 4),
+            "overlap_percent_by_occupied_fraction": {
+                str(fraction): round(
+                    overlap(stations, fraction) * 100.0, 4)
+                for fraction in assumed_occupied_fractions
+            },
+        })
+    trials_per_hour = (assumed_groups_per_second
+                       * assumed_stations_searched * 3600.0)
+    code_rows = []
+    for length in assumed_code_lengths:
+        false_match = 2.0 ** (-length)
+        code_rows.append({
+            "assumed_code_length_signs": length,
+            "false_match_per_trial": false_match,
+            "correlation_gain_db": round(10.0 * math.log10(length), 4),
+            "false_matches_per_hour": round(
+                trials_per_hour * false_match, 4),
+        })
+    confirmation_rows = [{
+        "assumed_confirmation_groups": groups,
+        "false_matches_per_hour_at_reference_code": round(
+            trials_per_hour
+            * 2.0 ** (-assumed_reference_code_length * groups), 6),
+    } for groups in assumed_confirmation_groups]
+    return {
+        "assumed_reference_occupied_fraction":
+            assumed_reference_occupied_fraction,
+        "assumed_groups_per_second": assumed_groups_per_second,
+        "assumed_stations_searched": assumed_stations_searched,
+        "trials_per_hour": trials_per_hour,
+        "assumed_reference_code_length": assumed_reference_code_length,
+        "rows": rows,
+        "code_rows": code_rows,
+        "confirmation_rows": confirmation_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -26677,6 +26779,8 @@ def run_all() -> dict[str, object]:
             eloran_emission_time_sync_sensitivity(),
         "eloran_pulse_group_budget_sensitivity":
             eloran_pulse_group_budget_sensitivity(),
+        "eloran_station_identification_sensitivity":
+            eloran_station_identification_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

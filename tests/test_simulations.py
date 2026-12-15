@@ -65,6 +65,7 @@ from farol_sim import (
     eloran_cycle_selection_sensitivity,
     eloran_emission_time_sync_sensitivity,
     eloran_pulse_group_budget_sensitivity,
+    eloran_station_identification_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3477,6 +3478,62 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_pulse_group_budget_sensitivity(
                 assumed_pulses_per_group=(0,))
+
+    def test_eloran_station_identification_taxes_pulses(self):
+        result = eloran_station_identification_sensitivity()
+        rows = {r["assumed_audible_stations"]: r
+                for r in result["rows"]}
+        # Assumed occupied fraction 1.6% per station, random phase:
+        # overlap 1 - 0.984^(N-1) is about 4.7236% at an assumed 4
+        # audible stations and about 30.9939% at an assumed 24.
+        self.assertAlmostEqual(
+            rows[4]["overlap_percent_at_reference"], 4.7236, places=4)
+        self.assertAlmostEqual(
+            rows[8]["overlap_percent_at_reference"], 10.6765, places=4)
+        self.assertAlmostEqual(
+            rows[24]["overlap_percent_at_reference"], 30.9939, places=4)
+        # Blanking overlapped pulses at the assumed 24 stations
+        # multiplies sigma by about 1.2038 and averaging time by
+        # about 1.4491 (loss about 1.6111 dB); at an assumed
+        # occupied fraction of 3.2% overlap reaches about 52.6704%.
+        self.assertAlmostEqual(
+            rows[24]["blanking_sigma_multiplier"], 1.2038, places=4)
+        self.assertAlmostEqual(
+            rows[24]["blanking_time_multiplier"], 1.4491, places=4)
+        self.assertAlmostEqual(
+            rows[24]["blanking_loss_db"], 1.6111, places=4)
+        self.assertAlmostEqual(
+            rows[24]["overlap_percent_by_occupied_fraction"]["0.032"],
+            52.6704, places=4)
+        # Assumed binary code of 16 signs: false match 2^-16 per
+        # trial, correlation gain about 12.0412 dB; assumed search
+        # of 10 groups/s against 24 stations is 864,000 trials per
+        # hour, about 13.1836 false matches per hour, cut to about
+        # 0.000201 by requiring 2 consecutive matching groups.
+        codes = {r["assumed_code_length_signs"]: r
+                 for r in result["code_rows"]}
+        self.assertAlmostEqual(codes[8]["false_match_per_trial"],
+                               0.00390625, places=8)
+        self.assertAlmostEqual(codes[16]["correlation_gain_db"],
+                               12.0412, places=4)
+        self.assertAlmostEqual(result["trials_per_hour"],
+                               864000.0, places=4)
+        self.assertAlmostEqual(codes[16]["false_matches_per_hour"],
+                               13.1836, places=4)
+        confirm = {r["assumed_confirmation_groups"]: r
+                   for r in result["confirmation_rows"]}
+        self.assertAlmostEqual(
+            confirm[2]["false_matches_per_hour_at_reference_code"],
+            0.000201, places=6)
+        with self.assertRaises(ValueError):
+            eloran_station_identification_sensitivity(
+                assumed_audible_station_counts=(1,))
+        with self.assertRaises(ValueError):
+            eloran_station_identification_sensitivity(
+                assumed_occupied_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_station_identification_sensitivity(
+                assumed_code_lengths=(0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
