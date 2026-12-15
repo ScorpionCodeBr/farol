@@ -63,6 +63,7 @@ from farol_sim import (
     eloran_differential_correction_age_sensitivity,
     eloran_data_channel_sensitivity,
     eloran_cycle_selection_sensitivity,
+    eloran_emission_time_sync_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -3360,6 +3361,68 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_cycle_selection_sensitivity(
                 assumed_ecd_biases_us=(5.0,))
+
+
+    def test_eloran_emission_time_common_mode_hides(self):
+        result = eloran_emission_time_sync_sensitivity()
+        # About 0.3 m of pseudorange per nanosecond of emission-time
+        # error: assumed sigma 10 ns is about 2.9979 m, 100 ns about
+        # 29.9792 m.
+        self.assertAlmostEqual(
+            result["range_metres_per_nanosecond"], 0.2998, places=4)
+        rows = {r["assumed_station_sigma_ns"]: r
+                for r in result["rows"]}
+        self.assertAlmostEqual(rows[10.0]["pseudorange_sigma_m"],
+                               2.9979, places=4)
+        self.assertAlmostEqual(rows[100.0]["pseudorange_sigma_m"],
+                               29.9792, places=4)
+        # The receiver clock absorbs only the mean: differential
+        # sigma is sigma x sqrt(1 - 1/N), so more stations barely
+        # shrink it (about 2.5963 m at assumed 4 stations, about
+        # 2.9348 m at assumed 24, for assumed sigma 10 ns).
+        diff = rows[10.0]["differential_sigma_m_by_station_count"]
+        self.assertAlmostEqual(diff["4"], 2.5963, places=4)
+        self.assertAlmostEqual(diff["24"], 2.9348, places=4)
+        self.assertGreater(diff["24"], diff["4"])
+        # Geometry multiplies what is left: assumed factor 1.5
+        # turns the reference differential sigma into about
+        # 3.8944 m of position RMS.
+        geometry = {r["assumed_geometry_factor"]: r
+                    for r in result["geometry_rows"]}
+        self.assertAlmostEqual(
+            geometry[1.5]["position_rms_m_at_reference"],
+            3.8944, places=4)
+        # Common mode: position effect exactly zero, timing user
+        # inherits the whole assumed offset.
+        common = {r["assumed_common_mode_offset_ns"]: r
+                  for r in result["common_mode_rows"]}
+        self.assertEqual(common[1000.0]["position_effect_m"], 0.0)
+        self.assertEqual(common[1000.0]["timing_user_error_ns"], 1000.0)
+        self.assertAlmostEqual(
+            common[1000.0]["range_equivalent_if_differential_m"],
+            299.7925, places=4)
+        # Drift bills by the second: assumed 1 ppb is 1 ns/s, so an
+        # assumed 10 ns budget allows only 10 s between steering
+        # corrections; assumed 0.01 ppb allows 1,000 s.
+        steering = {r["assumed_drift_ppb"]: r
+                    for r in result["steering_rows"]}
+        self.assertAlmostEqual(
+            steering[1.0]["max_steering_interval_s_by_budget_ns"]["10.0"],
+            10.0, places=4)
+        self.assertAlmostEqual(
+            steering[0.01]["max_steering_interval_s_by_budget_ns"]["10.0"],
+            1000.0, places=4)
+        self.assertAlmostEqual(
+            steering[0.1]["offset_after_one_hour_ns"], 360.0, places=4)
+        with self.assertRaises(ValueError):
+            eloran_emission_time_sync_sensitivity(
+                assumed_station_sigmas_ns=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_emission_time_sync_sensitivity(
+                assumed_station_counts=(1,))
+        with self.assertRaises(ValueError):
+            eloran_emission_time_sync_sensitivity(
+                assumed_drifts_ppb=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

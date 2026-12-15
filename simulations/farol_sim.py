@@ -6959,6 +6959,101 @@ def eloran_cycle_selection_sensitivity(
     }
 
 
+
+def eloran_emission_time_sync_sensitivity(
+    assumed_station_sigmas_ns: tuple[float, ...] = (3.0, 10.0, 30.0, 100.0),
+    assumed_station_counts: tuple[int, ...] = (4, 6, 12, 24),
+    assumed_reference_sigma_ns: float = 10.0,
+    assumed_geometry_factors: tuple[float, ...] = (1.0, 1.5, 2.5),
+    assumed_common_mode_offsets_ns: tuple[float, ...] = (10.0, 100.0, 1000.0),
+    assumed_drifts_ppb: tuple[float, ...] = (0.01, 0.1, 1.0, 10.0),
+    assumed_budgets_ns: tuple[float, ...] = (3.0, 10.0, 30.0),
+) -> dict[str, object]:
+    """Station emission time: common mode hides, differential bills.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    transmitter-network design space, not a claim about any real
+    station, clock or standard: each station must emit at its
+    declared time, and an emission-time error is a pseudorange
+    error of c times the offset, about 0.3 m per nanosecond. An
+    offset shared by every station (common mode) is absorbed by
+    the receiver clock-bias state, so position does not move --
+    but a timing user reading system time off the same signal
+    inherits the whole offset, so common mode is invisible to
+    positioning and fully visible to time. Independent per-station
+    offsets are not absorbed: removing the mean the receiver clock
+    absorbs leaves a differential sigma of sigma x sqrt(1 - 1/N)
+    for N stations, which geometry then multiplies into position.
+    Between monitor corrections a station clock drifting at d
+    parts per billion accumulates d nanoseconds per second, so
+    the longest steering interval that respects an assumed offset
+    budget B is B/d seconds: nanosecond budgets demand either
+    very stable station clocks or frequent monitoring and
+    steering, and the interval is a protocol specification, not
+    an operations habit. No value states any real station clock,
+    drift, budget or network.
+    """
+    if any(s <= 0 for s in assumed_station_sigmas_ns):
+        raise ValueError("station sigmas must be positive")
+    if any(n < 2 for n in assumed_station_counts):
+        raise ValueError("station counts must be at least 2")
+    if assumed_reference_sigma_ns <= 0:
+        raise ValueError("reference sigma must be positive")
+    if any(g <= 0 for g in assumed_geometry_factors):
+        raise ValueError("geometry factors must be positive")
+    if any(d <= 0 for d in assumed_drifts_ppb):
+        raise ValueError("drifts must be positive")
+    if any(b <= 0 for b in assumed_budgets_ns):
+        raise ValueError("budgets must be positive")
+
+    def range_m(offset_ns: float) -> float:
+        return SPEED_OF_LIGHT_M_S * offset_ns * 1e-9
+
+    rows = []
+    for sigma in assumed_station_sigmas_ns:
+        rows.append({
+            "assumed_station_sigma_ns": sigma,
+            "pseudorange_sigma_m": round(range_m(sigma), 4),
+            "differential_sigma_m_by_station_count": {
+                str(n): round(
+                    range_m(sigma) * math.sqrt(1.0 - 1.0 / n), 4)
+                for n in assumed_station_counts
+            },
+        })
+    reference_differential_m = (
+        range_m(assumed_reference_sigma_ns)
+        * math.sqrt(1.0 - 1.0 / assumed_station_counts[0]))
+    geometry_rows = [{
+        "assumed_geometry_factor": g,
+        "position_rms_m_at_reference": round(
+            reference_differential_m * g, 4),
+    } for g in assumed_geometry_factors]
+    common_mode_rows = [{
+        "assumed_common_mode_offset_ns": offset,
+        "position_effect_m": 0.0,
+        "timing_user_error_ns": offset,
+        "range_equivalent_if_differential_m": round(range_m(offset), 4),
+    } for offset in assumed_common_mode_offsets_ns]
+    steering_rows = []
+    for drift in assumed_drifts_ppb:
+        steering_rows.append({
+            "assumed_drift_ppb": drift,
+            "offset_after_one_hour_ns": round(drift * 3600.0, 4),
+            "max_steering_interval_s_by_budget_ns": {
+                str(budget): round(budget / drift, 4)
+                for budget in assumed_budgets_ns
+            },
+        })
+    return {
+        "range_metres_per_nanosecond": round(range_m(1.0), 4),
+        "assumed_reference_sigma_ns": assumed_reference_sigma_ns,
+        "rows": rows,
+        "geometry_rows": geometry_rows,
+        "common_mode_rows": common_mode_rows,
+        "steering_rows": steering_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -26442,6 +26537,8 @@ def run_all() -> dict[str, object]:
             eloran_data_channel_sensitivity(),
         "eloran_cycle_selection_sensitivity":
             eloran_cycle_selection_sensitivity(),
+        "eloran_emission_time_sync_sensitivity":
+            eloran_emission_time_sync_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
