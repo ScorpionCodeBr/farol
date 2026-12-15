@@ -8708,6 +8708,95 @@ def eloran_receiver_phase_noise_sensitivity(
 
 
 
+def eloran_receiver_image_rejection_sensitivity(
+    assumed_imbalance_pairs: tuple[tuple[float, float], ...] = (
+        (0.01, 0.1), (0.1, 1.0), (0.5, 5.0), (1.0, 10.0)),
+    assumed_image_neighbour_dbm: float = -40.0,
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_preselect_attenuations_db: tuple[float, ...] = (
+        0.0, 20.0, 40.0, 60.0),
+    assumed_reference_irr_db: float = 40.0,
+    assumed_leak_margin_below_floor_db: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver image rejection: the mirror folds in.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real mixer,
+    neighbour, filter or receiver: quadrature gain imbalance of
+    an assumed g decibels (linear ratio 10**(g/20)) and phase
+    imbalance of an assumed phi degrees cap image rejection at
+    10*log10((1 + 2*r*cos(phi) + r**2)
+    / (1 - 2*r*cos(phi) + r**2)), so an assumed strong neighbour
+    sitting at the image frequency leaks into the band at its
+    power minus that rejection, raising the assumed floor by
+    10*log10(1 + 10**((leak-floor)/10)) decibels. Preselection
+    ahead of the mixer adds decibel for decibel to the rejection.
+    Inverted, keeping the leak an assumed margin below the
+    assumed floor against the assumed neighbour demands a total
+    rejection that imbalance alone would meet only at a phase
+    error of 2*atan(10**(-total/20)) or a gain error from
+    ((1+r)/(1-r))**2 = 10**(total/10): the specification must
+    split the total between preselection and calibration, and
+    neither half quoted alone states the leak. No value states
+    any real imbalance, neighbour, filter or receiver.
+    """
+    if any(g < 0 or phi < 0 for g, phi in assumed_imbalance_pairs):
+        raise ValueError("imbalances must be non-negative")
+    if any(a < 0 for a in assumed_preselect_attenuations_db):
+        raise ValueError("preselect attenuation must be non-negative")
+    if assumed_reference_irr_db < 0:
+        raise ValueError("reference image rejection must be non-negative")
+    if assumed_leak_margin_below_floor_db < 0:
+        raise ValueError("leak margin must be non-negative")
+
+    def degradation(leak_dbm: float) -> float:
+        return 10.0 * math.log10(1.0 + 10.0 ** (
+            (leak_dbm - assumed_noise_floor_dbm) / 10.0))
+
+    imbalance_rows = []
+    for gain_db, phase_deg in assumed_imbalance_pairs:
+        ratio = 10.0 ** (gain_db / 20.0)
+        cosine = math.cos(math.radians(phase_deg))
+        irr_db = 10.0 * math.log10(
+            (1.0 + 2.0 * ratio * cosine + ratio ** 2)
+            / (1.0 - 2.0 * ratio * cosine + ratio ** 2))
+        leak = assumed_image_neighbour_dbm - irr_db
+        imbalance_rows.append({
+            "assumed_gain_imbalance_db": gain_db,
+            "assumed_phase_imbalance_degrees": phase_deg,
+            "image_rejection_db": round(irr_db, 4),
+            "image_leak_dbm": round(leak, 4),
+            "floor_degradation_db": round(degradation(leak), 4),
+        })
+    preselect_rows = []
+    for attenuation in assumed_preselect_attenuations_db:
+        total = assumed_reference_irr_db + attenuation
+        leak = assumed_image_neighbour_dbm - total
+        preselect_rows.append({
+            "assumed_preselect_attenuation_db": attenuation,
+            "total_rejection_db": round(total, 4),
+            "image_leak_dbm": round(leak, 4),
+            "floor_degradation_db": round(degradation(leak), 4),
+        })
+    required_total = (
+        assumed_image_neighbour_dbm
+        - (assumed_noise_floor_dbm
+           - assumed_leak_margin_below_floor_db))
+    phase_only_degrees = math.degrees(
+        2.0 * math.atan(10.0 ** (-required_total / 20.0)))
+    root_ratio = 10.0 ** (required_total / 20.0)
+    gain_ratio = (root_ratio - 1.0) / (root_ratio + 1.0)
+    gain_only_db = abs(20.0 * math.log10(gain_ratio))
+    return {
+        "imbalance_rows": imbalance_rows,
+        "preselect_rows": preselect_rows,
+        "required_total_rejection_db": round(required_total, 4),
+        "phase_only_degrees_for_required": round(
+            phase_only_degrees, 6),
+        "gain_only_db_for_required": round(gain_only_db, 6),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -28223,6 +28312,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_agc_sensitivity(),
         "eloran_receiver_phase_noise_sensitivity":
             eloran_receiver_phase_noise_sensitivity(),
+        "eloran_receiver_image_rejection_sensitivity":
+            eloran_receiver_image_rejection_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

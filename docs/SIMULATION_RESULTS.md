@@ -2283,6 +2283,27 @@ Reading: jitter is the small bill and reciprocal mixing the large one, so the os
 
 Leitura: o jitter é a conta pequena e a mistura recíproca a grande, logo o oscilador se especifica pelo vizinho que precisa sobreviver, não pelo relógio que mantém sozinho: ruído de fase contra deslocamento, vizinho assumido mais forte e seu deslocamento, largura de faixa e piso declarados juntos, degradação recíproca como linha de orçamento; nenhum valor afirma oscilador, vizinho, piso ou receptor reais.
 
+## eLoran receiver image rejection / Rejeição de imagem do receptor eLoran
+
+Exact arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real mixer, neighbour, filter or receiver: quadrature gain imbalance of an assumed g decibels and phase imbalance of an assumed phi degrees cap image rejection at 10*log10((1 + 2*r*cos(phi) + r**2) / (1 - 2*r*cos(phi) + r**2)) with r = 10**(g/20), an assumed -40 dBm neighbour at the image frequency leaks at its power minus that rejection, and preselection ahead of the mixer adds decibel for decibel.
+
+Aritmética exata sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre misturador, vizinho, filtro ou receptor reais: desbalanceamento de ganho em quadratura de g decibéis assumidos e desbalanceamento de fase de phi graus assumidos limitam a rejeição de imagem a 10*log10((1 + 2*r*cos(phi) + r**2) / (1 - 2*r*cos(phi) + r**2)) com r = 10**(g/20), vizinho assumido de -40 dBm na frequência imagem vaza à sua potência menos essa rejeição, e a pré-seleção antes do misturador soma decibel a decibel.
+
+| Assumed gain / phase imbalance / Desbalanceamento assumido de ganho / fase | Image rejection / Rejeição de imagem | Leak from assumed -40 dBm image neighbour / Vazamento do vizinho imagem assumido de -40 dBm | Degradation of assumed -124.9649 dBm floor / Degradação do piso assumido de -124,9649 dBm |
+|---:|---:|---:|---:|
+| 0.01 dB / 0,01 dB, 0.1 degrees / 0,1 grau | about 59.6141 dB / cerca de 59,6141 dB | about -99.6141 dBm / cerca de -99,6141 dBm | about 25.3634 dB / cerca de 25,3634 dB |
+| 0.1 dB / 0,1 dB, 1 degree / 1 grau | about 39.614 dB / cerca de 39,614 dB | about -79.614 dBm / cerca de -79,614 dBm | about 45.351 dB / cerca de 45,351 dB |
+| 0.5 dB / 0,5 dB, 5 degrees / 5 graus | about 25.6316 dB / cerca de 25,6316 dB | about -65.6316 dBm / cerca de -65,6316 dBm | about 59.3333 dB / cerca de 59,3333 dB |
+| 1 dB / 1 dB, 10 degrees / 10 graus | about 19.6017 dB / cerca de 19,6017 dB | about -59.6017 dBm / cerca de -59,6017 dBm | about 65.3632 dB / cerca de 65,3632 dB |
+
+Preselection adds decibel for decibel: an assumed 40 dB of rejection alone degrades the assumed floor by about 44.965 dB, an assumed 40 dB of preselection on top still leaves about 6.1667 dB, and an assumed 60 dB of preselection brings the leak to about -140 dBm and the degradation to about 0.1341 dB. Inverted, keeping the leak an assumed 10 dB below the assumed floor against the assumed -40 dBm image neighbour requires about 94.9649 dB of total rejection, which imbalance alone would meet only at about 0.002046 degrees of phase error or about 0.00031 dB of gain error.
+
+A pré-seleção soma decibel a decibel: 40 dB assumidos de rejeição sozinhos degradam o piso assumido em cerca de 44,965 dB, 40 dB assumidos de pré-seleção por cima ainda deixam cerca de 6,1667 dB, e 60 dB assumidos de pré-seleção levam o vazamento a cerca de -140 dBm e a degradação a cerca de 0,1341 dB. Invertendo, manter o vazamento 10 dB assumidos abaixo do piso assumido contra o vizinho imagem assumido de -40 dBm pede cerca de 94,9649 dB de rejeição total, que o desbalanceamento sozinho só alcançaria a cerca de 0,002046 graus de erro de fase ou cerca de 0,00031 dB de erro de ganho.
+
+Reading: the mirror is a second front door, so image rejection is specified as a split total — image frequency and strongest assumed neighbour there, preselection attenuation, residual imbalance after calibration — never as one number; no value states any real mixer, neighbour, filter or receiver.
+
+Leitura: o espelho é uma segunda porta da frente, logo a rejeição de imagem se especifica como total dividido — frequência imagem e vizinho assumido mais forte nela, atenuação de pré-seleção, desbalanceamento residual após calibração — nunca como número só; nenhum valor afirma misturador, vizinho, filtro ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.

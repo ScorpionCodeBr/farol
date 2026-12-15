@@ -79,6 +79,7 @@ from farol_sim import (
     eloran_receiver_front_end_sensitivity,
     eloran_receiver_agc_sensitivity,
     eloran_receiver_phase_noise_sensitivity,
+    eloran_receiver_image_rejection_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4413,6 +4414,65 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_phase_noise_sensitivity(
                 assumed_bandwidth_hz=0.0)
+
+    def test_receiver_image_rejection_mirror_folds_in(self):
+        result = eloran_receiver_image_rejection_sensitivity()
+        # Quadrature imbalance caps image rejection: assumed
+        # 0.1 dB and 1 degree give about 39.614 dB, so an
+        # assumed -40 dBm image neighbour leaks at about
+        # -79.614 dBm and degrades the assumed -124.9649 dBm
+        # floor by about 45.351 dB; assumed 1 dB and 10
+        # degrees give only about 19.6017 dB and about
+        # 65.3632 dB of degradation.
+        rows = {(r["assumed_gain_imbalance_db"],
+                 r["assumed_phase_imbalance_degrees"]): r
+                for r in result["imbalance_rows"]}
+        self.assertAlmostEqual(
+            rows[(0.01, 0.1)]["image_rejection_db"], 59.6141,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(0.1, 1.0)]["image_rejection_db"], 39.614,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(0.1, 1.0)]["image_leak_dbm"], -79.614, places=4)
+        self.assertAlmostEqual(
+            rows[(0.1, 1.0)]["floor_degradation_db"], 45.351,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(1.0, 10.0)]["image_rejection_db"], 19.6017,
+            places=4)
+        self.assertAlmostEqual(
+            rows[(1.0, 10.0)]["floor_degradation_db"], 65.3632,
+            places=4)
+        # Preselection adds decibel for decibel: an assumed
+        # 40 dB rejection alone degrades the floor by about
+        # 44.965 dB, with an assumed 60 dB of preselection
+        # the leak falls to -140 dBm and about 0.1341 dB.
+        pre = {r["assumed_preselect_attenuation_db"]: r
+               for r in result["preselect_rows"]}
+        self.assertAlmostEqual(
+            pre[0.0]["floor_degradation_db"], 44.965, places=4)
+        self.assertAlmostEqual(
+            pre[60.0]["image_leak_dbm"], -140.0, places=4)
+        self.assertAlmostEqual(
+            pre[60.0]["floor_degradation_db"], 0.1341, places=4)
+        # Inverted, keeping the leak an assumed 10 dB below
+        # the assumed floor against the assumed -40 dBm
+        # neighbour needs about 94.9649 dB total, which
+        # imbalance alone meets only at about 0.002046
+        # degrees of phase error or about 0.00031 dB of gain
+        # error: preselection and calibration split the total.
+        self.assertAlmostEqual(
+            result["required_total_rejection_db"], 94.9649,
+            places=4)
+        self.assertAlmostEqual(
+            result["phase_only_degrees_for_required"], 0.002046,
+            places=6)
+        self.assertAlmostEqual(
+            result["gain_only_db_for_required"], 0.00031, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_image_rejection_sensitivity(
+                assumed_imbalance_pairs=((-0.1, 1.0),))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
