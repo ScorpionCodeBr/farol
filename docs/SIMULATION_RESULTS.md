@@ -2468,6 +2468,26 @@ Reading: the -3 dB width hides the skirt, so the receiver is specified by assume
 
 Leitura: a largura de -3 dB esconde a saia, logo o receptor se especifica por forma e ordem assumidas, fator de forma, rejeição no deslocamento do vizinho assumido mais forte e resíduo contra o piso — nunca pela largura cotada sozinha; nenhum valor afirma filtro, vizinho ou receptor reais.
 
+## eLoran receiver half-IF spurious response / Resposta espúria de meia-IF do receptor eLoran
+
+Exact arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real intermediate frequency, intercept, neighbour, filter or receiver: a neighbour assumed halfway between the oscillator and the desired signal lands on the intermediate frequency at an input-referred spur of 2*P - IIP2, with P the neighbour power after preselection, so each assumed preselection decibel buys 2 dB of spur and a neighbour assumed 10 dB stronger raises it 20 dB.
+
+Aritmética exata sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre frequência intermediária, intercepto, vizinho, filtro ou receptor reais: vizinho assumido a meio caminho entre o oscilador e o sinal desejado cai na frequência intermediária como espúrio referido à entrada de 2*P - IIP2, com P a potência do vizinho após a pré-seleção, logo cada decibel assumido de pré-seleção compra 2 dB de espúrio e vizinho assumido 10 dB mais forte o levanta 20 dB.
+
+| Assumed IIP2, neighbour -40 dBm, no preselection / IIP2 assumido, vizinho -40 dBm, sem pré-seleção | Half-IF spur / Espúrio de meia-IF | Over assumed floor -124.9649 dBm / Acima do piso assumido de -124,9649 dBm | Sigma multiplier / Multiplicador de sigma |
+|---:|---:|---:|---:|
+| 0 dBm | -80 dBm | about 44.9649 dB / cerca de 44,9649 dB | about 177.113605 / cerca de 177,113605 |
+| 20 dBm | -100 dBm | about 24.9649 dB / cerca de 24,9649 dB | about 17.739287 / cerca de 17,739287 |
+| 40 dBm | -120 dBm | about 4.9649 dB / cerca de 4,9649 dB | about 2.033918 / cerca de 2,033918 |
+| 60 dBm | -140 dBm | about -15.0351 dB / cerca de -15,0351 dB | about 1.015563 / cerca de 1,015563 |
+| Assumed IF 20,000 Hz, preselector order 4, half-width 50,000 Hz / FI assumida de 20.000 Hz, pré-seletor de ordem 4, semilargura de 50.000 Hz | attenuation about 0 dB / atenuação cerca de 0 dB | spur -100 dBm / espúrio -100 dBm | required IIP2 without preselection about 54.9649 dBm / IIP2 requerido sem pré-seleção cerca de 54,9649 dBm |
+| Assumed IF 100,000 Hz / FI assumida de 100.000 Hz | attenuation about 3.0103 dB / atenuação cerca de 3,0103 dB | spur about -106.0206 dBm / espúrio cerca de -106,0206 dBm | still about 18.9443 dB over floor / ainda cerca de 18,9443 dB acima do piso |
+| Assumed IF 200,000 Hz / FI assumida de 200.000 Hz | attenuation about 24.0993 dB / atenuação cerca de 24,0993 dB | spur about -148.1987 dBm / espúrio cerca de -148,1987 dBm | about 23.2338 dB below floor / cerca de 23,2338 dB abaixo do piso |
+
+Reading: halfway is inside, so the receiver is specified by intermediate frequency, half-IF offset, IIP2, preselection attenuation at that offset and spur against the floor — never by image rejection alone; no value states any real intermediate frequency, intercept, neighbour, filter or receiver.
+
+Leitura: o meio do caminho já é dentro, logo o receptor se especifica por frequência intermediária, deslocamento de meia-IF, IIP2, atenuação de pré-seleção nesse deslocamento e espúrio contra o piso — nunca só pela rejeição de imagem; nenhum valor afirma frequência intermediária, intercepto, vizinho, filtro ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.

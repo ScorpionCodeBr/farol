@@ -88,6 +88,7 @@ from farol_sim import (
     eloran_receiver_flicker_noise_sensitivity,
     eloran_receiver_noise_bandwidth_sensitivity,
     eloran_receiver_selectivity_sensitivity,
+    eloran_receiver_half_if_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4925,6 +4926,60 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_selectivity_sensitivity(
                 assumed_offset_ratios=(1.0,))
+
+    def test_receiver_half_if_spur_lands_inside(self):
+        result = eloran_receiver_half_if_sensitivity()
+        rows = {r["assumed_iip2_dbm"]: r for r in result["iip2_rows"]}
+        # Assumed neighbour -40 dBm, no preselection: spur is
+        # 2*(-40) - IIP2, so assumed IIP2 20 dBm leaves it about
+        # 24.9649 dB over the assumed floor, sigma about 17.7x.
+        self.assertAlmostEqual(
+            rows[20.0]["half_if_spur_dbm"], -100.0, places=4)
+        self.assertAlmostEqual(
+            rows[20.0]["spur_above_floor_db"], 24.9649, places=4)
+        self.assertAlmostEqual(
+            rows[20.0]["sigma_multiplier"], 17.739287, places=6)
+        self.assertAlmostEqual(
+            rows[40.0]["sigma_multiplier"], 2.033918, places=6)
+        # Each assumed preselection decibel buys 2 dB of spur:
+        # assumed IIP2 20 dBm needs about 17.4825 dB of it to hold
+        # the spur an assumed 10 dB under the assumed floor, and
+        # with none the required assumed IIP2 is about 54.9649 dBm.
+        self.assertAlmostEqual(
+            rows[20.0]["required_preselect_attenuation_db"],
+            17.4825, places=4)
+        self.assertAlmostEqual(
+            rows[60.0]["required_preselect_attenuation_db"],
+            0.0, places=4)
+        self.assertAlmostEqual(
+            result["required_iip2_without_preselection_dbm"],
+            54.9649, places=4)
+        preselect = {r["assumed_preselect_attenuation_db"]: r
+                     for r in result["preselect_rows"]}
+        self.assertAlmostEqual(
+            preselect[10.0]["half_if_spur_dbm"], -120.0, places=4)
+        self.assertAlmostEqual(
+            preselect[20.0]["sigma_multiplier"], 1.015563, places=6)
+        # A low assumed intermediate frequency parks the half-IF
+        # neighbour inside the assumed preselector passband; a
+        # higher assumed one moves it onto the skirt.
+        ifs = {r["assumed_intermediate_frequency_hz"]: r
+               for r in result["intermediate_frequency_rows"]}
+        self.assertAlmostEqual(
+            ifs[20_000.0]["preselect_attenuation_db"], 0.0, places=4)
+        self.assertAlmostEqual(
+            ifs[100_000.0]["half_if_spur_dbm"], -106.0206, places=4)
+        self.assertAlmostEqual(
+            ifs[200_000.0]["preselect_attenuation_db"],
+            24.0993, places=4)
+        self.assertAlmostEqual(
+            ifs[200_000.0]["spur_above_floor_db"], -23.2338, places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_half_if_sensitivity(
+                assumed_preselect_attenuations_db=(-1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_half_if_sensitivity(
+                assumed_intermediate_frequencies_hz=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

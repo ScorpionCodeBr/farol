@@ -9649,6 +9649,115 @@ def eloran_receiver_selectivity_sensitivity(
     }
 
 
+
+def eloran_receiver_half_if_sensitivity(
+    assumed_neighbour_dbm: float = -40.0,
+    assumed_iip2_values_dbm: tuple[float, ...] = (0.0, 20.0, 40.0, 60.0),
+    assumed_reference_iip2_dbm: float = 20.0,
+    assumed_preselect_attenuations_db: tuple[float, ...] = (
+        0.0, 10.0, 20.0, 30.0),
+    assumed_intermediate_frequencies_hz: tuple[float, ...] = (
+        20_000.0, 100_000.0, 200_000.0),
+    assumed_preselect_half_width_hz: float = 50_000.0,
+    assumed_preselect_order: int = 4,
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_spur_margin_below_floor_db: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver half-IF spurious response: halfway is inside.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real mixer,
+    neighbour, filter or receiver: a neighbour assumed halfway
+    between the local oscillator and the desired signal, at an
+    assumed offset of half the intermediate frequency from each,
+    mixes with itself through second-order nonlinearity and lands
+    on the intermediate frequency at an input-referred spur of
+    2*P - IIP2, where P is the neighbour power after preselection.
+    The slope is the trap: the neighbour assumed 10 dB stronger
+    raises the spur 20 dB, while each assumed decibel of
+    preselection at the half-IF offset buys 2 dB of spur. The
+    half-IF offset is also close: under an assumed Butterworth
+    preselector shape of assumed order 4 with an assumed -3 dB
+    half-width, a low assumed intermediate frequency puts the
+    half-IF neighbour well inside the preselector passband, where
+    almost no attenuation protects the mixer, and only a higher
+    assumed intermediate frequency moves it onto the skirt.
+    Inverted, keeping the spur an assumed margin below the assumed
+    floor sets a required assumed IIP2 with no preselection, or a
+    required assumed preselection attenuation at each assumed
+    IIP2, and the specification must state which half pays. No
+    value states any real intermediate frequency, intercept,
+    neighbour, filter or receiver.
+    """
+    if any(a < 0 for a in assumed_preselect_attenuations_db):
+        raise ValueError("preselect attenuation must be non-negative")
+    if any(f <= 0 for f in assumed_intermediate_frequencies_hz):
+        raise ValueError("intermediate frequencies must be positive")
+    if assumed_preselect_half_width_hz <= 0:
+        raise ValueError("preselect half-width must be positive")
+    if (not isinstance(assumed_preselect_order, int)
+            or assumed_preselect_order < 1):
+        raise ValueError("preselect order must be a positive integer")
+    if assumed_spur_margin_below_floor_db < 0:
+        raise ValueError("spur margin must be non-negative")
+
+    target = assumed_noise_floor_dbm - assumed_spur_margin_below_floor_db
+
+    def spur_dbm(attenuation_db: float, iip2_dbm: float) -> float:
+        return 2.0 * (assumed_neighbour_dbm - attenuation_db) - iip2_dbm
+
+    def sigma_multiplier(spur: float) -> float:
+        return math.sqrt(1.0 + 10.0 ** (
+            (spur - assumed_noise_floor_dbm) / 10.0))
+
+    iip2_rows = []
+    for iip2 in assumed_iip2_values_dbm:
+        spur = spur_dbm(0.0, iip2)
+        iip2_rows.append({
+            "assumed_iip2_dbm": iip2,
+            "half_if_spur_dbm": round(spur, 4),
+            "spur_above_floor_db": round(
+                spur - assumed_noise_floor_dbm, 4),
+            "sigma_multiplier": round(sigma_multiplier(spur), 6),
+            "required_preselect_attenuation_db": round(
+                max(0.0, (spur - target) / 2.0), 4),
+        })
+    preselect_rows = []
+    for attenuation in assumed_preselect_attenuations_db:
+        spur = spur_dbm(attenuation, assumed_reference_iip2_dbm)
+        preselect_rows.append({
+            "assumed_preselect_attenuation_db": attenuation,
+            "half_if_spur_dbm": round(spur, 4),
+            "spur_above_floor_db": round(
+                spur - assumed_noise_floor_dbm, 4),
+            "sigma_multiplier": round(sigma_multiplier(spur), 6),
+        })
+    if_rows = []
+    for intermediate in assumed_intermediate_frequencies_hz:
+        offset = intermediate / 2.0
+        ratio = offset / assumed_preselect_half_width_hz
+        attenuation = 10.0 * math.log10(
+            1.0 + ratio ** (2 * assumed_preselect_order))
+        spur = spur_dbm(attenuation, assumed_reference_iip2_dbm)
+        if_rows.append({
+            "assumed_intermediate_frequency_hz": intermediate,
+            "half_if_offset_hz": round(offset, 4),
+            "assumed_offset_ratio": round(ratio, 6),
+            "preselect_attenuation_db": round(attenuation, 4),
+            "half_if_spur_dbm": round(spur, 4),
+            "spur_above_floor_db": round(
+                spur - assumed_noise_floor_dbm, 4),
+        })
+    return {
+        "iip2_rows": iip2_rows,
+        "preselect_rows": preselect_rows,
+        "intermediate_frequency_rows": if_rows,
+        "required_iip2_without_preselection_dbm": round(
+            2.0 * assumed_neighbour_dbm - target, 4),
+        "spur_rise_per_neighbour_rise_db_per_db": 2.0,
+        "spur_fall_per_preselect_db_per_db": 2.0,
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -29182,6 +29291,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_noise_bandwidth_sensitivity(),
         "eloran_receiver_selectivity_sensitivity":
             eloran_receiver_selectivity_sensitivity(),
+        "eloran_receiver_half_if_sensitivity":
+            eloran_receiver_half_if_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
