@@ -96,6 +96,7 @@ from farol_sim import (
     eloran_receiver_grounding_sensitivity,
     eloran_receiver_mismatch_sensitivity,
     eloran_receiver_self_desense_sensitivity,
+    eloran_receiver_quantization_dither_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5579,6 +5580,99 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_self_desense_sensitivity(
                 assumed_burst_cases=((1000.0, 0.001, 0.001),))
+
+
+    def test_receiver_quantization_dither_noise_that_tells_truth(self):
+        result = eloran_receiver_quantization_dither_sensitivity()
+        dither = {r["dither"]: r for r in result["dither_rows"]}
+        # Declared total error variances: none LSB^2/12, RPDF
+        # LSB^2/6, TPDF LSB^2/4 -- penalties about 3.0103 and
+        # 4.7712 dB against the ideal floor.
+        self.assertAlmostEqual(
+            dither["tpdf"]["total_error_variance_lsb2"], 0.25,
+            places=6)
+        self.assertAlmostEqual(
+            dither["rpdf"]["penalty_vs_ideal_db"], 3.0103, places=4)
+        self.assertAlmostEqual(
+            dither["tpdf"]["penalty_vs_ideal_db"], 4.7712, places=4)
+        self.assertAlmostEqual(
+            dither["tpdf"]["sigma_lsb"], 0.5, places=6)
+        bits = {r["assumed_bit_depth"]: r
+                for r in result["bit_rows"]}
+        # Assumed 12 bits: ideal about 74.0081 dB, TPDF-dithered
+        # about 69.2369 dB.
+        self.assertAlmostEqual(
+            bits[12]["ideal_quantization_snr_db"], 74.0081, places=4)
+        self.assertAlmostEqual(
+            bits[12]["tpdf_dithered_snr_db"], 69.2369, places=4)
+        # Undithered mid-tread: an assumed constant 0.25 LSB
+        # reads exactly zero, a 100% error; dithered expectation
+        # is the signal itself.
+        sub = {r["assumed_signal_fraction_lsb"]: r
+               for r in result["sub_lsb_rows"]}
+        self.assertEqual(
+            sub[0.25]["undithered_constant_reading_lsb"], 0.0)
+        self.assertAlmostEqual(
+            sub[0.25]["undithered_error_fraction_of_signal"], 1.0,
+            places=6)
+        self.assertAlmostEqual(
+            sub[0.25]["dithered_expectation_lsb"], 0.25, places=6)
+        # Averaging pays only once dithered: assumed 65,536
+        # samples gain 8 bits, sigma about 0.001953 LSB; the
+        # stuck undithered code gains nothing.
+        avg = {r["assumed_average_count"]: r
+               for r in result["average_rows"]}
+        self.assertAlmostEqual(avg[65_536]["bits_gained"], 8.0,
+                               places=6)
+        self.assertAlmostEqual(avg[65_536]["tpdf_sigma_lsb"],
+                               0.001953, places=6)
+        self.assertEqual(
+            avg[65_536]["undithered_stuck_bits_gained"], 0.0)
+        # Oversampling: assumed ratio 16 buys about 12.0412 dB,
+        # 2 bits, in band.
+        osr = {r["assumed_oversampling_ratio"]: r
+               for r in result["oversampling_rows"]}
+        self.assertAlmostEqual(osr[16.0]["in_band_gain_db"],
+                               12.0412, places=4)
+        self.assertAlmostEqual(osr[256.0]["bits_gained"], 4.0,
+                               places=6)
+        # ENOB is SINAD in bits; assumed 70 dB is about
+        # 11.33427 bits, and an assumed 12-bit ENOB target
+        # requires about 74.0081 dB of SINAD.
+        sinad = {r["assumed_sinad_db"]: r
+                 for r in result["sinad_rows"]}
+        self.assertAlmostEqual(sinad[70.0]["enob"], 11.33427,
+                               places=5)
+        self.assertAlmostEqual(
+            result["required_sinad_db_for_enob_target"], 74.0081,
+            places=4)
+        # Independent sources add by power: an equal second
+        # source costs 3.0103 dB, half a bit; 10 dB below costs
+        # about 0.4139 dB.
+        second = {r["assumed_second_source_below_db"]: r
+                  for r in result["second_source_rows"]}
+        self.assertAlmostEqual(second[0.0]["combined_loss_db"],
+                               3.0103, places=4)
+        self.assertAlmostEqual(second[0.0]["enob_loss_bits"], 0.5,
+                               places=6)
+        self.assertAlmostEqual(second[10.0]["combined_loss_db"],
+                               0.4139, places=4)
+        # Inverted: assumed 0.01 LSB resolution needs 2,500
+        # TPDF samples; undithered, no count suffices.
+        res = {r["assumed_resolution_target_lsb"]: r
+               for r in result["resolution_rows"]}
+        self.assertEqual(res[0.01]["tpdf_samples_required"], 2500)
+        self.assertEqual(res[0.001]["tpdf_samples_required"], 250000)
+        self.assertIsNone(res[0.01]["undithered_samples_required"])
+        with self.assertRaises(ValueError):
+            eloran_receiver_quantization_dither_sensitivity(
+                assumed_bit_depths=(0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_quantization_dither_sensitivity(
+                assumed_average_counts=(0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_quantization_dither_sensitivity(
+                assumed_oversampling_ratios=(0.5,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

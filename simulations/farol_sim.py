@@ -10784,6 +10784,152 @@ def eloran_receiver_self_desense_sensitivity(
     }
 
 
+
+def eloran_receiver_quantization_dither_sensitivity(
+    assumed_bit_depths: tuple[int, ...] = (8, 12, 16),
+    assumed_sub_lsb_fractions: tuple[float, ...] = (
+        0.1, 0.25, 0.5, 1.0),
+    assumed_average_counts: tuple[int, ...] = (
+        1, 16, 256, 65_536),
+    assumed_oversampling_ratios: tuple[float, ...] = (
+        1.0, 4.0, 16.0, 64.0, 256.0),
+    assumed_sinad_values_db: tuple[float, ...] = (
+        50.0, 60.0, 70.0),
+    assumed_second_source_below_db: tuple[float, ...] = (
+        0.0, 3.0, 6.0, 10.0, 20.0),
+    assumed_enob_target: float = 12.0,
+    assumed_resolution_targets_lsb: tuple[float, ...] = (
+        0.1, 0.01, 0.001),
+) -> dict[str, object]:
+    """eLoran receiver quantization and dither: noise that tells
+    the truth.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real converter
+    or receiver. Ideal quantization noise has variance LSB^2/12,
+    but undithered it is not noise: it is a deterministic
+    function of the input, and an assumed constant signal below
+    half an LSB (mid-tread reading declared) reads as exactly
+    zero however long it is averaged -- averaging a stuck code
+    buys nothing. Declared dither breaks the correlation at a
+    stated price: rectangular (RPDF) dither makes the total
+    error variance LSB^2/6, triangular (TPDF, the sum of two
+    independent rectangular dithers) LSB^2/4, penalties of
+    about 3.0103 and 4.7712 dB against the ideal floor. What
+    the penalty purchases is honesty: the dithered expectation
+    equals the assumed sub-LSB signal, and averaging M
+    independent samples then divides sigma by sqrt(M), half a
+    bit per doubling, so an assumed 0.01 LSB resolution needs
+    an assumed 2,500 TPDF samples where the undithered code
+    needs infinitely many. Oversampling is the same purchase
+    in frequency: spreading the declared white error over an
+    assumed ratio buys 10*log10(ratio) in band, one bit per
+    factor of four -- but only once the error is white, which
+    is what the dither was for. Finally ENOB is SINAD in bits,
+    (SINAD - 1.7609)/6.0206, and independent noise sources add
+    by power: a second source equal to the first costs
+    3.0103 dB, half a bit, however good each is alone. No
+    value states any real converter or receiver.
+    """
+    if any(bits <= 0 for bits in assumed_bit_depths):
+        raise ValueError("bit depths must be positive")
+    if any(not 0 < f for f in assumed_sub_lsb_fractions):
+        raise ValueError("sub-LSB fractions must be positive")
+    if any(m < 1 for m in assumed_average_counts):
+        raise ValueError("average counts must be at least 1")
+    if any(r < 1 for r in assumed_oversampling_ratios):
+        raise ValueError("oversampling ratios must be at least 1")
+    if assumed_enob_target <= 0:
+        raise ValueError("ENOB target must be positive")
+    if any(t <= 0 for t in assumed_resolution_targets_lsb):
+        raise ValueError("resolution targets must be positive")
+
+    # Total error variance in LSB^2 by declared dither kind:
+    # none LSB^2/12, RPDF LSB^2/6, TPDF LSB^2/4.
+    dither_variances = {
+        "none": 1.0 / 12.0,
+        "rpdf": 1.0 / 6.0,
+        "tpdf": 1.0 / 4.0,
+    }
+    dither_rows = [{
+        "dither": kind,
+        "total_error_variance_lsb2": round(var, 6),
+        "sigma_lsb": round(math.sqrt(var), 6),
+        "penalty_vs_ideal_db": round(
+            10.0 * math.log10(var / (1.0 / 12.0)), 4),
+    } for kind, var in dither_variances.items()]
+
+    bit_rows = []
+    for bits in assumed_bit_depths:
+        ideal = 6.0206 * bits + 1.7609
+        bit_rows.append({
+            "assumed_bit_depth": bits,
+            "ideal_quantization_snr_db": round(ideal, 4),
+            "tpdf_dithered_snr_db": round(
+                ideal - 10.0 * math.log10(3.0), 4),
+        })
+
+    # Undithered mid-tread reading: a constant assumed signal
+    # below half an LSB reads zero; at or above, one LSB.
+    sub_lsb_rows = [{
+        "assumed_signal_fraction_lsb": frac,
+        "undithered_constant_reading_lsb":
+            0.0 if frac < 0.5 else 1.0,
+        "undithered_error_fraction_of_signal": round(
+            abs((0.0 if frac < 0.5 else 1.0) - frac) / frac, 6),
+        "dithered_expectation_lsb": frac,
+    } for frac in assumed_sub_lsb_fractions]
+
+    tpdf_var = dither_variances["tpdf"]
+    average_rows = [{
+        "assumed_average_count": m,
+        "tpdf_sigma_lsb": round(math.sqrt(tpdf_var / m), 6),
+        "bits_gained": round(0.5 * math.log2(m), 6),
+        "undithered_stuck_bits_gained": 0.0,
+    } for m in assumed_average_counts]
+
+    oversampling_rows = [{
+        "assumed_oversampling_ratio": ratio,
+        "in_band_gain_db": round(10.0 * math.log10(ratio), 4),
+        "bits_gained": round(0.5 * math.log2(ratio), 6),
+    } for ratio in assumed_oversampling_ratios]
+
+    sinad_rows = [{
+        "assumed_sinad_db": sinad,
+        "enob": round((sinad - 1.7609) / 6.0206, 6),
+    } for sinad in assumed_sinad_values_db]
+
+    second_source_rows = []
+    for below in assumed_second_source_below_db:
+        loss = 10.0 * math.log10(1.0 + 10.0 ** (-below / 10.0))
+        second_source_rows.append({
+            "assumed_second_source_below_db": below,
+            "combined_loss_db": round(loss, 4),
+            "enob_loss_bits": round(loss / 6.0206, 6),
+        })
+
+    resolution_rows = [{
+        "assumed_resolution_target_lsb": target,
+        "tpdf_samples_required": math.ceil(tpdf_var / target ** 2),
+        "rpdf_samples_required": math.ceil(
+            dither_variances["rpdf"] / target ** 2),
+        "undithered_samples_required": None,
+    } for target in assumed_resolution_targets_lsb]
+
+    return {
+        "dither_rows": dither_rows,
+        "bit_rows": bit_rows,
+        "sub_lsb_rows": sub_lsb_rows,
+        "average_rows": average_rows,
+        "oversampling_rows": oversampling_rows,
+        "sinad_rows": sinad_rows,
+        "second_source_rows": second_source_rows,
+        "required_sinad_db_for_enob_target": round(
+            6.0206 * assumed_enob_target + 1.7609, 4),
+        "resolution_rows": resolution_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -30333,6 +30479,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_mismatch_sensitivity(),
         "eloran_receiver_self_desense_sensitivity":
             eloran_receiver_self_desense_sensitivity(),
+        "eloran_receiver_quantization_dither_sensitivity":
+            eloran_receiver_quantization_dither_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
