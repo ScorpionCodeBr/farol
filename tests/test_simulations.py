@@ -111,6 +111,7 @@ from farol_sim import (
     eloran_receiver_vibration_sensitivity,
     eloran_receiver_magnetic_bias_sensitivity,
     eloran_receiver_aging_sensitivity,
+    eloran_receiver_thermal_cycling_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6937,6 +6938,100 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_aging_sensitivity(
                 assumed_calibration_residuals=(1.5,))
+
+    def test_receiver_thermal_cycling_swing_spends_joint(self):
+        result = eloran_receiver_thermal_cycling_sensitivity()
+        swing = {(r["assumed_cte_mismatch_ppm_per_k"],
+                  r["assumed_swing_k"]): r
+                 for r in result["swing_rows"]}
+        self.assertAlmostEqual(
+            swing[(10.0, 40.0)]["shear_strain"], 0.04, places=6)
+        self.assertAlmostEqual(
+            swing[(10.0, 40.0)]["life_cycles"], 312.5, places=6)
+        self.assertAlmostEqual(
+            swing[(1.0, 40.0)]["life_cycles"], 31250.0, places=6)
+        self.assertAlmostEqual(
+            swing[(10.0, 80.0)]["life_cycles"], 78.125, places=6)
+        self.assertAlmostEqual(
+            swing[(10.0, 10.0)]["life_cycles"], 5000.0, places=6)
+        calendar = {r["assumed_cycles_per_day"]: r
+                    for r in result["calendar_rows"]}
+        self.assertAlmostEqual(
+            calendar[1.0]["life_years"], 0.856164, places=6)
+        self.assertAlmostEqual(
+            calendar[24.0]["life_years"], 0.035674, places=6)
+        exponent = {r["assumed_exponent"]: r
+                    for r in result["exponent_rows"]}
+        self.assertAlmostEqual(
+            exponent[1.5]["life_cycles"], 62.5, places=6)
+        self.assertAlmostEqual(
+            exponent[2.5]["life_cycles"], 1562.5, places=6)
+        spectrum = {r["assumed_swing_k"]: r
+                    for r in result["spectrum_rows"]}
+        self.assertAlmostEqual(
+            spectrum[10.0]["damage_share"], 0.384615, places=6)
+        self.assertAlmostEqual(
+            result["spectrum_total_damage_per_day"], 0.01248,
+            places=6)
+        self.assertAlmostEqual(
+            result["spectrum_life_years"], 0.219529, places=6)
+        dwell = {r["assumed_dwell_minutes"]: r
+                 for r in result["dwell_rows"]}
+        self.assertAlmostEqual(
+            dwell[480.0]["damage_multiplier"], 3.828427,
+            places=6)
+        ramp = {r["assumed_ramp_k_per_min"]: r
+                for r in result["ramp_rows"]}
+        self.assertAlmostEqual(
+            ramp[10.0]["gradient_k"], 20.0, places=6)
+        self.assertAlmostEqual(
+            ramp[10.0]["life_cycles"], 1250.0, places=6)
+        height = {r["assumed_joint_height_mm"]: r
+                  for r in result["height_rows"]}
+        self.assertAlmostEqual(
+            height[0.5]["life_cycles"], 7812.5, places=6)
+        distance = {r["assumed_distance_mm"]: r
+                    for r in result["distance_rows"]}
+        self.assertAlmostEqual(
+            distance[25.0]["life_cycles"], 50.0, places=6)
+        compliance = {r["assumed_residual_fraction"]: r
+                      for r in result["compliance_rows"]}
+        self.assertAlmostEqual(
+            compliance[0.01]["life_cycles"], 3125000.0, places=6)
+        crack = {r["assumed_crack_area_fraction"]: r
+                 for r in result["crack_rows"]}
+        self.assertAlmostEqual(
+            crack[0.9]["resistance_multiplier"], 10.0, places=6)
+        dropout = {r["assumed_dropout_fraction"]: r
+                   for r in result["dropout_rows"]}
+        self.assertAlmostEqual(
+            dropout[0.9]["sigma_multiplier"], 3.162278, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(
+            requirements["years_10"]["max_swing_k"], 11.704115,
+            places=6)
+        self.assertAlmostEqual(
+            requirements["years_10"]["max_mismatch_ppm_per_k"],
+            2.926029, places=6)
+        self.assertAlmostEqual(
+            requirements["years_10"]["min_joint_height_mm"],
+            0.34176, places=6)
+        self.assertAlmostEqual(
+            requirements["years_20"]["max_compliance_residual"],
+            0.206901, places=6)
+        self.assertAlmostEqual(
+            requirements[
+                "max_cycles_per_day_reference_10_years"],
+            0.085616, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_thermal_cycling_sensitivity(
+                assumed_cte_mismatch_ppm_per_k=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_thermal_cycling_sensitivity(
+                assumed_compliance_residuals=(1.5,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_thermal_cycling_sensitivity(
+                assumed_crack_area_fractions=(1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

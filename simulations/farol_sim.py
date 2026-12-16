@@ -14439,6 +14439,359 @@ def eloran_receiver_aging_sensitivity(
     }
 
 
+
+def eloran_receiver_thermal_cycling_sensitivity(
+    assumed_cte_mismatch_ppm_per_k: tuple[float, ...] = (
+        1.0, 5.0, 10.0, 20.0),
+    assumed_reference_cte_mismatch_ppm_per_k: float = 10.0,
+    assumed_temperature_swings_k: tuple[float, ...] = (
+        10.0, 20.0, 40.0, 60.0, 80.0),
+    assumed_reference_swing_k: float = 40.0,
+    assumed_distance_from_neutral_point_mm: float = 10.0,
+    assumed_joint_height_mm: float = 0.1,
+    assumed_coffin_manson_constant: float = 0.5,
+    assumed_coffin_manson_exponents: tuple[float, ...] = (
+        1.5, 2.0, 2.5),
+    assumed_reference_exponent: float = 2.0,
+    assumed_cycles_per_day: tuple[float, ...] = (1.0, 4.0, 24.0),
+    assumed_spectrum_bins: tuple[tuple[float, float], ...] = (
+        (10.0, 24.0), (20.0, 4.0), (40.0, 1.0), (80.0, 0.1)),
+    assumed_dwell_minutes: tuple[float, ...] = (
+        1.0, 10.0, 60.0, 480.0),
+    assumed_dwell_reference_minutes: float = 60.0,
+    assumed_dwell_exponent: float = 0.5,
+    assumed_ramp_rates_k_per_min: tuple[float, ...] = (
+        0.1, 1.0, 5.0, 10.0),
+    assumed_thermal_lag_minutes: float = 2.0,
+    assumed_joint_heights_mm: tuple[float, ...] = (
+        0.05, 0.1, 0.2, 0.5),
+    assumed_distances_mm: tuple[float, ...] = (
+        1.0, 5.0, 10.0, 25.0),
+    assumed_compliance_residuals: tuple[float, ...] = (
+        1.0, 0.5, 0.1, 0.01),
+    assumed_crack_area_fractions: tuple[float, ...] = (
+        0.1, 0.5, 0.9, 0.99),
+    assumed_dropout_fractions: tuple[float, ...] = (
+        0.01, 0.1, 0.5, 0.9),
+    assumed_service_years: tuple[float, ...] = (5.0, 10.0, 20.0),
+    assumed_reference_cycles_per_day: float = 1.0,
+) -> dict[str, object]:
+    """eLoran receiver thermal cycling: the swing spends the joint.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real board,
+    joint, enclosure, climate or receiver, and no value states
+    any real expansion coefficient, fatigue constant or life:
+    the declared readings are mismatch strain delta_alpha*dT,
+    displacement strain times distance from the neutral point,
+    joint shear strain displacement over joint height,
+    Coffin-Manson life C*gamma^-n at assumed constant and
+    exponent, Miner damage summed over an assumed swing
+    spectrum, a dwell multiplier 1 + (dwell/reference)^m, a
+    ramp-lag gradient ramp*lag, crack resistance 1/(1 - area
+    fraction) and dropout sigma 1/sqrt(1 - p) (table in
+    docs/SIMULATION_RESULTS.md). The swing, not the mean,
+    spends the joint: at assumed distance 10 mm and joint
+    height 0.1 mm, assumed mismatch of 1/5/10/20 ppm/K over an
+    assumed 40 K swing strains 40/200/400/800 ppm, displaces
+    about 0.4/2/4/8 um, shears the joint by about
+    0.004/0.02/0.04/0.08 and lives about 31,250/1,250/312.5/
+    78.125 cycles at the assumed constant 0.5 and exponent 2
+    -- doubling mismatch or swing quarters life, so an assumed
+    80 K swing at assumed 10 ppm/K lives about 78.125 cycles
+    against about 5,000 at an assumed 10 K. The calendar is
+    cycles, not years: the assumed reference joint (10 ppm/K,
+    40 K) lasts about 0.856164 years at an assumed 1 cycle per
+    day, about 0.214041 at 4 and about 0.035674 at 24, and the
+    fatigue premise is the life: assumed exponents of
+    1.5/2/2.5 at the reference shear read about 62.5/312.5/
+    1,562.5 cycles, a factor of 25 from the exponent alone.
+    Small swings in bulk outspend rare large ones: the assumed
+    spectrum of 24 cycles/day at 10 K, 4 at 20 K, 1 at 40 K
+    and 0.1 at 80 K damages about 0.0048/0.0032/0.0032/0.00128
+    per day, about 0.01248 in total, a life of about 0.219529
+    years with the smallest, most frequent bin carrying about
+    0.384615 of the damage -- counting only the worst swing
+    misses most of the spending. Dwell and ramp tax the same
+    joint differently: assumed dwells of 1/10/60/480 minutes
+    multiply damage by about 1.129099/1.408248/2/3.828427
+    under the declared reading, while assumed ramps of
+    0.1/1/5/10 K/min behind an assumed 2-minute lag open
+    gradients of about 0.2/2/10/20 K whose own shear lives
+    about 12,500,000/125,000/5,000/1,250 cycles. Geometry is
+    leverage squared: assumed joint heights of
+    0.05/0.1/0.2/0.5 mm live about 78.125/312.5/1,250/7,812.5
+    cycles and assumed distances of 1/5/10/25 mm about
+    31,250/1,250/312.5/50, so standoff and placement buy life
+    at the exponent, and compliance only divides by its
+    residual: assumed residuals of 1/0.5/0.1/0.01 live about
+    312.5/1,250/31,250/3,125,000 cycles. A crack announces
+    itself late in resistance and early in availability:
+    assumed crack area fractions of 0.1/0.5/0.9/0.99 multiply
+    joint resistance by about 1.111111/2/10/100, while assumed
+    dropout fractions of 0.01/0.1/0.5/0.9 multiply timing
+    sigma by about 1.005038/1.054093/1.414214/3.162278.
+    Inverted, assumed service of 5/10/20 years at an assumed
+    1 cycle per day demands 1,825/3,650/7,300 cycles and
+    allows shear of at most about 0.016552/0.011704/0.008276;
+    at the assumed reference mismatch, distance and height
+    that is a swing of at most about 16.552118/11.704115/
+    8.276059 K, mismatch of at most about 4.138029/2.926029/
+    2.069015 ppm/K at the assumed 40 K swing, joint height of
+    at least about 0.241661/0.34176/0.483322 mm, distance of
+    at most about 4.138029/2.926029/2.069015 mm and compliance
+    residual of at most about 0.413803/0.292603/0.206901; the
+    reference joint itself survives an assumed 10-year service
+    only below about 0.085616 cycles per day. Every receiver
+    specification therefore declares its cycling path in
+    ppm/K, kelvin, millimetres and cycles at once -- mismatch
+    against swing spectrum, distance and standoff, fatigue
+    constant and exponent, dwell and ramp lag, compliance
+    residual and crack-to-dropout reading -- because the
+    receiver that survives the hottest day can still be spent
+    by ten thousand ordinary ones.
+    """
+    import math
+
+    if assumed_reference_cte_mismatch_ppm_per_k <= 0:
+        raise ValueError("assumed reference mismatch positive")
+    if assumed_reference_swing_k <= 0:
+        raise ValueError("assumed reference swing positive")
+    if assumed_distance_from_neutral_point_mm <= 0:
+        raise ValueError("assumed distance positive")
+    if assumed_joint_height_mm <= 0:
+        raise ValueError("assumed joint height positive")
+    if assumed_coffin_manson_constant <= 0:
+        raise ValueError("assumed fatigue constant positive")
+    if assumed_reference_exponent <= 0:
+        raise ValueError("assumed fatigue exponent positive")
+    if assumed_dwell_reference_minutes <= 0:
+        raise ValueError("assumed dwell reference positive")
+    if assumed_dwell_exponent < 0:
+        raise ValueError("assumed dwell exponent non-negative")
+    if assumed_thermal_lag_minutes < 0:
+        raise ValueError("assumed thermal lag non-negative")
+    if assumed_reference_cycles_per_day <= 0:
+        raise ValueError("assumed cycles per day positive")
+
+    def shear(mismatch, swing, distance=None, height=None,
+              residual=1.0):
+        d = (assumed_distance_from_neutral_point_mm
+             if distance is None else distance)
+        h = assumed_joint_height_mm if height is None else height
+        return mismatch * 1e-6 * swing * d / h * residual
+
+    def life(gamma, exponent=None):
+        n = (assumed_reference_exponent if exponent is None
+             else exponent)
+        return assumed_coffin_manson_constant * gamma ** (-n)
+
+    swing_rows = []
+    for mismatch in assumed_cte_mismatch_ppm_per_k:
+        if mismatch <= 0:
+            raise ValueError("assumed mismatches positive")
+        for swing in assumed_temperature_swings_k:
+            if swing <= 0:
+                raise ValueError("assumed swings positive")
+            gamma = shear(mismatch, swing)
+            swing_rows.append({
+                "assumed_cte_mismatch_ppm_per_k": mismatch,
+                "assumed_swing_k": swing,
+                "strain_ppm": round(mismatch * swing, 6),
+                "displacement_um": round(
+                    mismatch * swing * 1e-6
+                    * assumed_distance_from_neutral_point_mm
+                    * 1000.0, 6),
+                "shear_strain": round(gamma, 6),
+                "life_cycles": round(life(gamma), 6),
+            })
+
+    reference_gamma = shear(
+        assumed_reference_cte_mismatch_ppm_per_k,
+        assumed_reference_swing_k)
+    reference_life = life(reference_gamma)
+
+    calendar_rows = []
+    for cycles in assumed_cycles_per_day:
+        if cycles <= 0:
+            raise ValueError("assumed cycles per day positive")
+        calendar_rows.append({
+            "assumed_cycles_per_day": cycles,
+            "life_years": round(
+                reference_life / (365.0 * cycles), 6),
+        })
+
+    exponent_rows = []
+    for exponent in assumed_coffin_manson_exponents:
+        if exponent <= 0:
+            raise ValueError("assumed exponents positive")
+        exponent_rows.append({
+            "assumed_exponent": exponent,
+            "life_cycles": round(
+                life(reference_gamma, exponent), 6),
+        })
+
+    spectrum_rows = []
+    total_damage = 0.0
+    for swing, cycles in assumed_spectrum_bins:
+        if swing <= 0 or cycles <= 0:
+            raise ValueError("assumed spectrum bins positive")
+        gamma = shear(
+            assumed_reference_cte_mismatch_ppm_per_k, swing)
+        damage = cycles / life(gamma)
+        total_damage += damage
+        spectrum_rows.append({
+            "assumed_swing_k": swing,
+            "assumed_cycles_per_day": cycles,
+            "life_cycles": round(life(gamma), 6),
+            "damage_per_day": round(damage, 6),
+        })
+    for row in spectrum_rows:
+        row["damage_share"] = round(
+            row["damage_per_day"] / total_damage, 6)
+
+    dwell_rows = []
+    for dwell in assumed_dwell_minutes:
+        if dwell < 0:
+            raise ValueError("assumed dwells non-negative")
+        multiplier = 1.0 + (
+            dwell / assumed_dwell_reference_minutes
+        ) ** assumed_dwell_exponent
+        dwell_rows.append({
+            "assumed_dwell_minutes": dwell,
+            "damage_multiplier": round(multiplier, 6),
+            "life_cycles": round(
+                reference_life / multiplier, 6),
+        })
+
+    ramp_rows = []
+    for ramp in assumed_ramp_rates_k_per_min:
+        if ramp < 0:
+            raise ValueError("assumed ramps non-negative")
+        gradient = ramp * assumed_thermal_lag_minutes
+        gamma = shear(
+            assumed_reference_cte_mismatch_ppm_per_k, gradient)
+        ramp_rows.append({
+            "assumed_ramp_k_per_min": ramp,
+            "gradient_k": round(gradient, 6),
+            "shear_strain": round(gamma, 6),
+            "life_cycles": round(life(gamma), 6)
+            if gamma > 0 else None,
+        })
+
+    height_rows = []
+    for height in assumed_joint_heights_mm:
+        if height <= 0:
+            raise ValueError("assumed heights positive")
+        gamma = shear(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_swing_k, height=height)
+        height_rows.append({
+            "assumed_joint_height_mm": height,
+            "shear_strain": round(gamma, 6),
+            "life_cycles": round(life(gamma), 6),
+        })
+
+    distance_rows = []
+    for distance in assumed_distances_mm:
+        if distance <= 0:
+            raise ValueError("assumed distances positive")
+        gamma = shear(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_swing_k, distance=distance)
+        distance_rows.append({
+            "assumed_distance_mm": distance,
+            "shear_strain": round(gamma, 6),
+            "life_cycles": round(life(gamma), 6),
+        })
+
+    compliance_rows = []
+    for residual in assumed_compliance_residuals:
+        if not 0 < residual <= 1:
+            raise ValueError("assumed residuals in (0, 1]")
+        gamma = shear(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_swing_k, residual=residual)
+        compliance_rows.append({
+            "assumed_residual_fraction": residual,
+            "shear_strain": round(gamma, 6),
+            "life_cycles": round(life(gamma), 6),
+        })
+
+    crack_rows = []
+    for fraction in assumed_crack_area_fractions:
+        if not 0 <= fraction < 1:
+            raise ValueError("assumed crack fractions in [0, 1)")
+        crack_rows.append({
+            "assumed_crack_area_fraction": fraction,
+            "resistance_multiplier": round(
+                1.0 / (1.0 - fraction), 6),
+        })
+
+    dropout_rows = []
+    for fraction in assumed_dropout_fractions:
+        if not 0 <= fraction < 1:
+            raise ValueError(
+                "assumed dropout fractions in [0, 1)")
+        dropout_rows.append({
+            "assumed_dropout_fraction": fraction,
+            "sigma_multiplier": round(
+                1.0 / math.sqrt(1.0 - fraction), 6),
+        })
+
+    requirements = {}
+    for years in assumed_service_years:
+        if years <= 0:
+            raise ValueError("assumed service years positive")
+        required = (years * 365.0
+                    * assumed_reference_cycles_per_day)
+        max_gamma = (
+            assumed_coffin_manson_constant / required
+        ) ** (1.0 / assumed_reference_exponent)
+        requirements[f"years_{years:g}"] = {
+            "required_cycles": round(required, 6),
+            "max_shear_strain": round(max_gamma, 6),
+            "max_swing_k": round(
+                max_gamma / shear(
+                    assumed_reference_cte_mismatch_ppm_per_k,
+                    1.0), 6),
+            "max_mismatch_ppm_per_k": round(
+                max_gamma / shear(
+                    1.0, assumed_reference_swing_k), 6),
+            "min_joint_height_mm": round(
+                assumed_reference_cte_mismatch_ppm_per_k * 1e-6
+                * assumed_reference_swing_k
+                * assumed_distance_from_neutral_point_mm
+                / max_gamma, 6),
+            "max_distance_mm": round(
+                max_gamma * assumed_joint_height_mm
+                / (assumed_reference_cte_mismatch_ppm_per_k
+                   * 1e-6 * assumed_reference_swing_k), 6),
+            "max_compliance_residual": round(
+                max_gamma / reference_gamma, 6),
+        }
+    requirements["max_cycles_per_day_reference_10_years"] = round(
+        reference_life / (10.0 * 365.0), 6)
+
+    return {
+        "swing_rows": swing_rows,
+        "calendar_rows": calendar_rows,
+        "exponent_rows": exponent_rows,
+        "spectrum_rows": spectrum_rows,
+        "spectrum_total_damage_per_day": round(total_damage, 6),
+        "spectrum_life_years": round(
+            1.0 / (total_damage * 365.0), 6),
+        "dwell_rows": dwell_rows,
+        "ramp_rows": ramp_rows,
+        "height_rows": height_rows,
+        "distance_rows": distance_rows,
+        "compliance_rows": compliance_rows,
+        "crack_rows": crack_rows,
+        "dropout_rows": dropout_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -34018,6 +34371,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_magnetic_bias_sensitivity(),
         "eloran_receiver_aging_sensitivity":
             eloran_receiver_aging_sensitivity(),
+        "eloran_receiver_thermal_cycling_sensitivity":
+            eloran_receiver_thermal_cycling_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
