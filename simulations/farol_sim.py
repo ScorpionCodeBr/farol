@@ -21144,6 +21144,159 @@ def eloran_receiver_series_limiting_resistor_sensitivity(
             "requirements": requirements}
 
 
+def eloran_receiver_ptc_resettable_fuse_sensitivity(
+    assumed_hold_current_a: float = 0.5,
+    assumed_trip_multiple: float = 2.0,
+    assumed_switch_temperature_c: float = 125.0,
+    assumed_reference_temperature_c: float = 25.0,
+    assumed_ambient_temperatures_c: tuple[float, ...] = (
+        25.0, 60.0, 85.0, 105.0),
+    assumed_load_current_a: float = 0.4,
+    assumed_cold_resistance_ohm: float = 0.2,
+    assumed_hot_resistance_ohm: float = 100.0,
+    assumed_thermal_capacitance_j_per_k: float = 0.05,
+    assumed_thermal_resistance_k_per_w: float = 100.0,
+    assumed_fault_currents_a: tuple[float, ...] = (1.0, 2.0, 5.0, 10.0),
+    assumed_supply_voltages_v: tuple[float, ...] = (3.3, 5.0, 12.0, 24.0),
+    assumed_supply_v: float = 12.0,
+    assumed_reset_temperature_c: float = 85.0,
+    assumed_trip_counts: tuple[float, ...] = (10.0, 100.0, 1000.0),
+    assumed_resistance_drift_per_trip: float = 0.001,
+    assumed_hold_margin_factor: float = 1.25,
+    assumed_trip_time_budget_s: float = 1.0,
+    assumed_budget_fault_current_a: float = 2.0,
+) -> dict[str, object]:
+    """eLoran receiver PTC resettable fuse: heat is a second fault.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real fuse, supply
+    or receiver, and no value states any real hold current, trip
+    time or life: hold current derates with the square root of the
+    assumed switch-minus-ambient temperature headroom, trip current
+    is an assumed multiple of hold, time to trip is the assumed
+    thermal capacitance times the assumed temperature rise over
+    fault power in the assumed cold resistance, the tripped state
+    dissipates assumed supply squared over assumed hot resistance
+    against the assumed thermal loss at the switch temperature,
+    cooling to the assumed reset temperature is exponential with
+    the assumed thermal time constant, cold resistance drifts by
+    an assumed factor per assumed trip, and inverted ambient,
+    capacitance and latching budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). A device chosen only by its room
+    temperature hold current can trip on a hot day with no fault,
+    let a small fault cook for seconds, fail to stay tripped on a
+    low supply and cycle instead, and come back from every trip
+    with a little more resistance than it left with.
+    """
+    positive = (
+        assumed_hold_current_a, assumed_trip_multiple,
+        assumed_load_current_a, assumed_cold_resistance_ohm,
+        assumed_hot_resistance_ohm, assumed_thermal_capacitance_j_per_k,
+        assumed_thermal_resistance_k_per_w, assumed_supply_v,
+        assumed_resistance_drift_per_trip, assumed_hold_margin_factor,
+        assumed_trip_time_budget_s, assumed_budget_fault_current_a,
+    )
+    tuples = (assumed_ambient_temperatures_c, assumed_fault_currents_a,
+              assumed_supply_voltages_v, assumed_trip_counts)
+    if (any(v <= 0 for v in positive)
+            or any(not t or any(v <= 0 for v in t) for t in tuples)
+            or assumed_trip_multiple <= 1.0
+            or assumed_hot_resistance_ohm <= assumed_cold_resistance_ohm
+            or not (assumed_reference_temperature_c
+                    < assumed_reset_temperature_c
+                    < assumed_switch_temperature_c)
+            or any(t >= assumed_switch_temperature_c
+                   for t in assumed_ambient_temperatures_c)):
+        raise ValueError("assumed premises must be positive and ordered")
+    headroom_k = (assumed_switch_temperature_c
+                  - assumed_reference_temperature_c)
+    ambient_rows = []
+    for t in assumed_ambient_temperatures_c:
+        factor = math.sqrt(
+            (assumed_switch_temperature_c - t) / headroom_k)
+        hold = assumed_hold_current_a * factor
+        ambient_rows.append({
+            "ambient_c": t,
+            "derating_factor": factor,
+            "hold_current_a": hold,
+            "trip_current_a": hold * assumed_trip_multiple,
+            "load_over_hold": assumed_load_current_a / hold,
+            "nuisance_trip": assumed_load_current_a > hold,
+        })
+    energy_to_switch_j = (assumed_thermal_capacitance_j_per_k
+                          * headroom_k)
+    fault_rows = []
+    for i in assumed_fault_currents_a:
+        power_w = i ** 2 * assumed_cold_resistance_ohm
+        trip_time_s = energy_to_switch_j / power_w
+        fault_rows.append({
+            "fault_current_a": i,
+            "fault_power_w": power_w,
+            "time_to_trip_s": trip_time_s,
+            "let_through_i2t_a2s": i ** 2 * trip_time_s,
+        })
+    thermal_loss_w = headroom_k / assumed_thermal_resistance_k_per_w
+    supply_rows = []
+    for v in assumed_supply_voltages_v:
+        tripped_power_w = v ** 2 / assumed_hot_resistance_ohm
+        supply_rows.append({
+            "supply_v": v,
+            "tripped_leakage_a": v / assumed_hot_resistance_ohm,
+            "tripped_power_w": tripped_power_w,
+            "stays_tripped": tripped_power_w >= thermal_loss_w,
+        })
+    time_constant_s = (assumed_thermal_resistance_k_per_w
+                       * assumed_thermal_capacitance_j_per_k)
+    reset_time_s = time_constant_s * math.log(
+        headroom_k
+        / (assumed_reset_temperature_c
+           - assumed_reference_temperature_c))
+    drift_rows = []
+    for n in assumed_trip_counts:
+        factor = (1.0 + assumed_resistance_drift_per_trip) ** n
+        drift_rows.append({
+            "trip_count": n,
+            "resistance_factor": factor,
+            "cold_resistance_ohm": assumed_cold_resistance_ohm * factor,
+            "normal_drop_v": assumed_load_current_a
+            * assumed_cold_resistance_ohm * factor,
+        })
+    needed_factor = (assumed_load_current_a * assumed_hold_margin_factor
+                     / assumed_hold_current_a)
+    requirements = {
+        "energy_to_switch_j": energy_to_switch_j,
+        "thermal_loss_at_switch_w": thermal_loss_w,
+        "thermal_time_constant_s": time_constant_s,
+        "reset_time_s": reset_time_s,
+        "normal_drop_v": assumed_load_current_a
+        * assumed_cold_resistance_ohm,
+        "normal_dissipation_w": assumed_load_current_a ** 2
+        * assumed_cold_resistance_ohm,
+        "hot_over_cold_resistance": assumed_hot_resistance_ohm
+        / assumed_cold_resistance_ohm,
+        "max_ambient_c_for_load_without_margin":
+            assumed_switch_temperature_c - headroom_k
+            * (assumed_load_current_a / assumed_hold_current_a) ** 2,
+        "max_ambient_c_for_load_with_margin":
+            assumed_switch_temperature_c - headroom_k * needed_factor ** 2,
+        "min_hold_current_a_at_reference_for_margin_at_85c":
+            assumed_load_current_a * assumed_hold_margin_factor
+            / math.sqrt((assumed_switch_temperature_c - 85.0)
+                        / headroom_k),
+        "max_thermal_capacitance_j_per_k_for_trip_time_budget":
+            assumed_trip_time_budget_s
+            * assumed_budget_fault_current_a ** 2
+            * assumed_cold_resistance_ohm / headroom_k,
+        "min_supply_v_to_stay_tripped": math.sqrt(
+            thermal_loss_w * assumed_hot_resistance_ohm),
+        "max_hot_resistance_ohm_to_stay_tripped_at_supply":
+            assumed_supply_v ** 2 / thermal_loss_w,
+    }
+    return {"ambient_rows": ambient_rows, "fault_rows": fault_rows,
+            "supply_rows": supply_rows, "drift_rows": drift_rows,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -40781,6 +40934,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_tvs_clamp_sensitivity(),
         "eloran_receiver_series_limiting_resistor_sensitivity":
             eloran_receiver_series_limiting_resistor_sensitivity(),
+        "eloran_receiver_ptc_resettable_fuse_sensitivity":
+            eloran_receiver_ptc_resettable_fuse_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

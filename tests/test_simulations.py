@@ -140,6 +140,7 @@ from farol_sim import (
     eloran_receiver_gas_discharge_tube_sensitivity,
     eloran_receiver_tvs_clamp_sensitivity,
     eloran_receiver_series_limiting_resistor_sensitivity,
+    eloran_receiver_ptc_resettable_fuse_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9234,6 +9235,67 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_series_limiting_resistor_sensitivity(
                 assumed_surge_source_v=16.0)
+
+    def test_receiver_ptc_fuse_heat_is_a_second_fault(self):
+        r = eloran_receiver_ptc_resettable_fuse_sensitivity()
+        # Assumed 0.5 A hold at 25 C, assumed load 0.4 A: the assumed
+        # 85 C ambient derates hold below the load, so heat alone
+        # trips the receiver with no fault present.
+        for row, expected in zip(
+                r["ambient_rows"],
+                [0.5, 0.4031128874149275, 0.31622776601683794,
+                 0.22360679774997896]):
+            self.assertAlmostEqual(
+                row["hold_current_a"], expected, places=12)
+        self.assertEqual(
+            [row["nuisance_trip"] for row in r["ambient_rows"]],
+            [False, False, True, True])
+        self.assertAlmostEqual(
+            r["ambient_rows"][1]["load_over_hold"],
+            0.9922778767136676, places=12)
+        # Adiabatic trip: assumed 5 J to switch, so assumed faults
+        # of 1/2/5/10 A take 25/6.25/1/0.25 s and the let-through
+        # I2t is the same 25 A2s on every row.
+        self.assertEqual(
+            [row["time_to_trip_s"] for row in r["fault_rows"]],
+            [25.0, 6.25, 1.0, 0.25])
+        for row in r["fault_rows"]:
+            self.assertAlmostEqual(
+                row["let_through_i2t_a2s"], 25.0, places=12)
+        # Tripped state must pay its own heating: assumed supplies
+        # of 3.3/5 V cannot sustain the assumed 1 W thermal loss
+        # through the assumed 100 ohm hot resistance and cycle,
+        # while 12/24 V stay tripped.
+        self.assertEqual(
+            [row["stays_tripped"] for row in r["supply_rows"]],
+            [False, False, True, True])
+        self.assertAlmostEqual(
+            r["drift_rows"][2]["resistance_factor"],
+            2.7169239322355936, places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(
+            req["max_ambient_c_for_load_without_margin"], 61.0,
+            places=9)
+        self.assertAlmostEqual(
+            req["max_ambient_c_for_load_with_margin"], 25.0, places=9)
+        self.assertAlmostEqual(
+            req["min_hold_current_a_at_reference_for_margin_at_85c"],
+            0.7905694150420948, places=12)
+        self.assertAlmostEqual(
+            req["max_thermal_capacitance_j_per_k_for_trip_time_budget"],
+            0.008, places=12)
+        self.assertEqual(req["min_supply_v_to_stay_tripped"], 10.0)
+        self.assertEqual(
+            req["max_hot_resistance_ohm_to_stay_tripped_at_supply"],
+            144.0)
+        self.assertAlmostEqual(req["reset_time_s"], 2.5541281188299534,
+                               places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_ptc_resettable_fuse_sensitivity(
+                assumed_ambient_temperatures_c=(125.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_ptc_resettable_fuse_sensitivity(
+                assumed_trip_multiple=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
