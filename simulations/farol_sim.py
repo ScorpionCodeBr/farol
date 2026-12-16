@@ -16729,6 +16729,206 @@ def eloran_receiver_ice_accretion_sensitivity(
     }
 
 
+def eloran_receiver_hail_impact_sensitivity(
+    assumed_diameters_mm: tuple[float, ...] = (5.0, 10.0, 20.0, 40.0),
+    assumed_ice_density_kg_per_m3: float = 917.0,
+    assumed_drag_coefficient: float = 0.5,
+    assumed_air_density_kg_per_m3: float = 1.225,
+    assumed_gravity_m_per_s2: float = 9.80665,
+    assumed_stopping_distances_mm: tuple[float, ...] = (
+        0.1, 1.0, 5.0, 10.0),
+    assumed_reference_diameter_mm: float = 20.0,
+    assumed_wind_speeds_m_per_s: tuple[float, ...] = (
+        0.0, 10.0, 20.0, 30.0),
+    assumed_fluxes_per_m2_per_min: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_exposed_area_m2: float = 0.1,
+    assumed_duration_h: float = 1.0,
+    assumed_shield_residuals: tuple[float, ...] = (0.5, 0.1, 0.01),
+    assumed_energy_budgets_j: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_force_budgets_n: tuple[float, ...] = (100.0, 1000.0),
+    assumed_expected_hits_budget: float = 0.01,
+    assumed_damaging_fractions: tuple[float, ...] = (1.0, 0.1, 0.01),
+) -> dict[str, object]:
+    """eLoran receiver hail impact: diameter is the fourth power.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real storm, site,
+    radome, shield or receiver, and no value states any real hail
+    size, flux or strength: a spherical stone has mass
+    pi/6*density*d^3, terminal speed from drag balance
+    sqrt(4*g*d*density/(3*drag*air density)), kinetic energy
+    mass*speed^2/2 (so energy grows with d^4), momentum
+    mass*speed, mean stopping force energy/stopping distance,
+    mean pressure force over the projected area pi*d^2/4, oblique
+    wind adds in quadrature with angle atan(wind/terminal), flux
+    hits are flux*area*duration with Poisson chance
+    1-exp(-expected hits) and power flux*energy, a shield leaves
+    a residual fraction of the energy, and inverting an energy
+    budget takes its fourth root while inverting a force budget
+    gives the stopping distance energy/force (table in
+    docs/SIMULATION_RESULTS.md). Diameter is the fourth power:
+    assumed stones of 5/10/20/40 mm at an assumed ice density of
+    917 kg/m3, assumed drag coefficient of 0.5 and assumed air
+    density of 1.225 kg/m3 weigh about
+    0.000060/0.000480/0.003841/0.030729 kg, fall at about
+    9.893417/13.991405/19.786835/27.982810 m/s and arrive with
+    about 0.002937/0.046996/0.751936/12.030968 J -- each assumed
+    doubling of diameter multiplies mass by eight, speed by the
+    square root of two and energy by sixteen, so the largest
+    assumed stone, not the average one, writes the specification.
+    The stop is the force: over an assumed stopping distance of
+    1 mm those energies read mean forces of about
+    2.937248/46.995970/751.935519/12,030.968299 N and mean
+    pressures over the projected area of about
+    0.149593/0.598371/2.393485/9.573940 MPa, pressure growing
+    with diameter squared at a fixed stop; giving the assumed
+    20/40 mm stones an assumed 10 mm of compliant travel instead
+    cuts the mean force to about 75.193552/1,203.096830 N --
+    compliance is bought in millimetres, not in adjectives.
+    Wind makes the blow oblique and larger: on the assumed
+    20 mm reference, assumed horizontal winds of 0/10/20/30 m/s
+    read resultant speeds of about
+    19.786835/22.170224/28.133944/35.937708 m/s at about
+    0/26.811420/45.306970/56.592707 degrees from vertical, with
+    energies of about 0.751936/0.943992/1.520160/2.480440 J, so
+    a face that only ever tested vertical drops has tested the
+    smallest assumed blow. Flux is a Poisson clock: assumed
+    fluxes of 0.1/1/10 reference stones per m2 per minute over
+    an assumed exposed area of 0.1 m2 expect about 0.6/6/60 hits
+    in an assumed hour (mean spacing about 100/10/1 minutes,
+    chance of at least one hit about 0.451188/0.997521/1) and
+    deliver about 0.001253/0.012532/0.125323 W/m2 -- the power
+    looks trivial precisely because it averages away the single
+    assumed 12 J arrival. A shield is a residual fraction, not
+    a promise: assumed residuals of 0.5/0.1/0.01 still pass
+    about 6.015484/1.203097/0.120310 J of the assumed 40 mm
+    stone. Inverted, assumed energy budgets of 0.1/1/10 J allow
+    diameters of at most about 12.077717/21.477555/38.193094 mm,
+    an assumed mean-force budget of 100 N needs stopping
+    distances of about 0.469960/7.519355/120.309683 mm for the
+    assumed 10/20/40 mm stones (about
+    0.046996/0.751936/12.030968 mm at an assumed 1,000 N), and
+    an assumed budget of 0.01 expected damaging hits in the
+    assumed hour over the assumed area allows fluxes of at most
+    about 0.001667/0.016667/0.166667 per m2 per minute at
+    assumed damaging fractions of 1/0.1/0.01. Every receiver
+    specification therefore declares its hail path in
+    millimetres, joules, newtons and hits at once -- diameter
+    against mass, speed and energy, stopping distance against
+    force and pressure, wind against resultant speed, angle and
+    energy, flux and area against expected hits and chance,
+    shield residual against passed energy -- because the
+    receiver does not fail under the average stone; it fails
+    under the largest assumed diameter arriving obliquely on
+    the stiffest assumed face, and nobody declared that blow.
+    """
+    positive = (
+        assumed_ice_density_kg_per_m3, assumed_drag_coefficient,
+        assumed_air_density_kg_per_m3, assumed_gravity_m_per_s2,
+        assumed_reference_diameter_mm, assumed_exposed_area_m2,
+        assumed_duration_h, assumed_expected_hits_budget)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed hail premises must be positive")
+    for name, values in (
+            ("diameters", assumed_diameters_mm),
+            ("stopping distances", assumed_stopping_distances_mm),
+            ("fluxes", assumed_fluxes_per_m2_per_min),
+            ("energy budgets", assumed_energy_budgets_j),
+            ("force budgets", assumed_force_budgets_n)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(value < 0 for value in assumed_wind_speeds_m_per_s):
+        raise ValueError("assumed wind speeds must not be negative")
+    if any(not 0 < value <= 1 for value in assumed_shield_residuals):
+        raise ValueError("assumed shield residuals must lie in (0, 1]")
+    if any(not 0 < value <= 1 for value in assumed_damaging_fractions):
+        raise ValueError(
+            "assumed damaging fractions must lie in (0, 1]")
+
+    def stone(diameter_mm: float) -> dict[str, float]:
+        diameter_m = diameter_mm / 1000.0
+        mass_kg = (math.pi / 6.0 * assumed_ice_density_kg_per_m3
+                   * diameter_m ** 3)
+        speed = math.sqrt(
+            4.0 * assumed_gravity_m_per_s2 * diameter_m
+            * assumed_ice_density_kg_per_m3
+            / (3.0 * assumed_drag_coefficient
+               * assumed_air_density_kg_per_m3))
+        energy_j = 0.5 * mass_kg * speed ** 2
+        return {"mass_kg": mass_kg, "terminal_speed_m_per_s": speed,
+                "energy_j": energy_j,
+                "momentum_kg_m_per_s": mass_kg * speed,
+                "projected_area_m2": math.pi * diameter_m ** 2 / 4.0}
+
+    stone_rows = []
+    for diameter in assumed_diameters_mm:
+        values = stone(diameter)
+        stone_rows.append({
+            "assumed_diameter_mm": diameter,
+            **values,
+            "mean_force_n": {
+                f"{stop:g}": values["energy_j"] / (stop / 1000.0)
+                for stop in assumed_stopping_distances_mm},
+            "mean_pressure_mpa": {
+                f"{stop:g}": values["energy_j"] / (stop / 1000.0)
+                / values["projected_area_m2"] / 1e6
+                for stop in assumed_stopping_distances_mm},
+        })
+    reference = stone(assumed_reference_diameter_mm)
+    wind_rows = [{
+        "assumed_wind_speed_m_per_s": wind,
+        "resultant_speed_m_per_s": math.hypot(
+            reference["terminal_speed_m_per_s"], wind),
+        "angle_from_vertical_degrees": math.degrees(math.atan2(
+            wind, reference["terminal_speed_m_per_s"])),
+        "energy_j": 0.5 * reference["mass_kg"] * (
+            reference["terminal_speed_m_per_s"] ** 2 + wind ** 2),
+    } for wind in assumed_wind_speeds_m_per_s]
+    flux_rows = []
+    for flux in assumed_fluxes_per_m2_per_min:
+        expected = flux * assumed_exposed_area_m2 \
+            * assumed_duration_h * 60.0
+        flux_rows.append({
+            "assumed_flux_per_m2_per_min": flux,
+            "expected_hits": expected,
+            "mean_spacing_minutes": assumed_duration_h * 60.0
+            / expected,
+            "chance_at_least_one_hit": 1.0 - math.exp(-expected),
+            "power_w_per_m2": flux / 60.0 * reference["energy_j"],
+        })
+    largest = stone(max(assumed_diameters_mm))
+    shield_rows = [{
+        "assumed_residual_fraction": residual,
+        "passed_energy_j": largest["energy_j"] * residual,
+    } for residual in assumed_shield_residuals]
+    # Energy is a coefficient times diameter^4 under the premises.
+    coefficient = reference["energy_j"] / (
+        assumed_reference_diameter_mm / 1000.0) ** 4
+    requirements = {
+        "max_diameter_mm": {
+            f"{budget:g}": (budget / coefficient) ** 0.25 * 1000.0
+            for budget in assumed_energy_budgets_j},
+        "stopping_distance_mm": {
+            f"{budget:g}": {
+                f"{diameter:g}": stone(diameter)["energy_j"]
+                / budget * 1000.0
+                for diameter in assumed_diameters_mm}
+            for budget in assumed_force_budgets_n},
+        "max_flux_per_m2_per_min": {
+            f"{fraction:g}": assumed_expected_hits_budget / (
+                assumed_exposed_area_m2 * assumed_duration_h * 60.0
+                * fraction)
+            for fraction in assumed_damaging_fractions},
+    }
+    return {
+        "stone_rows": stone_rows,
+        "wind_rows": wind_rows,
+        "flux_rows": flux_rows,
+        "shield_rows": shield_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -36326,6 +36526,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_water_ingress_sensitivity(),
         "eloran_receiver_ice_accretion_sensitivity":
             eloran_receiver_ice_accretion_sensitivity(),
+        "eloran_receiver_hail_impact_sensitivity":
+            eloran_receiver_hail_impact_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

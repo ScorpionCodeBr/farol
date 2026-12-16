@@ -120,6 +120,7 @@ from farol_sim import (
     eloran_receiver_insect_ingress_sensitivity,
     eloran_receiver_water_ingress_sensitivity,
     eloran_receiver_ice_accretion_sensitivity,
+    eloran_receiver_hail_impact_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7589,6 +7590,69 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_ice_accretion_sensitivity(
                 assumed_expansion_fraction=1.0)
+
+    def test_receiver_hail_diameter_is_the_fourth_power(self):
+        result = eloran_receiver_hail_impact_sensitivity()
+        stones = {r["assumed_diameter_mm"]: r
+                  for r in result["stone_rows"]}
+        self.assertAlmostEqual(stones[20.0]["mass_kg"], 0.003841,
+                               places=6)
+        self.assertAlmostEqual(
+            stones[20.0]["terminal_speed_m_per_s"], 19.786835,
+            places=6)
+        self.assertAlmostEqual(stones[20.0]["energy_j"], 0.751936,
+                               places=6)
+        self.assertAlmostEqual(stones[40.0]["energy_j"], 12.030968,
+                               places=6)
+        self.assertAlmostEqual(
+            stones[40.0]["energy_j"] / stones[20.0]["energy_j"],
+            16.0, places=6)
+        self.assertAlmostEqual(stones[20.0]["mean_force_n"]["1"],
+                               751.935519, places=6)
+        self.assertAlmostEqual(stones[40.0]["mean_force_n"]["10"],
+                               1203.096830, places=6)
+        self.assertAlmostEqual(
+            stones[40.0]["mean_pressure_mpa"]["1"], 9.573940,
+            places=6)
+        wind = {r["assumed_wind_speed_m_per_s"]: r
+                for r in result["wind_rows"]}
+        self.assertAlmostEqual(wind[30.0]["resultant_speed_m_per_s"],
+                               35.937708, places=6)
+        self.assertAlmostEqual(
+            wind[30.0]["angle_from_vertical_degrees"], 56.592707,
+            places=6)
+        self.assertAlmostEqual(wind[30.0]["energy_j"], 2.480440,
+                               places=6)
+        flux = {r["assumed_flux_per_m2_per_min"]: r
+                for r in result["flux_rows"]}
+        self.assertAlmostEqual(flux[1.0]["expected_hits"], 6.0,
+                               places=6)
+        self.assertAlmostEqual(flux[0.1]["chance_at_least_one_hit"],
+                               0.451188, places=6)
+        self.assertAlmostEqual(flux[10.0]["power_w_per_m2"],
+                               0.125323, places=6)
+        shield = {r["assumed_residual_fraction"]: r
+                  for r in result["shield_rows"]}
+        self.assertAlmostEqual(shield[0.01]["passed_energy_j"],
+                               0.120310, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["max_diameter_mm"]["1"],
+                               21.477555, places=6)
+        self.assertAlmostEqual(
+            req["stopping_distance_mm"]["100"]["40"], 120.309683,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_flux_per_m2_per_min"]["0.01"], 0.166667,
+            places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_hail_impact_sensitivity(
+                assumed_diameters_mm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_hail_impact_sensitivity(
+                assumed_shield_residuals=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_hail_impact_sensitivity(
+                assumed_damaging_fractions=(1.5,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
