@@ -94,6 +94,7 @@ from farol_sim import (
     eloran_receiver_common_mode_rejection_sensitivity,
     eloran_receiver_shielding_sensitivity,
     eloran_receiver_grounding_sensitivity,
+    eloran_receiver_mismatch_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5445,6 +5446,74 @@ class TimingAndPlanningTests(unittest.TestCase):
             eloran_receiver_grounding_sensitivity(
                 assumed_parallel_path_counts=(0,))
 
+
+
+    def test_receiver_mismatch_the_echo_is_in_phase(self):
+        result = eloran_receiver_mismatch_sensitivity()
+        single = {r["assumed_vswr"]: r
+                  for r in result["single_rows"]}
+        # Gamma = (VSWR-1)/(VSWR+1): return loss sounds large
+        # while mismatch loss stays small, so a power budget
+        # forgives what a phase budget does not.
+        self.assertAlmostEqual(
+            single[1.5]["reflection_coefficient"], 0.2, places=6)
+        self.assertAlmostEqual(
+            single[1.5]["return_loss_db"], 13.9794, places=4)
+        self.assertAlmostEqual(
+            single[1.5]["mismatch_loss_db"], 0.177288, places=6)
+        self.assertAlmostEqual(
+            single[3.0]["mismatch_loss_db"], 1.249387, places=6)
+        self.assertAlmostEqual(
+            single[10.0]["reflected_power_fraction"], 0.669421,
+            places=6)
+        # Two facing mismatches re-reflect: ripple
+        # 20*log10((1+G1*G2)/(1-G1*G2)), phase bound
+        # asin(G1*G2) priced in ns and metres at the assumed
+        # carrier.
+        pair = {r["assumed_vswr_pair"]: r
+                for r in result["pair_rows"]}
+        self.assertAlmostEqual(
+            pair[(1.5, 1.5)]["ripple_peak_to_peak_db"], 0.6952,
+            places=4)
+        self.assertAlmostEqual(
+            pair[(1.5, 1.5)]["phase_error_bound_ns"], 63.679,
+            places=3)
+        self.assertAlmostEqual(
+            pair[(2.0, 2.0)]["phase_error_bound_ns"], 177.2047,
+            places=4)
+        self.assertAlmostEqual(
+            pair[(3.0, 3.0)]["phase_error_bound_m"], 120.5625,
+            places=4)
+        # Ripple period v/(2L): a short assumed cable hides a
+        # fixed bias, a long one sweeps the ripple in-band.
+        cable = {r["assumed_cable_length_m"]: r
+                 for r in result["cable_rows"]}
+        self.assertAlmostEqual(
+            cable[1.0]["phase_sweep_across_band_deg"], 0.072,
+            places=4)
+        self.assertAlmostEqual(
+            cable[1000.0]["phase_sweep_across_band_deg"], 72.0,
+            places=4)
+        # Inverted: an assumed 10 ns phase budget caps equal
+        # VSWR near 1.1722, far tighter than an assumed 0.1 dB
+        # mismatch-loss budget near 1.355361.
+        self.assertAlmostEqual(
+            result["max_gamma_product_for_phase_budget"], 0.006283,
+            places=6)
+        self.assertAlmostEqual(
+            result["max_equal_vswr_for_phase_budget"], 1.172181,
+            places=6)
+        self.assertAlmostEqual(
+            result["max_vswr_for_loss_budget"], 1.355361, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_mismatch_sensitivity(
+                assumed_vswr_cases=(0.5,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_mismatch_sensitivity(
+                assumed_cable_lengths_m=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_mismatch_sensitivity(
+                assumed_phase_budget_ns=0.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

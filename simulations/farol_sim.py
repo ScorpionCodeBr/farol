@@ -10548,6 +10548,124 @@ def eloran_receiver_grounding_sensitivity(
     }
 
 
+
+def eloran_receiver_mismatch_sensitivity(
+    assumed_vswr_cases: tuple[float, ...] = (1.1, 1.5, 2.0, 3.0, 10.0),
+    assumed_vswr_pairs: tuple[tuple[float, float], ...] = (
+        (1.5, 1.5), (2.0, 2.0), (3.0, 3.0), (1.5, 3.0)),
+    assumed_cable_lengths_m: tuple[float, ...] = (1.0, 10.0, 100.0, 1000.0),
+    assumed_propagation_speed_m_per_s: float = 2.0e8,
+    assumed_bandwidth_hz: float = 20_000.0,
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_phase_budget_ns: float = 10.0,
+    assumed_mismatch_loss_budget_db: float = 0.1,
+) -> dict[str, object]:
+    """eLoran receiver impedance mismatch: the echo is in phase.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real antenna,
+    cable, connector or receiver. A mismatch reflects a fraction
+    Gamma = (VSWR-1)/(VSWR+1) of the voltage: the return loss
+    -20*log10(Gamma) sounds large while the mismatch loss
+    -10*log10(1-Gamma^2) stays small, so a power budget forgives
+    what a phase budget does not. Two mismatches facing each
+    other across an assumed cable re-reflect: the delivered
+    amplitude ripples peak-to-peak by
+    20*log10((1+G1*G2)/(1-G1*G2)) and the phase error is bounded
+    by asin(G1*G2), which at an assumed carrier converts
+    directly into nanoseconds and metres of timing bias that
+    moves with cable length and frequency, so it cannot be
+    calibrated away once. The ripple repeats every
+    v/(2*L) hertz of assumed propagation speed and length, so
+    a short assumed cable sweeps almost no phase across an
+    assumed band and hides a fixed bias, while a long one
+    sweeps the full ripple inside the band. Inverted, an
+    assumed phase budget caps the product G1*G2 at
+    sin(2*pi*f*budget), and an assumed mismatch-loss budget
+    caps a single Gamma far more loosely -- the two budgets
+    must both be declared, because the looser one is the one
+    a datasheet quotes. No value states any real antenna,
+    cable or receiver.
+    """
+    if any(v < 1.0 for v in assumed_vswr_cases):
+        raise ValueError("VSWR cases must be at least 1")
+    if any(a < 1.0 or b < 1.0 for a, b in assumed_vswr_pairs):
+        raise ValueError("VSWR pairs must be at least 1")
+    if any(length <= 0 for length in assumed_cable_lengths_m):
+        raise ValueError("cable lengths must be positive")
+    if assumed_propagation_speed_m_per_s <= 0:
+        raise ValueError("propagation speed must be positive")
+    if assumed_bandwidth_hz <= 0:
+        raise ValueError("bandwidth must be positive")
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if assumed_phase_budget_ns <= 0:
+        raise ValueError("phase budget must be positive")
+    if assumed_mismatch_loss_budget_db <= 0:
+        raise ValueError("mismatch loss budget must be positive")
+
+    def gamma(vswr: float) -> float:
+        return (vswr - 1.0) / (vswr + 1.0)
+
+    single_rows = []
+    for vswr in assumed_vswr_cases:
+        g = gamma(vswr)
+        single_rows.append({
+            "assumed_vswr": vswr,
+            "reflection_coefficient": round(g, 6),
+            "return_loss_db": round(-20.0 * math.log10(g), 4)
+            if g > 0 else None,
+            "mismatch_loss_db": round(
+                -10.0 * math.log10(1.0 - g * g), 6),
+            "reflected_power_fraction": round(g * g, 6),
+        })
+
+    pair_rows = []
+    for first, second in assumed_vswr_pairs:
+        product = gamma(first) * gamma(second)
+        phase_deg = math.degrees(math.asin(product))
+        phase_ns = phase_deg / 360.0 / assumed_carrier_hz * 1e9
+        pair_rows.append({
+            "assumed_vswr_pair": (first, second),
+            "gamma_product": round(product, 6),
+            "ripple_peak_to_peak_db": round(
+                20.0 * math.log10(
+                    (1.0 + product) / (1.0 - product)), 4),
+            "phase_error_bound_deg": round(phase_deg, 4),
+            "phase_error_bound_ns": round(phase_ns, 4),
+            "phase_error_bound_m": round(
+                phase_ns * 1e-9 * 299_792_458.0, 4),
+        })
+
+    cable_rows = []
+    for length in assumed_cable_lengths_m:
+        period = assumed_propagation_speed_m_per_s / (2.0 * length)
+        cable_rows.append({
+            "assumed_cable_length_m": length,
+            "ripple_period_hz": period,
+            "phase_sweep_across_band_deg": round(
+                360.0 * assumed_bandwidth_hz / period, 4),
+        })
+
+    max_product = math.sin(
+        2.0 * math.pi * assumed_carrier_hz
+        * assumed_phase_budget_ns * 1e-9)
+    equal_gamma = math.sqrt(max_product)
+    max_gamma_loss = math.sqrt(
+        1.0 - 10.0 ** (-assumed_mismatch_loss_budget_db / 10.0))
+    return {
+        "single_rows": single_rows,
+        "pair_rows": pair_rows,
+        "cable_rows": cable_rows,
+        "max_gamma_product_for_phase_budget": round(max_product, 6),
+        "max_equal_vswr_for_phase_budget": round(
+            (1.0 + equal_gamma) / (1.0 - equal_gamma), 6),
+        "max_gamma_for_loss_budget": round(max_gamma_loss, 6),
+        "max_vswr_for_loss_budget": round(
+            (1.0 + max_gamma_loss) / (1.0 - max_gamma_loss), 6),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -30093,6 +30211,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_shielding_sensitivity(),
         "eloran_receiver_grounding_sensitivity":
             eloran_receiver_grounding_sensitivity(),
+        "eloran_receiver_mismatch_sensitivity":
+            eloran_receiver_mismatch_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
