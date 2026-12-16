@@ -115,6 +115,7 @@ from farol_sim import (
     eloran_receiver_corrosion_sensitivity,
     eloran_receiver_uv_exposure_sensitivity,
     eloran_receiver_dust_ingress_sensitivity,
+    eloran_receiver_salt_deposition_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7234,6 +7235,67 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_dust_ingress_sensitivity(
                 assumed_mass_budget_mg=0.0)
+
+    def test_receiver_salt_coast_writes_a_resistor(self):
+        result = eloran_receiver_salt_deposition_sensitivity()
+        self.assertAlmostEqual(
+            result["reference_annual_load_mg"], 1825.0, places=6)
+        self.assertAlmostEqual(
+            result["reference_chloride_mg_per_year"],
+            1107.054244, places=6)
+        dep = {r["assumed_rate_mg_per_m2_day"]: r
+               for r in result["deposition_rows"]}
+        self.assertAlmostEqual(
+            dep[200.0]["days_to_surface_budget"], 2.5, places=6)
+        dist = {r["assumed_distance_m"]: r
+                for r in result["distance_rows"]}
+        self.assertAlmostEqual(
+            dist[100.0]["rate_mg_per_m2_day"], 15.811388, places=6)
+        self.assertAlmostEqual(
+            dist[10000.0]["rate_mg_per_m2_day"], 1.581139, places=6)
+        ret = {r["assumed_daily_retention"]: r
+               for r in result["retention_rows"]}
+        self.assertAlmostEqual(
+            ret[0.99]["equilibrium_load_mg_per_m2"], 5000.0, places=6)
+        self.assertAlmostEqual(
+            ret[0.1]["equilibrium_load_mg_per_m2"],
+            55.555556, places=6)
+        wash = {r["assumed_wash_fraction"]: r
+                for r in result["wash_rows"]}
+        self.assertAlmostEqual(
+            wash[0.99]["pre_wash_load_mg_per_m2"],
+            353.535354, places=6)
+        hum = {r["assumed_relative_humidity"]: r
+               for r in result["humidity_rows"]}
+        self.assertAlmostEqual(
+            hum[60.0]["wet_film_fraction"], 0.0, places=6)
+        self.assertAlmostEqual(
+            hum[95.0]["wet_film_fraction"], 0.8, places=6)
+        leak = {r["assumed_sheet_ohm_per_square"]: r
+                for r in result["leakage_rows"]}
+        self.assertAlmostEqual(
+            leak[100000.0]["leakage_current_a"], 0.00033, places=6)
+        self.assertAlmostEqual(
+            leak[1000.0]["source_pull_v"], 3.296703, places=6)
+        shield = {r["assumed_shield_residual"]: r
+                  for r in result["shield_rows"]}
+        self.assertAlmostEqual(
+            shield[0.001]["days_to_surface_budget"], 10000.0, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["years_10"]["max_rate_mg_per_m2_day"],
+            13.69863, places=6)
+        self.assertAlmostEqual(
+            req["years_20"]["max_shield_residual"], 0.136986, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_salt_deposition_sensitivity(
+                assumed_deposition_rates_mg_per_m2_day=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_salt_deposition_sensitivity(
+                assumed_daily_retentions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_salt_deposition_sensitivity(
+                assumed_shield_residuals=(1.5,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

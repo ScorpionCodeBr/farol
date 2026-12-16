@@ -15596,6 +15596,206 @@ def eloran_receiver_dust_ingress_sensitivity(
     }
 
 
+def eloran_receiver_salt_deposition_sensitivity(
+    assumed_deposition_rates_mg_per_m2_day: tuple[float, ...] = (
+        1.0, 10.0, 50.0, 200.0),
+    assumed_reference_rate_mg_per_m2_day: float = 50.0,
+    assumed_exposed_area_m2: float = 0.1,
+    assumed_surface_budget_mg_per_m2: float = 500.0,
+    assumed_distances_m: tuple[float, ...] = (
+        10.0, 100.0, 1000.0, 10000.0),
+    assumed_reference_distance_m: float = 10.0,
+    assumed_distance_exponent: float = 0.5,
+    assumed_daily_retentions: tuple[float, ...] = (
+        0.99, 0.9, 0.5, 0.1),
+    assumed_wash_fractions: tuple[float, ...] = (0.5, 0.9, 0.99),
+    assumed_wash_interval_days: float = 7.0,
+    assumed_relative_humidities: tuple[float, ...] = (
+        60.0, 75.0, 85.0, 95.0),
+    assumed_deliquescence_rh: float = 75.0,
+    assumed_sheet_resistances_ohm_per_square: tuple[float, ...] = (
+        1000000000.0, 10000000.0, 100000.0, 1000.0),
+    assumed_gap_mm: float = 1.0,
+    assumed_width_mm: float = 10.0,
+    assumed_rail_voltage_v: float = 3.3,
+    assumed_source_resistance_ohm: float = 100000.0,
+    assumed_shield_residuals: tuple[float, ...] = (
+        1.0, 0.1, 0.01, 0.001),
+    assumed_chloride_mass_fraction: float = 35.45 / 58.44,
+    assumed_total_budget_mg: float = 5000.0,
+    assumed_requirement_years: tuple[float, ...] = (5.0, 10.0, 20.0),
+) -> dict[str, object]:
+    """eLoran receiver salt deposition: the coast writes a resistor.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real coast, site,
+    coating, enclosure or receiver, and no value states any real
+    deposition rate, humidity or life: annual load is
+    rate*365*area, days to a surface budget is budget/rate, the
+    distance reading is rate*(reference distance/distance)^exponent,
+    a daily retention r equilibrates at rate/(1-r), a wash removing
+    fraction w every T days equilibrates pre-wash at rate*T/w, the
+    wet-film reading is max(0, (RH-DRH)/(100-DRH)) above an assumed
+    deliquescence point, leakage resistance is sheet resistance
+    times gap/width squares with current voltage/resistance and a
+    divider error against an assumed source resistance, and
+    shielding multiplies the rate by its residual (table in
+    docs/SIMULATION_RESULTS.md). Deposition is a calendar: assumed
+    rates of 1/10/50/200 mg/m2/day load an assumed 0.1 m2 exposure
+    with about 36.5/365/1,825/7,300 mg per assumed year and spend
+    an assumed 500 mg/m2 surface budget in about 500/50/10/2.5
+    days, the reference carrying about 1,107.054244 mg of chloride
+    a year at the assumed chloride mass fraction. Distance buys
+    only a root: at assumed distances of 10/100/1,000/10,000 m the
+    assumed exponent of 0.5 reads about 50/15.811388/5/1.581139
+    mg/m2/day, a thousandfold retreat for a factor of about
+    31.622777. Retention, not arrival, sets the standing load:
+    assumed daily retentions of 0.99/0.9/0.5/0.1 equilibrate the
+    reference at about 5,000/500/100/55.555556 mg/m2, and assumed
+    washes removing 0.5/0.9/0.99 every assumed 7 days equilibrate
+    pre-wash at about 700/388.888889/353.535354 mg/m2 -- even a
+    near-perfect weekly wash cannot go below the assumed week's
+    own deposition of 350 mg/m2. The film switches at
+    deliquescence: assumed relative humidities of 60/75/85/95
+    against an assumed deliquescence point of 75 read wet-film
+    fractions of about 0/0/0.4/0.8, so the same salt load is inert
+    dust below the point and an electrolyte above it. Wet salt is
+    a resistor across the board: assumed sheet resistances of
+    1,000,000,000/10,000,000/100,000/1,000 ohm per square across
+    an assumed 1 mm gap and 10 mm width read about
+    100,000,000/1,000,000/10,000/100 ohm, leaking about
+    0.000000033/0.0000033/0.00033/0.033 A from an assumed 3.3 V
+    rail and pulling an assumed 100,000 ohm source by about
+    0.003297/0.3/3/3.296703 V -- the high-impedance node fails
+    long before the rail notices. Shielding is a multiplier on
+    the calendar: assumed residuals of 1/0.1/0.01/0.001 read
+    about 50/5/0.5/0.05 mg/m2/day and stretch the surface budget
+    to about 10/100/1,000/10,000 days. Inverted, an assumed total
+    budget of 5,000 mg over assumed service of 5/10/20 years
+    allows deposition of at most about
+    27.39726/13.69863/6.849315 mg/m2/day, a shield residual of at
+    most about 0.547945/0.273973/0.136986 against the reference.
+    Every coastal receiver specification therefore declares its
+    salt path in mg/m2/day, metres, retention and ohms at once --
+    deposition against exposed area and surface budget, distance
+    exponent against siting, retention and wash interval against
+    standing load, deliquescence against humidity, sheet
+    resistance against gap geometry and source impedance, shield
+    residual against cleaning interval -- because the coast does
+    not attack the receiver once; it deposits a resistor a day at
+    a time and waits for the humidity to switch it on.
+    """
+    positive = (
+        assumed_reference_rate_mg_per_m2_day, assumed_exposed_area_m2,
+        assumed_surface_budget_mg_per_m2, assumed_reference_distance_m,
+        assumed_distance_exponent, assumed_wash_interval_days,
+        assumed_gap_mm, assumed_width_mm, assumed_rail_voltage_v,
+        assumed_source_resistance_ohm, assumed_total_budget_mg)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed salt premises must be positive")
+    if any(rate <= 0
+           for rate in assumed_deposition_rates_mg_per_m2_day):
+        raise ValueError("assumed deposition rates must be positive")
+    if any(distance <= 0 for distance in assumed_distances_m):
+        raise ValueError("assumed distances must be positive")
+    if any(not 0 <= r < 1 for r in assumed_daily_retentions):
+        raise ValueError("assumed retentions must lie in [0, 1)")
+    if any(not 0 < w <= 1 for w in assumed_wash_fractions):
+        raise ValueError("assumed wash fractions must lie in (0, 1]")
+    if not 0 < assumed_deliquescence_rh < 100:
+        raise ValueError("assumed deliquescence RH must lie in (0, 100)")
+    if any(not 0 <= rh <= 100
+           for rh in assumed_relative_humidities):
+        raise ValueError("assumed humidities must lie in [0, 100]")
+    if any(sheet <= 0 for sheet
+           in assumed_sheet_resistances_ohm_per_square):
+        raise ValueError("assumed sheet resistances must be positive")
+    if any(not 0 < residual <= 1
+           for residual in assumed_shield_residuals):
+        raise ValueError("assumed shield residuals must lie in (0, 1]")
+    if not 0 < assumed_chloride_mass_fraction < 1:
+        raise ValueError("assumed chloride fraction must lie in (0, 1)")
+    if any(years <= 0 for years in assumed_requirement_years):
+        raise ValueError("assumed requirement years must be positive")
+
+    rate = assumed_reference_rate_mg_per_m2_day
+    deposition_rows = [{
+        "assumed_rate_mg_per_m2_day": value,
+        "annual_load_mg": value * 365.0 * assumed_exposed_area_m2,
+        "days_to_surface_budget":
+            assumed_surface_budget_mg_per_m2 / value,
+    } for value in assumed_deposition_rates_mg_per_m2_day]
+    distance_rows = []
+    for distance in assumed_distances_m:
+        reading = rate * (assumed_reference_distance_m / distance) \
+            ** assumed_distance_exponent
+        distance_rows.append({
+            "assumed_distance_m": distance,
+            "rate_mg_per_m2_day": reading,
+            "days_to_surface_budget":
+                assumed_surface_budget_mg_per_m2 / reading,
+        })
+    retention_rows = [{
+        "assumed_daily_retention": retention,
+        "equilibrium_load_mg_per_m2": rate / (1.0 - retention),
+    } for retention in assumed_daily_retentions]
+    wash_rows = []
+    for fraction in assumed_wash_fractions:
+        pre_wash = rate * assumed_wash_interval_days / fraction
+        wash_rows.append({
+            "assumed_wash_fraction": fraction,
+            "pre_wash_load_mg_per_m2": pre_wash,
+            "post_wash_load_mg_per_m2": pre_wash * (1.0 - fraction),
+        })
+    humidity_rows = [{
+        "assumed_relative_humidity": rh,
+        "wet_film_fraction": max(
+            0.0, (rh - assumed_deliquescence_rh)
+            / (100.0 - assumed_deliquescence_rh)),
+    } for rh in assumed_relative_humidities]
+    squares = assumed_gap_mm / assumed_width_mm
+    leakage_rows = []
+    for sheet in assumed_sheet_resistances_ohm_per_square:
+        resistance = sheet * squares
+        leakage_rows.append({
+            "assumed_sheet_ohm_per_square": sheet,
+            "leakage_resistance_ohm": resistance,
+            "leakage_current_a":
+                assumed_rail_voltage_v / resistance,
+            "source_pull_v": assumed_rail_voltage_v
+            * assumed_source_resistance_ohm
+            / (assumed_source_resistance_ohm + resistance),
+        })
+    shield_rows = [{
+        "assumed_shield_residual": residual,
+        "rate_mg_per_m2_day": rate * residual,
+        "days_to_surface_budget":
+            assumed_surface_budget_mg_per_m2 / (rate * residual),
+    } for residual in assumed_shield_residuals]
+    requirements = {}
+    for years in assumed_requirement_years:
+        max_rate = assumed_total_budget_mg / (
+            365.0 * years * assumed_exposed_area_m2)
+        requirements[f"years_{years:g}"] = {
+            "max_rate_mg_per_m2_day": max_rate,
+            "max_shield_residual": max_rate / rate,
+        }
+    return {
+        "reference_annual_load_mg":
+            rate * 365.0 * assumed_exposed_area_m2,
+        "reference_chloride_mg_per_year": rate * 365.0
+        * assumed_exposed_area_m2 * assumed_chloride_mass_fraction,
+        "deposition_rows": deposition_rows,
+        "distance_rows": distance_rows,
+        "retention_rows": retention_rows,
+        "wash_rows": wash_rows,
+        "humidity_rows": humidity_rows,
+        "leakage_rows": leakage_rows,
+        "shield_rows": shield_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -35183,6 +35383,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_uv_exposure_sensitivity(),
         "eloran_receiver_dust_ingress_sensitivity":
             eloran_receiver_dust_ingress_sensitivity(),
+        "eloran_receiver_salt_deposition_sensitivity":
+            eloran_receiver_salt_deposition_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
