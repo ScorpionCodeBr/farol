@@ -129,6 +129,7 @@ from farol_sim import (
     eloran_receiver_cable_strain_relief_sensitivity,
     eloran_receiver_gasket_compression_sensitivity,
     eloran_receiver_pressure_vent_sensitivity,
+    eloran_receiver_thermal_expansion_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8206,6 +8207,70 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_pressure_vent_sensitivity(
                 assumed_volume_m3=-0.002)
+
+
+    def test_receiver_thermal_expansion_slot_is_the_spring(self):
+        result = eloran_receiver_thermal_expansion_sensitivity()
+        lengths = {r["assumed_length_m"]: r
+                   for r in result["length_rows"]}
+        self.assertAlmostEqual(
+            lengths[0.05]["differential_displacement_mm"],
+            0.02, places=6)
+        self.assertAlmostEqual(
+            lengths[0.4]["differential_displacement_mm"],
+            0.16, places=6)
+        mism = {r["assumed_cte_mismatch_ppm_per_k"]: r
+                for r in result["mismatch_rows"]}
+        self.assertAlmostEqual(
+            mism[2.0]["constrained_stress_mpa"], 1.6, places=6)
+        self.assertAlmostEqual(
+            mism[10.0]["constrained_force_n"], 1280.0, places=6)
+        self.assertAlmostEqual(
+            mism[20.0]["constrained_stress_mpa"], 16.0, places=6)
+        swings = {r["assumed_temperature_swing_k"]: r
+                  for r in result["swing_rows"]}
+        self.assertAlmostEqual(
+            swings[40.0]["resonance_shift_ppm"], -600.0, places=6)
+        self.assertAlmostEqual(
+            swings[60.0]["resonance_shift_hz"], -90.0, places=6)
+        clear = {r["assumed_slot_clearance_mm"]: r
+                 for r in result["clearance_rows"]}
+        self.assertAlmostEqual(
+            clear[0.05]["remaining_clearance_mm"], -0.03, places=6)
+        self.assertAlmostEqual(
+            clear[0.25]["clearance_ratio"], 3.125, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["reference_differential_displacement_mm"],
+            0.08, places=6)
+        self.assertAlmostEqual(
+            req["reference_absolute_expansion_mm"], 0.12, places=6)
+        self.assertAlmostEqual(
+            req["reference_timing_equivalent_ns"],
+            0.000267, places=6)
+        self.assertAlmostEqual(
+            req["max_length_for_clearance_budget_m"],
+            0.625, places=6)
+        self.assertAlmostEqual(
+            req["max_mismatch_for_clearance_budget_ppm_per_k"],
+            31.25, places=6)
+        self.assertAlmostEqual(
+            req["max_swing_for_clearance_budget_k"], 125.0, places=6)
+        self.assertAlmostEqual(
+            req["max_mismatch_for_stress_budget_ppm_per_k"],
+            12.5, places=6)
+        self.assertAlmostEqual(
+            req["max_swing_for_frequency_budget_k"],
+            6.666667, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_thermal_expansion_sensitivity(
+                assumed_lengths_m=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_thermal_expansion_sensitivity(
+                assumed_modulus_pa=-20e9)
+        with self.assertRaises(ValueError):
+            eloran_receiver_thermal_expansion_sensitivity(
+                assumed_slot_clearances_mm=(-0.1,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

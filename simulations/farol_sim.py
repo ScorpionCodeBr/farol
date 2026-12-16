@@ -18738,6 +18738,154 @@ def eloran_receiver_pressure_vent_sensitivity(
     }
 
 
+def eloran_receiver_thermal_expansion_sensitivity(
+    assumed_lengths_m: tuple[float, ...] = (0.05, 0.1, 0.2, 0.4),
+    assumed_reference_length_m: float = 0.2,
+    assumed_cte_mismatches_ppm_per_k: tuple[float, ...] = (
+        2.0, 5.0, 10.0, 20.0),
+    assumed_reference_cte_mismatch_ppm_per_k: float = 10.0,
+    assumed_temperature_swings_k: tuple[float, ...] = (
+        10.0, 20.0, 40.0, 60.0),
+    assumed_reference_temperature_swing_k: float = 40.0,
+    assumed_board_cte_ppm_per_k: float = 15.0,
+    assumed_modulus_pa: float = 20e9,
+    assumed_cross_section_m2: float = 0.00016,
+    assumed_slot_clearances_mm: tuple[float, ...] = (
+        0.05, 0.1, 0.25, 0.5),
+    assumed_clearance_budget_mm: float = 0.25,
+    assumed_stress_budget_pa: float = 10e6,
+    assumed_frequency_budget_ppm: float = 100.0,
+    assumed_carrier_hz: float = 100000.0,
+) -> dict[str, object]:
+    """eLoran receiver thermal expansion: the slot is the spring.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real board,
+    enclosure, mount, antenna or receiver, and no value states
+    any real expansion, stress or drift rate: differential
+    displacement is CTE mismatch times length times swing, a
+    fully constrained member reads stress modulus times mismatch
+    times swing and force stress times cross-section, slot
+    clearance remaining is clearance minus differential
+    displacement (negative once the slot bottoms out), absolute
+    board expansion is board CTE times length times swing and
+    shifts a length-set resonance by minus that fraction, read
+    in ppm and hertz at the assumed carrier, the displacement
+    itself is a timing equivalent of displacement over light
+    speed, and inverted length, mismatch, swing, stress and
+    frequency budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). Resonance drifts long before
+    the slot runs out: the frequency budget, not the mechanics,
+    sizes the thermal swing.
+    """
+    positive = (
+        assumed_reference_length_m,
+        assumed_reference_cte_mismatch_ppm_per_k,
+        assumed_reference_temperature_swing_k,
+        assumed_board_cte_ppm_per_k, assumed_modulus_pa,
+        assumed_cross_section_m2, assumed_clearance_budget_mm,
+        assumed_stress_budget_pa, assumed_frequency_budget_ppm,
+        assumed_carrier_hz)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed expansion premises must be positive")
+    for name, values in (
+            ("lengths", assumed_lengths_m),
+            ("CTE mismatches", assumed_cte_mismatches_ppm_per_k),
+            ("temperature swings", assumed_temperature_swings_k),
+            ("slot clearances", assumed_slot_clearances_mm)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+
+    def differential_mm(mismatch_ppm: float, length_m: float,
+                        swing_k: float) -> float:
+        return mismatch_ppm * 1e-6 * length_m * swing_k * 1000.0
+
+    def stress_pa(mismatch_ppm: float, swing_k: float) -> float:
+        return assumed_modulus_pa * mismatch_ppm * 1e-6 * swing_k
+
+    reference_mm = differential_mm(
+        assumed_reference_cte_mismatch_ppm_per_k,
+        assumed_reference_length_m,
+        assumed_reference_temperature_swing_k)
+    length_rows = [{
+        "assumed_length_m": length,
+        "differential_displacement_mm": differential_mm(
+            assumed_reference_cte_mismatch_ppm_per_k, length,
+            assumed_reference_temperature_swing_k),
+    } for length in assumed_lengths_m]
+    mismatch_rows = [{
+        "assumed_cte_mismatch_ppm_per_k": mismatch,
+        "differential_displacement_mm": differential_mm(
+            mismatch, assumed_reference_length_m,
+            assumed_reference_temperature_swing_k),
+        "constrained_stress_mpa": stress_pa(
+            mismatch, assumed_reference_temperature_swing_k) / 1e6,
+        "constrained_force_n": stress_pa(
+            mismatch, assumed_reference_temperature_swing_k)
+        * assumed_cross_section_m2,
+    } for mismatch in assumed_cte_mismatches_ppm_per_k]
+    swing_rows = [{
+        "assumed_temperature_swing_k": swing,
+        "differential_displacement_mm": differential_mm(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_length_m, swing),
+        "constrained_stress_mpa": stress_pa(
+            assumed_reference_cte_mismatch_ppm_per_k, swing) / 1e6,
+        "resonance_shift_ppm":
+            -assumed_board_cte_ppm_per_k * swing,
+        "resonance_shift_hz": (
+            -assumed_board_cte_ppm_per_k * swing * 1e-6
+            * assumed_carrier_hz),
+    } for swing in assumed_temperature_swings_k]
+    clearance_rows = [{
+        "assumed_slot_clearance_mm": clearance,
+        "remaining_clearance_mm": clearance - reference_mm,
+        "clearance_ratio": clearance / reference_mm,
+    } for clearance in assumed_slot_clearances_mm]
+    requirements = {
+        "reference_differential_displacement_mm": reference_mm,
+        "reference_constrained_stress_mpa": stress_pa(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_temperature_swing_k) / 1e6,
+        "reference_constrained_force_n": stress_pa(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_temperature_swing_k)
+        * assumed_cross_section_m2,
+        "reference_absolute_expansion_mm": (
+            assumed_board_cte_ppm_per_k * 1e-6
+            * assumed_reference_length_m
+            * assumed_reference_temperature_swing_k * 1000.0),
+        "reference_timing_equivalent_ns": (
+            reference_mm * 1e-3 / 299792458.0 * 1e9),
+        "max_length_for_clearance_budget_m": (
+            assumed_clearance_budget_mm * 1e-3 / (
+                assumed_reference_cte_mismatch_ppm_per_k * 1e-6
+                * assumed_reference_temperature_swing_k)),
+        "max_mismatch_for_clearance_budget_ppm_per_k": (
+            assumed_clearance_budget_mm * 1e-3 / (
+                assumed_reference_length_m
+                * assumed_reference_temperature_swing_k) * 1e6),
+        "max_swing_for_clearance_budget_k": (
+            assumed_clearance_budget_mm * 1e-3 / (
+                assumed_reference_cte_mismatch_ppm_per_k * 1e-6
+                * assumed_reference_length_m)),
+        "max_mismatch_for_stress_budget_ppm_per_k": (
+            assumed_stress_budget_pa / (
+                assumed_modulus_pa
+                * assumed_reference_temperature_swing_k) * 1e6),
+        "max_swing_for_frequency_budget_k": (
+            assumed_frequency_budget_ppm
+            / assumed_board_cte_ppm_per_k),
+    }
+    return {
+        "length_rows": length_rows,
+        "mismatch_rows": mismatch_rows,
+        "swing_rows": swing_rows,
+        "clearance_rows": clearance_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -38353,6 +38501,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_gasket_compression_sensitivity(),
         "eloran_receiver_pressure_vent_sensitivity":
             eloran_receiver_pressure_vent_sensitivity(),
+        "eloran_receiver_thermal_expansion_sensitivity":
+            eloran_receiver_thermal_expansion_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
