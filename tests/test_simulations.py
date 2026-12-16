@@ -85,6 +85,7 @@ from farol_sim import (
     eloran_receiver_compression_sensitivity,
     eloran_receiver_intermodulation_sensitivity,
     eloran_receiver_cross_modulation_sensitivity,
+    eloran_receiver_flicker_noise_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4748,6 +4749,58 @@ class TimingAndPlanningTests(unittest.TestCase):
             eloran_receiver_cross_modulation_sensitivity(assumed_blocker_am_depth=0.0)
         with self.assertRaises(ValueError):
             eloran_receiver_cross_modulation_sensitivity(assumed_blocker_powers_dbm=(-20.0,))
+
+    def test_receiver_flicker_noise_averaging_stops_helping(self):
+        result = eloran_receiver_flicker_noise_sensitivity()
+        corners = {r["assumed_corner_hz"]: r
+                   for r in result["corner_rows"]}
+        # Assumed corner 1000 Hz, assumed band 1..10000 Hz:
+        # ratio 1 + 1000*ln(10000)/9999, about 1.921126.
+        self.assertAlmostEqual(
+            corners[1000.0]["integrated_noise_ratio"], 1.921126, places=6)
+        self.assertAlmostEqual(
+            corners[1000.0]["degradation_db"], 2.8356, places=4)
+        self.assertAlmostEqual(
+            corners[1000.0]["sigma_multiplier"], 1.386047, places=6)
+        self.assertAlmostEqual(
+            corners[1000.0]["sigma_ns_from_assumed_white_only"],
+            13.8605, places=4)
+        self.assertAlmostEqual(
+            corners[100.0]["degradation_db"], 0.3827, places=4)
+        self.assertAlmostEqual(
+            corners[10000.0]["degradation_db"], 10.0908, places=4)
+        lows = {r["assumed_low_edge_hz"]: r
+                for r in result["low_edge_rows"]}
+        # Lower assumed edge (longer averaging) degrades more:
+        # flicker adds equal power per decade.
+        self.assertAlmostEqual(lows[0.01]["degradation_db"], 3.7686,
+                               places=4)
+        self.assertAlmostEqual(lows[100.0]["degradation_db"], 1.6589,
+                               places=4)
+        budgets = {r["assumed_degradation_budget_db"]: r
+                   for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budgets[0.5]["max_corner_hz_at_reference_low_edge"],
+            132.4666, places=4)
+        self.assertAlmostEqual(
+            budgets[1.0]["max_corner_hz_at_reference_low_edge"],
+            281.0966, places=4)
+        chops = {r["assumed_chop_frequency_hz"]: r
+                 for r in result["chop_rows"]}
+        self.assertAlmostEqual(chops[10000.0]["density_excess_db"],
+                               0.4139, places=4)
+        self.assertAlmostEqual(
+            result["flicker_power_per_decade_equivalent_white_hz"],
+            2302.5851, places=4)
+        self.assertAlmostEqual(
+            result["corner_where_flicker_equals_white_hz"],
+            1085.6276, places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_flicker_noise_sensitivity(
+                assumed_corner_hz=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_flicker_noise_sensitivity(
+                assumed_low_edges_hz=(10000.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

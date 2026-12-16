@@ -9352,6 +9352,110 @@ def eloran_receiver_cross_modulation_sensitivity(
     }
 
 
+def eloran_receiver_flicker_noise_sensitivity(
+    assumed_corner_hz: tuple[float, ...] = (10.0, 100.0, 1000.0, 10000.0),
+    assumed_low_edges_hz: tuple[float, ...] = (0.01, 0.1, 1.0, 10.0, 100.0),
+    assumed_high_edge_hz: float = 10000.0,
+    assumed_reference_corner_hz: float = 1000.0,
+    assumed_reference_low_edge_hz: float = 1.0,
+    assumed_degradation_budgets_db: tuple[float, ...] = (0.1, 0.5, 1.0, 3.0),
+    assumed_white_only_sigma_ns: float = 10.0,
+    assumed_chop_frequencies_hz: tuple[float, ...] = (
+        100.0, 1000.0, 10000.0, 100000.0),
+) -> dict[str, object]:
+    """eLoran receiver flicker noise: averaging stops helping.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real amplifier,
+    mixer or receiver: after assumed downconversion the baseband
+    noise density is modelled as S0*(1 + fc/f) with an assumed
+    flicker corner fc, so the noise integrated over an assumed
+    band f_low..f_high exceeds the white-only integral by the
+    ratio 1 + fc*ln(f_high/f_low)/(f_high - f_low), degrading
+    any white-only timing sigma by its square root. Flicker
+    carries equal power in every decade, S0*fc*ln(10) each, so
+    lowering f_low -- averaging longer, under the declared
+    reading f_low ~ 1/T -- adds the same flicker power per
+    decade while the white part is already counted: the
+    degradation grows logarithmically and averaging runs into a
+    floor instead of the white 1/sqrt(T) promise. Raising f_low
+    with a high-pass or moving the signal up with an assumed
+    chop frequency f_chop, where the density factor is only
+    1 + fc/f_chop, buys relief only logarithmically or by
+    declaring the chop. Inverted, an assumed degradation budget
+    B allows fc <= (10**(B/10) - 1)*(f_high - f_low) /
+    ln(f_high/f_low). No value states any real device.
+    """
+    if assumed_high_edge_hz <= 0 or assumed_reference_corner_hz <= 0:
+        raise ValueError("high edge and reference corner must be positive")
+    if any(fc <= 0 for fc in assumed_corner_hz):
+        raise ValueError("corners must be positive")
+    if any(not 0 < lo < assumed_high_edge_hz
+           for lo in assumed_low_edges_hz):
+        raise ValueError("low edges must lie inside the band")
+    if not 0 < assumed_reference_low_edge_hz < assumed_high_edge_hz:
+        raise ValueError("reference low edge must lie inside the band")
+    if any(b <= 0 for b in assumed_degradation_budgets_db):
+        raise ValueError("degradation budgets must be positive")
+    if assumed_white_only_sigma_ns <= 0:
+        raise ValueError("white-only sigma must be positive")
+    if any(f <= 0 for f in assumed_chop_frequencies_hz):
+        raise ValueError("chop frequencies must be positive")
+
+    def ratio(corner: float, low: float) -> float:
+        return 1.0 + corner * math.log(
+            assumed_high_edge_hz / low) / (assumed_high_edge_hz - low)
+
+    corner_rows = []
+    for corner in assumed_corner_hz:
+        r = ratio(corner, assumed_reference_low_edge_hz)
+        corner_rows.append({
+            "assumed_corner_hz": corner,
+            "integrated_noise_ratio": round(r, 6),
+            "degradation_db": round(10.0 * math.log10(r), 4),
+            "sigma_multiplier": round(math.sqrt(r), 6),
+            "sigma_ns_from_assumed_white_only": round(
+                assumed_white_only_sigma_ns * math.sqrt(r), 4),
+        })
+    low_edge_rows = []
+    for low in assumed_low_edges_hz:
+        r = ratio(assumed_reference_corner_hz, low)
+        low_edge_rows.append({
+            "assumed_low_edge_hz": low,
+            "integrated_noise_ratio": round(r, 6),
+            "degradation_db": round(10.0 * math.log10(r), 4),
+            "sigma_multiplier": round(math.sqrt(r), 6),
+        })
+    budget_rows = [{
+        "assumed_degradation_budget_db": budget,
+        "max_corner_hz_at_reference_low_edge": round(
+            (10.0 ** (budget / 10.0) - 1.0)
+            * (assumed_high_edge_hz - assumed_reference_low_edge_hz)
+            / math.log(assumed_high_edge_hz
+                        / assumed_reference_low_edge_hz), 4),
+    } for budget in assumed_degradation_budgets_db]
+    chop_rows = []
+    for chop in assumed_chop_frequencies_hz:
+        factor = 1.0 + assumed_reference_corner_hz / chop
+        chop_rows.append({
+            "assumed_chop_frequency_hz": chop,
+            "density_factor_at_chop": round(factor, 6),
+            "density_excess_db": round(10.0 * math.log10(factor), 4),
+        })
+    return {
+        "corner_rows": corner_rows,
+        "low_edge_rows": low_edge_rows,
+        "budget_rows": budget_rows,
+        "chop_rows": chop_rows,
+        "flicker_power_per_decade_equivalent_white_hz": round(
+            assumed_reference_corner_hz * math.log(10.0), 4),
+        "corner_where_flicker_equals_white_hz": round(
+            (assumed_high_edge_hz - assumed_reference_low_edge_hz)
+            / math.log(assumed_high_edge_hz
+                        / assumed_reference_low_edge_hz), 4),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -28879,6 +28983,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_intermodulation_sensitivity(),
         "eloran_receiver_cross_modulation_sensitivity":
             eloran_receiver_cross_modulation_sensitivity(),
+        "eloran_receiver_flicker_noise_sensitivity":
+            eloran_receiver_flicker_noise_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
