@@ -123,6 +123,7 @@ from farol_sim import (
     eloran_receiver_hail_impact_sensitivity,
     eloran_receiver_wind_loading_sensitivity,
     eloran_receiver_seismic_shock_sensitivity,
+    eloran_receiver_drop_impact_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7777,6 +7778,70 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_seismic_shock_sensitivity(
                 assumed_mass_kg=-10.0)
+
+
+    def test_receiver_drop_stopping_distance_is_the_spec(self):
+        result = eloran_receiver_drop_impact_sensitivity()
+        heights = {r["assumed_height_m"]: r
+                   for r in result["height_rows"]}
+        self.assertAlmostEqual(
+            heights[1.0]["impact_speed_m_per_s"], 4.428691,
+            places=6)
+        self.assertAlmostEqual(heights[3.0]["energy_j"],
+                               58.8399, places=6)
+        self.assertAlmostEqual(heights[0.5]["fall_time_s"],
+                               0.31933, places=6)
+        stops = {r["assumed_stopping_distance_mm"]: r
+                 for r in result["stopping_rows"]}
+        self.assertAlmostEqual(stops[1.0]["net_g_load"], 1000.0,
+                               places=6)
+        self.assertAlmostEqual(stops[1.0]["mean_force_n"],
+                               19632.9133, places=6)
+        self.assertAlmostEqual(stops[20.0]["peak_force_n"],
+                               2000.5566, places=6)
+        self.assertAlmostEqual(stops[5.0]["pulse_duration_ms"],
+                               2.258004, places=6)
+        contact = {r["assumed_contact_area_m2"]: r
+                   for r in result["contact_rows"]}
+        self.assertAlmostEqual(
+            contact[0.0001]["mean_pressure_mpa"], 196.329133,
+            places=6)
+        cushion = {r["assumed_g_budget"]: r
+                   for r in result["cushion_rows"]}
+        self.assertAlmostEqual(
+            cushion[100.0]["required_thickness_mm"], 20.0,
+            places=6)
+        bounce = {r["assumed_restitution"]: r
+                  for r in result["bounce_rows"]}
+        self.assertAlmostEqual(bounce[0.6]["rebound_height_m"],
+                               0.36, places=6)
+        self.assertAlmostEqual(bounce[0.9]["total_travel_m"],
+                               9.526316, places=6)
+        repetition = {r["assumed_drop_count"]: r
+                      for r in result["repetition_rows"]}
+        self.assertAlmostEqual(
+            repetition[100.0]["cumulative_failure_probability"],
+            0.633968, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["board_force_per_screw_n"],
+                               980.665, places=6)
+        self.assertAlmostEqual(
+            req["max_height_for_g_budget_m"]["100@5mm"], 0.5,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_mass_for_force_budget_kg"], 0.509349,
+            places=6)
+        self.assertAlmostEqual(req["min_contact_area_m2"],
+                               0.001963, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_drop_impact_sensitivity(
+                assumed_drop_heights_m=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_drop_impact_sensitivity(
+                assumed_restitutions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_drop_impact_sensitivity(
+                assumed_mass_kg=-2.0)
 
 
     def test_time_to_alert_latency_is_an_error_term(self):

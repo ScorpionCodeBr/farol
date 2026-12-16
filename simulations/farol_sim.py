@@ -17379,6 +17379,216 @@ def eloran_receiver_seismic_shock_sensitivity(
 
 
 
+def eloran_receiver_drop_impact_sensitivity(
+    assumed_drop_heights_m: tuple[float, ...] = (0.5, 1.0, 1.5, 3.0),
+    assumed_mass_kg: float = 2.0,
+    assumed_reference_height_m: float = 1.0,
+    assumed_stopping_distances_mm: tuple[float, ...] = (
+        0.1, 1.0, 5.0, 20.0),
+    assumed_reference_stopping_distance_mm: float = 1.0,
+    assumed_peak_factor: float = 2.0,
+    assumed_contact_areas_m2: tuple[float, ...] = (
+        0.01, 0.001, 0.0001),
+    assumed_g_budgets: tuple[float, ...] = (50.0, 100.0, 500.0),
+    assumed_cushion_usable_fraction: float = 0.5,
+    assumed_restitutions: tuple[float, ...] = (0.0, 0.3, 0.6, 0.9),
+    assumed_failure_probability_per_drop: float = 0.01,
+    assumed_drop_counts: tuple[float, ...] = (10.0, 50.0, 100.0),
+    assumed_board_mass_kg: float = 0.2,
+    assumed_board_screws: float = 4.0,
+    assumed_force_budget_n: float = 5000.0,
+    assumed_pressure_budget_pa: float = 10000000.0,
+    assumed_gravity_m_per_s2: float = 9.80665,
+) -> dict[str, object]:
+    """eLoran receiver drop impact: the stopping distance is the spec.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real drop, floor,
+    enclosure, cushion or receiver, and no value states any real
+    fragility, strength or survival rate: impact speed is
+    sqrt(2*gravity*height), energy is mass*gravity*height, fall
+    time is sqrt(2*height/gravity), mean net deceleration over a
+    stopping distance is gravity*height/distance so the net
+    g-load is exactly height/distance, mean contact force is
+    mass*gravity*(1+height/distance) with an assumed peak factor,
+    pulse duration is 2*distance/speed, contact pressure is force
+    over area, cushion travel for a g budget is height/budget and
+    thickness divides by the usable fraction, rebound height and
+    second-impact energy scale with restitution squared, repeated
+    drops compound as 1-(1-probability)^count, and inverting
+    height, mass and area budgets is algebra (table in
+    docs/SIMULATION_RESULTS.md). The stopping distance is the
+    specification: assumed heights of 0.5/1/1.5/3 m at an assumed
+    mass of 2 kg arrive at about 3.131557/4.428691/5.424016/
+    7.670717 m/s with about 9.80665/19.6133/29.41995/58.8399 J
+    after about 0.31933/0.451601/0.553096/0.782195 s -- doubling
+    the assumed height only multiplies speed by sqrt(2), but the
+    energy the enclosure must absorb doubles. The stop writes
+    the g-load: the assumed 1 m reference stopped over assumed
+    distances of 0.1/1/5/20 mm reads net loads of exactly
+    10,000/1,000/200/50 g, mean forces of about 196,152.6133/
+    19,632.9133/3,942.2733/1,000.2783 N and, at an assumed peak
+    factor of 2, peaks of about 392,305.2266/39,265.8266/
+    7,884.5466/2,000.5566 N over pulses of about 0.04516/
+    0.451601/2.258004/9.032015 ms, so a hard face turns a
+    waist-height assumed drop into a thousand-g assumed event
+    while 20 mm of assumed travel makes it fifty. Orientation
+    is pressure: the assumed reference mean force over assumed
+    contact areas of 0.01/0.001/0.0001 m2 (face, edge, corner)
+    reads about 1.963291/19.632913/196.329133 MPa -- the corner
+    carries a hundred times the face pressure at the same assumed
+    drop. Cushion is bought in millimetres: assumed g budgets of
+    50/100/500 at the assumed reference need travel of about
+    20/10/2 mm and, at an assumed usable fraction of 0.5,
+    thickness of about 40/20/4 mm, and a cushion that bottoms
+    out returns the hard-face load at once (an assumed 3 m drop
+    on 5 mm of assumed usable travel reads 600 g). The bounce
+    is a second drop: assumed restitutions of 0/0.3/0.6/0.9
+    rebound to about 0/0.09/0.36/0.81 m with second-impact
+    energies of about 0/1.765197/7.060788/15.886773 J, and total
+    travel of about 1/1.197802/2.125/9.526316 m. Repetition
+    compounds quietly: at an assumed failure probability of
+    0.01 per drop, assumed counts of 10/50/100 drops read
+    cumulative failure of about 0.095618/0.394994/0.633968.
+    Inside, the board rides the same pulse: an assumed board of
+    0.2 kg at the assumed reference peak of 2,000 g pulls about
+    3,922.66 N, about 980.665 N per assumed screw over an
+    assumed 4 screws. Inverted, an assumed budget of 100 g
+    allows assumed heights of only about 0.1 m on 1 mm of
+    assumed travel and about 0.5 m on 5 mm, an assumed force
+    budget of 5,000 N at the assumed reference allows a mass of
+    at most about 0.509349 kg, and an assumed pressure budget of
+    10 MPa needs contact area of at least about 0.001963 m2.
+    Every receiver specification therefore declares its drop
+    path in metres, joules, g, newtons, megapascals and bounces
+    at once -- height against speed and energy, stopping
+    distance against g-load and pulse, area against pressure,
+    budget against cushion thickness, restitution against the
+    second impact, count against cumulative failure -- because
+    the receiver does not fail at the height it fell from; it
+    fails in the millimetre it stopped in, on the corner nobody
+    declared.
+    """
+    positive = (
+        assumed_mass_kg, assumed_reference_height_m,
+        assumed_reference_stopping_distance_mm,
+        assumed_peak_factor, assumed_board_mass_kg,
+        assumed_board_screws, assumed_force_budget_n,
+        assumed_pressure_budget_pa, assumed_gravity_m_per_s2)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed drop premises must be positive")
+    for name, values in (
+            ("drop heights", assumed_drop_heights_m),
+            ("stopping distances",
+             assumed_stopping_distances_mm),
+            ("contact areas", assumed_contact_areas_m2),
+            ("g budgets", assumed_g_budgets),
+            ("drop counts", assumed_drop_counts)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if not 0 < assumed_cushion_usable_fraction <= 1:
+        raise ValueError(
+            "assumed cushion usable fraction must lie in (0, 1]")
+    if any(not 0 <= value < 1
+           for value in assumed_restitutions):
+        raise ValueError(
+            "assumed restitutions must lie in [0, 1)")
+    if not 0 <= assumed_failure_probability_per_drop < 1:
+        raise ValueError(
+            "assumed failure probability must lie in [0, 1)")
+
+    gravity = assumed_gravity_m_per_s2
+    reference_speed = math.sqrt(
+        2.0 * gravity * assumed_reference_height_m)
+
+    def stop(distance_mm: float) -> dict:
+        distance_m = distance_mm / 1000.0
+        ratio = assumed_reference_height_m / distance_m
+        mean_force = (assumed_mass_kg * gravity
+                      * (1.0 + ratio))
+        return {
+            "net_g_load": ratio,
+            "mean_force_n": mean_force,
+            "peak_force_n": mean_force * assumed_peak_factor,
+            "pulse_duration_ms": 2.0 * distance_m
+                / reference_speed * 1000.0,
+        }
+
+    height_rows = [{
+        "assumed_height_m": height,
+        "impact_speed_m_per_s": math.sqrt(2.0 * gravity * height),
+        "energy_j": assumed_mass_kg * gravity * height,
+        "fall_time_s": math.sqrt(2.0 * height / gravity),
+    } for height in assumed_drop_heights_m]
+    stopping_rows = [{
+        "assumed_stopping_distance_mm": distance,
+        **stop(distance),
+    } for distance in assumed_stopping_distances_mm]
+    reference_stop = stop(
+        assumed_reference_stopping_distance_mm)
+    contact_rows = [{
+        "assumed_contact_area_m2": area,
+        "mean_pressure_mpa": reference_stop["mean_force_n"]
+            / area / 1.0e6,
+        "peak_pressure_mpa": reference_stop["peak_force_n"]
+            / area / 1.0e6,
+    } for area in assumed_contact_areas_m2]
+    cushion_rows = [{
+        "assumed_g_budget": budget,
+        "required_travel_mm": assumed_reference_height_m
+            / budget * 1000.0,
+        "required_thickness_mm": assumed_reference_height_m
+            / budget / assumed_cushion_usable_fraction * 1000.0,
+    } for budget in assumed_g_budgets]
+    bounce_rows = [{
+        "assumed_restitution": restitution,
+        "rebound_height_m": restitution ** 2
+            * assumed_reference_height_m,
+        "second_impact_energy_j": assumed_mass_kg * gravity
+            * restitution ** 2 * assumed_reference_height_m,
+        "total_travel_m": assumed_reference_height_m
+            * (1.0 + 2.0 * restitution ** 2
+               / (1.0 - restitution ** 2)),
+    } for restitution in assumed_restitutions]
+    repetition_rows = [{
+        "assumed_drop_count": count,
+        "cumulative_failure_probability": 1.0
+            - (1.0 - assumed_failure_probability_per_drop)
+            ** count,
+    } for count in assumed_drop_counts]
+    peak_g = (reference_stop["net_g_load"]
+              * assumed_peak_factor)
+    requirements = {
+        "reference_peak_g_load": peak_g,
+        "board_peak_force_n": assumed_board_mass_kg
+            * peak_g * gravity,
+        "board_force_per_screw_n": assumed_board_mass_kg
+            * peak_g * gravity / assumed_board_screws,
+        "max_height_for_g_budget_m": {
+            f"{budget:g}@{distance:g}mm":
+                budget * distance / 1000.0
+            for budget in assumed_g_budgets
+            for distance in assumed_stopping_distances_mm},
+        "max_mass_for_force_budget_kg":
+            assumed_force_budget_n
+            / (gravity * (1.0 + assumed_reference_height_m
+                          / (assumed_reference_stopping_distance_mm
+                             / 1000.0))),
+        "min_contact_area_m2": reference_stop["mean_force_n"]
+            / assumed_pressure_budget_pa,
+    }
+    return {
+        "height_rows": height_rows,
+        "stopping_rows": stopping_rows,
+        "contact_rows": contact_rows,
+        "cushion_rows": cushion_rows,
+        "bounce_rows": bounce_rows,
+        "repetition_rows": repetition_rows,
+        "requirements": requirements,
+    }
+
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -36982,6 +37192,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_wind_loading_sensitivity(),
         "eloran_receiver_seismic_shock_sensitivity":
             eloran_receiver_seismic_shock_sensitivity(),
+        "eloran_receiver_drop_impact_sensitivity":
+            eloran_receiver_drop_impact_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
