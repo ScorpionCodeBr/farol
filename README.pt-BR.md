@@ -16,6 +16,19 @@ O Farol é uma proposta aberta de reserva terrestre civil em camadas:
 - **Tempo nacional:** distribuição independente de tempo por fibra, eLoran e relógios locais estáveis, encerrando a dependência circular do tempo de satélite.
 - **Camada de emergência:** rádio civil, sinais de oportunidade, nós mesh e balizas locais como complementos — não como substitutos mágicos.
 
+## Estado: v1.0 completa — e o que isso significa, com honestidade
+
+A versão 1.0 desta proposta está completa e publicada: manifesto, plano completo, fontes primárias e simulações reproduzíveis com suíte de 262 testes (veja "Teste as afirmações" abaixo). Os modelos indicam posicionamento urbano útil sob geometria densa de antenas, degradação rápida em geometria rural esparsa e erros regionais de eLoran na casa das dezenas de metros sob ruído controlado.
+
+"100%" aqui significa o pacote em código, documentação e emulação rotulada completo. **Não** significa que o Brasil construiu. Limites honestos pós-v1.0:
+
+- **Sem cotação real de fornecedor** — custos são estimativas de planejamento, não números de licitação.
+- **Sem resposta de regulador** — nenhuma autoridade adotou, financiou ou agendou isto.
+- **Sem sítios nem propagação medidos** — ruas, prédios, vegetação, terreno e interiores brasileiros não foram medidos; simulação não é medição.
+- **Sem pilotos físicos** — nenhuma cidade rodou isto em campo.
+
+**Isto é uma mensagem numa garrafa.** Se você trabalha com telecom, geodésia, aviação, defesa civil ou política pública: pegue, critique, meça, construa a próxima etapa. Abra uma issue; o plano fica mais forte com crítica.
+
 ## Limites honestos
 
 - Celulares atuais não recebem eLoran apenas por software; falta antena e receptor para cerca de 100 kHz.

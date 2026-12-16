@@ -16,6 +16,19 @@ Farol is an open proposal for a layered civil terrestrial backup:
 - **National time:** independent time distribution by fiber, eLoran, and stable local clocks, ending circular dependence on satellite timing.
 - **Emergency layer:** civil radio, signals of opportunity, mesh nodes, and local beacons as complements — not magical substitutes.
 
+## Status: v1.0 complete — and what that honestly means
+
+Version 1.0 of this proposal is complete and published: manifesto, full plan, primary sources, and reproducible simulations with a 262-test suite (see "Test the claims" below). The models indicate useful urban positioning under dense antenna geometry, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions.
+
+"100%" here means the package in code, documentation, and labelled emulation is complete. It does **not** mean Brazil has built it. Honest post-v1.0 limits:
+
+- **No real supplier quotes** — costs are planning estimates, not procurement numbers.
+- **No regulator reply** — no authority has adopted, funded, or scheduled this.
+- **No measured sites or propagation** — Brazilian streets, buildings, vegetation, terrain, and interiors have not been measured; simulation is not measurement.
+- **No physical pilots** — no city has run this in the field.
+
+**This is a message in a bottle.** If you work in telecom, geodesy, aviation, civil defence, or public policy: take it, criticise it, measure it, build the next stage. Open an issue; the plan is stronger for criticism.
+
 ## Honest limits
 
 - Current phones cannot receive eLoran through software alone; they lack the roughly 100 kHz antenna and receiver.
