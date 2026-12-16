@@ -127,6 +127,7 @@ from farol_sim import (
     eloran_receiver_stacking_load_sensitivity,
     eloran_receiver_mounting_fastener_sensitivity,
     eloran_receiver_cable_strain_relief_sensitivity,
+    eloran_receiver_gasket_compression_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8060,6 +8061,81 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_cable_strain_relief_sensitivity(
                 assumed_reference_pull_n=-100.0)
+
+
+    def test_receiver_gasket_compression_what_remains_after_set(self):
+        result = eloran_receiver_gasket_compression_sensitivity()
+        comp = {r["assumed_compression_fraction"]: r
+                for r in result["compression_rows"]}
+        self.assertAlmostEqual(comp[0.1]["sealing_stress_mpa"],
+                               0.5, places=6)
+        self.assertAlmostEqual(comp[0.25]["total_force_n"],
+                               3750.0, places=6)
+        self.assertAlmostEqual(comp[0.4]["deflection_mm"],
+                               1.2, places=6)
+        modulus = {r["assumed_modulus_mpa"]: r
+                   for r in result["modulus_rows"]}
+        self.assertAlmostEqual(modulus[1.0]["total_force_n"],
+                               750.0, places=6)
+        self.assertAlmostEqual(modulus[10.0]["sealing_stress_mpa"],
+                               2.5, places=6)
+        bolts = {r["assumed_bolt_count"]: r
+                 for r in result["bolt_rows"]}
+        self.assertAlmostEqual(bolts[4.0]["force_per_bolt_n"],
+                               937.5, places=6)
+        self.assertAlmostEqual(bolts[8.0]["bolt_spacing_mm"],
+                               75.0, places=6)
+        self.assertAlmostEqual(bolts[12.0]["force_per_bolt_n"],
+                               312.5, places=6)
+        set_rows = {r["assumed_set_fraction"]: r
+                    for r in result["set_rows"]}
+        self.assertAlmostEqual(set_rows[0.25]["remaining_stress_mpa"],
+                               0.9375, places=6)
+        self.assertAlmostEqual(set_rows[0.5]["remaining_force_n"],
+                               1875.0, places=6)
+        relaxation = {r["assumed_relaxation_fraction"]: r
+                      for r in result["relaxation_rows"]}
+        self.assertAlmostEqual(
+            relaxation[0.3]["remaining_stress_mpa"], 0.375, places=6)
+        gaps = {r["assumed_flatness_gap_mm"]: r
+                for r in result["gap_rows"]}
+        self.assertAlmostEqual(gaps[0.25]["local_stress_mpa"],
+                               0.833333, places=6)
+        self.assertAlmostEqual(gaps[0.75]["local_stress_mpa"],
+                               0.0, places=6)
+        pressure = {r["assumed_pressure_differential_kpa"]: r
+                    for r in result["pressure_rows"]}
+        self.assertAlmostEqual(pressure[10.0]["separating_force_n"],
+                               200.0, places=6)
+        self.assertAlmostEqual(pressure[20.0]["force_safety_factor"],
+                               9.375, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["reference_deflection_mm"],
+                               0.75, places=6)
+        self.assertAlmostEqual(req["reference_force_per_bolt_n"],
+                               468.75, places=6)
+        self.assertAlmostEqual(
+            req["min_compression_for_stress_budget"], 0.1, places=6)
+        self.assertAlmostEqual(
+            req["min_initial_compression_after_set"]["0.25"],
+            0.133333, places=6)
+        self.assertAlmostEqual(
+            req["max_flatness_gap_for_min_local_strain_mm"],
+            0.45, places=6)
+        self.assertAlmostEqual(
+            req["min_bolt_count_for_per_bolt_budget"], 8.0, places=6)
+        self.assertAlmostEqual(
+            req["max_pressure_differential_for_force_kpa"],
+            187.5, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_gasket_compression_sensitivity(
+                assumed_set_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_gasket_compression_sensitivity(
+                assumed_compression_fractions=(1.5,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_gasket_compression_sensitivity(
+                assumed_thickness_m=-0.003)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

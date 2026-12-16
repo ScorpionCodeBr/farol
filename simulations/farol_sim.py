@@ -18168,6 +18168,177 @@ def eloran_receiver_cable_strain_relief_sensitivity(
     }
 
 
+
+def eloran_receiver_gasket_compression_sensitivity(
+    assumed_compression_fractions: tuple[float, ...] = (
+        0.1, 0.2, 0.25, 0.3, 0.4),
+    assumed_reference_compression_fraction: float = 0.25,
+    assumed_thickness_m: float = 0.003,
+    assumed_moduli_mpa: tuple[float, ...] = (1.0, 2.0, 5.0, 10.0),
+    assumed_reference_modulus_mpa: float = 5.0,
+    assumed_width_m: float = 0.005,
+    assumed_perimeter_m: float = 0.6,
+    assumed_bolt_counts: tuple[float, ...] = (4.0, 6.0, 8.0, 12.0),
+    assumed_reference_bolt_count: float = 8.0,
+    assumed_set_fractions: tuple[float, ...] = (0.0, 0.1, 0.25, 0.5),
+    assumed_relaxation_fractions: tuple[float, ...] = (
+        0.9, 0.7, 0.5, 0.3),
+    assumed_flatness_gaps_m: tuple[float, ...] = (
+        0.0, 0.0001, 0.00025, 0.0005, 0.00075),
+    assumed_pressure_differentials_kpa: tuple[float, ...] = (
+        1.0, 5.0, 10.0, 20.0),
+    assumed_lid_area_m2: float = 0.02,
+    assumed_sealing_stress_budget_mpa: float = 0.5,
+    assumed_min_local_strain: float = 0.1,
+    assumed_per_bolt_budget_n: float = 500.0,
+) -> dict[str, object]:
+    """eLoran receiver lid gasket: what remains after set.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real gasket,
+    lid, bolt, enclosure or receiver, and no value states any
+    real sealing, leak or life rate: sealing stress is assumed
+    modulus times compression fraction (a declared linear
+    reading), total force is stress times width times perimeter,
+    per-bolt force and spacing divide by bolt count, compression
+    set removes that fraction of the deflection and relaxation
+    scales the stress that remains, a flatness gap subtracts
+    from the deflection before local strain is read (zero once
+    the gap eats the whole deflection), a pressure differential
+    over the lid area is a separating force read against the
+    gasket force, and inverted compression, gap and bolt budgets
+    are algebra (table in docs/SIMULATION_RESULTS.md). The seal
+    is the stress left after set, gap and relaxation, not the
+    squeeze on assembly day.
+    """
+    positive = (
+        assumed_reference_compression_fraction, assumed_thickness_m,
+        assumed_reference_modulus_mpa, assumed_width_m,
+        assumed_perimeter_m, assumed_reference_bolt_count,
+        assumed_lid_area_m2, assumed_sealing_stress_budget_mpa,
+        assumed_min_local_strain, assumed_per_bolt_budget_n)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed gasket premises must be positive")
+    for name, values in (
+            ("moduli", assumed_moduli_mpa),
+            ("bolt counts", assumed_bolt_counts),
+            ("pressure differentials",
+             assumed_pressure_differentials_kpa)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(not 0 < value < 1
+           for value in assumed_compression_fractions):
+        raise ValueError(
+            "assumed compression fractions must lie in (0, 1)")
+    if not 0 < assumed_reference_compression_fraction < 1:
+        raise ValueError(
+            "assumed reference compression must lie in (0, 1)")
+    if any(not 0 <= value < 1 for value in assumed_set_fractions):
+        raise ValueError("assumed set fractions must lie in [0, 1)")
+    if any(not 0 < value <= 1
+           for value in assumed_relaxation_fractions):
+        raise ValueError(
+            "assumed relaxation fractions must lie in (0, 1]")
+    if any(value < 0 for value in assumed_flatness_gaps_m):
+        raise ValueError("assumed flatness gaps must be nonnegative")
+
+    area = assumed_width_m * assumed_perimeter_m
+    deflection = (assumed_reference_compression_fraction
+                  * assumed_thickness_m)
+    reference_stress = (assumed_reference_modulus_mpa
+                        * assumed_reference_compression_fraction)
+    reference_force = reference_stress * 1000000.0 * area
+
+    def stress_mpa(fraction: float, modulus: float) -> float:
+        return modulus * fraction
+
+    compression_rows = [{
+        "assumed_compression_fraction": fraction,
+        "deflection_mm": fraction * assumed_thickness_m * 1000.0,
+        "sealing_stress_mpa": stress_mpa(
+            fraction, assumed_reference_modulus_mpa),
+        "total_force_n": (stress_mpa(
+            fraction, assumed_reference_modulus_mpa)
+            * 1000000.0 * area),
+    } for fraction in assumed_compression_fractions]
+    modulus_rows = [{
+        "assumed_modulus_mpa": modulus,
+        "sealing_stress_mpa": stress_mpa(
+            assumed_reference_compression_fraction, modulus),
+        "total_force_n": (stress_mpa(
+            assumed_reference_compression_fraction, modulus)
+            * 1000000.0 * area),
+    } for modulus in assumed_moduli_mpa]
+    bolt_rows = [{
+        "assumed_bolt_count": count,
+        "force_per_bolt_n": reference_force / count,
+        "bolt_spacing_mm": assumed_perimeter_m / count * 1000.0,
+    } for count in assumed_bolt_counts]
+    set_rows = [{
+        "assumed_set_fraction": fraction,
+        "remaining_stress_mpa": reference_stress * (1.0 - fraction),
+        "remaining_force_n": reference_force * (1.0 - fraction),
+    } for fraction in assumed_set_fractions]
+    relaxation_rows = [{
+        "assumed_relaxation_fraction": fraction,
+        "remaining_stress_mpa": reference_stress * fraction,
+    } for fraction in assumed_relaxation_fractions]
+    gap_rows = []
+    for gap in assumed_flatness_gaps_m:
+        local_strain = max(
+            0.0, (deflection - gap) / assumed_thickness_m)
+        gap_rows.append({
+            "assumed_flatness_gap_mm": gap * 1000.0,
+            "local_strain": local_strain,
+            "local_stress_mpa": (
+                assumed_reference_modulus_mpa * local_strain),
+        })
+    pressure_rows = [{
+        "assumed_pressure_differential_kpa": pressure,
+        "separating_force_n": pressure * 1000.0 * assumed_lid_area_m2,
+        "force_safety_factor": (
+            reference_force
+            / (pressure * 1000.0 * assumed_lid_area_m2)),
+    } for pressure in assumed_pressure_differentials_kpa]
+    requirements = {
+        "reference_deflection_mm": deflection * 1000.0,
+        "reference_sealing_stress_mpa": reference_stress,
+        "reference_total_force_n": reference_force,
+        "reference_force_per_bolt_n": (
+            reference_force / assumed_reference_bolt_count),
+        "reference_bolt_spacing_mm": (
+            assumed_perimeter_m / assumed_reference_bolt_count
+            * 1000.0),
+        "min_compression_for_stress_budget": (
+            assumed_sealing_stress_budget_mpa
+            / assumed_reference_modulus_mpa),
+        "min_initial_compression_after_set": {
+            f"{fraction:g}": (
+                assumed_sealing_stress_budget_mpa
+                / (assumed_reference_modulus_mpa
+                   * (1.0 - fraction)))
+            for fraction in assumed_set_fractions},
+        "max_flatness_gap_for_min_local_strain_mm": (
+            (deflection
+             - assumed_min_local_strain * assumed_thickness_m)
+            * 1000.0),
+        "min_bolt_count_for_per_bolt_budget": float(math.ceil(
+            reference_force / assumed_per_bolt_budget_n)),
+        "max_pressure_differential_for_force_kpa": (
+            reference_force / assumed_lid_area_m2 / 1000.0),
+    }
+    return {
+        "compression_rows": compression_rows,
+        "modulus_rows": modulus_rows,
+        "bolt_rows": bolt_rows,
+        "set_rows": set_rows,
+        "relaxation_rows": relaxation_rows,
+        "gap_rows": gap_rows,
+        "pressure_rows": pressure_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -37779,6 +37950,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_mounting_fastener_sensitivity(),
         "eloran_receiver_cable_strain_relief_sensitivity":
             eloran_receiver_cable_strain_relief_sensitivity(),
+        "eloran_receiver_gasket_compression_sensitivity":
+            eloran_receiver_gasket_compression_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
