@@ -16274,6 +16274,244 @@ def eloran_receiver_insect_ingress_sensitivity(
     }
 
 
+
+def eloran_receiver_water_ingress_sensitivity(
+    assumed_depths_m: tuple[float, ...] = (0.1, 0.5, 1.0, 3.0, 10.0),
+    assumed_hole_diameters_mm: tuple[float, ...] = (
+        0.01, 0.1, 0.5, 1.0),
+    assumed_head_m: float = 1.0,
+    assumed_discharge_coefficient: float = 0.6,
+    assumed_capillary_radii_um: tuple[float, ...] = (
+        1.0, 10.0, 100.0, 1000.0),
+    assumed_surface_tension_n_per_m: float = 0.072,
+    assumed_contact_cos: float = 0.5,
+    assumed_seal_pressures_kpa: tuple[float, ...] = (
+        1.0, 10.0, 50.0, 100.0),
+    assumed_rain_intensities_mm_per_h: tuple[float, ...] = (
+        10.0, 50.0, 100.0, 250.0),
+    assumed_catchment_m2: float = 0.1,
+    assumed_runoff_residuals: tuple[float, ...] = (
+        1.0, 0.1, 0.01, 0.001),
+    assumed_wind_speeds_m_per_s: tuple[float, ...] = (
+        10.0, 20.0, 30.0, 50.0),
+    assumed_air_density_kg_per_m3: float = 1.225,
+    assumed_temperature_swings_k: tuple[float, ...] = (
+        5.0, 10.0, 20.0, 40.0),
+    assumed_reference_temperature_k: float = 300.0,
+    assumed_ambient_pressure_pa: float = 101325.0,
+    assumed_drain_diameters_mm: tuple[float, ...] = (1.0, 2.0, 5.0),
+    assumed_drain_heads_m: tuple[float, ...] = (0.001, 0.01, 0.1),
+    assumed_volumes_ml: tuple[float, ...] = (1.0, 10.0, 100.0, 1000.0),
+    assumed_board_area_m2: float = 0.01,
+    assumed_drying_ml_per_day: float = 10.0,
+    assumed_volume_budget_ml: float = 10.0,
+    assumed_requirement_years: tuple[float, ...] = (5.0, 10.0, 20.0),
+    assumed_water_density_kg_per_m3: float = 1000.0,
+    assumed_gravity_m_per_s2: float = 9.80665,
+) -> dict[str, object]:
+    """eLoran receiver water ingress: the seal drinks by breathing.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real rain, flood,
+    enclosure, gasket or receiver, and no value states any real
+    leak, rating or life: hydrostatic pressure is rho*g*h, hole
+    and drain flow are Cd*A*sqrt(2*g*h), capillary pressure is
+    2*gamma*cos/r with equivalent head pressure/(rho*g), a seal
+    pressure holds depth pressure/(rho*g), catchment flow is
+    intensity*area (1 mm over 1 m2 is 1 L) times a runoff
+    residual, wind pressure is rho_air*v^2/2, thermal breathing
+    suction is ambient pressure*swing/reference temperature,
+    standing volume reads thickness volume/area and drying time
+    volume/rate, and inverting a volume budget gives flow
+    budget/days and hole diameter from the orifice law (table in
+    docs/SIMULATION_RESULTS.md). Depth is pressure, not weather:
+    assumed depths of 0.1/0.5/1/3/10 m read about
+    0.980665/4.903325/9.80665/29.41995/98.0665 kPa, so assumed
+    seal pressures of 1/10/50/100 kPa hold only about
+    0.101972/1.019716/5.098581/10.197162 m -- a seal named in
+    kilopascals is a depth in disguise. A pinhole is a flood on a
+    calendar: at an assumed head of 1 m and assumed discharge
+    coefficient of 0.6, assumed hole diameters of
+    0.01/0.1/0.5/1 mm flow about 0.75131/75.130966/1,878.27413/
+    7,513.096519 mL/h, about 18.031432/1,803.143165/45,078.579112/
+    180,314.316449 mL a day, spending an assumed 10 mL budget in
+    about 0.554587/0.005546/0.000222/0.000055 days -- diameter
+    squared means the hole nobody sees still drinks. Capillarity
+    needs no head at all: assumed pore radii of 1/10/100/1,000 um
+    at assumed surface tension of 0.072 N/m and assumed contact
+    cosine of 0.5 pull about 72,000/7,200/720/72 Pa, equivalent
+    heads of about 7.341957/0.734196/0.07342/0.007342 m, so the
+    finest assumed pore sucks water metres uphill while the
+    coarsest barely wets. Rain is catchment times residual:
+    assumed intensities of 10/50/100/250 mm/h over an assumed
+    0.1 m2 catchment deliver about 1/5/10/25 L/h before any
+    residual, and at the assumed 100 mm/h reference assumed
+    runoff residuals of 1/0.1/0.01/0.001 admit about
+    10,000/1,000/100/10 mL/h -- shedding is a multiplier on a
+    river, not a label. Wind pushes, breathing pulls harder:
+    assumed wind speeds of 10/20/30/50 m/s read about
+    61.25/245/551.25/1,531.25 Pa, equivalent heads of about
+    6.245762/24.983047/56.211856/156.144045 mm, while assumed
+    temperature swings of 5/10/20/40 K from an assumed 300 K
+    suck about 1,688.75/3,377.5/6,755/13,510 Pa, heads of about
+    172.204575/344.409151/688.818301/1,377.636604 mm -- the box
+    cooling after a hot day inhales through the very path the
+    gasket was meant to close. A drain is an orifice with a
+    deadline: assumed drain diameters of 1/2/5 mm at an assumed
+    head of 0.01 m pass about 0.75131/3.005239/18.782741 L/h,
+    and the 2 mm assumed drain reads about
+    0.95034/3.005239/9.503399 L/h at assumed heads of
+    0.001/0.01/0.1 m, so drainage is bought with diameter squared
+    and head, never with a hole named in a drawing. What stays,
+    stands: assumed volumes of 1/10/100/1,000 mL over an assumed
+    board area of 0.01 m2 stand about 0.1/1/10/100 mm deep and
+    take about 0.1/1/10/100 days to dry at an assumed
+    10 mL a day -- ingress is an afternoon, drying is a season.
+    Inverted, an assumed 10 mL budget over assumed service of
+    5/10/20 years allows at most about
+    0.005479/0.00274/0.00137 mL a day, a hole at the assumed
+    head of at most about 0.000174/0.000123/0.000087 mm across,
+    which no manufacturing tolerance can promise; the budget is
+    therefore met by seal pressure, capillary break, breathing
+    path and drain, not by hoping the hole is small. Every
+    receiver specification therefore declares its water path in
+    metres, kilopascals, millilitres and days at once -- depth
+    against seal pressure, hole diameter against head and
+    budget days, pore radius against capillary head, catchment
+    and residual against rain intensity, wind and breathing
+    suction against the gasket, drain diameter and head against
+    inflow, standing volume against drying rate -- because the
+    receiver does not drown in the storm alone; it drinks a
+    pinhole at a time, sucks through its own pores, and breathes
+    the flood in as it cools.
+    """
+    positive = (
+        assumed_head_m, assumed_discharge_coefficient,
+        assumed_surface_tension_n_per_m, assumed_catchment_m2,
+        assumed_air_density_kg_per_m3,
+        assumed_reference_temperature_k, assumed_ambient_pressure_pa,
+        assumed_board_area_m2, assumed_drying_ml_per_day,
+        assumed_volume_budget_ml, assumed_water_density_kg_per_m3,
+        assumed_gravity_m_per_s2)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed water premises must be positive")
+    if not 0 < assumed_contact_cos <= 1:
+        raise ValueError("assumed contact cosine must lie in (0, 1]")
+    for name, values in (
+            ("depths", assumed_depths_m),
+            ("hole diameters", assumed_hole_diameters_mm),
+            ("capillary radii", assumed_capillary_radii_um),
+            ("seal pressures", assumed_seal_pressures_kpa),
+            ("rain intensities", assumed_rain_intensities_mm_per_h),
+            ("wind speeds", assumed_wind_speeds_m_per_s),
+            ("temperature swings", assumed_temperature_swings_k),
+            ("drain diameters", assumed_drain_diameters_mm),
+            ("drain heads", assumed_drain_heads_m),
+            ("volumes", assumed_volumes_ml),
+            ("requirement years", assumed_requirement_years)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(not 0 < r <= 1 for r in assumed_runoff_residuals):
+        raise ValueError("assumed runoff residuals must lie in (0, 1]")
+
+    rho_g = assumed_water_density_kg_per_m3 * assumed_gravity_m_per_s2
+
+    def orifice_ml_per_day(diameter_mm: float, head_m: float) -> float:
+        area = math.pi * (diameter_mm / 1000.0) ** 2 / 4.0
+        flow = (assumed_discharge_coefficient * area
+                * math.sqrt(2.0 * assumed_gravity_m_per_s2 * head_m))
+        return flow * 1e6 * 86400.0
+
+    depth_rows = [{
+        "assumed_depth_m": depth,
+        "pressure_kpa": rho_g * depth / 1000.0,
+    } for depth in assumed_depths_m]
+    hole_rows = []
+    for diameter in assumed_hole_diameters_mm:
+        per_day = orifice_ml_per_day(diameter, assumed_head_m)
+        hole_rows.append({
+            "assumed_hole_diameter_mm": diameter,
+            "flow_ml_per_h": per_day / 24.0,
+            "flow_ml_per_day": per_day,
+            "days_to_volume_budget":
+                assumed_volume_budget_ml / per_day,
+        })
+    capillary_rows = []
+    for radius_um in assumed_capillary_radii_um:
+        pressure = (2.0 * assumed_surface_tension_n_per_m
+                    * assumed_contact_cos / (radius_um * 1e-6))
+        capillary_rows.append({
+            "assumed_capillary_radius_um": radius_um,
+            "pressure_pa": pressure,
+            "equivalent_head_m": pressure / rho_g,
+        })
+    seal_rows = [{
+        "assumed_seal_pressure_kpa": pressure,
+        "max_depth_m": pressure * 1000.0 / rho_g,
+    } for pressure in assumed_seal_pressures_kpa]
+    rain_rows = [{
+        "assumed_rain_intensity_mm_per_h": intensity,
+        "catchment_l_per_h": intensity * assumed_catchment_m2,
+        "admitted_ml_per_h": {
+            f"{residual:g}": intensity * assumed_catchment_m2
+            * 1000.0 * residual
+            for residual in assumed_runoff_residuals},
+    } for intensity in assumed_rain_intensities_mm_per_h]
+    wind_rows = []
+    for speed in assumed_wind_speeds_m_per_s:
+        pressure = 0.5 * assumed_air_density_kg_per_m3 * speed ** 2
+        wind_rows.append({
+            "assumed_wind_speed_m_per_s": speed,
+            "pressure_pa": pressure,
+            "equivalent_head_mm": pressure / rho_g * 1000.0,
+        })
+    breathing_rows = []
+    for swing in assumed_temperature_swings_k:
+        pressure = (assumed_ambient_pressure_pa * swing
+                    / assumed_reference_temperature_k)
+        breathing_rows.append({
+            "assumed_temperature_swing_k": swing,
+            "suction_pa": pressure,
+            "equivalent_head_mm": pressure / rho_g * 1000.0,
+        })
+    drain_rows = [{
+        "assumed_drain_diameter_mm": diameter,
+        "flow_l_per_h": {
+            f"{head:g}": orifice_ml_per_day(diameter, head)
+            / 24.0 / 1000.0
+            for head in assumed_drain_heads_m},
+    } for diameter in assumed_drain_diameters_mm]
+    volume_rows = [{
+        "assumed_volume_ml": volume,
+        "standing_depth_mm":
+            volume * 1e-6 / assumed_board_area_m2 * 1000.0,
+        "drying_days": volume / assumed_drying_ml_per_day,
+    } for volume in assumed_volumes_ml]
+    requirements = {}
+    for years in assumed_requirement_years:
+        per_day = assumed_volume_budget_ml / (365.0 * years)
+        flow = per_day / 1e6 / 86400.0
+        area = flow / (assumed_discharge_coefficient * math.sqrt(
+            2.0 * assumed_gravity_m_per_s2 * assumed_head_m))
+        requirements[f"years_{years:g}"] = {
+            "max_flow_ml_per_day": per_day,
+            "max_hole_diameter_mm":
+                math.sqrt(4.0 * area / math.pi) * 1000.0,
+        }
+    return {
+        "depth_rows": depth_rows,
+        "hole_rows": hole_rows,
+        "capillary_rows": capillary_rows,
+        "seal_rows": seal_rows,
+        "rain_rows": rain_rows,
+        "wind_rows": wind_rows,
+        "breathing_rows": breathing_rows,
+        "drain_rows": drain_rows,
+        "volume_rows": volume_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -35867,6 +36105,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_fungal_growth_sensitivity(),
         "eloran_receiver_insect_ingress_sensitivity":
             eloran_receiver_insect_ingress_sensitivity(),
+        "eloran_receiver_water_ingress_sensitivity":
+            eloran_receiver_water_ingress_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

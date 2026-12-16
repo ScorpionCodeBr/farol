@@ -118,6 +118,7 @@ from farol_sim import (
     eloran_receiver_salt_deposition_sensitivity,
     eloran_receiver_fungal_growth_sensitivity,
     eloran_receiver_insect_ingress_sensitivity,
+    eloran_receiver_water_ingress_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7459,6 +7460,78 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_insect_ingress_sensitivity(
                 assumed_probability_budgets=(1.0,))
+
+
+    def test_receiver_water_seal_drinks_by_breathing(self):
+        result = eloran_receiver_water_ingress_sensitivity()
+        depth = {r["assumed_depth_m"]: r
+                 for r in result["depth_rows"]}
+        self.assertAlmostEqual(depth[1.0]["pressure_kpa"], 9.80665,
+                               places=6)
+        self.assertAlmostEqual(depth[10.0]["pressure_kpa"], 98.0665,
+                               places=6)
+        hole = {r["assumed_hole_diameter_mm"]: r
+                for r in result["hole_rows"]}
+        self.assertAlmostEqual(hole[0.01]["flow_ml_per_h"], 0.75131,
+                               places=6)
+        self.assertAlmostEqual(hole[0.1]["flow_ml_per_day"],
+                               1803.143165, delta=1e-6)
+        self.assertAlmostEqual(hole[0.01]["days_to_volume_budget"],
+                               0.554587, places=6)
+        cap = {r["assumed_capillary_radius_um"]: r
+               for r in result["capillary_rows"]}
+        self.assertAlmostEqual(cap[1.0]["pressure_pa"], 72000.0,
+                               places=6)
+        self.assertAlmostEqual(cap[10.0]["equivalent_head_m"],
+                               0.734196, places=6)
+        seal = {r["assumed_seal_pressure_kpa"]: r
+                for r in result["seal_rows"]}
+        self.assertAlmostEqual(seal[10.0]["max_depth_m"], 1.019716,
+                               places=6)
+        rain = {r["assumed_rain_intensity_mm_per_h"]: r
+                for r in result["rain_rows"]}
+        self.assertAlmostEqual(rain[100.0]["catchment_l_per_h"], 10.0,
+                               places=6)
+        self.assertAlmostEqual(
+            rain[100.0]["admitted_ml_per_h"]["0.01"], 100.0, places=6)
+        wind = {r["assumed_wind_speed_m_per_s"]: r
+                for r in result["wind_rows"]}
+        self.assertAlmostEqual(wind[50.0]["pressure_pa"], 1531.25,
+                               places=6)
+        self.assertAlmostEqual(wind[30.0]["equivalent_head_mm"],
+                               56.211856, places=6)
+        breath = {r["assumed_temperature_swing_k"]: r
+                  for r in result["breathing_rows"]}
+        self.assertAlmostEqual(breath[20.0]["suction_pa"], 6755.0,
+                               places=6)
+        self.assertAlmostEqual(breath[40.0]["equivalent_head_mm"],
+                               1377.636604, delta=1e-6)
+        drain = {r["assumed_drain_diameter_mm"]: r
+                 for r in result["drain_rows"]}
+        self.assertAlmostEqual(drain[2.0]["flow_l_per_h"]["0.01"],
+                               3.005239, places=6)
+        self.assertAlmostEqual(drain[5.0]["flow_l_per_h"]["0.1"],
+                               59.396243, places=6)
+        vol = {r["assumed_volume_ml"]: r
+               for r in result["volume_rows"]}
+        self.assertAlmostEqual(vol[100.0]["standing_depth_mm"], 10.0,
+                               places=6)
+        self.assertAlmostEqual(vol[1000.0]["drying_days"], 100.0,
+                               places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["years_10"]["max_flow_ml_per_day"],
+                               0.00274, places=6)
+        self.assertAlmostEqual(req["years_10"]["max_hole_diameter_mm"],
+                               0.000123, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_water_ingress_sensitivity(
+                assumed_hole_diameters_mm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_water_ingress_sensitivity(
+                assumed_contact_cos=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_water_ingress_sensitivity(
+                assumed_runoff_residuals=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
