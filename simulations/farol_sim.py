@@ -11666,6 +11666,234 @@ def eloran_receiver_digital_interface_sensitivity(
     }
 
 
+def eloran_receiver_thermal_sensitivity(
+    assumed_junction_cases: tuple[tuple[float, float, float], ...] = (
+        (25.0, 0.5, 50.0), (25.0, 1.0, 50.0), (25.0, 2.0, 50.0),
+        (55.0, 1.0, 50.0), (55.0, 1.0, 20.0), (55.0, 1.0, 100.0),
+        (70.0, 1.0, 50.0)),
+    assumed_max_junction_c: float = 125.0,
+    assumed_ambients_c: tuple[float, ...] = (-10.0, 25.0, 55.0, 70.0),
+    assumed_reference_theta_c_per_w: float = 50.0,
+    assumed_reference_power_w: float = 1.0,
+    assumed_lifetime_junctions_c: tuple[float, ...] = (
+        45.0, 65.0, 85.0, 105.0, 125.0),
+    assumed_lifetime_reference_c: float = 65.0,
+    assumed_lifetime_halving_k: float = 10.0,
+    assumed_calibration_c: float = 25.0,
+    assumed_tempco_ppm_per_k: float = 25.0,
+    assumed_drift_junctions_c: tuple[float, ...] = (
+        45.0, 75.0, 105.0, 125.0),
+    assumed_envelope_tau_us: float = 30.0,
+    assumed_envelope_budget_ns: float = 10.0,
+    assumed_thermal_capacitances_j_per_k: tuple[float, ...] = (
+        2.0, 10.0, 50.0, 200.0),
+    assumed_gradients_k: tuple[float, ...] = (0.1, 1.0, 5.0),
+    assumed_enclosure_powers_w: tuple[float, ...] = (
+        1.0, 5.0, 10.0, 20.0),
+    assumed_enclosure_thetas_c_per_w: tuple[float, float] = (2.0, 5.0),
+    assumed_external_ambient_c: float = 55.0,
+    assumed_capacitor_temperatures_c: tuple[float, ...] = (
+        45.0, 65.0, 85.0, 105.0),
+    assumed_capacitor_rated_c: float = 105.0,
+    assumed_capacitor_base_hours: float = 5000.0,
+) -> dict[str, object]:
+    """eLoran receiver thermal design: heat is a drift budget.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real package,
+    enclosure, capacitor or receiver. Junction temperature is
+    ambient plus power times thermal resistance, so at an assumed
+    25 C ambient and assumed 50 C/W an assumed 0.5/1/2 W reads
+    about 50/75/125 C -- the assumed 2 W case already sits on the
+    assumed 125 C ceiling at room ambient, and at an assumed
+    55 C ambient an assumed 1 W reads about 105 C at assumed
+    50 C/W, about 75 C at assumed 20 C/W and about 155 C at
+    assumed 100 C/W, past the ceiling: the same circuit is three
+    different products depending on the thermal path nobody
+    specified. Inverted, assumed 50 C/W against the assumed
+    ceiling allows about 2.7/2/1.4/1.1 W at assumed ambients of
+    -10/25/55/70 C, an assumed 1 W at assumed 55 C needs theta
+    at most about 70 C/W (assumed 2 W: about 35 C/W), and the
+    highest ambient an assumed 1 W at assumed 50 C/W survives
+    is about 75 C. Heat also spends life: under the declared
+    halving-per-assumed-10 K reading, life against an assumed
+    65 C reference is about 4 at assumed 45 C junction, about
+    0.25 at 85 C, about 0.0625 at 105 C and about 0.015625 at
+    125 C, so the assumed 55 C/1 W/50 C/W case above has
+    already spent about fifteen sixteenths of the reference
+    life before any other ageing term is counted. And heat
+    spends accuracy through every tempco already specified: at
+    an assumed 25 ppm/K from an assumed 25 C calibration,
+    assumed junctions of 45/75/105/125 C drift about
+    500/1,250/2,000/2,500 ppm, which under the declared
+    envelope reading (assumed 30 us envelope time constant) is
+    about 15/37.5/60/75 ns of envelope timing; an assumed
+    10 ns budget therefore allows only about 13.333333 K of
+    excursion from calibration, however good the part is at
+    the calibration temperature. Warm-up is the same budget
+    moving: thermal tau is theta times thermal capacitance, so
+    assumed capacitances of 2/10/50/200 J/K behind assumed
+    50 C/W give tau about 100/500/2,500/10,000 s and 90%
+    warm-up at about 230.258509/1,151.292546/5,756.462732/
+    23,025.85093 s -- a receiver switched on cold drifts for
+    minutes to hours, and a calibration taken before warm-up
+    is a calibration of a different temperature. Gradients
+    defeat common-mode hopes: an assumed gradient of
+    0.1/1/5 K between two channels at the assumed tempco is
+    about 2.5/25/125 ppm differential, about 0.075/0.75/3.75 ns
+    of differential envelope timing that no shared correction
+    removes. The enclosure is the first thermal resistance,
+    not packaging: assumed total dissipation of 1/5/10/20 W
+    behind assumed enclosure theta of 2 C/W raises internal
+    air about 2/10/20/40 K (assumed 5 C/W: about 5/25/50/100 K),
+    so an assumed 55 C external ambient with assumed 10 W
+    inside is already about 75 C internal air at the kinder
+    assumed theta, consuming the whole ambient allowance of
+    the assumed 1 W stage before its own dissipation is added.
+    Stored-energy parts age on the same curve: under the
+    declared doubling-per-assumed-10 K below rating reading, an
+    assumed 5,000 h capacitor rated at assumed 105 C lasts
+    about 320,000/80,000/20,000/5,000 h at assumed
+    45/65/85/105 C, about 36.504677/9.126169/2.281542/0.570386
+    years -- service life is set by the hottest assumed part,
+    not the average. No value states any real package,
+    enclosure, capacitor or receiver.
+    """
+    if any(p < 0 or t <= 0 for _, p, t in assumed_junction_cases):
+        raise ValueError("junction cases need non-negative power, "
+                         "positive theta")
+    if assumed_reference_theta_c_per_w <= 0:
+        raise ValueError("reference theta must be positive")
+    if assumed_reference_power_w <= 0:
+        raise ValueError("reference power must be positive")
+    if any(a >= assumed_max_junction_c for a in assumed_ambients_c):
+        raise ValueError("ambients must stay below max junction")
+    if assumed_lifetime_halving_k <= 0:
+        raise ValueError("lifetime halving step must be positive")
+    if assumed_tempco_ppm_per_k < 0:
+        raise ValueError("tempco must be non-negative")
+    if assumed_envelope_tau_us <= 0 or assumed_envelope_budget_ns <= 0:
+        raise ValueError("envelope tau and budget must be positive")
+    if any(c <= 0 for c in assumed_thermal_capacitances_j_per_k):
+        raise ValueError("thermal capacitances must be positive")
+    if any(g < 0 for g in assumed_gradients_k):
+        raise ValueError("gradients must be non-negative")
+    if any(p < 0 for p in assumed_enclosure_powers_w):
+        raise ValueError("enclosure powers must be non-negative")
+    if any(t <= 0 for t in assumed_enclosure_thetas_c_per_w):
+        raise ValueError("enclosure thetas must be positive")
+    if assumed_capacitor_base_hours <= 0:
+        raise ValueError("capacitor base hours must be positive")
+
+    junction_rows = [{
+        "assumed_ambient_c": ambient,
+        "assumed_power_w": power,
+        "assumed_theta_c_per_w": theta,
+        "junction_c": round(ambient + power * theta, 6),
+        "margin_to_max_c": round(
+            assumed_max_junction_c - ambient - power * theta, 6),
+    } for ambient, power, theta in assumed_junction_cases]
+
+    allowed_rows = [{
+        "assumed_ambient_c": ambient,
+        "allowed_power_w_at_reference_theta": round(
+            (assumed_max_junction_c - ambient)
+            / assumed_reference_theta_c_per_w, 6),
+        "required_theta_c_per_w_at_reference_power": round(
+            (assumed_max_junction_c - ambient)
+            / assumed_reference_power_w, 6),
+    } for ambient in assumed_ambients_c]
+
+    lifetime_rows = [{
+        "assumed_junction_c": junction,
+        "life_factor_vs_reference": round(
+            2.0 ** ((assumed_lifetime_reference_c - junction)
+                    / assumed_lifetime_halving_k), 6),
+    } for junction in assumed_lifetime_junctions_c]
+
+    def envelope_ns(ppm: float) -> float:
+        return ppm * 1e-6 * assumed_envelope_tau_us * 1000.0
+
+    drift_rows = []
+    for junction in assumed_drift_junctions_c:
+        ppm = assumed_tempco_ppm_per_k * (junction
+                                          - assumed_calibration_c)
+        drift_rows.append({
+            "assumed_junction_c": junction,
+            "excursion_from_calibration_k": round(
+                junction - assumed_calibration_c, 6),
+            "drift_ppm": round(ppm, 6),
+            "envelope_timing_ns": round(envelope_ns(ppm), 6),
+        })
+
+    warmup_rows = []
+    for capacitance in assumed_thermal_capacitances_j_per_k:
+        tau_s = assumed_reference_theta_c_per_w * capacitance
+        warmup_rows.append({
+            "assumed_thermal_capacitance_j_per_k": capacitance,
+            "thermal_tau_s": round(tau_s, 6),
+            "time_to_90_percent_s": round(tau_s * math.log(10.0), 6),
+            "time_to_99_percent_s": round(tau_s * math.log(100.0), 6),
+        })
+
+    gradient_rows = []
+    for gradient in assumed_gradients_k:
+        ppm = assumed_tempco_ppm_per_k * gradient
+        gradient_rows.append({
+            "assumed_gradient_k": gradient,
+            "differential_drift_ppm": round(ppm, 6),
+            "differential_envelope_timing_ns": round(
+                envelope_ns(ppm), 6),
+        })
+
+    enclosure_rows = []
+    for power in assumed_enclosure_powers_w:
+        row = {"assumed_total_power_w": power}
+        for index, theta in enumerate(
+                assumed_enclosure_thetas_c_per_w):
+            row[f"internal_rise_k_theta_{index}"] = round(
+                power * theta, 6)
+            row[f"internal_ambient_c_theta_{index}"] = round(
+                assumed_external_ambient_c + power * theta, 6)
+        enclosure_rows.append(row)
+
+    capacitor_rows = []
+    for temperature in assumed_capacitor_temperatures_c:
+        hours = (assumed_capacitor_base_hours
+                 * 2.0 ** ((assumed_capacitor_rated_c - temperature)
+                           / assumed_lifetime_halving_k))
+        capacitor_rows.append({
+            "assumed_temperature_c": temperature,
+            "life_hours": round(hours, 6),
+            "life_years": round(hours / 8766.0, 6),
+        })
+
+    budget_ppm = (assumed_envelope_budget_ns
+                  / (assumed_envelope_tau_us * 1000.0) * 1e6)
+    requirements = {
+        "max_ambient_c_at_reference_power_and_theta": round(
+            assumed_max_junction_c
+            - assumed_reference_power_w
+            * assumed_reference_theta_c_per_w, 6),
+        "envelope_budget_ppm": round(budget_ppm, 6),
+        "allowed_excursion_k_for_envelope_budget": round(
+            budget_ppm / assumed_tempco_ppm_per_k, 6)
+        if assumed_tempco_ppm_per_k > 0 else None,
+    }
+
+    return {
+        "junction_rows": junction_rows,
+        "allowed_rows": allowed_rows,
+        "lifetime_rows": lifetime_rows,
+        "drift_rows": drift_rows,
+        "warmup_rows": warmup_rows,
+        "gradient_rows": gradient_rows,
+        "enclosure_rows": enclosure_rows,
+        "capacitor_rows": capacitor_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -31225,6 +31453,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_reference_sensitivity(),
         "eloran_receiver_digital_interface_sensitivity":
             eloran_receiver_digital_interface_sensitivity(),
+        "eloran_receiver_thermal_sensitivity":
+            eloran_receiver_thermal_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

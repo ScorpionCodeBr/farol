@@ -101,6 +101,7 @@ from farol_sim import (
     eloran_receiver_settling_memory_sensitivity,
     eloran_receiver_reference_sensitivity,
     eloran_receiver_digital_interface_sensitivity,
+    eloran_receiver_thermal_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6030,6 +6031,81 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_digital_interface_sensitivity(
                 assumed_metastability_taus_ps=(0.0,))
+
+    def test_receiver_thermal_heat_is_a_drift_budget(self):
+        result = eloran_receiver_thermal_sensitivity()
+        junctions = {(r["assumed_ambient_c"], r["assumed_power_w"],
+                      r["assumed_theta_c_per_w"]): r
+                     for r in result["junction_rows"]}
+        self.assertAlmostEqual(
+            junctions[(25.0, 2.0, 50.0)]["junction_c"], 125.0,
+            places=6)
+        self.assertAlmostEqual(
+            junctions[(55.0, 1.0, 20.0)]["junction_c"], 75.0,
+            places=6)
+        self.assertAlmostEqual(
+            junctions[(55.0, 1.0, 100.0)]["margin_to_max_c"], -30.0,
+            places=6)
+        allowed = {r["assumed_ambient_c"]: r
+                   for r in result["allowed_rows"]}
+        self.assertAlmostEqual(
+            allowed[55.0]["allowed_power_w_at_reference_theta"],
+            1.4, places=6)
+        self.assertAlmostEqual(
+            allowed[70.0]["allowed_power_w_at_reference_theta"],
+            1.1, places=6)
+        life = {r["assumed_junction_c"]: r
+                for r in result["lifetime_rows"]}
+        self.assertAlmostEqual(
+            life[45.0]["life_factor_vs_reference"], 4.0, places=6)
+        self.assertAlmostEqual(
+            life[105.0]["life_factor_vs_reference"], 0.0625,
+            places=6)
+        drift = {r["assumed_junction_c"]: r
+                 for r in result["drift_rows"]}
+        self.assertAlmostEqual(drift[105.0]["drift_ppm"], 2000.0,
+                               places=6)
+        self.assertAlmostEqual(
+            drift[105.0]["envelope_timing_ns"], 60.0, places=6)
+        self.assertAlmostEqual(
+            result["requirements"][
+                "allowed_excursion_k_for_envelope_budget"],
+            13.333333, places=6)
+        warmup = {r["assumed_thermal_capacitance_j_per_k"]: r
+                  for r in result["warmup_rows"]}
+        self.assertAlmostEqual(warmup[10.0]["thermal_tau_s"], 500.0,
+                               places=6)
+        self.assertAlmostEqual(
+            warmup[10.0]["time_to_90_percent_s"], 1151.292546,
+            places=6)
+        gradients = {r["assumed_gradient_k"]: r
+                     for r in result["gradient_rows"]}
+        self.assertAlmostEqual(
+            gradients[5.0]["differential_envelope_timing_ns"], 3.75,
+            places=6)
+        enclosure = {r["assumed_total_power_w"]: r
+                     for r in result["enclosure_rows"]}
+        self.assertAlmostEqual(
+            enclosure[10.0]["internal_ambient_c_theta_0"], 75.0,
+            places=6)
+        self.assertAlmostEqual(
+            enclosure[20.0]["internal_rise_k_theta_1"], 100.0,
+            places=6)
+        capacitors = {r["assumed_temperature_c"]: r
+                      for r in result["capacitor_rows"]}
+        self.assertAlmostEqual(
+            capacitors[85.0]["life_hours"], 20000.0, places=6)
+        self.assertAlmostEqual(
+            capacitors[105.0]["life_years"], 0.570386, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_thermal_sensitivity(
+                assumed_junction_cases=((25.0, 1.0, 0.0),))
+        with self.assertRaises(ValueError):
+            eloran_receiver_thermal_sensitivity(
+                assumed_thermal_capacitances_j_per_k=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_thermal_sensitivity(
+                assumed_ambients_c=(125.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
