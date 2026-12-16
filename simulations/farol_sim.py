@@ -22565,6 +22565,258 @@ def eloran_receiver_supercapacitor_holdup_sensitivity(
 
 
 
+def eloran_receiver_solar_charging_sensitivity(
+    assumed_load_power_w: float = 10.0,
+    assumed_panel_peak_watts: tuple[float, ...] = (
+        20.0, 50.0, 100.0, 200.0),
+    assumed_reference_peak_watts: float = 100.0,
+    assumed_peak_sun_hours: tuple[float, ...] = (
+        2.0, 3.0, 4.0, 5.0, 6.0),
+    assumed_reference_peak_sun_hours: float = 4.0,
+    assumed_system_derate: float = 0.8,
+    assumed_mppt_efficiency: float = 0.95,
+    assumed_panel_vmp_v: float = 18.0,
+    assumed_battery_voltage_v: float = 12.0,
+    assumed_cell_temperatures_c: tuple[float, ...] = (
+        25.0, 45.0, 65.0, 85.0),
+    assumed_temperature_coefficient_per_c: float = 0.004,
+    assumed_reference_temperature_c: float = 25.0,
+    assumed_orientation_offsets_deg: tuple[float, ...] = (
+        0.0, 15.0, 30.0, 45.0, 60.0),
+    assumed_soiling_factors: tuple[float, ...] = (
+        1.0, 0.95, 0.9, 0.8, 0.7),
+    assumed_substring_count: float = 3.0,
+    assumed_shaded_substrings: tuple[float, ...] = (
+        0.0, 1.0, 2.0, 3.0),
+    assumed_cloudy_fractions: tuple[float, ...] = (
+        0.05, 0.1, 0.25, 0.5, 1.0),
+    assumed_usable_battery_wh: float = 500.0,
+    assumed_night_hours: tuple[float, ...] = (12.0, 14.0),
+    assumed_charge_acceptance_caps_w: tuple[float, ...] = (
+        20.0, 40.0, 60.0, 100.0),
+    assumed_panel_efficiency: float = 0.2,
+    assumed_reference_irradiance_w_per_m2: float = 1000.0,
+    assumed_autonomy_days: float = 3.0,
+    assumed_recharge_days: float = 3.0,
+    assumed_worst_month_peak_sun_hours: float = 3.0,
+    assumed_average_peak_sun_hours: float = 5.0,
+    assumed_season_days: float = 90.0,
+) -> dict[str, object]:
+    """eLoran receiver solar charging: peak watts are not watt-hours.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real panel,
+    controller, battery, site or receiver, and no value states
+    any real insolation, efficiency, temperature or life: an
+    assumed continuous load spends watt-hours every day while an
+    assumed panel earns them only in assumed peak sun hours
+    through assumed system and controller derates, an assumed
+    voltage-clamping controller throws away the assumed panel
+    voltage above the assumed battery, assumed cell heat,
+    orientation offset, soiling and a shaded substring each
+    multiply the harvest down, assumed cloudy fractions drain
+    an assumed usable battery at the daily deficit, assumed
+    nights are spent from storage, assumed charge-acceptance
+    caps curtail the assumed noon peak, sizing on assumed
+    average sun fails in an assumed worst month, and inverted
+    panel, sun, load, battery and recharge budgets are algebra
+    (table in docs/SIMULATION_RESULTS.md). A solar specification
+    written as peak watts alone says neither whether the
+    receiver survives the worst month, nor how many sunless
+    days the battery actually buys.
+    """
+    positive = (
+        assumed_load_power_w, assumed_reference_peak_watts,
+        assumed_reference_peak_sun_hours, assumed_panel_vmp_v,
+        assumed_battery_voltage_v,
+        assumed_temperature_coefficient_per_c,
+        assumed_substring_count, assumed_usable_battery_wh,
+        assumed_reference_irradiance_w_per_m2,
+        assumed_autonomy_days, assumed_recharge_days,
+        assumed_worst_month_peak_sun_hours,
+        assumed_average_peak_sun_hours, assumed_season_days,
+    )
+    positive_tuples = (
+        assumed_panel_peak_watts, assumed_peak_sun_hours,
+        assumed_cell_temperatures_c, assumed_night_hours,
+        assumed_charge_acceptance_caps_w)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or not 0 < assumed_system_derate <= 1
+            or not 0 < assumed_mppt_efficiency <= 1
+            or not 0 < assumed_panel_efficiency <= 1
+            or assumed_battery_voltage_v >= assumed_panel_vmp_v
+            or any(not 0 <= v < 90
+                   for v in assumed_orientation_offsets_deg)
+            or not assumed_orientation_offsets_deg
+            or any(not 0 < v <= 1 for v in assumed_soiling_factors)
+            or not assumed_soiling_factors
+            or any(not 0 <= v <= assumed_substring_count
+                   for v in assumed_shaded_substrings)
+            or not assumed_shaded_substrings
+            or any(not 0 < v <= 1 for v in assumed_cloudy_fractions)
+            or not assumed_cloudy_fractions
+            or any(v >= 24 for v in assumed_night_hours)
+            or assumed_worst_month_peak_sun_hours
+            >= assumed_average_peak_sun_hours
+            or any(1 - assumed_temperature_coefficient_per_c
+                   * (v - assumed_reference_temperature_c) <= 0
+                   for v in assumed_cell_temperatures_c)):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    daily_load_wh = assumed_load_power_w * 24.0
+    chain = assumed_system_derate * assumed_mppt_efficiency
+
+    def daily_yield_wh(peak_watts: float, peak_sun_hours: float,
+                       factor: float = 1.0) -> float:
+        return peak_watts * peak_sun_hours * chain * factor
+
+    reference_yield = daily_yield_wh(
+        assumed_reference_peak_watts,
+        assumed_reference_peak_sun_hours)
+    panel_rows = [{
+        "peak_watts": watts,
+        "daily_yield_wh": daily_yield_wh(
+            watts, assumed_reference_peak_sun_hours),
+        "daily_balance_wh": daily_yield_wh(
+            watts, assumed_reference_peak_sun_hours) - daily_load_wh,
+        "panel_area_m2": watts / (
+            assumed_reference_irradiance_w_per_m2
+            * assumed_panel_efficiency),
+    } for watts in assumed_panel_peak_watts]
+    sun_rows = [{
+        "peak_sun_hours": hours,
+        "daily_yield_wh": daily_yield_wh(
+            assumed_reference_peak_watts, hours),
+        "daily_balance_wh": daily_yield_wh(
+            assumed_reference_peak_watts, hours) - daily_load_wh,
+    } for hours in assumed_peak_sun_hours]
+    pwm_factor = assumed_battery_voltage_v / assumed_panel_vmp_v
+    controller_rows = [
+        {"controller": "mppt",
+         "conversion_factor": assumed_mppt_efficiency,
+         "daily_yield_wh": reference_yield,
+         "daily_balance_wh": reference_yield - daily_load_wh},
+        {"controller": "pwm_clamp",
+         "conversion_factor": pwm_factor,
+         "daily_yield_wh": (assumed_reference_peak_watts
+                            * assumed_reference_peak_sun_hours
+                            * assumed_system_derate * pwm_factor),
+         "daily_balance_wh": (assumed_reference_peak_watts
+                              * assumed_reference_peak_sun_hours
+                              * assumed_system_derate * pwm_factor
+                              - daily_load_wh)},
+    ]
+    temperature_rows = []
+    for temperature in assumed_cell_temperatures_c:
+        factor = 1 - assumed_temperature_coefficient_per_c * (
+            temperature - assumed_reference_temperature_c)
+        temperature_rows.append({
+            "cell_temperature_c": temperature,
+            "temperature_factor": factor,
+            "daily_yield_wh": reference_yield * factor,
+            "daily_balance_wh": reference_yield * factor
+            - daily_load_wh})
+    orientation_rows = []
+    for offset in assumed_orientation_offsets_deg:
+        factor = math.cos(math.radians(offset))
+        orientation_rows.append({
+            "orientation_offset_deg": offset,
+            "cosine_factor": factor,
+            "daily_yield_wh": reference_yield * factor,
+            "daily_balance_wh": reference_yield * factor
+            - daily_load_wh})
+    soiling_rows = [{
+        "soiling_factor": factor,
+        "daily_yield_wh": reference_yield * factor,
+        "daily_balance_wh": reference_yield * factor - daily_load_wh,
+    } for factor in assumed_soiling_factors]
+    shading_rows = [{
+        "shaded_substrings": shaded,
+        "remaining_fraction": (assumed_substring_count - shaded)
+        / assumed_substring_count,
+        "daily_yield_wh": reference_yield
+        * (assumed_substring_count - shaded)
+        / assumed_substring_count,
+        "daily_balance_wh": reference_yield
+        * (assumed_substring_count - shaded)
+        / assumed_substring_count - daily_load_wh,
+    } for shaded in assumed_shaded_substrings]
+    cloudy_rows = []
+    for fraction in assumed_cloudy_fractions:
+        yield_wh = reference_yield * fraction
+        deficit = daily_load_wh - yield_wh
+        cloudy_rows.append({
+            "cloudy_fraction": fraction,
+            "daily_yield_wh": yield_wh,
+            "daily_deficit_wh": deficit,
+            "days_to_empty": (assumed_usable_battery_wh / deficit
+                              if deficit > 0 else None)})
+    night_rows = [{
+        "night_hours": hours,
+        "night_energy_wh": assumed_load_power_w * hours,
+        "fraction_of_usable_battery": assumed_load_power_w * hours
+        / assumed_usable_battery_wh,
+    } for hours in assumed_night_hours]
+    peak_power_w = assumed_reference_peak_watts * chain
+    acceptance_rows = [{
+        "charge_acceptance_cap_w": cap,
+        "peak_power_w": peak_power_w,
+        "curtailed_peak_w": max(0.0, peak_power_w - cap),
+        "curtailed_peak_fraction": max(0.0, peak_power_w - cap)
+        / peak_power_w,
+    } for cap in assumed_charge_acceptance_caps_w]
+    average_yield = daily_yield_wh(
+        assumed_reference_peak_watts,
+        assumed_average_peak_sun_hours)
+    worst_yield = daily_yield_wh(
+        assumed_reference_peak_watts,
+        assumed_worst_month_peak_sun_hours)
+    season = {
+        "average_daily_yield_wh": average_yield,
+        "average_daily_balance_wh": average_yield - daily_load_wh,
+        "worst_month_daily_yield_wh": worst_yield,
+        "worst_month_daily_balance_wh": worst_yield - daily_load_wh,
+        "worst_season_deficit_wh": max(
+            0.0, daily_load_wh - worst_yield) * assumed_season_days,
+    }
+    surplus = reference_yield - daily_load_wh
+    requirements = {
+        "daily_load_wh": daily_load_wh,
+        "reference_daily_yield_wh": reference_yield,
+        "reference_daily_surplus_wh": surplus,
+        "min_peak_watts_for_balance": daily_load_wh / (
+            assumed_reference_peak_sun_hours * chain),
+        "min_peak_watts_for_worst_month": daily_load_wh / (
+            assumed_worst_month_peak_sun_hours * chain),
+        "min_peak_sun_hours_for_balance": daily_load_wh / (
+            assumed_reference_peak_watts * chain),
+        "max_load_for_balance_w": reference_yield / 24.0,
+        "min_usable_battery_for_autonomy_wh": (
+            daily_load_wh * assumed_autonomy_days),
+        "days_to_recharge_usable_battery": (
+            assumed_usable_battery_wh / surplus
+            if surplus > 0 else None),
+        "min_peak_watts_to_recharge_in_budget": (
+            daily_load_wh + assumed_usable_battery_wh
+            / assumed_recharge_days) / (
+                assumed_reference_peak_sun_hours * chain),
+    }
+    return {"panel_rows": panel_rows,
+            "sun_rows": sun_rows,
+            "controller_rows": controller_rows,
+            "temperature_rows": temperature_rows,
+            "orientation_rows": orientation_rows,
+            "soiling_rows": soiling_rows,
+            "shading_rows": shading_rows,
+            "cloudy_rows": cloudy_rows,
+            "night_rows": night_rows,
+            "acceptance_rows": acceptance_rows,
+            "season": season,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -42216,6 +42468,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_battery_backup_sensitivity(),
         "eloran_receiver_supercapacitor_holdup_sensitivity":
             eloran_receiver_supercapacitor_holdup_sensitivity(),
+        "eloran_receiver_solar_charging_sensitivity":
+            eloran_receiver_solar_charging_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

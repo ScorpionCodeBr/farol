@@ -147,6 +147,7 @@ from farol_sim import (
     eloran_receiver_redundant_supply_or_sensitivity,
     eloran_receiver_battery_backup_sensitivity,
     eloran_receiver_supercapacitor_holdup_sensitivity,
+    eloran_receiver_solar_charging_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9862,6 +9863,124 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_supercapacitor_holdup_sensitivity(
                 assumed_capacitances_f=(0.0,))
+
+    def test_receiver_solar_peak_watts_are_not_watt_hours(self):
+        r = eloran_receiver_solar_charging_sensitivity()
+        # Assumed 10 W continuous load spends 240 Wh/day; assumed
+        # 100 peak watts at assumed 4 peak sun hours through
+        # assumed derate 0.8 and assumed MPPT efficiency 0.95
+        # earn 304 Wh, a surplus of only 64 Wh.
+        for row, expected in zip(
+                r["panel_rows"], [60.8, 152.0, 304.0, 608.0]):
+            self.assertAlmostEqual(row["daily_yield_wh"], expected,
+                                   places=12)
+        self.assertAlmostEqual(r["panel_rows"][2]["panel_area_m2"],
+                               0.5, places=12)
+        self.assertAlmostEqual(
+            r["requirements"]["daily_load_wh"], 240.0, places=12)
+        # Assumed sun decides: at assumed 3 peak sun hours the
+        # same assumed panel already runs a daily deficit.
+        for row, expected in zip(
+                r["sun_rows"],
+                [152.0, 228.0, 304.0, 380.0, 456.0]):
+            self.assertAlmostEqual(row["daily_yield_wh"], expected,
+                                   places=12)
+        self.assertAlmostEqual(r["sun_rows"][1]["daily_balance_wh"],
+                               -12.0, places=12)
+        # An assumed voltage-clamping controller discards the
+        # assumed panel voltage above the assumed battery and
+        # turns the surplus into a deficit.
+        self.assertAlmostEqual(
+            r["controller_rows"][1]["conversion_factor"],
+            0.6666666666666666, places=15)
+        self.assertAlmostEqual(
+            r["controller_rows"][1]["daily_yield_wh"],
+            213.33333333333331, places=12)
+        self.assertLess(r["controller_rows"][1]["daily_balance_wh"],
+                        0.0)
+        # Assumed cell heat, orientation offset, soiling and a
+        # shaded substring each multiply the harvest down; the
+        # hottest assumed cell and the widest assumed offset
+        # both erase the surplus.
+        for row, expected in zip(
+                r["temperature_rows"],
+                [304.0, 279.68, 255.36, 231.04]):
+            self.assertAlmostEqual(row["daily_yield_wh"], expected,
+                                   places=9)
+        self.assertAlmostEqual(
+            r["orientation_rows"][2]["cosine_factor"],
+            0.8660254037844387, places=15)
+        self.assertAlmostEqual(
+            r["orientation_rows"][3]["daily_yield_wh"],
+            214.96046148071045, places=12)
+        self.assertAlmostEqual(
+            r["soiling_rows"][-1]["daily_yield_wh"], 212.8,
+            places=9)
+        for row, expected in zip(
+                r["shading_rows"],
+                [304.0, 202.66666666666666, 101.33333333333333, 0.0]):
+            self.assertAlmostEqual(row["daily_yield_wh"], expected,
+                                   places=12)
+        # Assumed cloudy fractions drain the assumed usable
+        # battery at the daily deficit; full assumed sun does
+        # not drain it at all.
+        self.assertAlmostEqual(
+            r["cloudy_rows"][1]["days_to_empty"],
+            2.385496183206107, places=12)
+        self.assertAlmostEqual(
+            r["cloudy_rows"][3]["days_to_empty"],
+            5.681818181818182, places=12)
+        self.assertIsNone(r["cloudy_rows"][-1]["days_to_empty"])
+        # Assumed nights are spent from storage, and assumed
+        # charge-acceptance caps curtail the assumed noon peak.
+        self.assertAlmostEqual(r["night_rows"][0]["night_energy_wh"],
+                               120.0, places=12)
+        self.assertAlmostEqual(
+            r["night_rows"][1]["fraction_of_usable_battery"], 0.28,
+            places=12)
+        for row, expected in zip(
+                r["acceptance_rows"], [56.0, 36.0, 16.0, 0.0]):
+            self.assertAlmostEqual(row["curtailed_peak_w"], expected,
+                                   places=12)
+        # Sizing on assumed average sun fails in the assumed
+        # worst month, and the assumed season deficit exceeds
+        # the assumed usable battery.
+        self.assertAlmostEqual(
+            r["season"]["average_daily_balance_wh"], 140.0,
+            places=12)
+        self.assertAlmostEqual(
+            r["season"]["worst_month_daily_balance_wh"], -12.0,
+            places=12)
+        self.assertAlmostEqual(
+            r["season"]["worst_season_deficit_wh"], 1080.0,
+            places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(
+            req["min_peak_watts_for_balance"], 78.94736842105263,
+            places=12)
+        self.assertAlmostEqual(
+            req["min_peak_watts_for_worst_month"],
+            105.26315789473684, places=12)
+        self.assertAlmostEqual(
+            req["min_peak_sun_hours_for_balance"],
+            3.1578947368421053, places=15)
+        self.assertAlmostEqual(req["max_load_for_balance_w"],
+                               12.666666666666666, places=12)
+        self.assertAlmostEqual(
+            req["min_usable_battery_for_autonomy_wh"], 720.0,
+            places=12)
+        self.assertAlmostEqual(
+            req["days_to_recharge_usable_battery"], 7.8125,
+            places=12)
+        self.assertAlmostEqual(
+            req["min_peak_watts_to_recharge_in_budget"],
+            133.7719298245614, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_solar_charging_sensitivity(
+                assumed_battery_voltage_v=18.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_solar_charging_sensitivity(
+                assumed_cloudy_fractions=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
