@@ -142,6 +142,7 @@ from farol_sim import (
     eloran_receiver_series_limiting_resistor_sensitivity,
     eloran_receiver_ptc_resettable_fuse_sensitivity,
     eloran_receiver_crowbar_thyristor_sensitivity,
+    eloran_receiver_efuse_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9356,6 +9357,82 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_crowbar_thyristor_sensitivity(
                 assumed_source_resistances_ohm=(0.0,))
+
+    def test_receiver_efuse_limit_is_timer_and_heater(self):
+        r = eloran_receiver_efuse_sensitivity()
+        # Assumed 2 A limit, assumed 10 percent tolerance, assumed
+        # tempco -0.002/K, assumed 1.6 A load: the hot corner's
+        # minimum limit falls below the load and nuisance-trips.
+        for row, expected in zip(
+                r["temperature_rows"], [1.8, 1.674, 1.584]):
+            self.assertAlmostEqual(row["limit_min_a"], expected,
+                                   places=12)
+        self.assertEqual(
+            [row["nuisance_trip"] for row in r["temperature_rows"]],
+            [False, False, True])
+        self.assertAlmostEqual(
+            r["temperature_rows"][0]["normal_drop_v"], 0.08, places=12)
+        self.assertAlmostEqual(
+            r["temperature_rows"][0]["normal_rise_k"], 6.4, places=12)
+        # Assumed 12 V supply charged at the assumed 2 A limit:
+        # only the largest assumed capacitance misses the assumed
+        # 10 ms blanking window and trips on its own startup.
+        for row, expected in zip(
+                r["capacitance_rows"],
+                [0.0006, 0.00282, 0.006, 0.0282]):
+            self.assertAlmostEqual(row["charge_time_s"], expected,
+                                   places=12)
+        self.assertEqual(
+            [row["starts_within_blanking"]
+             for row in r["capacitance_rows"]],
+            [True, True, True, False])
+        # Assumed constant-power loads need P/limit volts to
+        # sustain; the assumed 24 W row needs the whole rail.
+        self.assertEqual(
+            [row["min_voltage_to_sustain_v"]
+             for row in r["constant_power_rows"]],
+            [3.0, 6.0, 9.0, 12.0])
+        self.assertEqual(
+            [row["starts"] for row in r["constant_power_rows"]],
+            [True, True, True, False])
+        # Assumed 1 us short response: let-through grows with the
+        # square of the assumed fault demand.
+        for row, expected in zip(
+                r["fault_rows"],
+                [2.5e-05, 0.0001, 0.0004, 0.0025]):
+            self.assertAlmostEqual(row["let_through_i2t_a2s"],
+                                   expected, places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(req["short_power_w"], 24.0, places=12)
+        self.assertAlmostEqual(req["short_energy_blanking_j"], 0.24,
+                               places=12)
+        self.assertAlmostEqual(req["foldback_energy_blanking_j"],
+                               0.06, places=12)
+        self.assertAlmostEqual(
+            req["time_to_thermal_shutdown_hot_s"],
+            0.027083333333333334, places=15)
+        self.assertAlmostEqual(req["retry_average_power_w"],
+                               0.2376237623762376, places=15)
+        self.assertAlmostEqual(
+            req["max_capacitance_for_blanking_f"],
+            0.0016666666666666668, places=18)
+        self.assertAlmostEqual(
+            req["min_blanking_for_capacitance_budget_s"], 0.0282,
+            places=12)
+        self.assertAlmostEqual(req["max_load_for_hot_margin_a"],
+                               1.2672, places=12)
+        self.assertAlmostEqual(
+            req["min_nominal_limit_for_hot_margin_a"],
+            2.525252525252525, places=15)
+        self.assertAlmostEqual(
+            req["min_retry_off_time_for_power_budget_s"], 0.95,
+            places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_efuse_sensitivity(
+                assumed_foldback_current_a=2.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_efuse_sensitivity(
+                assumed_output_capacitances_f=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

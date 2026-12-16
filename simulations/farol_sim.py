@@ -21454,6 +21454,200 @@ def eloran_receiver_crowbar_thyristor_sensitivity(
             "requirements": requirements}
 
 
+def eloran_receiver_efuse_sensitivity(
+    assumed_supply_voltage_v: float = 12.0,
+    assumed_current_limit_a: float = 2.0,
+    assumed_limit_tolerance_fraction: float = 0.10,
+    assumed_limit_tempco_fraction_per_k: float = -0.002,
+    assumed_reference_temperature_c: float = 25.0,
+    assumed_ambient_temperatures_c: tuple[float, ...] = (
+        25.0, 60.0, 85.0),
+    assumed_normal_load_current_a: float = 1.6,
+    assumed_load_margin_factor: float = 1.25,
+    assumed_on_resistance_ohm: float = 0.05,
+    assumed_blanking_time_s: float = 0.010,
+    assumed_output_capacitances_f: tuple[float, ...] = (
+        100e-6, 470e-6, 1000e-6, 4700e-6),
+    assumed_constant_power_loads_w: tuple[float, ...] = (
+        6.0, 12.0, 18.0, 24.0),
+    assumed_foldback_current_a: float = 0.5,
+    assumed_short_response_delay_s: float = 1e-6,
+    assumed_fault_demand_currents_a: tuple[float, ...] = (
+        5.0, 10.0, 20.0, 50.0),
+    assumed_thermal_resistance_k_per_w: float = 50.0,
+    assumed_thermal_capacitance_j_per_k: float = 0.01,
+    assumed_thermal_shutdown_c: float = 150.0,
+    assumed_retry_off_time_s: float = 1.0,
+    assumed_average_power_budget_w: float = 0.25,
+    assumed_capacitance_budget_f: float = 4700e-6,
+) -> dict[str, object]:
+    """eLoran receiver eFuse: the limit is a timer and a heater.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real electronic
+    fuse, switch, supply, load or receiver, and no value states
+    any real current limit, blanking time, resistance or life:
+    the assumed limit tolerance and temperature coefficient move
+    the effective limit against the assumed normal load, the
+    assumed output capacitance charges at the assumed limit and
+    must finish inside the assumed blanking time or the part
+    trips on its own startup, an assumed constant-power load
+    demands more current the lower the output sits, a short
+    circuit puts the whole assumed supply across the switch at
+    the assumed limit (or the assumed foldback current) for the
+    blanking time, the assumed thermal resistance and
+    capacitance race the blanking timer to the assumed shutdown
+    temperature, assumed auto-retry repeats the fault energy at
+    a duty cycle set by the assumed off time, and inverted
+    capacitance, blanking, limit, load and retry budgets are
+    algebra (table in docs/SIMULATION_RESULTS.md). An eFuse
+    chosen only by its nominal current limit can nuisance-trip
+    hot, refuse to start its own capacitive load, stall a
+    constant-power load below the rail, cook during the very
+    blanking time that was meant to forgive inrush, or retry
+    into a permanent short forever.
+    """
+    positive = (
+        assumed_supply_voltage_v, assumed_current_limit_a,
+        assumed_limit_tolerance_fraction, assumed_normal_load_current_a,
+        assumed_load_margin_factor, assumed_on_resistance_ohm,
+        assumed_blanking_time_s, assumed_foldback_current_a,
+        assumed_short_response_delay_s,
+        assumed_thermal_resistance_k_per_w,
+        assumed_thermal_capacitance_j_per_k, assumed_thermal_shutdown_c,
+        assumed_retry_off_time_s, assumed_average_power_budget_w,
+        assumed_capacitance_budget_f,
+    )
+    tuples = (assumed_ambient_temperatures_c,
+              assumed_output_capacitances_f,
+              assumed_constant_power_loads_w,
+              assumed_fault_demand_currents_a)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in tuples)
+            or any(v <= 0 for t in tuples[1:] for v in t)
+            or assumed_limit_tolerance_fraction >= 1.0
+            or assumed_limit_tempco_fraction_per_k >= 0
+            or assumed_foldback_current_a >= assumed_current_limit_a
+            or assumed_normal_load_current_a
+            >= assumed_current_limit_a
+            or assumed_load_margin_factor < 1.0
+            or any(t >= assumed_thermal_shutdown_c
+                   for t in assumed_ambient_temperatures_c)):
+        raise ValueError("assumed premises must be positive and ordered")
+    temperature_rows = []
+    for t in assumed_ambient_temperatures_c:
+        temp_factor = 1.0 + assumed_limit_tempco_fraction_per_k * (
+            t - assumed_reference_temperature_c)
+        limit_min_a = (assumed_current_limit_a
+                       * (1.0 - assumed_limit_tolerance_fraction)
+                       * temp_factor)
+        limit_max_a = (assumed_current_limit_a
+                       * (1.0 + assumed_limit_tolerance_fraction)
+                       * temp_factor)
+        temperature_rows.append({
+            "ambient_temperature_c": t,
+            "limit_min_a": limit_min_a,
+            "limit_max_a": limit_max_a,
+            "load_over_limit_min": assumed_normal_load_current_a
+            / limit_min_a,
+            "nuisance_trip": limit_min_a
+            <= assumed_normal_load_current_a,
+            "normal_drop_v": assumed_normal_load_current_a
+            * assumed_on_resistance_ohm,
+            "normal_power_w": assumed_normal_load_current_a ** 2
+            * assumed_on_resistance_ohm,
+            "normal_rise_k": assumed_normal_load_current_a ** 2
+            * assumed_on_resistance_ohm
+            * assumed_thermal_resistance_k_per_w,
+            "short_energy_to_shutdown_j":
+                assumed_thermal_capacitance_j_per_k
+                * (assumed_thermal_shutdown_c - t),
+        })
+    capacitance_rows = []
+    for c in assumed_output_capacitances_f:
+        charge_time_s = (c * assumed_supply_voltage_v
+                         / assumed_current_limit_a)
+        capacitance_rows.append({
+            "output_capacitance_f": c,
+            "charge_time_s": charge_time_s,
+            "starts_within_blanking": charge_time_s
+            <= assumed_blanking_time_s,
+            "charge_c": c * assumed_supply_voltage_v,
+            "stored_energy_j": 0.5 * c
+            * assumed_supply_voltage_v ** 2,
+        })
+    constant_power_rows = []
+    for p in assumed_constant_power_loads_w:
+        min_voltage_v = p / assumed_current_limit_a
+        constant_power_rows.append({
+            "load_power_w": p,
+            "min_voltage_to_sustain_v": min_voltage_v,
+            "current_at_supply_a": p / assumed_supply_voltage_v,
+            "starts": min_voltage_v < assumed_supply_voltage_v,
+        })
+    fault_rows = []
+    for i in assumed_fault_demand_currents_a:
+        fault_rows.append({
+            "fault_demand_current_a": i,
+            "let_through_i2t_a2s": i ** 2
+            * assumed_short_response_delay_s,
+            "peak_over_limit": i / assumed_current_limit_a,
+        })
+    short_power_w = assumed_supply_voltage_v * assumed_current_limit_a
+    foldback_power_w = (assumed_supply_voltage_v
+                        * assumed_foldback_current_a)
+    retry_duty = assumed_blanking_time_s / (
+        assumed_blanking_time_s + assumed_retry_off_time_s)
+    hot = temperature_rows[-1]
+    requirements = {
+        "short_power_w": short_power_w,
+        "short_energy_blanking_j": short_power_w
+        * assumed_blanking_time_s,
+        "foldback_power_w": foldback_power_w,
+        "foldback_energy_blanking_j": foldback_power_w
+        * assumed_blanking_time_s,
+        "time_to_thermal_shutdown_hot_s":
+            hot["short_energy_to_shutdown_j"] / short_power_w,
+        "time_to_thermal_shutdown_cold_s":
+            temperature_rows[0]["short_energy_to_shutdown_j"]
+            / short_power_w,
+        "retry_duty": retry_duty,
+        "retry_average_power_w": short_power_w * retry_duty,
+        "retries_per_hour": 3600.0 / (
+            assumed_blanking_time_s + assumed_retry_off_time_s),
+        "retry_energy_per_hour_j": short_power_w
+        * assumed_blanking_time_s * 3600.0 / (
+            assumed_blanking_time_s + assumed_retry_off_time_s),
+        "max_capacitance_for_blanking_f":
+            assumed_current_limit_a * assumed_blanking_time_s
+            / assumed_supply_voltage_v,
+        "min_blanking_for_capacitance_budget_s":
+            assumed_capacitance_budget_f * assumed_supply_voltage_v
+            / assumed_current_limit_a,
+        "max_load_for_hot_margin_a": hot["limit_min_a"]
+        / assumed_load_margin_factor,
+        "min_nominal_limit_for_hot_margin_a":
+            assumed_load_margin_factor * assumed_normal_load_current_a
+            / ((1.0 - assumed_limit_tolerance_fraction)
+               * (1.0 + assumed_limit_tempco_fraction_per_k
+                  * (assumed_ambient_temperatures_c[-1]
+                     - assumed_reference_temperature_c))),
+        "min_retry_off_time_for_power_budget_s":
+            assumed_blanking_time_s
+            * (short_power_w / assumed_average_power_budget_w - 1.0),
+        "max_thermal_resistance_for_normal_rise_k_per_w":
+            (assumed_thermal_shutdown_c
+             - assumed_ambient_temperatures_c[-1])
+            / (assumed_normal_load_current_a ** 2
+               * assumed_on_resistance_ohm),
+    }
+    return {"temperature_rows": temperature_rows,
+            "capacitance_rows": capacitance_rows,
+            "constant_power_rows": constant_power_rows,
+            "fault_rows": fault_rows,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -41095,6 +41289,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_ptc_resettable_fuse_sensitivity(),
         "eloran_receiver_crowbar_thyristor_sensitivity":
             eloran_receiver_crowbar_thyristor_sensitivity(),
+        "eloran_receiver_efuse_sensitivity":
+            eloran_receiver_efuse_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
