@@ -38633,8 +38633,8 @@ def main(argv: list[str] | None = None) -> int:
     """Command-line entry point.
 
     With no arguments this runs the full simulation suite and prints
-    the results as JSON, exactly as before -- note that takes over a
-    minute. ``--help``/``-h`` prints usage and exits immediately
+    the results as JSON, exactly as before -- note that can take a
+    minute or more. ``--help``/``-h`` prints usage and exits immediately
     without running anything; an unknown argument is a clean usage
     error (exit code 2), also without running the simulation.
     """
@@ -38643,7 +38643,7 @@ def main(argv: list[str] | None = None) -> int:
         description=(
             "Reproducible feasibility simulations for the Farol "
             "proposal. With no arguments, runs the full simulation "
-            "suite (this takes over a minute) and prints the results "
+            "suite (this can take a minute or more) and prints the results "
             "as JSON to stdout."
         ),
         epilog=(
