@@ -18,7 +18,7 @@ Farol is an open proposal for a layered civil terrestrial backup:
 
 ## Status: v1.0 complete — and what that honestly means
 
-Version 1.0 of this proposal is complete and published: manifesto, full plan, primary sources, and reproducible simulations with a 262-test suite (see "Test the claims" below). The models indicate useful urban positioning under dense antenna geometry, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions.
+Version 1.0 of this proposal is complete and published: manifesto, full plan, primary sources, and reproducible simulations with a 315-test suite (see "Test the claims" below). The models indicate useful urban positioning under dense antenna geometry, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions — that eLoran figure is a direct consequence of the assumed noise premise (the assumed sigma reappearing as the result), not a measurement and not independent validation of a real network.
 
 "100%" here means the package in code, documentation, and labelled emulation is complete. It does **not** mean Brazil has built it. Honest post-v1.0 limits:
 
@@ -52,7 +52,7 @@ python3 simulations/farol_sim.py
 python3 -m unittest discover -s tests -v
 ```
 
-Version 0.1 models indicate useful urban positioning under dense geometry and good range measurements, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions. These are planning models, not field measurements. Real pilots must measure Brazilian streets, buildings, vegetation, terrain, interiors, and coordinate errors.
+Version 1.0 models indicate useful urban positioning under dense geometry and good range measurements, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions (again, the assumed noise premise restated as a result, not a measurement). These are planning models, not field measurements. Real pilots must measure Brazilian streets, buildings, vegetation, terrain, interiors, and coordinate errors.
 
 ## Call
 

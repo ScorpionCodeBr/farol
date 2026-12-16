@@ -87,14 +87,158 @@ Only the Python standard library is used so anyone can rerun the checks.
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import random
 import statistics
+import sys
 from dataclasses import dataclass
 
 SPEED_OF_LIGHT_M_S = 299_792_458.0
 BRAZIL_AREA_KM2 = 8_514_877.0
+
+
+def _require_finite(value: float, name: str) -> float:
+    """Return ``value`` as a float, rejecting NaN/infinity/non-numbers.
+
+    Comparisons alone cannot do this: every comparison with NaN is
+    False, so a bare ``if sigma < 0`` check silently accepts NaN and
+    the simulation then returns NaN results instead of an error.
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be a finite number") from None
+    if not math.isfinite(number):
+        raise ValueError(f"{name} must be finite, got {number!r}")
+    return number
+
+
+def _validate_sigma(value: float, name: str = "sigma") -> float:
+    sigma = _require_finite(value, name)
+    if sigma < 0:
+        raise ValueError(f"{name} must not be negative, got {sigma!r}")
+    return sigma
+
+
+def _validate_probability(value: float, name: str = "probability") -> float:
+    probability = _require_finite(value, name)
+    if not 0.0 <= probability <= 1.0:
+        raise ValueError(
+            f"{name} must be in [0, 1], got {probability!r}"
+        )
+    return probability
+
+
+def _validate_trials(trials: int) -> int:
+    if isinstance(trials, bool) or not isinstance(trials, int) or trials < 1:
+        raise ValueError(f"trials must be a positive integer, got {trials!r}")
+    return trials
+
+
+def percentile(sorted_values: list[float], quantile: float) -> float:
+    """Percentile of pre-sorted values by linear interpolation.
+
+    Uses the standard linear method (the default in NumPy and Excel):
+    the rank is ``quantile * (n - 1)``, interpolating between the two
+    neighbouring order statistics. Indexing with
+    ``int(quantile * n) - 1`` instead is badly wrong for small n --
+    with two trials it returned the smaller value as both the p80
+    and the p95, below the median. A single value is its own
+    percentile at every quantile.
+    """
+    q = _validate_probability(quantile, "quantile")
+    if not sorted_values:
+        raise ValueError("percentile requires at least one value")
+    values = [_require_finite(value, "percentile value") for value in sorted_values]
+    if len(values) == 1:
+        return values[0]
+    rank = q * (len(values) - 1)
+    lower = math.floor(rank)
+    upper = math.ceil(rank)
+    if lower == upper:
+        return values[lower]
+    fraction = rank - lower
+    return values[lower] + fraction * (values[upper] - values[lower])
+
+
+def _validate_solver_inputs(
+    transmitters: list[tuple[float, float]],
+    ranges_m: list[float],
+    minimum: int,
+    range_name: str,
+) -> tuple[list[tuple[float, float]], list[float]]:
+    """Validate solver inputs so bad data fails loudly, never as NaN.
+
+    Coordinates must be finite and ranges finite and non-negative: a
+    negative or NaN range is not a measurement, and accepting it used
+    to produce a plausible-looking position or a silent NaN.
+    """
+    if len(transmitters) != len(ranges_m):
+        raise ValueError(f"transmitters and {range_name} must have the same length")
+    if len(transmitters) < minimum:
+        raise ValueError(
+            f"at least {minimum} transmitters are required"
+            + (" with an unknown clock bias" if minimum == 4 else "")
+        )
+    checked_transmitters = []
+    for point in transmitters:
+        try:
+            tx, ty = point
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"transmitter coordinates must be (x, y) pairs, got {point!r}"
+            ) from None
+        checked_transmitters.append(
+            (
+                _require_finite(tx, "transmitter x coordinate"),
+                _require_finite(ty, "transmitter y coordinate"),
+            )
+        )
+    checked_ranges = []
+    for value in ranges_m:
+        measured = _require_finite(value, range_name[:-1] if range_name.endswith("s") else range_name)
+        if measured < 0:
+            raise ValueError(f"{range_name} must not be negative, got {measured!r}")
+        checked_ranges.append(measured)
+    return checked_transmitters, checked_ranges
+
+
+def _validate_initial_guess(
+    initial_guess: tuple[float, float],
+) -> tuple[float, float]:
+    try:
+        guess_x, guess_y = initial_guess
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"initial_guess must be an (x, y) pair, got {initial_guess!r}"
+        ) from None
+    return (
+        _require_finite(guess_x, "initial guess x coordinate"),
+        _require_finite(guess_y, "initial guess y coordinate"),
+    )
+
+
+def _validate_iterations(iterations: int) -> int:
+    if (
+        isinstance(iterations, bool)
+        or not isinstance(iterations, int)
+        or iterations < 1
+    ):
+        raise ValueError(
+            f"iterations must be a positive integer, got {iterations!r}"
+        )
+    return iterations
+
+
+def _require_finite_result(values: tuple[float, ...]) -> tuple[float, ...]:
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError(
+            "solver diverged to a non-finite result; "
+            "check the transmitter geometry and ranges"
+        )
+    return values
 
 
 @dataclass(frozen=True)
@@ -105,6 +249,26 @@ class Scenario:
     range_noise_sigma_m: float
     multipath_probability: float
     multipath_bias_m: float
+
+    def __post_init__(self) -> None:
+        spacing = _require_finite(
+            self.transmitter_spacing_m, "transmitter spacing"
+        )
+        if spacing <= 0:
+            raise ValueError("transmitter spacing must be positive")
+        if (
+            isinstance(self.visible_transmitters, bool)
+            or not isinstance(self.visible_transmitters, int)
+            or self.visible_transmitters < 3
+        ):
+            raise ValueError("visible transmitters must be an integer >= 3")
+        _validate_sigma(self.range_noise_sigma_m, "range noise sigma")
+        _validate_probability(
+            self.multipath_probability, "multipath probability"
+        )
+        bias = _require_finite(self.multipath_bias_m, "multipath bias")
+        if bias < 0:
+            raise ValueError("multipath bias must not be negative")
 
 
 SCENARIOS = (
@@ -122,13 +286,16 @@ def solve_multilateration(
     initial_guess: tuple[float, float] = (0.0, 0.0),
     iterations: int = 30,
 ) -> tuple[float, float]:
-    """Estimate a 2-D position from ranges using Gauss-Newton iterations."""
-    if len(transmitters) != len(measured_ranges_m):
-        raise ValueError("transmitters and ranges must have the same length")
-    if len(transmitters) < 3:
-        raise ValueError("at least three transmitters are required")
+    """Estimate a 2-D position from ranges using Gauss-Newton iterations.
 
-    x, y = initial_guess
+    Raises ValueError for non-finite coordinates, negative or
+    non-finite ranges, and degenerate geometry -- never returns NaN.
+    """
+    transmitters, measured_ranges_m = _validate_solver_inputs(
+        transmitters, measured_ranges_m, 3, "ranges"
+    )
+    iterations = _validate_iterations(iterations)
+    x, y = _validate_initial_guess(initial_guess)
     for _ in range(iterations):
         # Normal equations for J^T J delta = -J^T residual.
         a00 = a01 = a11 = b0 = b1 = 0.0
@@ -146,16 +313,18 @@ def solve_multilateration(
             b1 += jy * residual
 
         determinant = a00 * a11 - a01 * a01
-        if abs(determinant) < 1e-12:
+        if not math.isfinite(determinant) or abs(determinant) < 1e-12:
             raise ValueError("degenerate transmitter geometry")
 
         step_x = -(a11 * b0 - a01 * b1) / determinant
         step_y = -(-a01 * b0 + a00 * b1) / determinant
         x += step_x
         y += step_y
+        _require_finite_result((x, y))
         if math.hypot(step_x, step_y) < 1e-7:
             break
-    return x, y
+    result = _require_finite_result((x, y))
+    return result[0], result[1]
 
 
 def _transmitter_grid(spacing_m: float, extent: int = 3) -> list[tuple[float, float]]:
@@ -169,7 +338,23 @@ def _transmitter_grid(spacing_m: float, extent: int = 3) -> list[tuple[float, fl
 def simulate_scenario(
     scenario: Scenario, trials: int = 2_000, seed: int = 20261212
 ) -> dict[str, float | str | int]:
-    """Monte Carlo position errors for one transmitter geometry scenario."""
+    """Monte Carlo position errors for one transmitter geometry scenario.
+
+    The scenario fields are revalidated here (not only in
+    ``Scenario.__post_init__``) so a mutated or duck-typed scenario
+    with a negative sigma or a probability outside [0, 1] is
+    rejected instead of silently simulated.
+    """
+    trials = _validate_trials(trials)
+    _validate_sigma(scenario.range_noise_sigma_m, "range noise sigma")
+    _validate_probability(
+        scenario.multipath_probability, "multipath probability"
+    )
+    spacing = _require_finite(
+        scenario.transmitter_spacing_m, "transmitter spacing"
+    )
+    if spacing <= 0:
+        raise ValueError("transmitter spacing must be positive")
     rng = random.Random(seed)
     grid = _transmitter_grid(scenario.transmitter_spacing_m)
     errors: list[float] = []
@@ -200,8 +385,8 @@ def simulate_scenario(
         "scenario": scenario.name,
         "trials": trials,
         "median_error_m": round(statistics.median(errors), 2),
-        "p80_error_m": round(errors[int(0.80 * trials) - 1], 2),
-        "p95_error_m": round(errors[int(0.95 * trials) - 1], 2),
+        "p80_error_m": round(percentile(errors, 0.80), 2),
+        "p95_error_m": round(percentile(errors, 0.95), 2),
     }
 
 
@@ -209,10 +394,14 @@ def simulate_scenario(
 def _solve_linear_system(matrix: list[list[float]], vector: list[float]) -> list[float]:
     """Gaussian elimination with partial pivoting for small systems."""
     n = len(vector)
-    rows = [row[:] + [vector[i]] for i, row in enumerate(matrix)]
+    rows = [
+        [_require_finite(value, "linear system entry") for value in row]
+        + [_require_finite(vector[i], "linear system entry")]
+        for i, row in enumerate(matrix)
+    ]
     for col in range(n):
         pivot = max(range(col, n), key=lambda r: abs(rows[r][col]))
-        if abs(rows[pivot][col]) < 1e-12:
+        if not math.isfinite(rows[pivot][col]) or abs(rows[pivot][col]) < 1e-12:
             raise ValueError("degenerate transmitter geometry")
         rows[col], rows[pivot] = rows[pivot], rows[col]
         for r in range(col + 1, n):
@@ -222,6 +411,7 @@ def _solve_linear_system(matrix: list[list[float]], vector: list[float]) -> list
     solution = [0.0] * n
     for i in range(n - 1, -1, -1):
         solution[i] = (rows[i][n] - sum(rows[i][j] * solution[j] for j in range(i + 1, n))) / rows[i][i]
+    _require_finite_result(tuple(solution))
     return solution
 
 
@@ -242,12 +432,11 @@ def solve_pseudoranges_with_clock_bias(
     they cannot cancel is a *different* timing error at each transmitter,
     which is why transmitter synchronization stays a core requirement.
     """
-    if len(transmitters) != len(pseudoranges_m):
-        raise ValueError("transmitters and pseudoranges must have the same length")
-    if len(transmitters) < 4:
-        raise ValueError("at least four transmitters are required with an unknown clock bias")
-
-    x, y = initial_guess
+    transmitters, pseudoranges_m = _validate_solver_inputs(
+        transmitters, pseudoranges_m, 4, "pseudoranges"
+    )
+    iterations = _validate_iterations(iterations)
+    x, y = _validate_initial_guess(initial_guess)
     bias_m = 0.0
     for _ in range(iterations):
         normal = [[0.0] * 3 for _ in range(3)]
@@ -266,9 +455,11 @@ def solve_pseudoranges_with_clock_bias(
         x += step[0]
         y += step[1]
         bias_m += step[2]
+        _require_finite_result((x, y, bias_m))
         if math.hypot(step[0], step[1]) < 1e-7 and abs(step[2]) < 1e-7:
             break
-    return x, y, bias_m
+    result = _require_finite_result((x, y, bias_m))
+    return result[0], result[1], result[2]
 
 
 def simulate_receiver_clock_bias(
@@ -285,6 +476,9 @@ def simulate_receiver_clock_bias(
     off position as the bias grows; the bias-estimating solver is almost
     indifferent to it, paying only a small geometry penalty at zero bias.
     """
+    trials = _validate_trials(trials)
+    for bias in biases_m:
+        _require_finite(bias, "receiver clock bias")
     rng = random.Random(seed)
     spacing_m = 500.0
     noise_sigma_m = 15.0
@@ -303,7 +497,9 @@ def simulate_receiver_clock_bias(
             for tx, ty in nearest
         ]
         for bias in biases_m:
-            pseudoranges = [value + bias for value in base_ranges]
+            # A measured range cannot be negative; clamp the noisy
+            # value at zero, as the other simulations already do.
+            pseudoranges = [max(value + bias, 0.0) for value in base_ranges]
             naive_x, naive_y = solve_multilateration(nearest, pseudoranges)
             naive_errors[bias].append(math.hypot(naive_x - true_x, naive_y - true_y))
             aware_x, aware_y, _ = solve_pseudoranges_with_clock_bias(nearest, pseudoranges)
@@ -319,9 +515,9 @@ def simulate_receiver_clock_bias(
                 "receiver_clock_bias_ns": round(bias / SPEED_OF_LIGHT_M_S * 1e9, 1),
                 "trials": trials,
                 "naive_median_error_m": round(statistics.median(naive), 2),
-                "naive_p80_error_m": round(naive[int(0.80 * trials) - 1], 2),
+                "naive_p80_error_m": round(percentile(naive, 0.80), 2),
                 "bias_estimating_median_error_m": round(statistics.median(aware), 2),
-                "bias_estimating_p80_error_m": round(aware[int(0.80 * trials) - 1], 2),
+                "bias_estimating_p80_error_m": round(percentile(aware, 0.80), 2),
             }
         )
     return rows
@@ -345,8 +541,13 @@ def solve_multilateration_robust(
     error instead of treating outliers as symmetric; it is a
     mitigation, not a cure, as the sensitivity table shows.
     """
+    threshold_m = _require_finite(threshold_m, "threshold")
     if threshold_m <= 0:
         raise ValueError("threshold must be positive")
+    iterations = _validate_iterations(iterations)
+    transmitters, measured_ranges_m = _validate_solver_inputs(
+        transmitters, measured_ranges_m, 3, "ranges"
+    )
     x, y = solve_multilateration(transmitters, measured_ranges_m)
     for _ in range(iterations):
         a00 = a01 = a11 = b0 = b1 = 0.0
@@ -364,15 +565,17 @@ def solve_multilateration_robust(
             b0 += weight * jx * residual
             b1 += weight * jy * residual
         determinant = a00 * a11 - a01 * a01
-        if abs(determinant) < 1e-12:
+        if not math.isfinite(determinant) or abs(determinant) < 1e-12:
             raise ValueError("degenerate transmitter geometry")
         step_x = -(a11 * b0 - a01 * b1) / determinant
         step_y = -(-a01 * b0 + a00 * b1) / determinant
         x += step_x
         y += step_y
+        _require_finite_result((x, y))
         if math.hypot(step_x, step_y) < 1e-7:
             break
-    return x, y
+    result = _require_finite_result((x, y))
+    return result[0], result[1]
 
 
 def simulate_nlos_sensitivity(
@@ -393,6 +596,11 @@ def simulate_nlos_sensitivity(
     Independent contamination is optimistic: in a canyon, several
     paths can be reflected by the same buildings at once.
     """
+    trials = _validate_trials(trials)
+    for probability in probabilities:
+        _validate_probability(probability, "NLOS probability")
+    if any(count < 3 for count in transmitter_counts):
+        raise ValueError("at least three transmitters are required")
     rng = random.Random(seed)
     spacing_m = 500.0
     noise_sigma_m = 15.0
@@ -454,10 +662,10 @@ def simulate_nlos_sensitivity(
                     statistics.median(values), 2
                 )
                 row[f"{solver}_p80_error_m"] = round(
-                    values[int(0.80 * trials) - 1], 2
+                    percentile(values, 0.80), 2
                 )
                 row[f"{solver}_p95_error_m"] = round(
-                    values[int(0.95 * trials) - 1], 2
+                    percentile(values, 0.95), 2
                 )
             rows.append(row)
     return rows
@@ -715,6 +923,9 @@ def geometry_dilution_sensitivity(
     corridors, coast), and the uncertainty shown to the user must be
     an elongated ellipse, not a circle.
     """
+    range_noise_sigma_m = _require_finite(
+        range_noise_sigma_m, "range noise sigma"
+    )
     if range_noise_sigma_m <= 0:
         raise ValueError("range noise sigma must be positive")
     if any(count < 4 for count in transmitter_counts):
@@ -871,6 +1082,9 @@ def integrity_detection_sensitivity(
     are requirements, not extras. Assumed bias sizes, not
     measured attack data.
     """
+    range_noise_sigma_m = _require_finite(
+        range_noise_sigma_m, "range noise sigma"
+    )
     if range_noise_sigma_m <= 0:
         raise ValueError("range noise sigma must be positive")
     if any(count - 3 not in _CHI_SQUARE_999 for count in transmitter_counts):
@@ -1035,8 +1249,8 @@ def transmitter_coordinate_sensitivity(
         raise ValueError("trials must be positive")
     if any(count < 3 for count in transmitter_counts):
         raise ValueError("at least three transmitters are required")
-    if any(sigma < 0 for sigma in independent_sigmas_m):
-        raise ValueError("coordinate sigmas must not be negative")
+    for sigma in independent_sigmas_m:
+        _validate_sigma(sigma, "coordinate sigma")
     if any(shift < 0 for shift in common_shifts_m):
         raise ValueError("common shifts must not be negative")
     rng = random.Random(seed)
@@ -1060,8 +1274,11 @@ def transmitter_coordinate_sensitivity(
             grid, key=lambda point: math.hypot(true_x - point[0], true_y - point[1])
         )[:max_transmitters]
         ranges = [
-            math.hypot(true_x - tx, true_y - ty)
-            + rng.gauss(0.0, noise_sigma_m)
+            max(
+                math.hypot(true_x - tx, true_y - ty)
+                + rng.gauss(0.0, noise_sigma_m),
+                0.0,
+            )
             for tx, ty in nearest
         ]
         unit_errors = [
@@ -1101,8 +1318,8 @@ def transmitter_coordinate_sensitivity(
                 "transmitters": count,
                 "trials": trials,
                 "median_error_m": round(statistics.median(ordered), 2),
-                "p80_error_m": round(ordered[int(0.80 * trials) - 1], 2),
-                "p95_error_m": round(ordered[int(0.95 * trials) - 1], 2),
+                "p80_error_m": round(percentile(ordered, 0.80), 2),
+                "p95_error_m": round(percentile(ordered, 0.95), 2),
             }
         )
     return rows
@@ -1156,8 +1373,8 @@ def eloran_asf_sensitivity(
         raise ValueError("trials must be positive")
     if any(count < 4 for count in station_counts):
         raise ValueError("at least four stations are required with an unknown clock bias")
-    if any(sigma < 0 for sigma in residual_sigmas_ns):
-        raise ValueError("ASF residual sigmas must not be negative")
+    for sigma in residual_sigmas_ns:
+        _validate_sigma(sigma, "ASF residual sigma")
     if any(offset < 0 for offset in common_offsets_ns):
         raise ValueError("ASF common offsets must not be negative")
     rng = random.Random(seed)
@@ -1240,7 +1457,7 @@ def eloran_asf_sensitivity(
                 "stations": count,
                 "trials": trials,
                 "median_position_error_m": round(statistics.median(ordered), 2),
-                "p80_position_error_m": round(ordered[int(0.80 * trials) - 1], 2),
+                "p80_position_error_m": round(percentile(ordered, 0.80), 2),
                 "median_timing_error_ns": round(
                     statistics.median(timing_errors[(mode, magnitude, count)]), 1
                 ),
@@ -38412,5 +38629,36 @@ def run_all() -> dict[str, object]:
     }
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    """Command-line entry point.
+
+    With no arguments this runs the full simulation suite and prints
+    the results as JSON, exactly as before -- note that takes over a
+    minute. ``--help``/``-h`` prints usage and exits immediately
+    without running anything; an unknown argument is a clean usage
+    error (exit code 2), also without running the simulation.
+    """
+    parser = argparse.ArgumentParser(
+        prog="farol_sim.py",
+        description=(
+            "Reproducible feasibility simulations for the Farol "
+            "proposal. With no arguments, runs the full simulation "
+            "suite (this takes over a minute) and prints the results "
+            "as JSON to stdout."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python3 simulations/farol_sim.py           "
+            "run all simulations, print JSON\n"
+            "  python3 simulations/farol_sim.py --help    "
+            "show this help and exit"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.parse_args(argv)
     print(json.dumps(run_all(), indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
