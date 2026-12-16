@@ -19258,6 +19258,239 @@ def eloran_receiver_tin_whisker_sensitivity(
     }
 
 
+def eloran_receiver_conductive_anodic_filament_sensitivity(
+    assumed_spacings_mm: tuple[float, ...] = (0.2, 0.4, 0.8, 1.6),
+    assumed_reference_spacing_mm: float = 0.4,
+    assumed_voltages_v: tuple[float, ...] = (3.3, 5.0, 12.0, 24.0),
+    assumed_reference_voltage_v: float = 5.0,
+    assumed_relative_humidities_percent: tuple[float, ...] = (
+        60.0, 75.0, 85.0, 95.0),
+    assumed_reference_relative_humidity_percent: float = 85.0,
+    assumed_humidity_coefficient_per_percent: float = 0.05,
+    assumed_temperatures_c: tuple[float, ...] = (
+        25.0, 40.0, 60.0, 85.0),
+    assumed_reference_temperature_c: float = 40.0,
+    assumed_activation_energy_ev: float = 0.7,
+    assumed_reference_life_years: float = 100.0,
+    assumed_service_years: tuple[float, ...] = (1.0, 3.0, 10.0, 20.0),
+    assumed_reference_service_years: float = 10.0,
+    assumed_path_counts: tuple[float, ...] = (
+        1.0, 10.0, 100.0, 1000.0),
+    assumed_reference_path_count: float = 100.0,
+    assumed_weibull_shape: float = 2.0,
+    assumed_initial_insulation_resistance_ohm: float = 1.0e9,
+    assumed_life_budget_years: float = 25.0,
+    assumed_probability_budget: float = 0.01,
+) -> dict[str, object]:
+    """eLoran receiver conductive anodic filament: inside the board.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real laminate,
+    board or receiver, and no value states any real filament
+    rate, life or failure rate: assumed characteristic life
+    scales with assumed spacing squared over assumed voltage
+    (the filament must cross the spacing while the field
+    driving it is voltage over spacing), an assumed exponential
+    humidity factor and an assumed Arrhenius temperature factor
+    divide that life, one assumed path fails by assumed service
+    years with Weibull probability at assumed shape, any of an
+    assumed path count fails with one minus the complement to
+    that count, partial growth is service over life with the
+    remaining-gap field and leakage read from the remainder,
+    and inverted spacing, voltage, humidity, temperature and
+    path-count budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). The short grows inside the
+    laminate where no coating reaches, so spacing, bias,
+    humidity, temperature and path count are declared together,
+    never a laminate name alone.
+    """
+    positive = (
+        assumed_reference_spacing_mm, assumed_reference_voltage_v,
+        assumed_humidity_coefficient_per_percent,
+        assumed_activation_energy_ev, assumed_reference_life_years,
+        assumed_reference_service_years,
+        assumed_reference_path_count, assumed_weibull_shape,
+        assumed_initial_insulation_resistance_ohm,
+        assumed_life_budget_years)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed filament premises must be positive")
+    if not 0.0 < assumed_probability_budget < 1.0:
+        raise ValueError(
+            "assumed probability budget must lie between 0 and 1")
+    humidities = (
+        assumed_relative_humidities_percent
+        + (assumed_reference_relative_humidity_percent,))
+    if any(not 0.0 < value <= 100.0 for value in humidities):
+        raise ValueError(
+            "assumed relative humidity must lie in (0, 100]")
+    temperatures = (
+        assumed_temperatures_c + (assumed_reference_temperature_c,))
+    if any(value <= -273.15 for value in temperatures):
+        raise ValueError(
+            "assumed temperature must exceed absolute zero")
+    for name, values in (
+            ("spacings", assumed_spacings_mm),
+            ("voltages", assumed_voltages_v),
+            ("service years", assumed_service_years),
+            ("path counts", assumed_path_counts)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+
+    boltzmann_ev_per_k = 8.617333262e-5
+    reference_temperature_k = assumed_reference_temperature_c + 273.15
+
+    def humidity_factor(relative_humidity_percent: float) -> float:
+        return math.exp(
+            assumed_humidity_coefficient_per_percent
+            * (relative_humidity_percent
+               - assumed_reference_relative_humidity_percent))
+
+    def temperature_factor(temperature_c: float) -> float:
+        return math.exp(
+            assumed_activation_energy_ev / boltzmann_ev_per_k
+            * (1.0 / reference_temperature_k
+               - 1.0 / (temperature_c + 273.15)))
+
+    def life_years(spacing_mm: float, voltage_v: float,
+                   relative_humidity_percent: float,
+                   temperature_c: float) -> float:
+        return (
+            assumed_reference_life_years
+            * (spacing_mm / assumed_reference_spacing_mm) ** 2
+            * assumed_reference_voltage_v / voltage_v
+            / humidity_factor(relative_humidity_percent)
+            / temperature_factor(temperature_c))
+
+    def one_path_probability(life: float) -> float:
+        return 1.0 - math.exp(
+            -(assumed_reference_service_years / life)
+            ** assumed_weibull_shape)
+
+    def any_path_probability(life: float, count: float) -> float:
+        return 1.0 - (1.0 - one_path_probability(life)) ** count
+
+    def row(life: float) -> dict[str, float]:
+        return {
+            "characteristic_life_years": life,
+            "one_path_probability": one_path_probability(life),
+            "any_path_probability": any_path_probability(
+                life, assumed_reference_path_count),
+        }
+
+    spacing_rows = [{
+        "assumed_spacing_mm": spacing,
+        "electric_field_v_per_mm": (
+            assumed_reference_voltage_v / spacing),
+        **row(life_years(
+            spacing, assumed_reference_voltage_v,
+            assumed_reference_relative_humidity_percent,
+            assumed_reference_temperature_c)),
+    } for spacing in assumed_spacings_mm]
+    voltage_rows = [{
+        "assumed_voltage_v": voltage,
+        "electric_field_v_per_mm": (
+            voltage / assumed_reference_spacing_mm),
+        **row(life_years(
+            assumed_reference_spacing_mm, voltage,
+            assumed_reference_relative_humidity_percent,
+            assumed_reference_temperature_c)),
+    } for voltage in assumed_voltages_v]
+    humidity_rows = [{
+        "assumed_relative_humidity_percent": humidity,
+        "rate_factor": humidity_factor(humidity),
+        **row(life_years(
+            assumed_reference_spacing_mm,
+            assumed_reference_voltage_v, humidity,
+            assumed_reference_temperature_c)),
+    } for humidity in assumed_relative_humidities_percent]
+    temperature_rows = [{
+        "assumed_temperature_c": temperature,
+        "rate_factor": temperature_factor(temperature),
+        **row(life_years(
+            assumed_reference_spacing_mm,
+            assumed_reference_voltage_v,
+            assumed_reference_relative_humidity_percent,
+            temperature)),
+    } for temperature in assumed_temperatures_c]
+    reference_life = life_years(
+        assumed_reference_spacing_mm, assumed_reference_voltage_v,
+        assumed_reference_relative_humidity_percent,
+        assumed_reference_temperature_c)
+    reference_one = one_path_probability(reference_life)
+    count_rows = [{
+        "assumed_path_count": count,
+        "any_path_probability": any_path_probability(
+            reference_life, count),
+    } for count in assumed_path_counts]
+    service_rows = []
+    for years in assumed_service_years:
+        fraction = years / reference_life
+        remaining = max(0.0, 1.0 - fraction)
+        resistance = (
+            assumed_initial_insulation_resistance_ohm * remaining)
+        service_rows.append({
+            "assumed_service_years": years,
+            "grown_fraction_of_spacing": fraction,
+            "grown_length_um": (
+                fraction * assumed_reference_spacing_mm * 1000.0),
+            "remaining_gap_field_multiplier": (
+                1.0 / remaining if remaining > 0 else math.inf),
+            "insulation_resistance_ohm": resistance,
+            "leakage_current_a": (
+                assumed_reference_voltage_v / resistance
+                if resistance > 0 else math.inf),
+            "one_path_probability": 1.0 - math.exp(
+                -(years / reference_life) ** assumed_weibull_shape),
+        })
+    max_one = 1.0 - (1.0 - assumed_probability_budget) ** (
+        1.0 / assumed_reference_path_count)
+    life_needed = assumed_reference_service_years / (
+        -math.log(1.0 - max_one)) ** (1.0 / assumed_weibull_shape)
+    rate_factor_needed = reference_life / life_needed
+    max_temperature_k = 1.0 / (
+        1.0 / reference_temperature_k
+        - math.log(rate_factor_needed)
+        * boltzmann_ev_per_k / assumed_activation_energy_ev)
+    requirements = {
+        "reference_characteristic_life_years": reference_life,
+        "reference_electric_field_v_per_mm": (
+            assumed_reference_voltage_v
+            / assumed_reference_spacing_mm),
+        "reference_one_path_probability": reference_one,
+        "reference_any_path_probability": any_path_probability(
+            reference_life, assumed_reference_path_count),
+        "min_spacing_for_life_budget_mm": (
+            assumed_reference_spacing_mm
+            * math.sqrt(assumed_life_budget_years / reference_life)),
+        "max_one_probability_for_budget": max_one,
+        "life_needed_for_probability_budget_years": life_needed,
+        "min_spacing_for_probability_budget_mm": (
+            assumed_reference_spacing_mm
+            * math.sqrt(life_needed / reference_life)),
+        "max_voltage_for_probability_budget_v": (
+            assumed_reference_voltage_v
+            * reference_life / life_needed),
+        "max_relative_humidity_for_probability_budget_percent": (
+            assumed_reference_relative_humidity_percent
+            + math.log(rate_factor_needed)
+            / assumed_humidity_coefficient_per_percent),
+        "max_temperature_for_probability_budget_c": (
+            max_temperature_k - 273.15),
+        "max_path_count_for_budget": (
+            math.log(1.0 - assumed_probability_budget)
+            / math.log(1.0 - reference_one)),
+    }
+    return {
+        "spacing_rows": spacing_rows,
+        "voltage_rows": voltage_rows,
+        "humidity_rows": humidity_rows,
+        "temperature_rows": temperature_rows,
+        "count_rows": count_rows,
+        "service_rows": service_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -38879,6 +39112,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_solder_joint_sensitivity(),
         "eloran_receiver_tin_whisker_sensitivity":
             eloran_receiver_tin_whisker_sensitivity(),
+        "eloran_receiver_conductive_anodic_filament_sensitivity":
+            eloran_receiver_conductive_anodic_filament_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

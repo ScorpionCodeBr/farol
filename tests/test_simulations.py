@@ -132,6 +132,7 @@ from farol_sim import (
     eloran_receiver_thermal_expansion_sensitivity,
     eloran_receiver_solder_joint_sensitivity,
     eloran_receiver_tin_whisker_sensitivity,
+    eloran_receiver_conductive_anodic_filament_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8430,6 +8431,91 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_tin_whisker_sensitivity(
                 assumed_whisker_counts=(-100.0,))
+
+    def test_receiver_conductive_anodic_filament_inside_board(self):
+        result = (
+            eloran_receiver_conductive_anodic_filament_sensitivity())
+        spacings = {r["assumed_spacing_mm"]: r
+                    for r in result["spacing_rows"]}
+        self.assertAlmostEqual(
+            spacings[0.4]["electric_field_v_per_mm"], 12.5, places=6)
+        self.assertAlmostEqual(
+            spacings[0.2]["characteristic_life_years"], 25.0,
+            places=6)
+        self.assertAlmostEqual(
+            spacings[1.6]["characteristic_life_years"], 1600.0,
+            places=6)
+        self.assertAlmostEqual(
+            spacings[0.4]["one_path_probability"], 0.009950, places=6)
+        self.assertAlmostEqual(
+            spacings[0.8]["any_path_probability"], 0.060587, places=6)
+        voltages = {r["assumed_voltage_v"]: r
+                    for r in result["voltage_rows"]}
+        self.assertAlmostEqual(
+            voltages[24.0]["characteristic_life_years"], 20.833333,
+            places=6)
+        self.assertAlmostEqual(
+            voltages[3.3]["any_path_probability"], 0.353124, places=6)
+        humidities = {r["assumed_relative_humidity_percent"]: r
+                      for r in result["humidity_rows"]}
+        self.assertAlmostEqual(
+            humidities[95.0]["rate_factor"], 1.648721, places=6)
+        self.assertAlmostEqual(
+            humidities[60.0]["any_path_probability"], 0.078806,
+            places=6)
+        temperatures = {r["assumed_temperature_c"]: r
+                        for r in result["temperature_rows"]}
+        self.assertAlmostEqual(
+            temperatures[85.0]["rate_factor"], 26.030519, places=6)
+        self.assertAlmostEqual(
+            temperatures[25.0]["characteristic_life_years"],
+            368.789597, places=6)
+        counts = {r["assumed_path_count"]: r
+                  for r in result["count_rows"]}
+        self.assertAlmostEqual(
+            counts[100.0]["any_path_probability"], 0.632121, places=6)
+        self.assertAlmostEqual(
+            counts[1000.0]["any_path_probability"], 0.999955, places=6)
+        service = {r["assumed_service_years"]: r
+                   for r in result["service_rows"]}
+        self.assertAlmostEqual(
+            service[10.0]["grown_length_um"], 40.0, places=6)
+        self.assertAlmostEqual(
+            service[20.0]["remaining_gap_field_multiplier"], 1.25,
+            places=6)
+        self.assertAlmostEqual(
+            service[10.0]["leakage_current_a"], 5.555556e-9, places=12)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["reference_any_path_probability"], 0.632121, places=6)
+        self.assertAlmostEqual(
+            req["min_spacing_for_life_budget_mm"], 0.2, places=6)
+        self.assertAlmostEqual(
+            req["life_needed_for_probability_budget_years"],
+            997.492669, places=6)
+        self.assertAlmostEqual(
+            req["min_spacing_for_probability_budget_mm"], 1.263324,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_voltage_for_probability_budget_v"], 0.501257,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_relative_humidity_for_probability_budget_percent"],
+            38.998508, places=6)
+        self.assertAlmostEqual(
+            req["max_temperature_for_probability_budget_c"], 14.494963,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_path_count_for_budget"], 1.005034, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_conductive_anodic_filament_sensitivity(
+                assumed_spacings_mm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_conductive_anodic_filament_sensitivity(
+                assumed_relative_humidities_percent=(101.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_conductive_anodic_filament_sensitivity(
+                assumed_probability_budget=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
