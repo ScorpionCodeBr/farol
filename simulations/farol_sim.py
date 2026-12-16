@@ -20875,6 +20875,154 @@ def eloran_receiver_gas_discharge_tube_sensitivity(
     }
 
 
+
+def eloran_receiver_tvs_clamp_sensitivity(
+    assumed_breakdown_v: float = 6.0,
+    assumed_breakdown_tolerance_fraction: float = 0.05,
+    assumed_max_operating_v: float = 5.5,
+    assumed_dynamic_resistance_ohm: float = 0.1,
+    assumed_surge_currents_a: tuple[float, ...] = (1.0, 10.0, 50.0, 100.0),
+    assumed_downstream_withstand_v: float = 20.0,
+    assumed_lead_inductances_nh: tuple[float, ...] = (1.0, 10.0, 100.0),
+    assumed_current_slew_a_per_us: float = 100.0,
+    assumed_pulse_duration_us: float = 20.0,
+    assumed_rated_peak_power_w: float = 1500.0,
+    assumed_derating_start_c: float = 25.0,
+    assumed_derating_zero_c: float = 150.0,
+    assumed_ambient_temperatures_c: tuple[float, ...] = (
+        25.0, 65.0, 85.0, 125.0),
+    assumed_capacitances_pf: tuple[float, ...] = (10.0, 100.0, 1000.0),
+    assumed_frequency_hz: float = 100000.0,
+    assumed_antenna_source_resistance_ohm: float = 100000.0,
+    assumed_leakage_at_standoff_a: float = 1e-6,
+    assumed_leakage_doubling_interval_k: float = 10.0,
+    assumed_power_budget_fraction: float = 0.5,
+) -> dict[str, object]:
+    """eLoran receiver TVS clamp: the clamp voltage is a slope.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real diode,
+    supply, antenna or receiver, and no value states any real
+    breakdown, resistance, rating or life: clamp voltage is the
+    assumed breakdown plus assumed surge current times assumed
+    dynamic resistance, lead overshoot is assumed inductance
+    times assumed current slew, peak power is clamp voltage
+    times current and pulse energy that power times assumed
+    duration, the assumed power rating derates linearly between
+    assumed temperatures, shunt capacitance reads reactance at
+    the assumed frequency against an assumed antenna source
+    resistance, leakage doubles per assumed temperature
+    interval, breakdown tolerance is read against the assumed
+    maximum operating voltage, and inverted current, resistance,
+    inductance, capacitance and temperature budgets are algebra
+    (table in docs/SIMULATION_RESULTS.md). A breakdown rating
+    alone says neither where a large surge actually clamps, what
+    the leads add, nor what the idle diode costs the antenna, so
+    breakdown, dynamic resistance, leads, derating and
+    capacitance are declared together.
+    """
+    positive = (
+        assumed_breakdown_v, assumed_max_operating_v,
+        assumed_dynamic_resistance_ohm,
+        assumed_downstream_withstand_v, assumed_current_slew_a_per_us,
+        assumed_pulse_duration_us, assumed_rated_peak_power_w,
+        assumed_frequency_hz, assumed_antenna_source_resistance_ohm,
+        assumed_leakage_at_standoff_a,
+        assumed_leakage_doubling_interval_k,
+    )
+    tuples = (
+        assumed_surge_currents_a, assumed_lead_inductances_nh,
+        assumed_ambient_temperatures_c, assumed_capacitances_pf,
+    )
+    if (any(v <= 0 for v in positive)
+            or any(not t or any(v <= 0 for v in t) for t in tuples)
+            or not 0 <= assumed_breakdown_tolerance_fraction < 1
+            or not 0 < assumed_power_budget_fraction <= 1
+            or assumed_derating_zero_c <= assumed_derating_start_c
+            or any(t >= assumed_derating_zero_c
+                   for t in assumed_ambient_temperatures_c)
+            or assumed_downstream_withstand_v <= assumed_breakdown_v):
+        raise ValueError("assumed premises must be positive and ordered")
+    clamp_rows = []
+    for i in assumed_surge_currents_a:
+        clamp = assumed_breakdown_v + i * assumed_dynamic_resistance_ohm
+        power = clamp * i
+        clamp_rows.append({
+            "surge_current_a": i, "clamp_v": clamp,
+            "within_withstand": clamp <= assumed_downstream_withstand_v,
+            "peak_power_w": power,
+            "pulse_energy_j": power * assumed_pulse_duration_us * 1e-6,
+            "power_over_rating": power / assumed_rated_peak_power_w,
+        })
+    lead_rows = []
+    for inductance_nh in assumed_lead_inductances_nh:
+        # nH times A/us is exactly volts: 1e-9 H * 1e6 A/s = 1e-3,
+        # so the product in these units is millivolts; scale by 1e-3.
+        overshoot = (inductance_nh * assumed_current_slew_a_per_us
+                     * 1e-3)
+        lead_rows.append({
+            "lead_inductance_nh": inductance_nh,
+            "overshoot_v": overshoot,
+            "total_at_max_current_v": clamp_rows[-1]["clamp_v"]
+            + overshoot,
+        })
+    derating_rows = []
+    span = assumed_derating_zero_c - assumed_derating_start_c
+    for t in assumed_ambient_temperatures_c:
+        fraction = max(0.0, min(1.0,
+                                (assumed_derating_zero_c - t) / span))
+        leakage = assumed_leakage_at_standoff_a * 2.0 ** (
+            (t - assumed_derating_start_c)
+            / assumed_leakage_doubling_interval_k)
+        derating_rows.append({
+            "ambient_c": t, "rating_fraction": fraction,
+            "allowed_peak_power_w": assumed_rated_peak_power_w * fraction,
+            "leakage_a": leakage,
+            "leakage_power_w": leakage * assumed_max_operating_v,
+        })
+    capacitance_rows = []
+    for c_pf in assumed_capacitances_pf:
+        xc = 1.0 / (2.0 * math.pi * assumed_frequency_hz * c_pf * 1e-12)
+        ratio = xc / math.hypot(
+            assumed_antenna_source_resistance_ohm, xc)
+        capacitance_rows.append({
+            "capacitance_pf": c_pf, "reactance_ohm": xc,
+            "voltage_ratio": ratio,
+            "loss_db": 20.0 * math.log10(ratio),
+        })
+    min_breakdown = assumed_breakdown_v * (
+        1.0 - assumed_breakdown_tolerance_fraction)
+    max_breakdown = assumed_breakdown_v * (
+        1.0 + assumed_breakdown_tolerance_fraction)
+    requirements = {
+        "min_breakdown_v": min_breakdown,
+        "max_breakdown_v": max_breakdown,
+        "nuisance_margin_v": min_breakdown - assumed_max_operating_v,
+        "max_current_a_for_withstand": (
+            assumed_downstream_withstand_v - assumed_breakdown_v)
+        / assumed_dynamic_resistance_ohm,
+        "max_dynamic_resistance_ohm_at_max_current": (
+            assumed_downstream_withstand_v - assumed_breakdown_v)
+        / max(assumed_surge_currents_a),
+        "max_lead_inductance_nh_for_withstand_at_max_current": (
+            (assumed_downstream_withstand_v - clamp_rows[-1]["clamp_v"])
+            / (assumed_current_slew_a_per_us * 1e-3)),
+        "max_capacitance_pf_for_reactance_10x_source": 1e12 / (
+            2.0 * math.pi * assumed_frequency_hz * 10.0
+            * assumed_antenna_source_resistance_ohm),
+        "max_ambient_c_for_power_budget": assumed_derating_zero_c
+        - assumed_power_budget_fraction * span,
+        "clamp_at_max_current_with_max_breakdown_v": max_breakdown
+        + max(assumed_surge_currents_a) * assumed_dynamic_resistance_ohm,
+    }
+    return {
+        "clamp_rows": clamp_rows, "lead_rows": lead_rows,
+        "derating_rows": derating_rows,
+        "capacitance_rows": capacitance_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -40508,6 +40656,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_fuse_coordination_sensitivity(),
         "eloran_receiver_gas_discharge_tube_sensitivity":
             eloran_receiver_gas_discharge_tube_sensitivity(),
+        "eloran_receiver_tvs_clamp_sensitivity":
+            eloran_receiver_tvs_clamp_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

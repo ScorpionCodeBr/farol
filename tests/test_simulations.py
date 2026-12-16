@@ -138,6 +138,7 @@ from farol_sim import (
     eloran_receiver_varistor_degradation_sensitivity,
     eloran_receiver_fuse_coordination_sensitivity,
     eloran_receiver_gas_discharge_tube_sensitivity,
+    eloran_receiver_tvs_clamp_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9156,6 +9157,43 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_gas_discharge_tube_sensitivity(
                 assumed_downstream_withstand_v=90.0)
+
+    def test_receiver_tvs_clamp_voltage_is_a_slope(self):
+        r = eloran_receiver_tvs_clamp_sensitivity()
+        self.assertEqual(
+            [row["clamp_v"] for row in r["clamp_rows"]],
+            [6.1, 7.0, 11.0, 16.0])
+        self.assertTrue(all(
+            row["within_withstand"] for row in r["clamp_rows"]))
+        # Inside the voltage budget, past the power rating.
+        self.assertGreater(r["clamp_rows"][3]["power_over_rating"], 1.0)
+        self.assertAlmostEqual(
+            r["clamp_rows"][3]["pulse_energy_j"], 0.032, places=12)
+        self.assertEqual(
+            [row["total_at_max_current_v"] for row in r["lead_rows"]],
+            [16.1, 17.0, 26.0])
+        for row, expected in zip(r["derating_rows"],
+                                 [1500.0, 1020.0, 780.0, 300.0]):
+            self.assertAlmostEqual(
+                row["allowed_peak_power_w"], expected, places=9)
+        self.assertAlmostEqual(
+            r["derating_rows"][3]["leakage_a"], 0.001024, places=12)
+        losses = [row["loss_db"] for row in r["capacitance_rows"]]
+        self.assertTrue(all(b < a for a, b in zip(losses, losses[1:])))
+        self.assertLess(losses[1], -16.0)
+        req = r["requirements"]
+        self.assertAlmostEqual(req["nuisance_margin_v"], 0.2, places=12)
+        self.assertEqual(req["max_current_a_for_withstand"], 140.0)
+        self.assertAlmostEqual(
+            req["max_lead_inductance_nh_for_withstand_at_max_current"],
+            40.0, places=9)
+        self.assertEqual(req["max_ambient_c_for_power_budget"], 87.5)
+        with self.assertRaises(ValueError):
+            eloran_receiver_tvs_clamp_sensitivity(
+                assumed_dynamic_resistance_ohm=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_tvs_clamp_sensitivity(
+                assumed_ambient_temperatures_c=(150.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
