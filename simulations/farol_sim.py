@@ -14792,6 +14792,289 @@ def eloran_receiver_thermal_cycling_sensitivity(
     }
 
 
+def eloran_receiver_corrosion_sensitivity(
+    assumed_uniform_rates_um_per_year: tuple[float, ...] = (
+        1.0, 5.0, 10.0, 50.0),
+    assumed_reference_rate_um_per_year: float = 10.0,
+    assumed_coating_thicknesses_um: tuple[float, ...] = (
+        5.0, 25.0, 50.0, 100.0),
+    assumed_reference_coating_um: float = 25.0,
+    assumed_pitting_factors: tuple[float, ...] = (
+        1.0, 3.0, 10.0, 30.0),
+    assumed_reference_pitting_factor: float = 10.0,
+    assumed_wire_radius_um: float = 500.0,
+    assumed_penetration_depths_um: tuple[float, ...] = (
+        10.0, 50.0, 100.0, 250.0),
+    assumed_contact_resistances_ohm: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_load_ohm: float = 50.0,
+    assumed_carrier_hz: float = 100000.0,
+    assumed_shunt_capacitance_pf: float = 100.0,
+    assumed_galvanic_currents_a: tuple[float, ...] = (
+        1e-6, 1e-5, 1e-4, 1e-3),
+    assumed_molar_mass_g_per_mol: float = 56.0,
+    assumed_electrons: float = 2.0,
+    assumed_galvanic_voltages_v: tuple[float, ...] = (
+        0.1, 0.5, 1.0),
+    assumed_path_resistances_ohm: tuple[float, ...] = (
+        100.0, 1000.0, 10000.0),
+    assumed_area_ratios: tuple[float, ...] = (1.0, 10.0, 100.0),
+    assumed_relative_humidities: tuple[float, ...] = (
+        0.3, 0.6, 0.9),
+    assumed_reference_relative_humidity: float = 0.6,
+    assumed_humidity_exponent: float = 2.0,
+    assumed_temperatures_c: tuple[float, ...] = (
+        15.0, 25.0, 35.0, 45.0),
+    assumed_reference_temperature_c: float = 25.0,
+    assumed_q10_factor: float = 2.0,
+    assumed_insulation_resistances_ohm: tuple[float, ...] = (
+        1000.0, 10000.0, 100000.0, 1000000.0),
+    assumed_bias_v: float = 5.0,
+    assumed_defect_fractions: tuple[float, ...] = (
+        0.0001, 0.001, 0.01, 0.1),
+    assumed_coated_area_cm2: float = 100.0,
+    assumed_service_years: tuple[float, ...] = (5.0, 10.0, 20.0),
+    assumed_loss_budgets_db: tuple[float, ...] = (0.1, 0.5, 1.0, 3.0),
+    assumed_mass_budget_g_per_year: float = 0.1,
+    assumed_phase_budget_ns: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver corrosion: the pit spends the coating.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real coating,
+    contact, enclosure, climate or receiver, and no value states
+    any real corrosion rate, pitting factor or life: the declared
+    readings are uniform breach thickness/rate, pitting breach
+    thickness/(rate*factor), remaining wire area (1 - d/r)^2 with
+    resistance its reciprocal, contact divider load/(load + R)
+    with loss 20*log10 of it, RC phase arctan(2*pi*f*R*C) read in
+    nanoseconds, Faraday mass I*t*M/(n*F) at assumed molar mass
+    and electron count, galvanic current voltage/path resistance,
+    humidity factor (RH/reference)^exponent, a Q10 temperature
+    factor, shunt insulation in parallel with the load and defect
+    area fraction times coated area (table in
+    docs/SIMULATION_RESULTS.md). Uniform arithmetic is the
+    optimistic reading: an assumed 25 um coating at assumed
+    uniform rates of 1/5/10/50 um/year breaches in about
+    25/5/2.5/0.5 years, and assumed thicknesses of 5/25/50/100 um
+    at the assumed 10 um/year reference breach in about
+    0.5/2.5/5/10 years, so thickness buys calendar only at the
+    rate the environment actually charges. The pit is the
+    calendar: assumed pitting factors of 1/3/10/30 on the same
+    coating breach in about 2.5/0.833333/0.25/0.083333 years and
+    dig about 10/30/100/300 um in an assumed year, so a coating
+    specified by mean loss can be perforated ten times sooner
+    than its average admits. Section loss is squared geometry:
+    assumed penetration of 10/50/100/250 um into an assumed
+    500 um radius conductor leaves area fractions of about
+    0.9604/0.81/0.64/0.25 and multiplies resistance by about
+    1.041233/1.234568/1.5625/4. A contact film taxes sensitivity
+    long before timing: assumed film resistances of
+    0.1/1/10/100 ohm into an assumed 50 ohm load lose about
+    0.017354/0.172003/1.583625/9.542425 dB, while behind an
+    assumed 100 pF shunt at the assumed 100,000 Hz carrier the
+    same rows delay phase by only about 0.01/0.1/1/9.999868 ns
+    -- the film is heard as loss before it is read as time.
+    Galvanic current is mass: at assumed molar mass 56 g/mol and
+    2 electrons, assumed currents of 1/10/100/1,000 uA dissolve
+    about 0.009152/0.091518/0.915176/9.151765 g/year, and assumed
+    driving voltages of 0.1/0.5/1 V across assumed path
+    resistances of 100/1,000/10,000 ohm drive up to an assumed
+    0.01 A in the worst corner; concentrating that current on a
+    small anode multiplies local penetration by the assumed
+    cathode-to-anode area ratios of 1/10/100 under the declared
+    reading. Climate multiplies, it does not add: assumed
+    relative humidities of 0.3/0.6/0.9 at assumed exponent 2
+    scale rate by about 0.25/1/2.25, assumed temperatures of
+    15/25/35/45 C at an assumed Q10 factor of 2 scale it by about
+    0.5/1/2/4, and the assumed hot-wet corner together charges
+    about 4.5 times the reference rate. Salt leakage is a shunt
+    and a bias drain at once: assumed insulation resistances of
+    1,000/10,000/100,000/1,000,000 ohm across the assumed load
+    lose about 0.423786/0.043321/0.004342/0.000434 dB while
+    leaking about 5/0.5/0.05/0.005 mA at an assumed 5 V bias.
+    Defects localize everything: assumed defect fractions of
+    0.0001/0.001/0.01/0.1 on an assumed 100 cm2 coating expose
+    about 0.01/0.1/1/10 cm2 where the pitting calendar, not the
+    uniform one, runs. Inverted, assumed service of 5/10/20
+    years on the assumed coating allows uniform rate of at most
+    about 5/2.5/1.25 um/year, or about 0.5/0.25/0.125 um/year
+    once the assumed reference pitting factor of 10 is charged;
+    holding the assumed reference rate and pitting factor for
+    that service demands coating of at least about
+    500/1,000/2,000 um, which is the arithmetic saying thickness
+    alone is not the defence. Assumed loss budgets of
+    0.1/0.5/1/3 dB allow contact resistance of at most about
+    0.578973/2.962686/6.100923/20.626877 ohm, an assumed mass
+    budget of 0.1 g/year allows galvanic current of at most
+    about 0.000010927 A, and an assumed 10 ns phase budget behind
+    the assumed shunt allows about 100.001316 ohm -- again loss
+    binds first. Every receiver specification therefore declares
+    its corrosion path in micrometres per year, pitting factor,
+    ohms and microamps at once -- uniform rate against pitting
+    calendar, coating thickness against defect area, contact film
+    against loss budget, galvanic voltage, path resistance and
+    area ratio, humidity and temperature multipliers, and leakage
+    shunt against bias -- because the receiver that survives its
+    average environment can still be perforated by its worst
+    square centimetre.
+    """
+    positives = (
+        list(assumed_uniform_rates_um_per_year)
+        + [assumed_reference_rate_um_per_year,
+           assumed_reference_coating_um,
+           assumed_reference_pitting_factor,
+           assumed_wire_radius_um, assumed_load_ohm,
+           assumed_carrier_hz, assumed_shunt_capacitance_pf,
+           assumed_molar_mass_g_per_mol, assumed_electrons,
+           assumed_reference_relative_humidity,
+           assumed_humidity_exponent, assumed_q10_factor,
+           assumed_bias_v, assumed_coated_area_cm2,
+           assumed_mass_budget_g_per_year,
+           assumed_phase_budget_ns]
+        + list(assumed_coating_thicknesses_um)
+        + list(assumed_pitting_factors)
+        + list(assumed_contact_resistances_ohm)
+        + list(assumed_galvanic_currents_a)
+        + list(assumed_galvanic_voltages_v)
+        + list(assumed_path_resistances_ohm)
+        + list(assumed_area_ratios)
+        + list(assumed_insulation_resistances_ohm)
+        + list(assumed_service_years)
+        + list(assumed_loss_budgets_db))
+    if any(v <= 0 for v in positives):
+        raise ValueError("assumed corrosion premises must be positive")
+    if any(not 0 < v < assumed_wire_radius_um
+           for v in assumed_penetration_depths_um):
+        raise ValueError("penetration must lie inside the radius")
+    if any(not 0 < v <= 1 for v in assumed_relative_humidities):
+        raise ValueError("relative humidity must lie in (0, 1]")
+    if any(not 0 <= v <= 1 for v in assumed_defect_fractions):
+        raise ValueError("defect fraction must lie in [0, 1]")
+    faraday = 96485.0
+    seconds_per_year = 365.0 * 86400.0
+    capacitance_f = assumed_shunt_capacitance_pf * 1e-12
+    rate_rows = [{
+        "assumed_rate_um_per_year": rate,
+        "breach_years": assumed_reference_coating_um / rate,
+    } for rate in assumed_uniform_rates_um_per_year]
+    thickness_rows = [{
+        "assumed_thickness_um": t,
+        "breach_years": t / assumed_reference_rate_um_per_year,
+    } for t in assumed_coating_thicknesses_um]
+    pitting_rows = [{
+        "assumed_pitting_factor": p,
+        "breach_years": assumed_reference_coating_um
+        / (assumed_reference_rate_um_per_year * p),
+        "pit_depth_um_after_one_year":
+            assumed_reference_rate_um_per_year * p,
+    } for p in assumed_pitting_factors]
+    wire_rows = []
+    for depth in assumed_penetration_depths_um:
+        area = (1.0 - depth / assumed_wire_radius_um) ** 2
+        wire_rows.append({
+            "assumed_penetration_um": depth,
+            "remaining_area_fraction": area,
+            "resistance_multiplier": 1.0 / area,
+        })
+    contact_rows = []
+    for resistance in assumed_contact_resistances_ohm:
+        fraction = assumed_load_ohm / (assumed_load_ohm + resistance)
+        phase_ns = math.atan(
+            2.0 * math.pi * assumed_carrier_hz
+            * resistance * capacitance_f) / (
+                2.0 * math.pi * assumed_carrier_hz) * 1e9
+        contact_rows.append({
+            "assumed_contact_resistance_ohm": resistance,
+            "voltage_fraction": fraction,
+            "loss_db": -20.0 * math.log10(fraction),
+            "phase_delay_ns": phase_ns,
+        })
+    galvanic_rows = [{
+        "assumed_current_a": current,
+        "mass_loss_g_per_year": current * seconds_per_year
+        * assumed_molar_mass_g_per_mol
+        / (assumed_electrons * faraday),
+    } for current in assumed_galvanic_currents_a]
+    galvanic_drive_rows = [{
+        "assumed_voltage_v": voltage,
+        "assumed_path_resistance_ohm": resistance,
+        "current_a": voltage / resistance,
+    } for voltage in assumed_galvanic_voltages_v
+        for resistance in assumed_path_resistances_ohm]
+    area_ratio_rows = [{
+        "assumed_area_ratio": ratio,
+        "local_penetration_um_per_year":
+            assumed_reference_rate_um_per_year * ratio,
+        "breach_years": assumed_reference_coating_um
+        / (assumed_reference_rate_um_per_year * ratio),
+    } for ratio in assumed_area_ratios]
+    humidity_rows = [{
+        "assumed_relative_humidity": rh,
+        "rate_factor": (rh / assumed_reference_relative_humidity)
+        ** assumed_humidity_exponent,
+    } for rh in assumed_relative_humidities]
+    temperature_rows = [{
+        "assumed_temperature_c": temp,
+        "rate_factor": assumed_q10_factor ** (
+            (temp - assumed_reference_temperature_c) / 10.0),
+    } for temp in assumed_temperatures_c]
+    insulation_rows = []
+    for resistance in assumed_insulation_resistances_ohm:
+        parallel = resistance * assumed_load_ohm / (
+            resistance + assumed_load_ohm)
+        insulation_rows.append({
+            "assumed_insulation_resistance_ohm": resistance,
+            "loss_db": -20.0 * math.log10(
+                parallel / assumed_load_ohm),
+            "leakage_current_a": assumed_bias_v / resistance,
+        })
+    defect_rows = [{
+        "assumed_defect_fraction": fraction,
+        "exposed_area_cm2": fraction * assumed_coated_area_cm2,
+    } for fraction in assumed_defect_fractions]
+    requirements = {}
+    for years in assumed_service_years:
+        requirements[f"years_{years:g}"] = {
+            "max_uniform_rate_um_per_year":
+                assumed_reference_coating_um / years,
+            "max_rate_with_reference_pitting_um_per_year":
+                assumed_reference_coating_um
+                / (years * assumed_reference_pitting_factor),
+            "min_coating_um_at_reference_rate_and_pitting":
+                assumed_reference_rate_um_per_year
+                * assumed_reference_pitting_factor * years,
+        }
+    requirements["max_contact_resistance_ohm_by_loss_budget_db"] = {
+        f"db_{budget:g}": assumed_load_ohm
+        * (10.0 ** (budget / 20.0) - 1.0)
+        for budget in assumed_loss_budgets_db}
+    requirements["max_galvanic_current_a_mass_budget"] = (
+        assumed_mass_budget_g_per_year * assumed_electrons * faraday
+        / (assumed_molar_mass_g_per_mol * seconds_per_year))
+    requirements["max_contact_resistance_ohm_phase_budget"] = (
+        math.tan(2.0 * math.pi * assumed_carrier_hz
+                 * assumed_phase_budget_ns * 1e-9)
+        / (2.0 * math.pi * assumed_carrier_hz * capacitance_f))
+    return {
+        "rate_rows": rate_rows,
+        "thickness_rows": thickness_rows,
+        "pitting_rows": pitting_rows,
+        "wire_rows": wire_rows,
+        "contact_rows": contact_rows,
+        "galvanic_rows": galvanic_rows,
+        "galvanic_drive_rows": galvanic_drive_rows,
+        "area_ratio_rows": area_ratio_rows,
+        "humidity_rows": humidity_rows,
+        "temperature_rows": temperature_rows,
+        "hot_wet_rate_factor": humidity_rows[-1]["rate_factor"]
+        * temperature_rows[-2]["rate_factor"],
+        "insulation_rows": insulation_rows,
+        "defect_rows": defect_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -34373,6 +34656,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_aging_sensitivity(),
         "eloran_receiver_thermal_cycling_sensitivity":
             eloran_receiver_thermal_cycling_sensitivity(),
+        "eloran_receiver_corrosion_sensitivity":
+            eloran_receiver_corrosion_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

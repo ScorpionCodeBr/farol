@@ -112,6 +112,7 @@ from farol_sim import (
     eloran_receiver_magnetic_bias_sensitivity,
     eloran_receiver_aging_sensitivity,
     eloran_receiver_thermal_cycling_sensitivity,
+    eloran_receiver_corrosion_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7032,6 +7033,69 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_thermal_cycling_sensitivity(
                 assumed_crack_area_fractions=(1.0,))
+
+    def test_receiver_corrosion_pit_spends_coating(self):
+        result = eloran_receiver_corrosion_sensitivity()
+        rate = {r["assumed_rate_um_per_year"]: r
+                for r in result["rate_rows"]}
+        self.assertAlmostEqual(rate[10.0]["breach_years"], 2.5, places=6)
+        self.assertAlmostEqual(rate[50.0]["breach_years"], 0.5, places=6)
+        pit = {r["assumed_pitting_factor"]: r
+               for r in result["pitting_rows"]}
+        self.assertAlmostEqual(pit[10.0]["breach_years"], 0.25, places=6)
+        self.assertAlmostEqual(
+            pit[30.0]["pit_depth_um_after_one_year"], 300.0, places=6)
+        wire = {r["assumed_penetration_um"]: r
+                for r in result["wire_rows"]}
+        self.assertAlmostEqual(
+            wire[250.0]["resistance_multiplier"], 4.0, places=6)
+        self.assertAlmostEqual(
+            wire[100.0]["remaining_area_fraction"], 0.64, places=6)
+        contact = {r["assumed_contact_resistance_ohm"]: r
+                   for r in result["contact_rows"]}
+        self.assertAlmostEqual(
+            contact[10.0]["loss_db"], 1.583625, places=6)
+        self.assertAlmostEqual(
+            contact[100.0]["phase_delay_ns"], 9.999868, places=6)
+        galvanic = {r["assumed_current_a"]: r
+                    for r in result["galvanic_rows"]}
+        self.assertAlmostEqual(
+            galvanic[1e-3]["mass_loss_g_per_year"], 9.151765, places=6)
+        self.assertAlmostEqual(
+            result["hot_wet_rate_factor"], 4.5, places=6)
+        insulation = {r["assumed_insulation_resistance_ohm"]: r
+                      for r in result["insulation_rows"]}
+        self.assertAlmostEqual(
+            insulation[1000.0]["loss_db"], 0.423786, places=6)
+        self.assertAlmostEqual(
+            insulation[1000.0]["leakage_current_a"], 0.005, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(
+            requirements["years_10"]
+            ["max_rate_with_reference_pitting_um_per_year"],
+            0.25, places=6)
+        self.assertAlmostEqual(
+            requirements["years_10"]
+            ["min_coating_um_at_reference_rate_and_pitting"],
+            1000.0, places=6)
+        self.assertAlmostEqual(
+            requirements["max_contact_resistance_ohm_by_loss_budget_db"]
+            ["db_1"], 6.100923, places=6)
+        self.assertAlmostEqual(
+            requirements["max_galvanic_current_a_mass_budget"],
+            0.000010927, places=9)
+        self.assertAlmostEqual(
+            requirements["max_contact_resistance_ohm_phase_budget"],
+            100.001316, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_corrosion_sensitivity(
+                assumed_uniform_rates_um_per_year=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_corrosion_sensitivity(
+                assumed_penetration_depths_um=(500.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_corrosion_sensitivity(
+                assumed_defect_fractions=(1.5,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
