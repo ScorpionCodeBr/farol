@@ -139,6 +139,7 @@ from farol_sim import (
     eloran_receiver_fuse_coordination_sensitivity,
     eloran_receiver_gas_discharge_tube_sensitivity,
     eloran_receiver_tvs_clamp_sensitivity,
+    eloran_receiver_series_limiting_resistor_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9194,6 +9195,45 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_tvs_clamp_sensitivity(
                 assumed_ambient_temperatures_c=(150.0,))
+
+
+    def test_receiver_series_limiting_resistor_window_can_be_empty(self):
+        r = eloran_receiver_series_limiting_resistor_sensitivity()
+        self.assertEqual(
+            [row["surge_current_a"] for row in r["rows"]],
+            [184.0, 18.4, 1.84, 0.184])
+        self.assertAlmostEqual(
+            r["rows"][0]["pulse_energy_j"], 0.67712, places=12)
+        self.assertAlmostEqual(
+            r["rows"][1]["adiabatic_rise_k"], 6.7712, places=9)
+        self.assertEqual(
+            [row["normal_drop_v"] for row in r["rows"]],
+            [0.1, 1.0, 10.0, 100.0])
+        # The 100 ohm row limits the surge and starves the load:
+        # 1 W of normal dissipation against a 0.25 W assumed rating.
+        self.assertGreater(
+            r["rows"][2]["normal_dissipation_w"], 0.25)
+        self.assertAlmostEqual(
+            r["rows"][1]["worst_surge_current_a"],
+            19.36842105263158, places=12)
+        for row, expected in zip(r["derating_rows"],
+                                 [0.25, 0.25, 0.20588235294117646,
+                                  0.08823529411764706]):
+            self.assertAlmostEqual(
+                row["allowed_power_w"], expected, places=12)
+        req = r["requirements"]
+        self.assertEqual(req["min_resistance_ohm_for_surge_current"], 18.4)
+        self.assertEqual(req["max_resistance_ohm_for_drop_budget"], 5.0)
+        self.assertTrue(req["window_empty"])
+        self.assertAlmostEqual(
+            req["min_resistance_ohm_for_pulse_energy"], 6.7712, places=9)
+        self.assertAlmostEqual(req["tcr_drift_fraction"], 0.01, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_series_limiting_resistor_sensitivity(
+                assumed_resistances_ohm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_series_limiting_resistor_sensitivity(
+                assumed_surge_source_v=16.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

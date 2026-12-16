@@ -21023,6 +21023,127 @@ def eloran_receiver_tvs_clamp_sensitivity(
     }
 
 
+def eloran_receiver_series_limiting_resistor_sensitivity(
+    assumed_resistances_ohm: tuple[float, ...] = (1.0, 10.0, 100.0, 1000.0),
+    assumed_surge_source_v: float = 200.0,
+    assumed_clamp_v: float = 16.0,
+    assumed_pulse_duration_us: float = 20.0,
+    assumed_load_current_a: float = 0.1,
+    assumed_supply_v: float = 12.0,
+    assumed_rated_power_w: float = 0.25,
+    assumed_derating_start_c: float = 70.0,
+    assumed_derating_zero_c: float = 155.0,
+    assumed_ambient_temperatures_c: tuple[float, ...] = (
+        25.0, 65.0, 85.0, 125.0),
+    assumed_thermal_capacitance_j_per_k: float = 0.01,
+    assumed_tolerance_fraction: float = 0.05,
+    assumed_tcr_ppm_per_k: float = 100.0,
+    assumed_temperature_swing_k: float = 100.0,
+    assumed_noise_temperature_k: float = 290.0,
+    assumed_noise_bandwidth_hz: float = 20000.0,
+    assumed_max_surge_current_a: float = 10.0,
+    assumed_drop_budget_v: float = 0.5,
+    assumed_pulse_energy_budget_j: float = 0.1,
+    assumed_temperature_rise_budget_k: float = 50.0,
+) -> dict[str, object]:
+    """eLoran receiver series limiting resistor: the window can be empty.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real resistor,
+    clamp, supply or receiver, and no value states any real
+    resistance, rating or life: surge current is the assumed
+    source-minus-clamp voltage over assumed resistance, resistor
+    peak power is current squared times resistance and pulse
+    energy that power times assumed duration, adiabatic rise is
+    energy over assumed thermal capacitance, normal drop and
+    dissipation follow the assumed load current, a downstream
+    short reads assumed supply over resistance, the assumed
+    power rating derates linearly between assumed temperatures,
+    tolerance and temperature coefficient move the resistance
+    both ways, Johnson noise reads the assumed temperature and
+    bandwidth, and inverted minimum and maximum resistance
+    budgets are algebra (table in docs/SIMULATION_RESULTS.md).
+    Limiting the surge pushes resistance up while feeding the
+    load pushes it down, so the two bounds are declared together
+    and an empty window is a finding, not a rounding error.
+    """
+    positive = (
+        assumed_surge_source_v, assumed_clamp_v,
+        assumed_pulse_duration_us, assumed_load_current_a,
+        assumed_supply_v, assumed_rated_power_w,
+        assumed_thermal_capacitance_j_per_k, assumed_tcr_ppm_per_k,
+        assumed_temperature_swing_k, assumed_noise_temperature_k,
+        assumed_noise_bandwidth_hz, assumed_max_surge_current_a,
+        assumed_drop_budget_v, assumed_pulse_energy_budget_j,
+        assumed_temperature_rise_budget_k,
+    )
+    tuples = (assumed_resistances_ohm, assumed_ambient_temperatures_c)
+    if (any(v <= 0 for v in positive)
+            or any(not t or any(v <= 0 for v in t) for t in tuples)
+            or not 0 <= assumed_tolerance_fraction < 1
+            or assumed_surge_source_v <= assumed_clamp_v
+            or assumed_derating_zero_c <= assumed_derating_start_c
+            or any(t >= assumed_derating_zero_c
+                   for t in assumed_ambient_temperatures_c)):
+        raise ValueError("assumed premises must be positive and ordered")
+    headroom_v = assumed_surge_source_v - assumed_clamp_v
+    duration_s = assumed_pulse_duration_us * 1e-6
+    boltzmann = 1.380649e-23
+    rows = []
+    for r in assumed_resistances_ohm:
+        surge_current = headroom_v / r
+        peak_power = surge_current ** 2 * r
+        energy = peak_power * duration_s
+        rows.append({
+            "resistance_ohm": r,
+            "surge_current_a": surge_current,
+            "peak_power_w": peak_power,
+            "pulse_energy_j": energy,
+            "adiabatic_rise_k": energy
+            / assumed_thermal_capacitance_j_per_k,
+            "normal_drop_v": assumed_load_current_a * r,
+            "normal_dissipation_w": assumed_load_current_a ** 2 * r,
+            "short_current_a": assumed_supply_v / r,
+            "short_power_w": assumed_supply_v ** 2 / r,
+            "johnson_noise_v": math.sqrt(
+                4.0 * boltzmann * assumed_noise_temperature_k * r
+                * assumed_noise_bandwidth_hz),
+            "worst_surge_current_a": headroom_v
+            / (r * (1.0 - assumed_tolerance_fraction)),
+            "worst_normal_drop_v": assumed_load_current_a * r
+            * (1.0 + assumed_tolerance_fraction),
+        })
+    derating_rows = []
+    span = assumed_derating_zero_c - assumed_derating_start_c
+    for t in assumed_ambient_temperatures_c:
+        fraction = max(0.0, min(1.0,
+                                (assumed_derating_zero_c - t) / span))
+        derating_rows.append({
+            "ambient_c": t, "rating_fraction": fraction,
+            "allowed_power_w": assumed_rated_power_w * fraction,
+        })
+    min_for_current = headroom_v / assumed_max_surge_current_a
+    max_for_drop = assumed_drop_budget_v / assumed_load_current_a
+    requirements = {
+        "min_resistance_ohm_for_surge_current": min_for_current,
+        "max_resistance_ohm_for_drop_budget": max_for_drop,
+        "max_resistance_ohm_for_rated_dissipation":
+            assumed_rated_power_w / assumed_load_current_a ** 2,
+        "min_resistance_ohm_for_pulse_energy":
+            headroom_v ** 2 * duration_s / assumed_pulse_energy_budget_j,
+        "min_resistance_ohm_for_temperature_rise":
+            headroom_v ** 2 * duration_s
+            / (assumed_temperature_rise_budget_k
+               * assumed_thermal_capacitance_j_per_k),
+        "window_empty": min_for_current > max_for_drop,
+        "window_ratio_min_over_max": min_for_current / max_for_drop,
+        "tcr_drift_fraction": assumed_tcr_ppm_per_k * 1e-6
+        * assumed_temperature_swing_k,
+    }
+    return {"rows": rows, "derating_rows": derating_rows,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -40658,6 +40779,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_gas_discharge_tube_sensitivity(),
         "eloran_receiver_tvs_clamp_sensitivity":
             eloran_receiver_tvs_clamp_sensitivity(),
+        "eloran_receiver_series_limiting_resistor_sensitivity":
+            eloran_receiver_series_limiting_resistor_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
