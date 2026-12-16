@@ -11071,6 +11071,146 @@ def eloran_receiver_static_linearity_sensitivity(
     }
 
 
+
+def eloran_receiver_settling_memory_sensitivity(
+    assumed_bit_depths: tuple[int, ...] = (8, 12, 16),
+    assumed_reference_bit_depth: int = 12,
+    assumed_full_scale_v: float = 2.0,
+    assumed_source_resistance_ohm: float = 1_000.0,
+    assumed_capacitances_pf: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_acquisition_s: float = 500e-9,
+    assumed_hold_s: float = 1e-6,
+    assumed_leakage_a: float = 1e-9,
+    assumed_injected_charge_c: float = 0.1e-12,
+    assumed_temperature_k: float = 290.0,
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_slew_rates_v_per_us: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 5.0),
+) -> dict[str, object]:
+    """eLoran receiver settling and memory: the last sample lingers.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real converter
+    or receiver. Static linearity prices the staircase at rest;
+    a sample-and-hold must also arrive: under the declared
+    single-pole reading the residue of an assumed full-scale
+    step decays as exp(-t/tau), so settling to half an LSB
+    needs (N+1)*ln(2) time constants -- about 6.238325 at an
+    assumed 8 bits, 9.010913 at 12 and 11.783502 at 16 -- and
+    whatever has not settled is memory of the previous sample,
+    not noise: at an assumed 5 time constants of acquisition
+    about 27.598631 LSB of an assumed full-scale step at 12
+    bits is still the old value wearing the new sample's name.
+    The hold capacitor trades its errors against each other:
+    a larger assumed capacitor cuts droop (leakage charge over
+    capacitance), charge injection (injected charge over
+    capacitance) and sampled thermal noise sqrt(k*T/C), but
+    with an assumed 1,000 ohm source it stretches tau = R*C,
+    so an assumed 100 pF leaves about 27.598631 LSB unsettled
+    after an assumed 500 ns acquisition where an assumed 10 pF
+    leaves effectively none yet droops about 0.2048 LSB in an
+    assumed 1 us hold at an assumed 1 nA leakage and takes
+    about 20.48 LSB of assumed 0.1 pC charge injection.
+    Holding injection under half an LSB at that assumed charge
+    wants about 409.6 pF, which then needs a source under
+    about 135.469411 ohm to settle in the assumed acquisition --
+    the capacitor cannot be chosen on one error alone. Slew
+    is the other arrival limit: an assumed full-scale sine at
+    the assumed 100,000 Hz carrier (assumed 1 V peak) demands
+    about 0.628319 V/us, so an assumed 0.5 V/us stage is
+    slew-limited below the carrier itself (full-power
+    bandwidth about 79,577.471546 Hz) however linear it is at
+    rest. No value states any real converter or receiver.
+    """
+    if any(bits <= 0 for bits in assumed_bit_depths):
+        raise ValueError("bit depths must be positive")
+    if assumed_reference_bit_depth <= 0:
+        raise ValueError("reference bit depth must be positive")
+    if assumed_full_scale_v <= 0:
+        raise ValueError("full scale must be positive")
+    if assumed_source_resistance_ohm <= 0:
+        raise ValueError("source resistance must be positive")
+    if any(c <= 0 for c in assumed_capacitances_pf):
+        raise ValueError("capacitances must be positive")
+    if assumed_acquisition_s <= 0 or assumed_hold_s <= 0:
+        raise ValueError("acquisition and hold must be positive")
+    if assumed_leakage_a < 0 or assumed_injected_charge_c < 0:
+        raise ValueError("leakage and charge must be non-negative")
+    if assumed_temperature_k <= 0 or assumed_carrier_hz <= 0:
+        raise ValueError("temperature and carrier must be positive")
+    if any(sr <= 0 for sr in assumed_slew_rates_v_per_us):
+        raise ValueError("slew rates must be positive")
+
+    ref_codes = 2 ** assumed_reference_bit_depth
+    lsb_v = assumed_full_scale_v / ref_codes
+    boltzmann = 1.380649e-23
+
+    settling_rows = [{
+        "assumed_bit_depth": bits,
+        "time_constants_to_half_lsb": round(
+            (bits + 1) * math.log(2.0), 6),
+    } for bits in assumed_bit_depths]
+
+    capacitor_rows = []
+    for cap_pf in assumed_capacitances_pf:
+        cap_f = cap_pf * 1e-12
+        tau_s = assumed_source_resistance_ohm * cap_f
+        residue_fraction = math.exp(
+            -assumed_acquisition_s / tau_s)
+        ktc_v = math.sqrt(
+            boltzmann * assumed_temperature_k / cap_f)
+        capacitor_rows.append({
+            "assumed_capacitance_pf": cap_pf,
+            "time_constant_ns": round(tau_s * 1e9, 6),
+            "unsettled_full_scale_step_lsb": round(
+                ref_codes * residue_fraction, 6),
+            "sampled_thermal_noise_uv": round(ktc_v * 1e6, 6),
+            "sampled_thermal_noise_lsb": round(ktc_v / lsb_v, 6),
+            "droop_lsb_in_hold": round(
+                assumed_leakage_a * assumed_hold_s
+                / cap_f / lsb_v, 6),
+            "charge_injection_lsb": round(
+                assumed_injected_charge_c / cap_f / lsb_v, 6),
+        })
+
+    peak_v = assumed_full_scale_v / 2.0
+    required_slew = (
+        2.0 * math.pi * assumed_carrier_hz * peak_v / 1e6)
+    slew_rows = [{
+        "assumed_slew_rate_v_per_us": sr,
+        "full_power_bandwidth_hz": round(
+            sr * 1e6 / (2.0 * math.pi * peak_v), 6),
+        "full_scale_step_slew_time_us": round(
+            assumed_full_scale_v / sr, 6),
+    } for sr in assumed_slew_rates_v_per_us]
+
+    cap_for_injection_pf = (
+        assumed_injected_charge_c / (0.5 * lsb_v) * 1e12)
+    tau_budget_s = assumed_acquisition_s / (
+        (assumed_reference_bit_depth + 1) * math.log(2.0))
+    requirements = {
+        "required_slew_v_per_us_at_carrier": round(
+            required_slew, 6),
+        "capacitance_pf_for_half_lsb_injection": round(
+            cap_for_injection_pf, 6),
+        "max_time_constant_ns_for_acquisition": round(
+            tau_budget_s * 1e9, 6),
+        "max_source_ohm_at_that_capacitance": round(
+            tau_budget_s / (cap_for_injection_pf * 1e-12), 6),
+        "capacitance_pf_for_0_1_lsb_thermal_noise": round(
+            boltzmann * assumed_temperature_k
+            / (0.1 * lsb_v) ** 2 * 1e12, 6),
+    }
+
+    return {
+        "settling_rows": settling_rows,
+        "capacitor_rows": capacitor_rows,
+        "slew_rows": slew_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -30624,6 +30764,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_quantization_dither_sensitivity(),
         "eloran_receiver_static_linearity_sensitivity":
             eloran_receiver_static_linearity_sensitivity(),
+        "eloran_receiver_settling_memory_sensitivity":
+            eloran_receiver_settling_memory_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

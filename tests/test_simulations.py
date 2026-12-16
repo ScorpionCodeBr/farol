@@ -98,6 +98,7 @@ from farol_sim import (
     eloran_receiver_self_desense_sensitivity,
     eloran_receiver_quantization_dither_sensitivity,
     eloran_receiver_static_linearity_sensitivity,
+    eloran_receiver_settling_memory_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5770,6 +5771,69 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_static_linearity_sensitivity(
                 assumed_carrier_hz=0.0)
+
+
+    def test_receiver_settling_memory_last_sample_lingers(self):
+        result = eloran_receiver_settling_memory_sensitivity()
+        settling = {r["assumed_bit_depth"]: r
+                    for r in result["settling_rows"]}
+        # Declared single-pole reading: half an LSB after a
+        # full-scale step needs (N+1)*ln(2) time constants.
+        self.assertAlmostEqual(
+            settling[12]["time_constants_to_half_lsb"],
+            9.010913, places=6)
+        self.assertAlmostEqual(
+            settling[16]["time_constants_to_half_lsb"],
+            11.783502, places=6)
+        cap = {r["assumed_capacitance_pf"]: r
+               for r in result["capacitor_rows"]}
+        # The capacitor trades errors: assumed 100 pF behind
+        # an assumed 1,000 ohm source leaves about 27.598631
+        # LSB of the previous sample after an assumed 500 ns,
+        # while assumed 10 pF settles but droops about 0.2048
+        # LSB in an assumed 1 us at assumed 1 nA and takes
+        # about 20.48 LSB of assumed 0.1 pC injection.
+        self.assertAlmostEqual(
+            cap[100.0]["unsettled_full_scale_step_lsb"],
+            27.598631, places=6)
+        self.assertAlmostEqual(
+            cap[10.0]["droop_lsb_in_hold"], 0.2048, places=6)
+        self.assertAlmostEqual(
+            cap[10.0]["charge_injection_lsb"], 20.48, places=6)
+        self.assertAlmostEqual(
+            cap[1.0]["sampled_thermal_noise_lsb"],
+            0.12959, places=5)
+        req = result["requirements"]
+        # Half-LSB injection at the assumed charge wants
+        # about 409.6 pF, which then caps the source near
+        # 135.469411 ohm for the assumed acquisition.
+        self.assertAlmostEqual(
+            req["capacitance_pf_for_half_lsb_injection"],
+            409.6, places=6)
+        self.assertAlmostEqual(
+            req["max_source_ohm_at_that_capacitance"],
+            135.469411, places=3)
+        # Slew is an arrival limit: the assumed carrier at
+        # full scale demands about 0.628319 V/us, above an
+        # assumed 0.5 V/us stage whose full-power bandwidth
+        # sits below the carrier.
+        self.assertAlmostEqual(
+            req["required_slew_v_per_us_at_carrier"],
+            0.628319, places=6)
+        slew = {r["assumed_slew_rate_v_per_us"]: r
+                for r in result["slew_rows"]}
+        self.assertAlmostEqual(
+            slew[0.5]["full_power_bandwidth_hz"],
+            79577.471546, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_settling_memory_sensitivity(
+                assumed_capacitances_pf=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_settling_memory_sensitivity(
+                assumed_acquisition_s=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_settling_memory_sensitivity(
+                assumed_slew_rates_v_per_us=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
