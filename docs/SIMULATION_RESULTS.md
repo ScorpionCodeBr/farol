@@ -2431,6 +2431,25 @@ Reading: averaging stops helping once flicker owns the low decades, so flicker i
 
 Leitura: mediar para de ajudar quando o flicker detém as décadas baixas, logo flicker se especifica como canto assumido, faixa de observação com borda inferior e tempo de média implicado, degradação integrada contra o orçamento de sigma, e chop ou passa-altas declarado quando usado — nunca como figura de ruído branca só; nenhum valor afirma amplificador, misturador ou receptor reais.
 
+## eLoran receiver equivalent noise bandwidth / Largura de faixa de ruído equivalente do receptor eLoran
+
+Exact arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real filter or receiver: white noise integrated through a filter is set by its equivalent noise bandwidth (ENBW), not by the quoted -3 dB width; for an assumed Butterworth shape of order n the ratio ENBW/f3 is (pi/(2n))/sin(pi/(2n)).
+
+Aritmética exata sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre filtro ou receptor reais: ruído branco integrado através de um filtro é fixado por sua largura de faixa de ruído equivalente (ENBW), não pela largura de -3 dB cotada; para forma Butterworth assumida de ordem n a razão ENBW/f3 é (pi/(2n))/sin(pi/(2n)).
+
+| Assumed shape, assumed nominal width 20,000 Hz / Forma assumida, largura nominal assumida de 20.000 Hz | ENBW/f3 ratio / Razão ENBW/f3 | Excess over nominal width / Excesso sobre a largura nominal | Sigma from assumed white-only 10 ns / Sigma a partir de 10 ns só-brancos assumidos |
+|---|---:|---:|---:|
+| Butterworth order 1 / Butterworth de ordem 1 | about 1.570796 / cerca de 1,570796 | about 1.9612 dB / cerca de 1,9612 dB | about 12.5331 ns / cerca de 12,5331 ns |
+| Butterworth order 2 / Butterworth de ordem 2 | about 1.110721 / cerca de 1,110721 | about 0.456 dB / cerca de 0,456 dB | about 10.5391 ns / cerca de 10,5391 ns |
+| Butterworth order 4 / Butterworth de ordem 4 | about 1.026172 / cerca de 1,026172 | about 0.1122 dB / cerca de 0,1122 dB | about 10.13 ns / cerca de 10,13 ns |
+| Butterworth order 8 / Butterworth de ordem 8 | about 1.006455 / cerca de 1,006455 | about 0.0279 dB / cerca de 0,0279 dB | about 10.0322 ns / cerca de 10,0322 ns |
+| 2 cascaded identical single-pole stages / 2 estágios de polo único idênticos em cascata | about 1.220331 / cerca de 1,220331 | about 0.8648 dB / cerca de 0,8648 dB | shape, not just order / forma, não só ordem |
+| One-sided/two-sided density mixup / Mistura de densidade unilateral/bilateral | factor 2 / fator de 2 | about 3.0103 dB / cerca de 3,0103 dB | sigma about 1.414214 times / sigma cerca de 1,414214 vezes |
+
+Reading: the -3 dB width undercounts integrated white noise by the ENBW ratio of the assumed shape, so the receiver is specified by assumed filter shape and order, ENBW beside the -3 dB width, one-sided or two-sided density convention, and floor and sigma computed on the ENBW — never by the quoted width alone; no value states any real filter or receiver.
+
+Leitura: a largura de -3 dB subconta o ruído branco integrado pela razão ENBW da forma assumida, logo o receptor se especifica por forma e ordem assumidas do filtro, ENBW ao lado da largura de -3 dB, convenção de densidade unilateral ou bilateral, e piso e sigma calculados sobre a ENBW — nunca pela largura cotada sozinha; nenhum valor afirma filtro ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.

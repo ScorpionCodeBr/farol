@@ -86,6 +86,7 @@ from farol_sim import (
     eloran_receiver_intermodulation_sensitivity,
     eloran_receiver_cross_modulation_sensitivity,
     eloran_receiver_flicker_noise_sensitivity,
+    eloran_receiver_noise_bandwidth_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4801,6 +4802,74 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_flicker_noise_sensitivity(
                 assumed_low_edges_hz=(10000.0,))
+
+    def test_receiver_noise_bandwidth_minus3db_undercounts(self):
+        result = eloran_receiver_noise_bandwidth_sensitivity()
+        orders = {r["assumed_butterworth_order"]: r
+                  for r in result["order_rows"]}
+        # Assumed single pole: ENBW/f3 = pi/2, about 1.570796,
+        # so an assumed nominal 20000 Hz width passes noise
+        # like about 31415.9265 Hz and an assumed white-only
+        # sigma of 10 ns becomes about 12.5331 ns.
+        self.assertAlmostEqual(
+            orders[1]["enbw_over_f3_ratio"], 1.570796, places=6)
+        self.assertAlmostEqual(
+            orders[1]["excess_db_over_nominal_width"], 1.9612,
+            places=4)
+        self.assertAlmostEqual(
+            orders[1]["sigma_ns_from_assumed_white_only"], 12.5331,
+            places=4)
+        self.assertAlmostEqual(
+            orders[1]["enbw_hz_at_assumed_nominal_f3"], 31415.9265,
+            places=4)
+        self.assertAlmostEqual(
+            orders[1]["required_f3_hz_for_assumed_nominal_enbw"],
+            12732.3954, places=4)
+        self.assertAlmostEqual(
+            orders[2]["enbw_over_f3_ratio"], 1.110721, places=6)
+        self.assertAlmostEqual(
+            orders[2]["excess_db_over_nominal_width"], 0.456,
+            places=4)
+        self.assertAlmostEqual(
+            orders[4]["enbw_over_f3_ratio"], 1.026172, places=6)
+        self.assertAlmostEqual(
+            orders[8]["excess_db_over_nominal_width"], 0.0279,
+            places=4)
+        # Shape beyond order: assumed cascaded identical
+        # single-pole stages carry more ENBW over their overall
+        # -3 dB width than an assumed Butterworth of that order.
+        cascades = {r["assumed_identical_single_pole_stages"]: r
+                    for r in result["cascade_rows"]}
+        self.assertAlmostEqual(
+            cascades[2]["enbw_over_overall_f3_ratio"], 1.220331,
+            places=6)
+        self.assertGreater(
+            cascades[2]["enbw_over_overall_f3_ratio"],
+            orders[2]["enbw_over_f3_ratio"])
+        self.assertAlmostEqual(
+            cascades[2]["overall_f3_shrink_factor"], 0.643594,
+            places=6)
+        budgets = {r["assumed_excess_budget_db"]: r
+                   for r in result["budget_rows"]}
+        self.assertEqual(
+            budgets[0.5]["min_assumed_butterworth_order"], 2)
+        self.assertEqual(
+            budgets[0.1]["min_assumed_butterworth_order"], 5)
+        self.assertEqual(
+            budgets[2.0]["min_assumed_butterworth_order"], 1)
+        # One-sided/two-sided mixup: exactly a factor of two.
+        self.assertAlmostEqual(
+            result["one_sided_two_sided_mixup"]["excess_db"],
+            3.0103, places=4)
+        self.assertAlmostEqual(
+            result["one_sided_two_sided_mixup"]["sigma_multiplier"],
+            1.414214, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_noise_bandwidth_sensitivity(
+                assumed_orders=(0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_noise_bandwidth_sensitivity(
+                assumed_nominal_bandwidth_hz=0.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

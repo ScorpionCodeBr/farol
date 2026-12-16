@@ -9456,6 +9456,113 @@ def eloran_receiver_flicker_noise_sensitivity(
     }
 
 
+def eloran_receiver_noise_bandwidth_sensitivity(
+    assumed_orders: tuple[int, ...] = (1, 2, 3, 4, 5, 8),
+    assumed_nominal_bandwidth_hz: float = 20000.0,
+    assumed_white_only_sigma_ns: float = 10.0,
+    assumed_degradation_budgets_db: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0),
+    assumed_cascade_stages: tuple[int, ...] = (1, 2, 3, 4),
+) -> dict[str, object]:
+    """eLoran receiver noise bandwidth: the -3 dB width undercounts.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real filter or
+    receiver: white noise integrated through a filter is set by
+    its equivalent noise bandwidth (ENBW), the width of the ideal
+    brick-wall filter passing the same noise power, not by the
+    -3 dB width usually quoted. For an assumed Butterworth shape
+    of order n the ratio ENBW/f3 is (pi/(2n))/sin(pi/(2n)): an
+    assumed single pole passes pi/2 times its -3 dB width in
+    noise, and only an assumed brick wall passes exactly its
+    quoted width, so a noise floor or timing sigma computed on
+    the nominal width is optimistic by that ratio in power and
+    by its square root in sigma. Shape matters beyond order:
+    assumed cascaded identical single-pole stages, whose overall
+    -3 dB width shrinks by sqrt(2**(1/n) - 1), carry a larger
+    ENBW over their overall -3 dB width than an assumed
+    Butterworth of the same order. Mixing one-sided and
+    two-sided densities is a second, independent trap worth
+    exactly a factor of two in power. Inverted, an assumed
+    excess budget caps the ratio and so sets a minimum assumed
+    Butterworth order, and holding an assumed ENBW target forces
+    the quoted -3 dB width below it by the same ratio. No value
+    states any real device.
+    """
+    if any(not isinstance(n, int) or n < 1 for n in assumed_orders):
+        raise ValueError("orders must be positive integers")
+    if assumed_nominal_bandwidth_hz <= 0:
+        raise ValueError("nominal bandwidth must be positive")
+    if assumed_white_only_sigma_ns <= 0:
+        raise ValueError("white-only sigma must be positive")
+    if any(b <= 0 for b in assumed_degradation_budgets_db):
+        raise ValueError("degradation budgets must be positive")
+    if any(not isinstance(n, int) or n < 1
+           for n in assumed_cascade_stages):
+        raise ValueError("cascade stages must be positive integers")
+
+    def butterworth_ratio(order: int) -> float:
+        return (math.pi / (2 * order)) / math.sin(
+            math.pi / (2 * order))
+
+    order_rows = []
+    for order in assumed_orders:
+        ratio = butterworth_ratio(order)
+        order_rows.append({
+            "assumed_butterworth_order": order,
+            "enbw_over_f3_ratio": round(ratio, 6),
+            "excess_db_over_nominal_width": round(
+                10.0 * math.log10(ratio), 4),
+            "sigma_multiplier": round(math.sqrt(ratio), 6),
+            "sigma_ns_from_assumed_white_only": round(
+                assumed_white_only_sigma_ns * math.sqrt(ratio), 4),
+            "enbw_hz_at_assumed_nominal_f3": round(
+                assumed_nominal_bandwidth_hz * ratio, 4),
+            "required_f3_hz_for_assumed_nominal_enbw": round(
+                assumed_nominal_bandwidth_hz / ratio, 4),
+        })
+    cascade_rows = []
+    for stages in assumed_cascade_stages:
+        if stages == 1:
+            enbw_over_stage_f3 = math.pi / 2.0
+        else:
+            enbw_over_stage_f3 = (
+                math.sqrt(math.pi)
+                * math.gamma(stages - 0.5)
+                / (2.0 * math.gamma(stages)))
+        shrink = math.sqrt(2.0 ** (1.0 / stages) - 1.0)
+        ratio = enbw_over_stage_f3 / shrink
+        cascade_rows.append({
+            "assumed_identical_single_pole_stages": stages,
+            "overall_f3_shrink_factor": round(shrink, 6),
+            "enbw_over_overall_f3_ratio": round(ratio, 6),
+            "excess_db_over_nominal_width": round(
+                10.0 * math.log10(ratio), 4),
+        })
+    budget_rows = []
+    for budget in assumed_degradation_budgets_db:
+        max_ratio = 10.0 ** (budget / 10.0)
+        order = 1
+        while butterworth_ratio(order) > max_ratio:
+            order += 1
+        budget_rows.append({
+            "assumed_excess_budget_db": budget,
+            "max_enbw_over_f3_ratio": round(max_ratio, 6),
+            "min_assumed_butterworth_order": order,
+        })
+    return {
+        "order_rows": order_rows,
+        "cascade_rows": cascade_rows,
+        "budget_rows": budget_rows,
+        "brick_wall_ratio": 1.0,
+        "one_sided_two_sided_mixup": {
+            "power_factor": 2.0,
+            "excess_db": round(10.0 * math.log10(2.0), 4),
+            "sigma_multiplier": round(math.sqrt(2.0), 6),
+        },
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -28985,6 +29092,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_cross_modulation_sensitivity(),
         "eloran_receiver_flicker_noise_sensitivity":
             eloran_receiver_flicker_noise_sensitivity(),
+        "eloran_receiver_noise_bandwidth_sensitivity":
+            eloran_receiver_noise_bandwidth_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
