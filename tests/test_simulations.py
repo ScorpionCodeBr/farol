@@ -136,6 +136,7 @@ from farol_sim import (
     eloran_receiver_electromigration_sensitivity,
     eloran_receiver_dielectric_breakdown_sensitivity,
     eloran_receiver_varistor_degradation_sensitivity,
+    eloran_receiver_fuse_coordination_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8936,6 +8937,181 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_voltage_drift_fractions=(1.0,))
         with self.assertRaises(ValueError):
             eloran_receiver_varistor_degradation_sensitivity(
+                assumed_probability_budget=1.0)
+
+    def test_receiver_fuse_coordination_ignore_surge_stop_fault(self):
+        result = eloran_receiver_fuse_coordination_sensitivity()
+        surge = {r["assumed_surge_current_a"]: r
+                 for r in result["surge_rows"]}
+        # Assumed melting I2t 10 A2s, waveform factor 0.5, pulse
+        # 20 us: surge I2t reads 0.001/0.1/10/1000 A2s, so the
+        # assumed 1,000 A surge already spends the whole integral.
+        self.assertAlmostEqual(
+            surge[10.0]["surge_i2t_a2s"], 0.001, places=6)
+        self.assertAlmostEqual(
+            surge[100.0]["fraction_of_melting_i2t"], 0.01, places=6)
+        self.assertAlmostEqual(
+            surge[1000.0]["fraction_of_melting_i2t"], 1.0, places=6)
+        self.assertAlmostEqual(
+            surge[10000.0]["fraction_of_melting_i2t"], 100.0,
+            places=6)
+        self.assertFalse(surge[100.0]["melts_on_this_surge"])
+        self.assertTrue(surge[1000.0]["melts_on_this_surge"])
+        req = result["requirements"]
+        # Assumed spectrum 100/10/1/0.1 a year: melting surges
+        # arrive at an assumed 1.1 a year, so one assumed site is
+        # opened within an assumed 10 years with probability
+        # about 0.999983 and any of an assumed 100 with about 1.
+        self.assertAlmostEqual(
+            req["melting_rate_per_year"], 1.1, places=6)
+        self.assertAlmostEqual(
+            req["reference_one_site_probability"], 0.999983,
+            places=6)
+        self.assertAlmostEqual(
+            req["reference_any_site_probability"], 1.0, places=6)
+        fault = {r["assumed_fault_current_a"]: r
+                 for r in result["fault_rows"]}
+        # A larger assumed fault melts faster and lets through
+        # less energy: 2.5/0.4/0.1/0.004 s and 1150/460/230/46 J
+        # at an assumed 230 V supply.
+        self.assertAlmostEqual(fault[2.0]["melt_time_s"], 2.5,
+                               places=6)
+        self.assertAlmostEqual(fault[50.0]["melt_time_s"], 0.004,
+                               places=6)
+        self.assertAlmostEqual(
+            fault[2.0]["let_through_energy_j"], 1150.0, places=6)
+        self.assertAlmostEqual(
+            fault[50.0]["let_through_energy_j"], 46.0, places=6)
+        self.assertAlmostEqual(
+            fault[10.0]["wire_damage_fraction"], 0.15, places=6)
+        load = {r["assumed_load_fraction"]: r
+                for r in result["load_rows"]}
+        # Assumed cold resistance 0.1 ohm self-heats: at the
+        # assumed rating the rise reads about 10.416667 K and the
+        # drop about 0.104167 V, above the cold 0.1 V reading.
+        self.assertAlmostEqual(
+            load[0.5]["temperature_rise_k"], 2.525253, places=6)
+        self.assertAlmostEqual(
+            load[1.0]["temperature_rise_k"], 10.416667, places=6)
+        self.assertAlmostEqual(
+            load[1.0]["voltage_drop_v"], 0.104167, places=6)
+        self.assertAlmostEqual(
+            load[1.5]["voltage_drop_v"], 0.164835, places=6)
+        ambient = {r["assumed_ambient_temperature_c"]: r
+                   for r in result["ambient_rows"]}
+        # Assumed element ceiling 150 C: derating reads about
+        # 1/0.938083/0.848528/0.72111/0.447214, so an assumed
+        # 0.8 load fraction is already above the derated rating
+        # at an assumed 85 C ambient.
+        self.assertAlmostEqual(
+            ambient[60.0]["derating_factor"], 0.848528, places=6)
+        self.assertAlmostEqual(
+            ambient[85.0]["derated_rating_a"], 0.72111, places=6)
+        self.assertAlmostEqual(
+            ambient[85.0]["reference_load_fraction_of_derated"],
+            1.1094, places=6)
+        self.assertAlmostEqual(
+            ambient[125.0]["derating_factor"], 0.447214, places=6)
+        coordination = {r["assumed_upstream_i2t_multiple"]: r
+                        for r in result["coordination_rows"]}
+        # Equal assumed melting integrals do not coordinate: at
+        # an assumed total-clearing factor of 1.5 the margin
+        # reads about 0.666667/1/1.333333/3.333333.
+        self.assertAlmostEqual(
+            coordination[1.0]["coordination_margin"], 0.666667,
+            places=6)
+        self.assertAlmostEqual(
+            coordination[1.5]["coordination_margin"], 1.0, places=6)
+        self.assertAlmostEqual(
+            coordination[5.0]["coordination_margin"], 3.333333,
+            places=6)
+        source = {r["assumed_source_resistance_ohm"]: r
+                  for r in result["source_rows"]}
+        # A stiffer assumed source melts faster and lets through
+        # less: 23,000 A and 0.1 J at an assumed 0.01 ohm against
+        # 23 A and 100 J at an assumed 10 ohms.
+        self.assertAlmostEqual(
+            source[0.01]["prospective_fault_current_a"], 23000.0,
+            places=6)
+        self.assertAlmostEqual(
+            source[10.0]["let_through_energy_j"], 100.0, places=6)
+        self.assertAlmostEqual(
+            source[10.0]["melt_time_s"], 0.018904, places=6)
+        inrush = {(r["assumed_inrush_peak_current_a"],
+                   r["assumed_inrush_time_constant_s"]): r
+                  for r in result["inrush_rows"]}
+        # Inrush spends peak squared times time constant over
+        # two: an assumed 20 A peak at an assumed 0.1 s spends
+        # twice the melting integral without any fault.
+        self.assertAlmostEqual(
+            inrush[(20.0, 0.01)]["fraction_of_melting_i2t"], 0.2,
+            places=6)
+        self.assertAlmostEqual(
+            inrush[(20.0, 0.1)]["fraction_of_melting_i2t"], 2.0,
+            places=6)
+        self.assertAlmostEqual(
+            inrush[(50.0, 0.01)]["fraction_of_melting_i2t"], 1.25,
+            places=6)
+        service = {r["assumed_service_years"]: r
+                   for r in result["service_rows"]}
+        self.assertAlmostEqual(
+            service[1.0]["one_site_probability"], 0.667129,
+            places=6)
+        # Inverted budgets: an assumed surge fraction budget of
+        # 0.1 allows at most about 316.227766 A, keeping the
+        # largest assumed surge at that budget would need a
+        # melting integral of 10,000 A2s against the assumed wire
+        # ceiling of about 66.666667 A2s -- the window is empty,
+        # so surge diversion, not a bigger fuse, must close it.
+        self.assertAlmostEqual(
+            req["max_surge_current_for_i2t_fraction_budget_a"],
+            316.227766, places=6)
+        self.assertAlmostEqual(
+            req["max_surge_duration_at_1000_a_for_budget_s"],
+            0.000002, places=9)
+        self.assertAlmostEqual(
+            req["min_melting_i2t_to_keep_largest_surge_at_budget_a2s"],
+            10000.0, places=6)
+        self.assertAlmostEqual(
+            req["max_melting_i2t_for_wire_damage_a2s"], 66.666667,
+            places=6)
+        self.assertGreater(
+            req["min_melting_i2t_to_keep_largest_surge_at_budget_a2s"],
+            req["max_melting_i2t_for_wire_damage_a2s"])
+        self.assertAlmostEqual(
+            req["min_fault_current_for_melt_time_budget_a"], 10.0,
+            places=6)
+        self.assertAlmostEqual(
+            req["min_fault_current_for_energy_budget_a"], 23.0,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_cold_resistance_for_voltage_drop_budget_ohm"],
+            0.125, places=6)
+        self.assertAlmostEqual(
+            req["max_ambient_for_reference_load_c"], 70.0, places=6)
+        self.assertAlmostEqual(
+            req["min_upstream_multiple_for_coordination_budget"],
+            3.0, places=6)
+        self.assertAlmostEqual(
+            req["wire_margin_at_assumed_melting"], 6.666667,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_inrush_time_constant_at_20_a_for_budget_s"],
+            0.005, places=6)
+        self.assertAlmostEqual(
+            req["rate_reduction_factor_needed"], 109449.078721,
+            places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_fuse_coordination_sensitivity(
+                assumed_surge_currents_a=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_fuse_coordination_sensitivity(
+                assumed_annual_surge_counts=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_fuse_coordination_sensitivity(
+                assumed_ambient_temperatures_c=(150.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_fuse_coordination_sensitivity(
                 assumed_probability_budget=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):

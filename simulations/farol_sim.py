@@ -20437,6 +20437,288 @@ def eloran_receiver_varistor_degradation_sensitivity(
     }
 
 
+def eloran_receiver_fuse_coordination_sensitivity(
+    assumed_rated_current_a: float = 1.0,
+    assumed_melting_i2t_a2s: float = 10.0,
+    assumed_surge_currents_a: tuple[float, ...] = (
+        10.0, 100.0, 1000.0, 10000.0),
+    assumed_annual_surge_counts: tuple[float, ...] = (
+        100.0, 10.0, 1.0, 0.1),
+    assumed_surge_duration_s: float = 20e-6,
+    assumed_waveform_i2t_factor: float = 0.5,
+    assumed_fault_currents_a: tuple[float, ...] = (
+        2.0, 5.0, 10.0, 50.0),
+    assumed_supply_voltage_v: float = 230.0,
+    assumed_load_fractions: tuple[float, ...] = (
+        0.5, 0.8, 1.0, 1.25, 1.5),
+    assumed_cold_resistance_ohm: float = 0.1,
+    assumed_resistance_temperature_coefficient_per_k: float = 0.004,
+    assumed_thermal_resistance_k_per_w: float = 100.0,
+    assumed_ambient_temperatures_c: tuple[float, ...] = (
+        25.0, 40.0, 60.0, 85.0, 125.0),
+    assumed_reference_ambient_temperature_c: float = 25.0,
+    assumed_max_element_temperature_c: float = 150.0,
+    assumed_reference_load_fraction: float = 0.8,
+    assumed_upstream_i2t_multiples: tuple[float, ...] = (
+        1.0, 1.5, 2.0, 5.0, 10.0, 25.0),
+    assumed_total_clearing_factor: float = 1.5,
+    assumed_source_resistances_ohm: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_wire_damage_i2t_a2s: float = 100.0,
+    assumed_inrush_peak_currents_a: tuple[float, ...] = (
+        5.0, 20.0, 50.0),
+    assumed_inrush_time_constants_s: tuple[float, ...] = (
+        0.001, 0.01, 0.1),
+    assumed_service_years: tuple[float, ...] = (1.0, 3.0, 10.0, 20.0),
+    assumed_reference_service_years: float = 10.0,
+    assumed_site_count: float = 100.0,
+    assumed_probability_budget: float = 0.01,
+    assumed_surge_i2t_fraction_budget: float = 0.1,
+    assumed_voltage_drop_budget_v: float = 0.1,
+    assumed_fault_energy_budget_j: float = 100.0,
+    assumed_melt_time_budget_s: float = 0.1,
+    assumed_coordination_margin_budget: float = 2.0,
+) -> dict[str, object]:
+    """eLoran receiver fuse coordination: ignore the surge, stop the fault.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real fuse, wire,
+    supply or receiver, and no value states any real melting
+    integral, resistance, derating or failure rate: an assumed
+    surge spends an assumed waveform factor times current squared
+    times duration against an assumed melting I2t, an assumed
+    fault melts in melting I2t over current squared and lets
+    through supply voltage times that integral over current, load
+    heating solves cold resistance, an assumed temperature
+    coefficient and thermal resistance self-consistently, ambient
+    derating follows the square root of the remaining assumed
+    temperature headroom, upstream coordination divides an assumed
+    upstream melting multiple by an assumed total-clearing factor,
+    prospective fault current is supply voltage over assumed
+    source resistance, exponential inrush spends peak squared
+    times time constant over two, surges at or above the melting
+    integral arrive as an assumed Poisson rate read over assumed
+    service years and sites, and inverted surge, resistance,
+    ambient, fault and coordination budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). A fuse rating alone says neither
+    which surge it must ignore nor which fault it must stop, so
+    surge spectrum, melting integral, load, ambient, source,
+    wire and upstream device are declared together.
+    """
+    positive = (
+        assumed_rated_current_a, assumed_melting_i2t_a2s,
+        assumed_surge_duration_s, assumed_waveform_i2t_factor,
+        assumed_supply_voltage_v, assumed_cold_resistance_ohm,
+        assumed_resistance_temperature_coefficient_per_k,
+        assumed_thermal_resistance_k_per_w,
+        assumed_reference_load_fraction,
+        assumed_total_clearing_factor,
+        assumed_wire_damage_i2t_a2s,
+        assumed_reference_service_years, assumed_site_count,
+        assumed_surge_i2t_fraction_budget,
+        assumed_voltage_drop_budget_v,
+        assumed_fault_energy_budget_j, assumed_melt_time_budget_s,
+        assumed_coordination_margin_budget)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed fuse premises must be positive")
+    if not 0.0 < assumed_probability_budget < 1.0:
+        raise ValueError(
+            "assumed probability budget must lie between 0 and 1")
+    if len(assumed_surge_currents_a) != len(
+            assumed_annual_surge_counts):
+        raise ValueError(
+            "assumed surge currents and counts must pair up")
+    for name, values in (
+            ("surge currents", assumed_surge_currents_a),
+            ("fault currents", assumed_fault_currents_a),
+            ("load fractions", assumed_load_fractions),
+            ("upstream multiples", assumed_upstream_i2t_multiples),
+            ("source resistances", assumed_source_resistances_ohm),
+            ("inrush peaks", assumed_inrush_peak_currents_a),
+            ("inrush time constants",
+             assumed_inrush_time_constants_s),
+            ("service years", assumed_service_years)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(value < 0 for value in assumed_annual_surge_counts):
+        raise ValueError("assumed annual counts must not be negative")
+    if assumed_max_element_temperature_c <= max(
+            assumed_reference_ambient_temperature_c,
+            *assumed_ambient_temperatures_c):
+        raise ValueError(
+            "assumed element temperature must exceed ambients")
+
+    melting = assumed_melting_i2t_a2s
+    surge_rows = []
+    melting_rate_per_year = 0.0
+    for current, count in zip(assumed_surge_currents_a,
+                              assumed_annual_surge_counts):
+        i2t = (assumed_waveform_i2t_factor * current ** 2
+               * assumed_surge_duration_s)
+        fraction = i2t / melting
+        if fraction >= 1.0:
+            melting_rate_per_year += count
+        surge_rows.append({
+            "assumed_surge_current_a": current,
+            "assumed_annual_count": count,
+            "surge_i2t_a2s": i2t,
+            "fraction_of_melting_i2t": fraction,
+            "melts_on_this_surge": fraction >= 1.0,
+        })
+
+    fault_rows = []
+    for current in assumed_fault_currents_a:
+        melt_time = melting / current ** 2
+        fault_rows.append({
+            "assumed_fault_current_a": current,
+            "multiple_of_rating": current / assumed_rated_current_a,
+            "melt_time_s": melt_time,
+            "let_through_energy_j": (
+                assumed_supply_voltage_v * melting / current),
+            "wire_damage_fraction": (
+                assumed_total_clearing_factor * melting
+                / assumed_wire_damage_i2t_a2s),
+        })
+
+    alpha = assumed_resistance_temperature_coefficient_per_k
+    load_rows = []
+    for fraction in assumed_load_fractions:
+        current = fraction * assumed_rated_current_a
+        # theta = Rth I^2 R0 (1 + alpha theta), solved exactly.
+        denominator = (1.0 - assumed_thermal_resistance_k_per_w
+                       * current ** 2
+                       * assumed_cold_resistance_ohm * alpha)
+        rise = (assumed_thermal_resistance_k_per_w * current ** 2
+                * assumed_cold_resistance_ohm / denominator
+                if denominator > 0 else math.inf)
+        resistance = assumed_cold_resistance_ohm * (
+            1.0 + alpha * rise)
+        load_rows.append({
+            "assumed_load_fraction": fraction,
+            "load_current_a": current,
+            "temperature_rise_k": rise,
+            "hot_resistance_ohm": resistance,
+            "voltage_drop_v": current * resistance,
+            "power_w": current ** 2 * resistance,
+        })
+
+    headroom = (assumed_max_element_temperature_c
+                - assumed_reference_ambient_temperature_c)
+    ambient_rows = []
+    for ambient in assumed_ambient_temperatures_c:
+        derating = math.sqrt(
+            (assumed_max_element_temperature_c - ambient) / headroom)
+        ambient_rows.append({
+            "assumed_ambient_temperature_c": ambient,
+            "derating_factor": derating,
+            "derated_rating_a": assumed_rated_current_a * derating,
+            "reference_load_fraction_of_derated": (
+                assumed_reference_load_fraction / derating),
+        })
+
+    coordination_rows = [{
+        "assumed_upstream_i2t_multiple": multiple,
+        "coordination_margin": (
+            multiple / assumed_total_clearing_factor),
+        "upstream_melting_i2t_a2s": multiple * melting,
+    } for multiple in assumed_upstream_i2t_multiples]
+
+    source_rows = []
+    for resistance in assumed_source_resistances_ohm:
+        current = assumed_supply_voltage_v / resistance
+        source_rows.append({
+            "assumed_source_resistance_ohm": resistance,
+            "prospective_fault_current_a": current,
+            "melt_time_s": melting / current ** 2,
+            "let_through_energy_j": (
+                assumed_supply_voltage_v * melting / current),
+        })
+
+    inrush_rows = []
+    for peak in assumed_inrush_peak_currents_a:
+        for tau in assumed_inrush_time_constants_s:
+            i2t = peak ** 2 * tau / 2.0
+            inrush_rows.append({
+                "assumed_inrush_peak_current_a": peak,
+                "assumed_inrush_time_constant_s": tau,
+                "inrush_i2t_a2s": i2t,
+                "fraction_of_melting_i2t": i2t / melting,
+            })
+
+    def one_site_probability(years: float) -> float:
+        return 1.0 - math.exp(-melting_rate_per_year * years)
+
+    service_rows = [{
+        "assumed_service_years": years,
+        "one_site_probability": one_site_probability(years),
+        "any_site_probability": (
+            1.0 - (1.0 - one_site_probability(years))
+            ** assumed_site_count),
+    } for years in assumed_service_years]
+    reference_one = one_site_probability(
+        assumed_reference_service_years)
+    max_one = 1.0 - (1.0 - assumed_probability_budget) ** (
+        1.0 / assumed_site_count)
+    max_rate = (-math.log(1.0 - max_one)
+                / assumed_reference_service_years)
+
+    reference_load_current = (
+        assumed_reference_load_fraction * assumed_rated_current_a)
+    requirements = {
+        "melting_rate_per_year": melting_rate_per_year,
+        "reference_one_site_probability": reference_one,
+        "reference_any_site_probability": (
+            1.0 - (1.0 - reference_one) ** assumed_site_count),
+        "max_surge_current_for_i2t_fraction_budget_a": math.sqrt(
+            assumed_surge_i2t_fraction_budget * melting
+            / (assumed_waveform_i2t_factor
+               * assumed_surge_duration_s)),
+        "max_surge_duration_at_1000_a_for_budget_s": (
+            assumed_surge_i2t_fraction_budget * melting
+            / (assumed_waveform_i2t_factor * 1000.0 ** 2)),
+        "min_melting_i2t_to_keep_largest_surge_at_budget_a2s": (
+            max(row["surge_i2t_a2s"] for row in surge_rows)
+            / assumed_surge_i2t_fraction_budget),
+        "min_fault_current_for_melt_time_budget_a": math.sqrt(
+            melting / assumed_melt_time_budget_s),
+        "min_fault_current_for_energy_budget_a": (
+            assumed_supply_voltage_v * melting
+            / assumed_fault_energy_budget_j),
+        "max_cold_resistance_for_voltage_drop_budget_ohm": (
+            assumed_voltage_drop_budget_v / reference_load_current),
+        "max_ambient_for_reference_load_c": (
+            assumed_max_element_temperature_c
+            - headroom * assumed_reference_load_fraction ** 2),
+        "min_upstream_multiple_for_coordination_budget": (
+            assumed_coordination_margin_budget
+            * assumed_total_clearing_factor),
+        "max_melting_i2t_for_wire_damage_a2s": (
+            assumed_wire_damage_i2t_a2s
+            / assumed_total_clearing_factor),
+        "wire_margin_at_assumed_melting": (
+            assumed_wire_damage_i2t_a2s
+            / (assumed_total_clearing_factor * melting)),
+        "max_inrush_time_constant_at_20_a_for_budget_s": (
+            2.0 * assumed_surge_i2t_fraction_budget * melting
+            / 20.0 ** 2),
+        "max_melting_rate_for_probability_budget_per_year": max_rate,
+        "rate_reduction_factor_needed": (
+            melting_rate_per_year / max_rate
+            if max_rate > 0 else math.inf),
+    }
+    return {
+        "surge_rows": surge_rows,
+        "fault_rows": fault_rows,
+        "load_rows": load_rows,
+        "ambient_rows": ambient_rows,
+        "coordination_rows": coordination_rows,
+        "source_rows": source_rows,
+        "inrush_rows": inrush_rows,
+        "service_rows": service_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -40064,6 +40346,10 @@ def run_all() -> dict[str, object]:
             eloran_receiver_electromigration_sensitivity(),
         "eloran_receiver_dielectric_breakdown_sensitivity":
             eloran_receiver_dielectric_breakdown_sensitivity(),
+        "eloran_receiver_varistor_degradation_sensitivity":
+            eloran_receiver_varistor_degradation_sensitivity(),
+        "eloran_receiver_fuse_coordination_sensitivity":
+            eloran_receiver_fuse_coordination_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
