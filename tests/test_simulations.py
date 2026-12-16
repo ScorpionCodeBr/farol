@@ -144,6 +144,7 @@ from farol_sim import (
     eloran_receiver_crowbar_thyristor_sensitivity,
     eloran_receiver_efuse_sensitivity,
     eloran_receiver_reverse_polarity_sensitivity,
+    eloran_receiver_redundant_supply_or_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9540,6 +9541,109 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_reverse_polarity_sensitivity(
                 assumed_load_currents_a=(0.0,))
+
+    def test_receiver_redundant_supply_or_higher_supply_wins(self):
+        r = eloran_receiver_redundant_supply_or_sensitivity()
+        # Assumed 2 A load, assumed 0.05 ohm paths: an assumed
+        # 0.1 V mismatch already idles the secondary, and larger
+        # assumed mismatches would backfeed without blocking.
+        for row, expected in zip(
+                r["sharing_rows"], [1.0, 1.5, 2.0, 2.0, 2.0]):
+            self.assertAlmostEqual(row["primary_current_a"], expected,
+                                   places=12)
+        for row, expected in zip(
+                r["sharing_rows"], [1.0, 0.5, 0.0, 0.0, 0.0]):
+            self.assertAlmostEqual(row["secondary_current_a"],
+                                   expected, places=12)
+        for row, expected in zip(
+                r["sharing_rows"], [0.0, 0.0, 0.0, 1.5, 4.0]):
+            self.assertAlmostEqual(row["unblocked_backfeed_a"],
+                                   expected, places=12)
+        # Assumed ballast buys sharing at an assumed 0.25 V
+        # mismatch with permanent balanced drop and heat.
+        self.assertAlmostEqual(
+            r["ballast_rows"][2]["secondary_current_a"],
+            0.16666666666666674, places=12)
+        self.assertAlmostEqual(
+            r["ballast_rows"][-1]["secondary_current_a"],
+            0.7727272727272727, places=12)
+        self.assertAlmostEqual(
+            r["ballast_rows"][-1]["balanced_drop_v"], 0.55, places=12)
+        self.assertAlmostEqual(
+            r["ballast_rows"][-1]["balanced_path_power_w"], 1.1,
+            places=12)
+        # The winner carries the whole assumed load: assumed
+        # diode 0.8 W against assumed MOSFET 0.04 W, and even
+        # balanced sharing only halves the MOSFET heat.
+        self.assertAlmostEqual(r["or_element"]["diode_power_winner_w"],
+                               0.8, places=12)
+        self.assertAlmostEqual(r["or_element"]["diode_power_balanced_w"],
+                               0.7, places=12)
+        self.assertAlmostEqual(r["or_element"]["mosfet_power_winner_w"],
+                               0.04, places=12)
+        self.assertAlmostEqual(
+            r["or_element"]["mosfet_power_balanced_w"], 0.02, places=12)
+        self.assertAlmostEqual(
+            r["or_element"]["quiescent_energy_year_wh"], 21.024,
+            places=12)
+        # Assumed 4,700 uF alone bridges assumed switchover
+        # delay at the assumed load.
+        for row, expected in zip(
+                r["switchover_rows"],
+                [0.00425531914893617, 0.0425531914893617,
+                 0.425531914893617, 4.25531914893617]):
+            self.assertAlmostEqual(row["droop_v"], expected, places=12)
+        # A failed assumed supply is isolated only while
+        # blocking holds.
+        for row, expected in zip(
+                r["failed_rows"],
+                [80.0, 11.428571428571429, 1.1940298507462686]):
+            self.assertAlmostEqual(row["unblocked_current_a"], expected,
+                                   places=12)
+        self.assertAlmostEqual(r["failed_rows"][0]["path_power_w"],
+                               320.0, places=9)
+        # Assumed common-cause fraction spends the independent
+        # redundancy; an idle secondary fails latently between
+        # assumed proof tests.
+        self.assertAlmostEqual(
+            r["common_cause_rows"][3]["both_failed_probability"],
+            0.00109, places=12)
+        self.assertAlmostEqual(
+            r["common_cause_rows"][3]["over_independent"], 10.9,
+            places=12)
+        self.assertAlmostEqual(
+            r["common_cause_rows"][3]["improvement_over_single"],
+            9.174311926605505, places=12)
+        self.assertAlmostEqual(
+            r["proof_rows"][-1]["latent_failure_probability"],
+            0.009950166250831893, places=15)
+        req = r["requirements"]
+        self.assertAlmostEqual(
+            req["max_voltage_difference_for_share_budget_v"], 0.05,
+            places=12)
+        self.assertAlmostEqual(
+            req["min_ballast_resistance_for_share_budget_ohm"], 0.2,
+            places=12)
+        self.assertAlmostEqual(
+            req["min_capacitance_for_droop_budget_f"], 0.004, places=12)
+        self.assertAlmostEqual(
+            req["max_switchover_delay_for_droop_budget_s"], 0.001175,
+            places=12)
+        self.assertAlmostEqual(req["secondary_takeover_step_diode_v"],
+                               0.65, places=12)
+        self.assertAlmostEqual(req["secondary_takeover_step_mosfet_v"],
+                               0.27, places=12)
+        self.assertAlmostEqual(
+            req["max_common_cause_fraction_for_budget"],
+            0.0404040404040404, places=15)
+        self.assertAlmostEqual(req["max_proof_test_interval_days"],
+                               36.51826217579901, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_redundant_supply_or_sensitivity(
+                assumed_common_cause_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_redundant_supply_or_sensitivity(
+                assumed_both_failed_budget=0.0001)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

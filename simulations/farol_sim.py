@@ -21892,6 +21892,218 @@ def eloran_receiver_reverse_polarity_sensitivity(
             "requirements": requirements}
 
 
+def eloran_receiver_redundant_supply_or_sensitivity(
+    assumed_supply_voltage_v: float = 12.0,
+    assumed_load_current_a: float = 2.0,
+    assumed_path_resistance_ohm: float = 0.05,
+    assumed_voltage_differences_v: tuple[float, ...] = (
+        0.0, 0.05, 0.1, 0.25, 0.5),
+    assumed_ballast_resistances_ohm: tuple[float, ...] = (
+        0.0, 0.05, 0.1, 0.25, 0.5),
+    assumed_ballast_case_difference_v: float = 0.25,
+    assumed_diode_forward_base_v: float = 0.3,
+    assumed_diode_dynamic_resistance_ohm: float = 0.05,
+    assumed_mosfet_on_resistance_ohm: float = 0.01,
+    assumed_output_capacitance_f: float = 4700e-6,
+    assumed_switchover_delays_s: tuple[float, ...] = (
+        10e-6, 100e-6, 1e-3, 10e-3),
+    assumed_secondary_deficit_v: float = 0.25,
+    assumed_failed_supply_resistances_ohm: tuple[float, ...] = (
+        0.1, 1.0, 10.0),
+    assumed_blocking_leakage_a: float = 0.0001,
+    assumed_controller_quiescent_a: float = 0.0001,
+    assumed_supply_failure_probability: float = 0.01,
+    assumed_common_cause_fractions: tuple[float, ...] = (
+        0.0, 0.01, 0.05, 0.1, 0.25),
+    assumed_annual_failure_rate: float = 0.01,
+    assumed_proof_test_intervals_days: tuple[float, ...] = (
+        30.0, 90.0, 365.0),
+    assumed_min_secondary_share_fraction: float = 0.25,
+    assumed_droop_budget_v: float = 0.5,
+    assumed_switchover_budget_s: float = 1e-3,
+    assumed_both_failed_budget: float = 0.0005,
+    assumed_latent_failure_budget: float = 0.001,
+) -> dict[str, object]:
+    """eLoran receiver redundant-supply OR: the higher supply wins.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real supply,
+    diode, transistor, controller or receiver, and no value
+    states any real voltage, resistance, leakage, failure rate
+    or life: two assumed supplies feed one assumed load through
+    equal assumed path resistances, so an assumed voltage
+    difference divides as current hogging and blocking clamps
+    the loser at zero instead of sharing, assumed ballast
+    resistance buys sharing with permanent drop and heat, the
+    winner carries the whole assumed load through its assumed
+    diode or MOSFET drop, assumed output capacitance alone
+    bridges an assumed switchover delay before the assumed
+    lower secondary takes over with a voltage step, a failed
+    assumed supply is only isolated while blocking holds, an
+    assumed common-cause fraction spends the redundancy the
+    independent arithmetic promised, an idle assumed secondary
+    fails latently between assumed proof tests, and inverted
+    sharing, droop, common-cause and proof-test budgets are
+    algebra (table in docs/SIMULATION_RESULTS.md). Two supplies
+    on a schematic are not two supplies in service: a tenth of
+    a volt of assumed mismatch can idle the reserve entirely,
+    where it ages untested until the day it is demanded.
+    """
+    positive = (
+        assumed_supply_voltage_v, assumed_load_current_a,
+        assumed_path_resistance_ohm,
+        assumed_ballast_case_difference_v,
+        assumed_diode_forward_base_v,
+        assumed_diode_dynamic_resistance_ohm,
+        assumed_mosfet_on_resistance_ohm,
+        assumed_output_capacitance_f, assumed_secondary_deficit_v,
+        assumed_blocking_leakage_a, assumed_controller_quiescent_a,
+        assumed_annual_failure_rate, assumed_droop_budget_v,
+        assumed_switchover_budget_s,
+    )
+    nonnegative_tuples = (assumed_voltage_differences_v,
+                          assumed_ballast_resistances_ohm,
+                          assumed_common_cause_fractions)
+    positive_tuples = (assumed_switchover_delays_s,
+                       assumed_failed_supply_resistances_ohm,
+                       assumed_proof_test_intervals_days)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in nonnegative_tuples + positive_tuples)
+            or any(v < 0 for t in nonnegative_tuples for v in t)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or any(v >= 1 for v in assumed_common_cause_fractions)
+            or not 0 < assumed_supply_failure_probability < 1
+            or not 0 < assumed_min_secondary_share_fraction < 0.5
+            or not assumed_supply_failure_probability ** 2
+            < assumed_both_failed_budget
+            < assumed_supply_failure_probability
+            or not 0 < assumed_latent_failure_budget < 1
+            or assumed_secondary_deficit_v
+            >= assumed_supply_voltage_v):
+        raise ValueError("assumed premises must be positive and ordered")
+    load = assumed_load_current_a
+    sharing_rows = []
+    for difference in assumed_voltage_differences_v:
+        raw_primary = 0.5 * (load + difference
+                             / assumed_path_resistance_ohm)
+        primary = min(max(raw_primary, 0.0), load)
+        sharing_rows.append({
+            "voltage_difference_v": difference,
+            "primary_current_a": primary,
+            "secondary_current_a": load - primary,
+            "secondary_share_fraction": (load - primary) / load,
+            "unblocked_backfeed_a": max(0.0, raw_primary - load),
+        })
+    ballast_rows = []
+    for ballast in assumed_ballast_resistances_ohm:
+        path = assumed_path_resistance_ohm + ballast
+        raw_primary = 0.5 * (load + assumed_ballast_case_difference_v
+                             / path)
+        primary = min(max(raw_primary, 0.0), load)
+        secondary = load - primary
+        ballast_rows.append({
+            "ballast_resistance_ohm": ballast,
+            "path_resistance_ohm": path,
+            "primary_current_a": primary,
+            "secondary_current_a": secondary,
+            "balanced_drop_v": 0.5 * load * path,
+            "balanced_path_power_w": 2.0 * (0.5 * load) ** 2 * path,
+            "actual_path_power_w": path * (primary ** 2
+                                           + secondary ** 2),
+        })
+    diode_drop_full = (assumed_diode_forward_base_v
+                       + assumed_diode_dynamic_resistance_ohm * load)
+    diode_drop_half = (assumed_diode_forward_base_v
+                       + assumed_diode_dynamic_resistance_ohm
+                       * 0.5 * load)
+    or_element = {
+        "diode_drop_winner_v": diode_drop_full,
+        "diode_power_winner_w": diode_drop_full * load,
+        "diode_power_balanced_w": 2.0 * diode_drop_half * 0.5 * load,
+        "mosfet_drop_winner_v": load * assumed_mosfet_on_resistance_ohm,
+        "mosfet_power_winner_w": load ** 2
+        * assumed_mosfet_on_resistance_ohm,
+        "mosfet_power_balanced_w": 2.0 * (0.5 * load) ** 2
+        * assumed_mosfet_on_resistance_ohm,
+        "quiescent_power_both_w": 2.0 * assumed_controller_quiescent_a
+        * assumed_supply_voltage_v,
+        "quiescent_energy_year_wh": 2.0
+        * assumed_controller_quiescent_a * assumed_supply_voltage_v
+        * 8760.0,
+        "blocking_leakage_power_w": assumed_blocking_leakage_a
+        * assumed_supply_voltage_v,
+    }
+    switchover_rows = []
+    for delay in assumed_switchover_delays_s:
+        switchover_rows.append({
+            "delay_s": delay,
+            "droop_v": load * delay / assumed_output_capacitance_f,
+        })
+    failed_rows = []
+    for resistance in assumed_failed_supply_resistances_ohm:
+        current = assumed_supply_voltage_v / (
+            assumed_path_resistance_ohm + resistance)
+        failed_rows.append({
+            "failed_resistance_ohm": resistance,
+            "unblocked_current_a": current,
+            "path_power_w": assumed_path_resistance_ohm * current ** 2,
+            "failed_supply_power_w": resistance * current ** 2,
+        })
+    probability = assumed_supply_failure_probability
+    common_cause_rows = []
+    for fraction in assumed_common_cause_fractions:
+        both = (fraction * probability
+                + (1.0 - fraction) * probability ** 2)
+        common_cause_rows.append({
+            "common_cause_fraction": fraction,
+            "both_failed_probability": both,
+            "over_independent": both / probability ** 2,
+            "improvement_over_single": probability / both,
+        })
+    proof_rows = []
+    for days in assumed_proof_test_intervals_days:
+        proof_rows.append({
+            "interval_days": days,
+            "latent_failure_probability": 1.0 - math.exp(
+                -assumed_annual_failure_rate * days / 365.0),
+        })
+    max_imbalance = load * (1.0 - 2.0
+                            * assumed_min_secondary_share_fraction)
+    requirements = {
+        "max_voltage_difference_for_share_budget_v":
+            assumed_path_resistance_ohm * max_imbalance,
+        "min_path_resistance_for_ballast_case_ohm":
+            assumed_ballast_case_difference_v / max_imbalance,
+        "min_ballast_resistance_for_share_budget_ohm": max(
+            0.0, assumed_ballast_case_difference_v / max_imbalance
+            - assumed_path_resistance_ohm),
+        "min_capacitance_for_droop_budget_f":
+            load * assumed_switchover_budget_s / assumed_droop_budget_v,
+        "max_switchover_delay_for_droop_budget_s":
+            assumed_output_capacitance_f * assumed_droop_budget_v
+            / load,
+        "secondary_takeover_step_diode_v":
+            assumed_secondary_deficit_v + diode_drop_full,
+        "secondary_takeover_step_mosfet_v":
+            assumed_secondary_deficit_v
+            + load * assumed_mosfet_on_resistance_ohm,
+        "max_common_cause_fraction_for_budget": (
+            assumed_both_failed_budget - probability ** 2)
+        / (probability - probability ** 2),
+        "max_proof_test_interval_days": -math.log(
+            1.0 - assumed_latent_failure_budget)
+        / assumed_annual_failure_rate * 365.0,
+    }
+    return {"sharing_rows": sharing_rows,
+            "ballast_rows": ballast_rows,
+            "or_element": or_element,
+            "switchover_rows": switchover_rows,
+            "failed_rows": failed_rows,
+            "common_cause_rows": common_cause_rows,
+            "proof_rows": proof_rows,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -41537,6 +41749,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_efuse_sensitivity(),
         "eloran_receiver_reverse_polarity_sensitivity":
             eloran_receiver_reverse_polarity_sensitivity(),
+        "eloran_receiver_redundant_supply_or_sensitivity":
+            eloran_receiver_redundant_supply_or_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
