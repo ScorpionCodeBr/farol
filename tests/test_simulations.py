@@ -116,6 +116,7 @@ from farol_sim import (
     eloran_receiver_uv_exposure_sensitivity,
     eloran_receiver_dust_ingress_sensitivity,
     eloran_receiver_salt_deposition_sensitivity,
+    eloran_receiver_fungal_growth_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7296,6 +7297,86 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_salt_deposition_sensitivity(
                 assumed_shield_residuals=(1.5,))
+
+    def test_receiver_fungal_colony_spends_the_gap(self):
+        result = eloran_receiver_fungal_growth_sensitivity()
+        self.assertAlmostEqual(
+            result["doublings_to_reference_budget"],
+            13.302211, places=6)
+        growth = {r["assumed_initial_coverage"]: r
+                  for r in result["growth_rows"]}
+        self.assertAlmostEqual(
+            growth[0.000001]["days_to_budget"]["0.01"],
+            13.302211, places=6)
+        self.assertAlmostEqual(
+            growth[0.0001]["days_to_budget"]["0.5"],
+            13.287568, places=6)
+        self.assertAlmostEqual(
+            growth[0.01]["days_to_budget"]["0.01"], 0.0, places=6)
+        doubling = {r["assumed_doubling_h"]: r
+                    for r in result["doubling_rows"]}
+        self.assertAlmostEqual(
+            doubling[6.0]["days_to_reference_budget"],
+            3.325553, places=6)
+        self.assertAlmostEqual(
+            doubling[72.0]["days_to_reference_budget"],
+            39.906632, places=6)
+        hum = {r["assumed_relative_humidity"]: r
+               for r in result["humidity_rows"]}
+        self.assertAlmostEqual(hum[60.0]["growth_factor"], 0.0,
+                               places=6)
+        self.assertTrue(math.isinf(hum[60.0]["effective_doubling_h"]))
+        self.assertAlmostEqual(
+            hum[90.0]["effective_doubling_h"], 33.6, places=6)
+        temp = {r["assumed_temperature_c"]: r
+                for r in result["temperature_rows"]}
+        self.assertAlmostEqual(temp[45.0]["rate_factor"], 4.0,
+                               places=6)
+        hyphal = {r["assumed_rate_um_per_h"]: r
+                  for r in result["hyphal_rows"]}
+        self.assertAlmostEqual(
+            hyphal[10.0]["days_to_bridge_gap"], 4.166667, places=6)
+        leak = {r["assumed_sheet_ohm_per_square"]: r
+                for r in result["leakage_rows"]}
+        self.assertAlmostEqual(
+            leak[10000.0]["leakage_current_a"], 0.0033, places=6)
+        self.assertAlmostEqual(
+            leak[100.0]["source_pull_v"], 3.29967, places=6)
+        diel = {r["assumed_coverage"]: r
+                for r in result["dielectric_rows"]}
+        self.assertAlmostEqual(
+            diel[0.001]["phase_delay_ns"], 7.161972, places=6)
+        self.assertAlmostEqual(
+            diel[0.1]["resonance_shift_ppm"], -4469.851033, places=6)
+        clean = {r["assumed_log_kill"]: r
+                 for r in result["cleaning_rows"]}
+        self.assertAlmostEqual(
+            clean[3.0]["regrowth_doublings"], 9.965784, places=6)
+        barrier = {r["assumed_barrier_residual"]: r
+                   for r in result["barrier_rows"]}
+        self.assertAlmostEqual(
+            barrier[0.001]["arrival_delay_doublings"],
+            9.965784, places=6)
+        nutrient = {r["assumed_carrying_capacity"]: r
+                    for r in result["nutrient_rows"]}
+        self.assertTrue(math.isinf(
+            nutrient[0.001]["days_to_half_reference_budget"]))
+        self.assertAlmostEqual(
+            nutrient[1.0]["days_to_half_reference_budget"],
+            12.294943, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["years_10"]["min_effective_doubling_days"],
+            274.390486, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_fungal_growth_sensitivity(
+                assumed_initial_coverages=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_fungal_growth_sensitivity(
+                assumed_barrier_residuals=(1.5,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_fungal_growth_sensitivity(
+                assumed_doubling_times_h=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

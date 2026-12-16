@@ -15796,6 +15796,262 @@ def eloran_receiver_salt_deposition_sensitivity(
     }
 
 
+def eloran_receiver_fungal_growth_sensitivity(
+    assumed_initial_coverages: tuple[float, ...] = (
+        0.000001, 0.0001, 0.01),
+    assumed_coverage_budgets: tuple[float, ...] = (0.01, 0.1, 0.5),
+    assumed_doubling_times_h: tuple[float, ...] = (
+        6.0, 12.0, 24.0, 72.0),
+    assumed_reference_doubling_h: float = 24.0,
+    assumed_relative_humidities: tuple[float, ...] = (
+        60.0, 70.0, 80.0, 90.0, 95.0),
+    assumed_germination_rh: float = 65.0,
+    assumed_temperatures_c: tuple[float, ...] = (
+        15.0, 25.0, 35.0, 45.0),
+    assumed_reference_temperature_c: float = 25.0,
+    assumed_q10: float = 2.0,
+    assumed_hyphal_rates_um_per_h: tuple[float, ...] = (
+        1.0, 10.0, 50.0, 200.0),
+    assumed_gap_mm: float = 1.0,
+    assumed_width_mm: float = 10.0,
+    assumed_sheet_resistances_ohm_per_square: tuple[float, ...] = (
+        100000000.0, 1000000.0, 10000.0, 100.0),
+    assumed_rail_voltage_v: float = 3.3,
+    assumed_source_resistance_ohm: float = 100000.0,
+    assumed_coverages: tuple[float, ...] = (0.001, 0.01, 0.1),
+    assumed_dielectric_contrast: float = 9.0,
+    assumed_field_filling_factor: float = 0.01,
+    assumed_quality_factor: float = 50.0,
+    assumed_carrier_hz: float = 100000.0,
+    assumed_log_kills: tuple[float, ...] = (1.0, 2.0, 3.0, 6.0),
+    assumed_barrier_residuals: tuple[float, ...] = (
+        1.0, 0.1, 0.01, 0.001),
+    assumed_carrying_capacities: tuple[float, ...] = (
+        0.001, 0.01, 0.1, 1.0),
+    assumed_requirement_years: tuple[float, ...] = (5.0, 10.0, 20.0),
+) -> dict[str, object]:
+    """eLoran receiver fungal growth: the colony spends the gap.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real organism,
+    site, coating, enclosure or receiver, and no value states any
+    real growth, germination or life: coverage follows the logistic
+    reading with rate ln(2)/doubling time, time to a budget is
+    ln[budget/(1-budget) * (1-initial)/initial] / rate, the
+    humidity factor is max(0, (RH-germination)/(100-germination)),
+    temperature scales by Q10^((T-reference)/10), a hypha bridges
+    a gap in gap/rate, leakage is sheet resistance times
+    gap/width squares, dielectric loading is coverage * contrast
+    * field filling with delay Q*delta/(2*pi*carrier), a log kill
+    buys log2(10^L) doublings of regrowth, and a barrier residual
+    delays arrival by log2(1/residual) doublings (table in
+    docs/SIMULATION_RESULTS.md). Growth is exponential, so the
+    inoculum is a date, not a dose: assumed initial coverages of
+    0.000001/0.0001/0.01 at an assumed doubling time of 24 h reach
+    an assumed coverage budget of 0.01 in about
+    13.302211/6.658211/0 days and 0.5 in about
+    19.931567/13.287568/6.629357 days -- a ten-thousandfold
+    cleaner start buys only about 13.3 assumed days. The doubling
+    time is the calendar: assumed doubling times of 6/12/24/72 h
+    reach the 0.01 budget from 0.000001 in about
+    3.325553/6.651105/13.302211/39.906632 days. Humidity switches
+    growth on: assumed relative humidities of 60/70/80/90/95
+    against an assumed germination point of 65 read factors of
+    about 0/0.142857/0.428571/0.714286/0.857143, stretching the
+    reference doubling to about infinite/168/56/33.6/28 h, while
+    assumed temperatures of 15/25/35/45 C at assumed Q10 of 2
+    scale the rate by about 0.5/1/2/4 -- warm and wet multiply,
+    they do not add. A hypha is a wire in progress: assumed
+    extension rates of 1/10/50/200 um/h bridge an assumed 1 mm
+    gap in about 41.666667/4.166667/0.833333/0.208333 days, and
+    the bridged film leaks like any sheet: assumed sheet
+    resistances of 100,000,000/1,000,000/10,000/100 ohm per square
+    across the assumed gap and an assumed 10 mm width read about
+    10,000,000/100,000/1,000/10 ohm, leaking about
+    0.00000033/0.000033/0.0033/0.33 A from an assumed 3.3 V rail
+    and pulling an assumed 100,000 ohm source by about
+    0.032673/1.65/3.267327/3.29967 V. The colony also detunes
+    before it shorts: assumed coverages of 0.001/0.01/0.1 at
+    assumed dielectric contrast 9 and field filling 0.01 load
+    capacitance by about 0.00009/0.0009/0.009, shifting resonance
+    by about -44.996963/-449.696478/-4,469.851033 ppm and delaying
+    phase by about 7.161972/71.619724/716.197244 ns at assumed
+    Q 50 on the assumed carrier -- a tenth of a percent of
+    coverage already spends a 10 ns class budget. Cleaning buys
+    doublings, not immunity: assumed log kills of 1/2/3/6 buy
+    about 3.321928/6.643856/9.965784/19.931569 doublings, about
+    the same number of days at the reference doubling, and a
+    barrier with assumed residuals of 1/0.1/0.01/0.001 delays
+    arrival by about 0/3.321928/6.643856/9.965784 doublings --
+    every factor of ten, in or out, is worth only about 3.32
+    doublings. Nutrient is the only ceiling: assumed carrying
+    capacities of 0.001/0.01/0.1/1 never reach, or reach an
+    assumed 0.005 coverage in about infinite/13.287568/
+    12.361699/12.294943 days, so starving the surface below the
+    budget is a specification, not housekeeping. Inverted,
+    holding the 0.01 budget for assumed service of 5/10/20 years
+    from the cleanest assumed start needs an effective doubling
+    time of at least about 137.195243/274.390486/548.780971 days,
+    which no cleaning interval at the reference doubling can
+    fake. Every receiver specification therefore declares its
+    biological path in coverage, doubling time, humidity and
+    ohms at once -- inoculum against budget, germination point
+    against humidity, temperature factor against siting, hyphal
+    rate against gap, sheet resistance against source impedance,
+    dielectric loading against phase budget, log kill and barrier
+    residual against cleaning interval, carrying capacity against
+    nutrient -- because the colony does not attack the receiver
+    once; it doubles quietly until the gap, the node and the
+    resonance are all spent together.
+    """
+    positive = (
+        assumed_reference_doubling_h, assumed_gap_mm,
+        assumed_width_mm, assumed_rail_voltage_v,
+        assumed_source_resistance_ohm, assumed_dielectric_contrast,
+        assumed_field_filling_factor, assumed_quality_factor,
+        assumed_carrier_hz, assumed_q10)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed fungal premises must be positive")
+    if any(not 0 < f < 1 for f in assumed_initial_coverages):
+        raise ValueError("assumed initial coverages must lie in (0, 1)")
+    if any(not 0 < f < 1 for f in assumed_coverage_budgets):
+        raise ValueError("assumed coverage budgets must lie in (0, 1)")
+    if any(not 0 < f <= 1 for f in assumed_coverages):
+        raise ValueError("assumed coverages must lie in (0, 1]")
+    if any(d <= 0 for d in assumed_doubling_times_h):
+        raise ValueError("assumed doubling times must be positive")
+    if not 0 < assumed_germination_rh < 100:
+        raise ValueError("assumed germination RH must lie in (0, 100)")
+    if any(not 0 <= rh <= 100
+           for rh in assumed_relative_humidities):
+        raise ValueError("assumed humidities must lie in [0, 100]")
+    if any(rate <= 0 for rate in assumed_hyphal_rates_um_per_h):
+        raise ValueError("assumed hyphal rates must be positive")
+    if any(sheet <= 0 for sheet
+           in assumed_sheet_resistances_ohm_per_square):
+        raise ValueError("assumed sheet resistances must be positive")
+    if any(kill < 0 for kill in assumed_log_kills):
+        raise ValueError("assumed log kills must be non-negative")
+    if any(not 0 < residual <= 1
+           for residual in assumed_barrier_residuals):
+        raise ValueError("assumed barrier residuals must lie in (0, 1]")
+    if any(not 0 < cap <= 1 for cap in assumed_carrying_capacities):
+        raise ValueError("assumed carrying capacities must lie in (0, 1]")
+    if any(years <= 0 for years in assumed_requirement_years):
+        raise ValueError("assumed requirement years must be positive")
+
+    def days_to(initial: float, budget: float, doubling_h: float,
+                capacity: float = 1.0) -> float:
+        if budget >= capacity:
+            return math.inf
+        if initial >= budget:
+            return 0.0
+        rate = math.log(2.0) / doubling_h
+        return math.log(
+            budget / (capacity - budget)
+            * (capacity - initial) / initial) / rate / 24.0
+
+    reference_initial = min(assumed_initial_coverages)
+    reference_budget = min(assumed_coverage_budgets)
+    growth_rows = [{
+        "assumed_initial_coverage": initial,
+        "days_to_budget": {
+            f"{budget:g}": days_to(
+                initial, budget, assumed_reference_doubling_h)
+            for budget in assumed_coverage_budgets},
+    } for initial in assumed_initial_coverages]
+    doubling_rows = [{
+        "assumed_doubling_h": doubling,
+        "days_to_reference_budget": days_to(
+            reference_initial, reference_budget, doubling),
+    } for doubling in assumed_doubling_times_h]
+    humidity_rows = []
+    for rh in assumed_relative_humidities:
+        factor = max(0.0, (rh - assumed_germination_rh)
+                     / (100.0 - assumed_germination_rh))
+        humidity_rows.append({
+            "assumed_relative_humidity": rh,
+            "growth_factor": factor,
+            "effective_doubling_h": (
+                assumed_reference_doubling_h / factor
+                if factor > 0 else math.inf),
+        })
+    temperature_rows = [{
+        "assumed_temperature_c": temp,
+        "rate_factor": assumed_q10 ** (
+            (temp - assumed_reference_temperature_c) / 10.0),
+    } for temp in assumed_temperatures_c]
+    hyphal_rows = [{
+        "assumed_rate_um_per_h": rate,
+        "days_to_bridge_gap": assumed_gap_mm * 1000.0 / rate / 24.0,
+    } for rate in assumed_hyphal_rates_um_per_h]
+    squares = assumed_gap_mm / assumed_width_mm
+    leakage_rows = []
+    for sheet in assumed_sheet_resistances_ohm_per_square:
+        resistance = sheet * squares
+        leakage_rows.append({
+            "assumed_sheet_ohm_per_square": sheet,
+            "leakage_resistance_ohm": resistance,
+            "leakage_current_a":
+                assumed_rail_voltage_v / resistance,
+            "source_pull_v": assumed_rail_voltage_v
+            * assumed_source_resistance_ohm
+            / (assumed_source_resistance_ohm + resistance),
+        })
+    dielectric_rows = []
+    for coverage in assumed_coverages:
+        delta = (coverage * assumed_dielectric_contrast
+                 * assumed_field_filling_factor)
+        dielectric_rows.append({
+            "assumed_coverage": coverage,
+            "capacitance_fraction": delta,
+            "resonance_shift_ppm":
+                (1.0 / math.sqrt(1.0 + delta) - 1.0) * 1e6,
+            "phase_delay_ns": assumed_quality_factor * delta
+            / (2.0 * math.pi * assumed_carrier_hz) * 1e9,
+        })
+    cleaning_rows = [{
+        "assumed_log_kill": kill,
+        "regrowth_doublings": kill * math.log2(10.0),
+        "regrowth_days_at_reference":
+            kill * math.log2(10.0)
+            * assumed_reference_doubling_h / 24.0,
+    } for kill in assumed_log_kills]
+    barrier_rows = [{
+        "assumed_barrier_residual": residual,
+        "arrival_delay_doublings": math.log2(1.0 / residual),
+    } for residual in assumed_barrier_residuals]
+    nutrient_rows = [{
+        "assumed_carrying_capacity": capacity,
+        "days_to_half_reference_budget": days_to(
+            reference_initial, reference_budget / 2.0,
+            assumed_reference_doubling_h, capacity),
+    } for capacity in assumed_carrying_capacities]
+    doublings_needed = math.log2(
+        reference_budget / (1.0 - reference_budget)
+        * (1.0 - reference_initial) / reference_initial)
+    requirements = {}
+    for years in assumed_requirement_years:
+        requirements[f"years_{years:g}"] = {
+            "min_effective_doubling_days":
+                years * 365.0 / doublings_needed,
+        }
+    return {
+        "doublings_to_reference_budget": doublings_needed,
+        "growth_rows": growth_rows,
+        "doubling_rows": doubling_rows,
+        "humidity_rows": humidity_rows,
+        "temperature_rows": temperature_rows,
+        "hyphal_rows": hyphal_rows,
+        "leakage_rows": leakage_rows,
+        "dielectric_rows": dielectric_rows,
+        "cleaning_rows": cleaning_rows,
+        "barrier_rows": barrier_rows,
+        "nutrient_rows": nutrient_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -35385,6 +35641,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_dust_ingress_sensitivity(),
         "eloran_receiver_salt_deposition_sensitivity":
             eloran_receiver_salt_deposition_sensitivity(),
+        "eloran_receiver_fungal_growth_sensitivity":
+            eloran_receiver_fungal_growth_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
