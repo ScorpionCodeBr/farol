@@ -14062,6 +14062,383 @@ def eloran_receiver_magnetic_bias_sensitivity(
     }
 
 
+def eloran_receiver_aging_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_tuned_q: tuple[float, ...] = (10.0, 50.0, 100.0),
+    assumed_reference_q: float = 50.0,
+    assumed_component_drift_ppm_per_year: tuple[float, ...] = (
+        1.0, 10.0, 100.0, 1_000.0),
+    assumed_service_years: tuple[float, ...] = (1.0, 5.0, 10.0, 20.0),
+    assumed_sign_pairs_ppm: tuple[tuple[float, float], ...] = (
+        (100.0, 100.0), (100.0, 0.0), (100.0, -100.0),
+        (100.0, -50.0)),
+    assumed_crystal_first_year_ppb: tuple[float, ...] = (
+        10.0, 100.0, 1_000.0),
+    assumed_crystal_years: tuple[float, ...] = (1.0, 3.0, 7.0, 15.0),
+    assumed_crystal_reference_ppb: float = 100.0,
+    assumed_increment_start_years: tuple[float, ...] = (
+        0.0, 1.0, 5.0, 10.0, 20.0),
+    assumed_activation_energy_ev: float = 0.7,
+    assumed_activation_energies_ev: tuple[float, ...] = (
+        0.3, 0.5, 0.7, 1.0),
+    assumed_reference_temperature_c: float = 25.0,
+    assumed_temperatures_c: tuple[float, ...] = (
+        25.0, 35.0, 45.0, 55.0, 65.0, 85.0),
+    assumed_hot_temperature_c: float = 65.0,
+    assumed_voltage_ratios: tuple[float, ...] = (
+        0.8, 0.9, 1.0, 1.1, 1.2, 1.5),
+    assumed_voltage_exponent: float = 3.0,
+    assumed_weibull_betas: tuple[float, ...] = (1.0, 2.0, 3.0),
+    assumed_weibull_eta_years: float = 20.0,
+    assumed_fleet_size: float = 1_000.0,
+    assumed_random_walk_sigma_ppm_at_one_year: tuple[float, ...] = (
+        1.0, 10.0, 100.0),
+    assumed_random_walk_years: tuple[float, ...] = (
+        1.0, 4.0, 9.0, 16.0, 25.0),
+    assumed_uncalibrated_drift_ppm: float = 1_000.0,
+    assumed_calibration_residuals: tuple[float, ...] = (
+        1.0, 0.1, 0.01, 0.001),
+    assumed_time_budget_ns: float = 10.0,
+    assumed_acceleration_budgets: tuple[float, ...] = (
+        2.0, 5.0, 10.0, 25.0),
+) -> dict[str, object]:
+    """eLoran receiver aging: the calendar detunes first.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real component,
+    crystal, enclosure or receiver, and no value states any real
+    drift rate, lifetime or failure rate: the declared readings
+    are resonance shift -0.5*(dL/L + dC/C), exact tuned phase
+    arctan(2Q|delta|) and sensitivity -10*log10(1 + (2Q*delta)^2)
+    dB on the assumed carrier, logarithmic crystal aging
+    A*log2(1 + years), Arrhenius acceleration at an assumed
+    activation energy, a power-law voltage stress, Weibull
+    wear-out and square-root random-walk growth (table in
+    docs/SIMULATION_RESULTS.md). Same-sign component drift is a
+    timing term long before it is a sensitivity term: assumed
+    drift of 1/10/100/1,000 ppm per year in each of L and C
+    reads, after an assumed 10 years at assumed Q 50, about
+    1.591549/15.914964/158.627587/1,250 ns against sensitivity
+    of only about -0.000004/-0.000434/-0.043214/-3.0103 dB, and
+    after an assumed 20 years about 3.183095/31.826746/
+    314.164791/1,762.081912 ns. Signs decide whether aging
+    cancels or adds: assumed L/C drifts of +100/+100, +100/0,
+    +100/-100 and +100/-50 ppm shift resonance by about
+    -100/-50/0/-25 ppm and read about 15.914964/7.957681/0/
+    3.978865 ns, so a matched pair is a specification, not a
+    hope. Q taxes the same calendar: an assumed 100 ppm shift
+    reads about 3.183095/15.914964/31.826746 ns at assumed Q
+    10/50/100, and an assumed 1,000 ppm shift about 31.826746/
+    158.627587/314.164791 ns. The reference ages on a logarithm,
+    not a line: assumed first-year aging of 10/100/1,000 ppb
+    accumulates to about 10/100/1,000 ppb at an assumed 1 year,
+    about 20/200/2,000 ppb at 3 years and about 40/400/4,000
+    ppb at 15 years, which free-running over an assumed day is
+    about 0.864/8.64/86.4 ms at the first year -- aging moves
+    the correction a disciplined reference must apply, and an
+    assumed 10 ns free-run budget is spent in about 1/0.1/0.01
+    s at those first-year offsets, so discipline is continuous,
+    not calendared. Burn-in buys the steep part: at an assumed
+    100 ppb first year, the next assumed year adds about 100 ppb
+    from new, about 58.49625 ppb after 1 year, about 22.239242
+    ppb after 5, about 12.553088 ppb after 10 and about 6.71142
+    ppb after 20. Heat is accelerated calendar: at an assumed
+    activation energy of 0.7 eV against an assumed 25 C
+    reference, assumed 35/45/55/65/85 C accelerate aging by
+    about 2.420937/5.544065/12.070952/25.099709/95.997846, so an
+    assumed 10 hot years at 65 C age like about 250.997093
+    reference years under that premise, while at the same
+    assumed 65 C assumed activation energies of 0.3/0.5/0.7/1
+    eV read about 3.97977/9.994552/25.099709/99.891079 -- the
+    activation energy is the premise that sets the calendar.
+    Voltage stress is a power law under the declared reading:
+    assumed ratios of 0.8/0.9/1/1.1/1.2/1.5 at an assumed
+    exponent of 3 multiply aging rate by about 0.512/0.729/1/
+    1.331/1.728/3.375 and divide life by the same factors.
+    Wear-out shape decides the fleet calendar: at an assumed
+    Weibull eta of 20 years, assumed beta of 1/2/3 fails a
+    fraction of about 0.048771/0.002497/0.000125 by an assumed
+    1 year, about 0.393469/0.221199/0.117503 by 10 years and
+    0.632121 by 20 years for every beta, with median life of
+    about 13.862944/16.651092/17.699941 years -- beta 1 spends
+    the fleet early, beta 3 saves it for a cliff. Random drift
+    grows with the square root, not the year count: assumed
+    one-year sigma of 1/10/100 ppm reads about 5/50/500 ppm at
+    an assumed 25 years. Self-calibration only divides by its
+    residual: an assumed 1,000 ppm uncalibrated drift at
+    assumed residuals of 1/0.1/0.01/0.001 leaves 1,000/100/10/1
+    ppm and about 158.627587/15.914964/1.591549/0.159155 ns.
+    Inverted, an assumed 10 ns budget allows resonance shift of
+    at most about 314.1634/62.83268/31.41634 ppm at assumed Q
+    10/50/100 (component-sum at most about 628.3268/125.66536/
+    62.83268 ppm); at Q 50 that budget is spent in about
+    62.83268/6.283268/0.628327/0.062833 years at the assumed
+    drift rates, so an assumed 5/10/20-year service without
+    recalibration allows drift of at most about 12.566536/
+    6.283268/3.141634 ppm per year, calibration residual of at
+    most about 0.062833 against the assumed uncalibrated drift,
+    and acceleration budgets of 2/5/10/25 allow at most about
+    32.783265/43.71813/52.523785/64.943979 C under the assumed
+    activation energy. Every receiver specification therefore
+    declares its aging path in ppm per year, ppb, degrees and
+    residuals at once -- same-sign component drift against Q,
+    sign matching, logarithmic reference aging and burn-in,
+    Arrhenius calendar at a declared activation energy, voltage
+    stress exponent, Weibull shape against fleet size, random-
+    walk growth and calibration residual -- because the receiver
+    that met its budget on delivery day is a different receiver
+    every year after.
+    """
+    import math
+
+    boltzmann_ev_per_k = 8.617333262e-5
+    if assumed_carrier_hz <= 0 or assumed_reference_q <= 0:
+        raise ValueError("assumed carrier and reference Q positive")
+    if assumed_time_budget_ns <= 0 or assumed_fleet_size <= 0:
+        raise ValueError("assumed budget and fleet size positive")
+    if assumed_weibull_eta_years <= 0:
+        raise ValueError("assumed Weibull eta positive")
+    if assumed_activation_energy_ev <= 0:
+        raise ValueError("assumed activation energy positive")
+    if assumed_voltage_exponent <= 0:
+        raise ValueError("assumed voltage exponent positive")
+    if assumed_crystal_reference_ppb <= 0:
+        raise ValueError("assumed crystal reference positive")
+    if assumed_uncalibrated_drift_ppm <= 0:
+        raise ValueError("assumed uncalibrated drift positive")
+
+    def time_ns(delta_fraction: float, q: float) -> float:
+        return (math.atan(abs(2.0 * q * delta_fraction))
+                / (2.0 * math.pi * assumed_carrier_hz) * 1e9)
+
+    def sensitivity_db(delta_fraction: float, q: float) -> float:
+        return -10.0 * math.log10(
+            1.0 + (2.0 * q * delta_fraction) ** 2)
+
+    drift_rows = []
+    for rate in assumed_component_drift_ppm_per_year:
+        if rate <= 0:
+            raise ValueError("assumed drift rates positive")
+        for years in assumed_service_years:
+            if years <= 0:
+                raise ValueError("assumed service years positive")
+            shift_ppm = rate * years
+            drift_rows.append({
+                "assumed_component_drift_ppm_per_year": rate,
+                "assumed_years": years,
+                "resonance_shift_ppm": round(shift_ppm, 6),
+                "time_ns_at_reference_q": round(
+                    time_ns(shift_ppm * 1e-6,
+                            assumed_reference_q), 6),
+                "sensitivity_db_at_reference_q": round(
+                    sensitivity_db(shift_ppm * 1e-6,
+                                   assumed_reference_q), 6),
+            })
+
+    q_rows = []
+    for shift_ppm in (100.0, 1_000.0):
+        for q in assumed_tuned_q:
+            if q <= 0:
+                raise ValueError("assumed tuned Q positive")
+            q_rows.append({
+                "assumed_resonance_shift_ppm": shift_ppm,
+                "assumed_q": q,
+                "time_ns": round(time_ns(shift_ppm * 1e-6, q), 6),
+                "sensitivity_db": round(
+                    sensitivity_db(shift_ppm * 1e-6, q), 6),
+            })
+
+    sign_rows = []
+    for drift_l, drift_c in assumed_sign_pairs_ppm:
+        shift_ppm = -0.5 * (drift_l + drift_c)
+        sign_rows.append({
+            "assumed_drift_l_ppm": drift_l,
+            "assumed_drift_c_ppm": drift_c,
+            "resonance_shift_ppm": round(shift_ppm, 6),
+            "time_ns_at_reference_q": round(
+                time_ns(shift_ppm * 1e-6,
+                        assumed_reference_q), 6),
+        })
+
+    crystal_rows = []
+    for first_year in assumed_crystal_first_year_ppb:
+        if first_year <= 0:
+            raise ValueError("assumed crystal aging positive")
+        for years in assumed_crystal_years:
+            if years <= 0:
+                raise ValueError("assumed crystal years positive")
+            cumulative = first_year * math.log2(1.0 + years)
+            crystal_rows.append({
+                "assumed_first_year_ppb": first_year,
+                "assumed_years": years,
+                "cumulative_ppb": round(cumulative, 6),
+                "free_run_ms_per_day": round(
+                    cumulative * 1e-9 * 86_400.0 * 1e3, 6),
+                "seconds_to_time_budget_free_run": round(
+                    assumed_time_budget_ns * 1e-9
+                    / (cumulative * 1e-9), 6),
+            })
+
+    increment_rows = []
+    for start in assumed_increment_start_years:
+        if start < 0:
+            raise ValueError("assumed increment starts non-negative")
+        increment_rows.append({
+            "assumed_start_years": start,
+            "next_year_increment_ppb": round(
+                assumed_crystal_reference_ppb
+                * (math.log2(2.0 + start)
+                   - math.log2(1.0 + start)), 6),
+        })
+
+    reference_k = assumed_reference_temperature_c + 273.15
+    if reference_k <= 0:
+        raise ValueError("assumed reference temperature physical")
+
+    def acceleration(energy_ev: float, temperature_c: float) -> float:
+        temperature_k = temperature_c + 273.15
+        if temperature_k <= 0:
+            raise ValueError("assumed temperatures physical")
+        return math.exp(energy_ev / boltzmann_ev_per_k
+                        * (1.0 / reference_k - 1.0 / temperature_k))
+
+    arrhenius_rows = []
+    for temperature_c in assumed_temperatures_c:
+        factor = acceleration(assumed_activation_energy_ev,
+                              temperature_c)
+        arrhenius_rows.append({
+            "assumed_temperature_c": temperature_c,
+            "acceleration_factor": round(factor, 6),
+            "equivalent_reference_years_for_10_years": round(
+                10.0 * factor, 6),
+        })
+
+    activation_rows = []
+    for energy_ev in assumed_activation_energies_ev:
+        if energy_ev <= 0:
+            raise ValueError("assumed activation energies positive")
+        activation_rows.append({
+            "assumed_activation_energy_ev": energy_ev,
+            "assumed_temperature_c": assumed_hot_temperature_c,
+            "acceleration_factor": round(
+                acceleration(energy_ev,
+                             assumed_hot_temperature_c), 6),
+        })
+
+    voltage_rows = []
+    for ratio in assumed_voltage_ratios:
+        if ratio <= 0:
+            raise ValueError("assumed voltage ratios positive")
+        rate_factor = ratio ** assumed_voltage_exponent
+        voltage_rows.append({
+            "assumed_voltage_ratio": ratio,
+            "aging_rate_factor": round(rate_factor, 6),
+            "life_fraction": round(1.0 / rate_factor, 6),
+        })
+
+    weibull_rows = []
+    for beta in assumed_weibull_betas:
+        if beta <= 0:
+            raise ValueError("assumed Weibull betas positive")
+        for years in assumed_service_years:
+            fraction = 1.0 - math.exp(
+                -(years / assumed_weibull_eta_years) ** beta)
+            weibull_rows.append({
+                "assumed_beta": beta,
+                "assumed_years": years,
+                "failed_fraction": round(fraction, 6),
+                "expected_failures_in_fleet": round(
+                    fraction * assumed_fleet_size, 6),
+                "median_life_years": round(
+                    assumed_weibull_eta_years
+                    * math.log(2.0) ** (1.0 / beta), 6),
+            })
+
+    random_walk_rows = []
+    for sigma in assumed_random_walk_sigma_ppm_at_one_year:
+        if sigma <= 0:
+            raise ValueError("assumed random-walk sigma positive")
+        for years in assumed_random_walk_years:
+            if years <= 0:
+                raise ValueError("assumed random-walk years positive")
+            random_walk_rows.append({
+                "assumed_sigma_ppm_at_one_year": sigma,
+                "assumed_years": years,
+                "sigma_ppm": round(sigma * math.sqrt(years), 6),
+            })
+
+    calibration_rows = []
+    for residual in assumed_calibration_residuals:
+        if not 0 < residual <= 1:
+            raise ValueError(
+                "assumed calibration residuals in (0, 1]")
+        remaining_ppm = assumed_uncalibrated_drift_ppm * residual
+        calibration_rows.append({
+            "assumed_residual_fraction": residual,
+            "remaining_drift_ppm": round(remaining_ppm, 6),
+            "time_ns_at_reference_q": round(
+                time_ns(remaining_ppm * 1e-6,
+                        assumed_reference_q), 6),
+        })
+
+    phase_budget_rad = (2.0 * math.pi * assumed_carrier_hz
+                        * assumed_time_budget_ns * 1e-9)
+    max_shift_ppm = {}
+    for q in assumed_tuned_q:
+        max_shift_ppm[f"q_{q:g}"] = round(
+            math.tan(phase_budget_rad) / (2.0 * q) * 1e6, 6)
+    reference_shift_ppm = (
+        math.tan(phase_budget_rad)
+        / (2.0 * assumed_reference_q) * 1e6)
+    max_temperature_c = {}
+    for budget in assumed_acceleration_budgets:
+        if budget < 1:
+            raise ValueError("assumed acceleration budgets at least 1")
+        inverse_k = (1.0 / reference_k
+                     - boltzmann_ev_per_k
+                     / assumed_activation_energy_ev
+                     * math.log(budget))
+        max_temperature_c[f"factor_{budget:g}"] = round(
+            1.0 / inverse_k - 273.15, 6)
+    requirements = {
+        "max_resonance_shift_ppm_by_q": max_shift_ppm,
+        "max_component_sum_ppm_by_q": {
+            key: round(2.0 * value, 6)
+            for key, value in max_shift_ppm.items()
+        },
+        "years_to_budget_by_drift_rate": {
+            f"ppm_per_year_{rate:g}": round(
+                reference_shift_ppm / rate, 6)
+            for rate in assumed_component_drift_ppm_per_year
+        },
+        "max_drift_ppm_per_year_by_service_years": {
+            f"years_{years:g}": round(
+                reference_shift_ppm / years, 6)
+            for years in (5.0, 10.0, 20.0)
+        },
+        "max_calibration_residual": round(
+            reference_shift_ppm
+            / assumed_uncalibrated_drift_ppm, 6),
+        "max_temperature_c_by_acceleration_budget":
+            max_temperature_c,
+    }
+
+    return {
+        "drift_rows": drift_rows,
+        "q_rows": q_rows,
+        "sign_rows": sign_rows,
+        "crystal_rows": crystal_rows,
+        "crystal_increment_rows": increment_rows,
+        "arrhenius_rows": arrhenius_rows,
+        "activation_energy_rows": activation_rows,
+        "voltage_rows": voltage_rows,
+        "weibull_rows": weibull_rows,
+        "random_walk_rows": random_walk_rows,
+        "calibration_rows": calibration_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -33639,6 +34016,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_vibration_sensitivity(),
         "eloran_receiver_magnetic_bias_sensitivity":
             eloran_receiver_magnetic_bias_sensitivity(),
+        "eloran_receiver_aging_sensitivity":
+            eloran_receiver_aging_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

@@ -110,6 +110,7 @@ from farol_sim import (
     eloran_receiver_humidity_sensitivity,
     eloran_receiver_vibration_sensitivity,
     eloran_receiver_magnetic_bias_sensitivity,
+    eloran_receiver_aging_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6811,6 +6812,131 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_magnetic_bias_sensitivity(
                 assumed_degauss_factor=1.0)
+
+    def test_receiver_aging_calendar_detunes_first(self):
+        result = eloran_receiver_aging_sensitivity()
+        drift = {(r["assumed_component_drift_ppm_per_year"],
+                  r["assumed_years"]): r
+                 for r in result["drift_rows"]}
+        self.assertAlmostEqual(
+            drift[(10.0, 10.0)]["time_ns_at_reference_q"],
+            15.914964, places=6)
+        self.assertAlmostEqual(
+            drift[(100.0, 10.0)]["time_ns_at_reference_q"],
+            158.627587, places=6)
+        self.assertAlmostEqual(
+            drift[(100.0, 10.0)]
+            ["sensitivity_db_at_reference_q"],
+            -0.043214, places=6)
+        self.assertAlmostEqual(
+            drift[(1000.0, 10.0)]["time_ns_at_reference_q"],
+            1250.0, places=6)
+        self.assertAlmostEqual(
+            drift[(1000.0, 20.0)]["time_ns_at_reference_q"],
+            1762.081912, places=6)
+        sign = {(r["assumed_drift_l_ppm"],
+                 r["assumed_drift_c_ppm"]): r
+                for r in result["sign_rows"]}
+        self.assertAlmostEqual(
+            sign[(100.0, -100.0)]["resonance_shift_ppm"],
+            0.0, places=6)
+        self.assertAlmostEqual(
+            sign[(100.0, 100.0)]["time_ns_at_reference_q"],
+            15.914964, places=6)
+        self.assertAlmostEqual(
+            sign[(100.0, -50.0)]["time_ns_at_reference_q"],
+            3.978865, places=6)
+        crystal = {(r["assumed_first_year_ppb"],
+                    r["assumed_years"]): r
+                   for r in result["crystal_rows"]}
+        self.assertAlmostEqual(
+            crystal[(100.0, 15.0)]["cumulative_ppb"],
+            400.0, places=6)
+        self.assertAlmostEqual(
+            crystal[(100.0, 1.0)]["free_run_ms_per_day"],
+            8.64, places=6)
+        self.assertAlmostEqual(
+            crystal[(1000.0, 1.0)]
+            ["seconds_to_time_budget_free_run"],
+            0.01, places=6)
+        increment = {r["assumed_start_years"]: r
+                     for r in result["crystal_increment_rows"]}
+        self.assertAlmostEqual(
+            increment[1.0]["next_year_increment_ppb"],
+            58.49625, places=6)
+        self.assertAlmostEqual(
+            increment[20.0]["next_year_increment_ppb"],
+            6.71142, places=6)
+        arrhenius = {r["assumed_temperature_c"]: r
+                     for r in result["arrhenius_rows"]}
+        self.assertAlmostEqual(
+            arrhenius[65.0]["acceleration_factor"],
+            25.099709, places=6)
+        self.assertAlmostEqual(
+            arrhenius[85.0]["acceleration_factor"],
+            95.997846, places=6)
+        activation = {r["assumed_activation_energy_ev"]: r
+                      for r in result["activation_energy_rows"]}
+        self.assertAlmostEqual(
+            activation[0.3]["acceleration_factor"],
+            3.97977, places=6)
+        self.assertAlmostEqual(
+            activation[1.0]["acceleration_factor"],
+            99.891079, places=6)
+        voltage = {r["assumed_voltage_ratio"]: r
+                   for r in result["voltage_rows"]}
+        self.assertAlmostEqual(
+            voltage[1.2]["aging_rate_factor"], 1.728, places=6)
+        self.assertAlmostEqual(
+            voltage[0.8]["life_fraction"], 1.953125, places=6)
+        weibull = {(r["assumed_beta"], r["assumed_years"]): r
+                   for r in result["weibull_rows"]}
+        self.assertAlmostEqual(
+            weibull[(1.0, 1.0)]["failed_fraction"],
+            0.048771, places=6)
+        self.assertAlmostEqual(
+            weibull[(3.0, 10.0)]["failed_fraction"],
+            0.117503, places=6)
+        self.assertAlmostEqual(
+            weibull[(3.0, 20.0)]["median_life_years"],
+            17.699941, places=6)
+        walk = {(r["assumed_sigma_ppm_at_one_year"],
+                 r["assumed_years"]): r
+                for r in result["random_walk_rows"]}
+        self.assertAlmostEqual(walk[(10.0, 25.0)]["sigma_ppm"],
+                               50.0, places=6)
+        calibration = {r["assumed_residual_fraction"]: r
+                       for r in result["calibration_rows"]}
+        self.assertAlmostEqual(
+            calibration[0.01]["time_ns_at_reference_q"],
+            1.591549, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(
+            requirements["max_resonance_shift_ppm_by_q"]["q_50"],
+            62.83268, places=6)
+        self.assertAlmostEqual(
+            requirements["years_to_budget_by_drift_rate"]
+            ["ppm_per_year_100"], 0.628327, places=6)
+        self.assertAlmostEqual(
+            requirements
+            ["max_drift_ppm_per_year_by_service_years"]
+            ["years_10"], 6.283268, places=6)
+        self.assertAlmostEqual(
+            requirements["max_calibration_residual"],
+            0.062833, places=6)
+        self.assertAlmostEqual(
+            requirements
+            ["max_temperature_c_by_acceleration_budget"]
+            ["factor_10"], 52.523785, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_aging_sensitivity(
+                assumed_component_drift_ppm_per_year=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_aging_sensitivity(
+                assumed_weibull_betas=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_aging_sensitivity(
+                assumed_calibration_residuals=(1.5,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
