@@ -13246,6 +13246,231 @@ def eloran_receiver_lightning_sensitivity(
     }
 
 
+def eloran_receiver_humidity_sensitivity(
+    assumed_temperatures_c: tuple[float, ...] = (20.0, 30.0, 35.0),
+    assumed_relative_humidities_percent: tuple[float, ...] = (
+        50.0, 85.0, 95.0),
+    assumed_magnus_a: float = 17.625,
+    assumed_magnus_b_c: float = 243.04,
+    assumed_reference_temperature_c: float = 30.0,
+    assumed_reference_rh_percent: float = 85.0,
+    assumed_cooling_drops_c: tuple[float, ...] = (1.0, 3.0, 5.0, 10.0),
+    assumed_bias_voltage_v: float = 3.3,
+    assumed_surface_resistances_ohm: tuple[float, ...] = (
+        1e12, 1e10, 1e8, 1e6),
+    assumed_source_resistance_ohm: float = 1e6,
+    assumed_guard_residual_fractions: tuple[float, ...] = (
+        0.1, 0.01, 0.001),
+    assumed_guard_reference_resistance_ohm: float = 1e8,
+    assumed_enclosure_conductance_w_per_k: float = 0.5,
+    assumed_dew_margins_k: tuple[float, ...] = (3.0, 5.0, 10.0),
+    assumed_battery_wh: float = 240.0,
+    assumed_desiccant_capacity_g: float = 20.0,
+    assumed_moisture_ingress_g_per_day: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_error_budgets_mv: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_service_intervals_days: tuple[float, ...] = (
+        90.0, 180.0, 365.0),
+) -> dict[str, object]:
+    """eLoran receiver humidity: dry on paper is not dry at dawn.
+
+    Exact Magnus and Ohm's-law arithmetic under assumed premises,
+    an emulation of the receiver-design space, not a claim about
+    any real climate, enclosure, board or receiver, and no value
+    states any real Brazilian humidity, ingress rate or material
+    property: the declared reading uses assumed Magnus
+    coefficients 17.625 and 243.04 C for dew point. At assumed
+    30 C the dew point reads about 18.447 C at assumed 50%
+    relative humidity (margin about 11.553 K), about 27.2005 C
+    at assumed 85% (margin about 2.7995 K) and about 29.1102 C
+    at assumed 95% (margin about 0.8898 K), so cooling the
+    assumed 30 C / 85% air by assumed 1/3/5/10 K drives its
+    relative humidity to about 90.05/101.18/113.9/154.33% --
+    above 100% is condensation, and the assumed 3 K drop
+    already crosses. A wet surface is a resistor nobody drew:
+    assumed 3.3 V across assumed surface resistances of
+    1e12/1e10/1e8/1e6 ohm leaks about 3.3/330/33,000/3,300,000
+    pA, which across an assumed 1 Mohm source resistance is an
+    error of about 0.0033/0.33/33/3,300 mV and a charge over
+    an assumed year of about 0.000104/0.010414/1.041401/
+    104.14008 C -- the last rows are bias and corrosion budget,
+    not noise. A guard ring only helps by the fraction it
+    fails to track: at the assumed 1e8 ohm reference, assumed
+    guard residual fractions of 0.1/0.01/0.001 cut the error
+    from about 33 mV to about 3.3/0.33/0.033 mV, a reduction
+    of 10/100/1,000 that vanishes if the guard driver itself
+    is the wet node. Keeping surfaces above dew point is a
+    power bill: an assumed enclosure conductance of 0.5 W/K
+    holding assumed margins of 3/5/10 K burns about 1.5/2.5/
+    5 W, about 36/60/120 Wh per day, so an assumed 240 Wh
+    battery carries the heater alone for about 6.666667/4/2
+    days. Desiccant is a consumable with a date: assumed
+    capacity of 20 g against assumed ingress of 0.01/0.1/1/10
+    g per day saturates in about 2,000/200/20/2 days.
+    Inverted, assumed error budgets of 0.1/1/10 mV across the
+    assumed source allow leakage of at most about 0.1/1/10 nA
+    and demand surface resistance of at least about 33/3.3/
+    0.33 Gohm under the assumed bias, the assumed 1 mV budget
+    at the assumed 1e8 ohm reference demands a guard residual
+    fraction of at most about 0.030303, and assumed service
+    intervals of 90/180/365 days on the assumed desiccant
+    allow ingress of at most about 0.222222/0.111111/0.054795
+    g per day. Every receiver specification therefore declares
+    its humidity path in kelvin, ohms, picoamperes and grams
+    at once -- dew-point margin at the coldest surface, not
+    the warmest sensor, surface resistance after humidity
+    exposure, guard residual fraction, heater watts per kelvin
+    of margin, and desiccant capacity against ingress per
+    service interval -- because the receiver that was dry on
+    paper condenses at dawn.
+    """
+    import math
+
+    if assumed_magnus_a <= 0 or assumed_magnus_b_c <= 0:
+        raise ValueError("assumed Magnus coefficients positive")
+    if assumed_bias_voltage_v <= 0 or assumed_source_resistance_ohm <= 0:
+        raise ValueError("assumed bias and source resistance positive")
+    if assumed_enclosure_conductance_w_per_k <= 0:
+        raise ValueError("assumed enclosure conductance positive")
+    if assumed_battery_wh <= 0 or assumed_desiccant_capacity_g <= 0:
+        raise ValueError("assumed battery and desiccant positive")
+    if assumed_guard_reference_resistance_ohm <= 0:
+        raise ValueError("assumed guard reference resistance positive")
+
+    def dew_point_c(temperature_c: float, rh_percent: float) -> float:
+        if not 0 < rh_percent <= 100:
+            raise ValueError("assumed relative humidity in (0, 100]")
+        gamma = (math.log(rh_percent / 100.0)
+                 + assumed_magnus_a * temperature_c
+                 / (assumed_magnus_b_c + temperature_c))
+        return assumed_magnus_b_c * gamma / (assumed_magnus_a - gamma)
+
+    dew_rows = []
+    for temperature in assumed_temperatures_c:
+        for rh in assumed_relative_humidities_percent:
+            dew = dew_point_c(temperature, rh)
+            dew_rows.append({
+                "assumed_temperature_c": temperature,
+                "assumed_relative_humidity_percent": rh,
+                "dew_point_c": round(dew, 6),
+                "margin_k": round(temperature - dew, 6),
+            })
+
+    reference_dew = dew_point_c(assumed_reference_temperature_c,
+                                assumed_reference_rh_percent)
+    reference_margin = assumed_reference_temperature_c - reference_dew
+    cooling_rows = []
+    for drop in assumed_cooling_drops_c:
+        if drop < 0:
+            raise ValueError("assumed cooling drops nonnegative")
+        cooled = assumed_reference_temperature_c - drop
+        rh_after = assumed_reference_rh_percent * math.exp(
+            assumed_magnus_a * assumed_reference_temperature_c
+            / (assumed_magnus_b_c + assumed_reference_temperature_c)
+            - assumed_magnus_a * cooled
+            / (assumed_magnus_b_c + cooled))
+        cooling_rows.append({
+            "assumed_cooling_drop_c": drop,
+            "rh_after_percent": round(rh_after, 6),
+            "margin_remaining_k": round(reference_margin - drop, 6),
+            "condenses": drop > reference_margin,
+        })
+
+    seconds_per_year = 365.25 * 86400.0
+    leakage_rows = []
+    for resistance in assumed_surface_resistances_ohm:
+        if resistance <= 0:
+            raise ValueError("assumed surface resistances positive")
+        current_a = assumed_bias_voltage_v / resistance
+        leakage_rows.append({
+            "assumed_surface_resistance_ohm": resistance,
+            "leakage_pa": round(current_a * 1e12, 6),
+            "error_mv": round(
+                current_a * assumed_source_resistance_ohm * 1e3, 6),
+            "charge_per_year_c": round(current_a * seconds_per_year, 6),
+        })
+
+    guard_reference_current_a = (
+        assumed_bias_voltage_v / assumed_guard_reference_resistance_ohm)
+    guard_rows = []
+    for fraction in assumed_guard_residual_fractions:
+        if not 0 < fraction <= 1:
+            raise ValueError("assumed guard residual fraction in (0, 1]")
+        current_a = guard_reference_current_a * fraction
+        guard_rows.append({
+            "assumed_guard_residual_fraction": fraction,
+            "reduction_factor": round(1.0 / fraction, 6),
+            "error_mv": round(
+                current_a * assumed_source_resistance_ohm * 1e3, 6),
+        })
+
+    heater_rows = []
+    for margin in assumed_dew_margins_k:
+        if margin <= 0:
+            raise ValueError("assumed dew margins positive")
+        power_w = assumed_enclosure_conductance_w_per_k * margin
+        heater_rows.append({
+            "assumed_dew_margin_k": margin,
+            "heater_power_w": round(power_w, 6),
+            "energy_wh_per_day": round(power_w * 24.0, 6),
+            "battery_days_heater_alone": round(
+                assumed_battery_wh / (power_w * 24.0), 6),
+        })
+
+    desiccant_rows = []
+    for ingress in assumed_moisture_ingress_g_per_day:
+        if ingress <= 0:
+            raise ValueError("assumed moisture ingress positive")
+        desiccant_rows.append({
+            "assumed_moisture_ingress_g_per_day": ingress,
+            "days_to_saturation": round(
+                assumed_desiccant_capacity_g / ingress, 6),
+        })
+
+    error_budget_rows = []
+    for budget_mv in assumed_error_budgets_mv:
+        if budget_mv <= 0:
+            raise ValueError("assumed error budgets positive")
+        max_current_a = budget_mv * 1e-3 / assumed_source_resistance_ohm
+        error_budget_rows.append({
+            "assumed_error_budget_mv": budget_mv,
+            "max_leakage_na": round(max_current_a * 1e9, 6),
+            "min_surface_resistance_gohm": round(
+                assumed_bias_voltage_v / max_current_a / 1e9, 6),
+        })
+
+    service_rows = []
+    for interval in assumed_service_intervals_days:
+        if interval <= 0:
+            raise ValueError("assumed service intervals positive")
+        service_rows.append({
+            "assumed_service_interval_days": interval,
+            "max_ingress_g_per_day": round(
+                assumed_desiccant_capacity_g / interval, 6),
+        })
+
+    unguarded_error_mv = (guard_reference_current_a
+                          * assumed_source_resistance_ohm * 1e3)
+    requirements = {
+        "reference_dew_point_c": round(reference_dew, 6),
+        "reference_margin_k": round(reference_margin, 6),
+        "max_guard_residual_fraction_for_1mv": round(
+            1.0 / unguarded_error_mv, 6),
+    }
+
+    return {
+        "dew_rows": dew_rows,
+        "cooling_rows": cooling_rows,
+        "leakage_rows": leakage_rows,
+        "guard_rows": guard_rows,
+        "heater_rows": heater_rows,
+        "desiccant_rows": desiccant_rows,
+        "error_budget_rows": error_budget_rows,
+        "service_rows": service_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -32815,6 +33040,10 @@ def run_all() -> dict[str, object]:
             eloran_receiver_connector_sensitivity(),
         "eloran_receiver_cable_sensitivity":
             eloran_receiver_cable_sensitivity(),
+        "eloran_receiver_lightning_sensitivity":
+            eloran_receiver_lightning_sensitivity(),
+        "eloran_receiver_humidity_sensitivity":
+            eloran_receiver_humidity_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

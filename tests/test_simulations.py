@@ -107,6 +107,7 @@ from farol_sim import (
     eloran_receiver_connector_sensitivity,
     eloran_receiver_cable_sensitivity,
     eloran_receiver_lightning_sensitivity,
+    eloran_receiver_humidity_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6521,6 +6522,85 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_lightning_sensitivity(
                 assumed_peak_currents_a=(0.0,))
+
+    def test_receiver_humidity_dry_on_paper_condenses_at_dawn(self):
+        result = eloran_receiver_humidity_sensitivity()
+        dew = {(r["assumed_temperature_c"],
+                r["assumed_relative_humidity_percent"]): r
+               for r in result["dew_rows"]}
+        self.assertAlmostEqual(dew[(30.0, 85.0)]["dew_point_c"],
+                               27.200543, places=6)
+        self.assertAlmostEqual(dew[(30.0, 85.0)]["margin_k"],
+                               2.799457, places=6)
+        self.assertAlmostEqual(dew[(30.0, 95.0)]["margin_k"],
+                               0.889792, places=6)
+        self.assertAlmostEqual(dew[(30.0, 50.0)]["margin_k"],
+                               11.553005, places=6)
+        cooling = {r["assumed_cooling_drop_c"]: r
+                   for r in result["cooling_rows"]}
+        self.assertAlmostEqual(cooling[1.0]["rh_after_percent"],
+                               90.046029, places=6)
+        self.assertFalse(cooling[1.0]["condenses"])
+        self.assertAlmostEqual(cooling[3.0]["rh_after_percent"],
+                               101.184115, places=6)
+        self.assertTrue(cooling[3.0]["condenses"])
+        leakage = {r["assumed_surface_resistance_ohm"]: r
+                   for r in result["leakage_rows"]}
+        self.assertAlmostEqual(leakage[1e12]["leakage_pa"], 3.3,
+                               places=6)
+        self.assertAlmostEqual(leakage[1e8]["error_mv"], 33.0,
+                               places=6)
+        self.assertAlmostEqual(leakage[1e6]["error_mv"], 3300.0,
+                               places=6)
+        self.assertAlmostEqual(leakage[1e8]["charge_per_year_c"],
+                               1.041401, places=6)
+        guard = {r["assumed_guard_residual_fraction"]: r
+                 for r in result["guard_rows"]}
+        self.assertAlmostEqual(guard[0.01]["error_mv"], 0.33,
+                               places=6)
+        self.assertAlmostEqual(guard[0.001]["reduction_factor"],
+                               1000.0, places=6)
+        heater = {r["assumed_dew_margin_k"]: r
+                  for r in result["heater_rows"]}
+        self.assertAlmostEqual(heater[5.0]["heater_power_w"], 2.5,
+                               places=6)
+        self.assertAlmostEqual(heater[5.0]["energy_wh_per_day"],
+                               60.0, places=6)
+        self.assertAlmostEqual(
+            heater[3.0]["battery_days_heater_alone"], 6.666667,
+            places=6)
+        desiccant = {r["assumed_moisture_ingress_g_per_day"]: r
+                     for r in result["desiccant_rows"]}
+        self.assertAlmostEqual(desiccant[0.1]["days_to_saturation"],
+                               200.0, places=6)
+        self.assertAlmostEqual(desiccant[10.0]["days_to_saturation"],
+                               2.0, places=6)
+        budget = {r["assumed_error_budget_mv"]: r
+                  for r in result["error_budget_rows"]}
+        self.assertAlmostEqual(budget[1.0]["max_leakage_na"], 1.0,
+                               places=6)
+        self.assertAlmostEqual(
+            budget[0.1]["min_surface_resistance_gohm"], 33.0,
+            places=6)
+        service = {r["assumed_service_interval_days"]: r
+                   for r in result["service_rows"]}
+        self.assertAlmostEqual(service[180.0]["max_ingress_g_per_day"],
+                               0.111111, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(requirements["reference_margin_k"],
+                               2.799457, places=6)
+        self.assertAlmostEqual(
+            requirements["max_guard_residual_fraction_for_1mv"],
+            0.030303, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_humidity_sensitivity(
+                assumed_reference_rh_percent=101.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_humidity_sensitivity(
+                assumed_surface_resistances_ohm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_humidity_sensitivity(
+                assumed_guard_residual_fractions=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

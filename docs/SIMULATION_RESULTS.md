@@ -2852,6 +2852,31 @@ Reading: the earth lead is an inductor — lead length is added let-through, bon
 
 Leitura: o fio de terra é um indutor — comprimento do fio é resíduo somado, equipotencialização e divisão de corrente protegem onde aterramento sozinho não consegue, energia do clamp e I ao quadrado vezes t dimensionam o caminho em série, e capacitância de isolação acopla no dv/dt do surto. Nenhum valor afirma descarga, sítio, antena ou receptor reais.
 
+## eLoran receiver humidity / Umidade do receptor eLoran
+
+Exact Magnus and Ohm's-law arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real climate, enclosure, board or receiver, and no value states any real Brazilian humidity, ingress rate or material property: the declared reading uses assumed Magnus coefficients 17.625 and 243.04 C for dew point. Dry on paper is not dry at dawn, a wet surface is a resistor nobody drew, and desiccant is a consumable with a date.
+
+Aritmética exata de Magnus e da lei de Ohm sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre clima, caixa, placa ou receptor reais, e nenhum valor afirma umidade brasileira, taxa de ingresso ou propriedade de material reais: a leitura declarada usa coeficientes de Magnus assumidos de 17,625 e 243,04 °C para o ponto de orvalho. Seco no papel não é seco ao amanhecer, superfície molhada é resistor que ninguém desenhou e dessecante é consumível com data.
+
+| Assumed case / Caso assumido | Reading / Leitura | Floor / Piso |
+|---|---:|---:|
+| 30 C, RH 50 / 85 / 95% / 30 °C, UR 50 / 85 / 95% | dew point about 18.447 / 27.200543 / 29.110208 C; margin about 11.553 / 2.799457 / 0.889792 K / ponto de orvalho cerca de 18,447 / 27,200543 / 29,110208 °C; margem cerca de 11,553 / 2,799457 / 0,889792 K | — |
+| Cooling 1 / 3 / 5 / 10 K from 30 C / 85% / Resfriamento 1 / 3 / 5 / 10 K de 30 °C / 85% | RH about 90.046029 / 101.184115 / 113.897956 / 154.32802% / UR cerca de 90,046029 / 101,184115 / 113,897956 / 154,32802% | — |
+| Surface 1e12 / 1e10 / 1e8 / 1e6 ohm, bias 3.3 V, source 1 Mohm / Superfície 1e12 / 1e10 / 1e8 / 1e6 ohms, polarização 3,3 V, fonte 1 Mohm | leakage about 3.3 / 330 / 33,000 / 3,300,000 pA; error about 0.0033 / 0.33 / 33 / 3,300 mV / fuga cerca de 3,3 / 330 / 33.000 / 3.300.000 pA; erro cerca de 0,0033 / 0,33 / 33 / 3.300 mV | — |
+| Guard residual 0.1 / 0.01 / 0.001 at 1e8 ohm / Resíduo de guarda 0,1 / 0,01 / 0,001 a 1e8 ohms | error about 3.3 / 0.33 / 0.033 mV; reduction 10 / 100 / 1,000 / erro cerca de 3,3 / 0,33 / 0,033 mV; redução 10 / 100 / 1.000 | — |
+| Heater margin 3 / 5 / 10 K, conductance 0.5 W/K / Margem do aquecedor 3 / 5 / 10 K, condutância 0,5 W/K | about 1.5 / 2.5 / 5 W; about 36 / 60 / 120 Wh per day / cerca de 1,5 / 2,5 / 5 W; cerca de 36 / 60 / 120 Wh por dia | — |
+| Desiccant 20 g, ingress 0.01 / 0.1 / 1 / 10 g per day / Dessecante 20 g, ingresso 0,01 / 0,1 / 1 / 10 g por dia | saturation about 2,000 / 200 / 20 / 2 days / saturação cerca de 2.000 / 200 / 20 / 2 dias | — |
+| Error budget 0.1 / 1 / 10 mV / Orçamento de erro 0,1 / 1 / 10 mV | leakage at most about 0.1 / 1 / 10 nA; surface at least about 33 / 3.3 / 0.33 Gohm / fuga no máximo cerca de 0,1 / 1 / 10 nA; superfície pelo menos cerca de 33 / 3,3 / 0,33 Gohm | — |
+| Service 90 / 180 / 365 days / Serviço 90 / 180 / 365 dias | ingress at most about 0.222222 / 0.111111 / 0.054795 g per day / ingresso no máximo cerca de 0,222222 / 0,111111 / 0,054795 g por dia | — |
+
+Inverted, the assumed 1 mV budget at the assumed 1e8 ohm reference demands a guard residual fraction of at most about 0.030303, and an assumed 240 Wh battery carries the assumed heater alone for about 6.666667/4/2 days at assumed margins of 3/5/10 K.
+
+Invertendo, o orçamento assumido de 1 mV na referência assumida de 1e8 ohms exige fração residual de guarda de no máximo cerca de 0,030303, e bateria assumida de 240 Wh carrega só o aquecedor assumido por cerca de 6,666667/4/2 dias a margens assumidas de 3/5/10 K.
+
+Reading: a humidity figure quoted at the warmest sensor hides the coldest surface, where the margin is spent first. Consequences for the plan: dew-point margin at the coldest surface, surface resistance after humidity exposure, guard residual fraction, heater watts per kelvin of margin and desiccant capacity against ingress per service interval declared per receiver; no value states any real climate, enclosure, board or Brazilian measurement.
+
+Leitura: número de umidade citado no sensor mais quente esconde a superfície mais fria, onde a margem se gasta primeiro. Consequências para o plano: margem de ponto de orvalho na superfície mais fria, resistência superficial após exposição à umidade, fração residual de guarda, watts de aquecedor por kelvin de margem e capacidade de dessecante contra ingresso por intervalo de serviço declarados por receptor; nenhum valor afirma clima, caixa, placa ou medição brasileira reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.
