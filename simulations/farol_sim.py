@@ -12741,6 +12741,285 @@ def eloran_receiver_connector_sensitivity(
     }
 
 
+def eloran_receiver_cable_sensitivity(
+    assumed_lengths_m: tuple[float, ...] = (1.0, 5.0, 10.0, 30.0, 100.0),
+    assumed_velocity_factor: float = 0.66,
+    assumed_velocity_factors: tuple[float, ...] = (0.66, 0.8, 0.85),
+    assumed_reference_length_m: float = 30.0,
+    assumed_carrier_hz: float = 100000.0,
+    assumed_attenuation_db_per_m: tuple[float, ...] = (0.001, 0.01, 0.05),
+    assumed_attenuation_lengths_m: tuple[float, ...] = (10.0, 30.0, 100.0),
+    assumed_frequencies_hz: tuple[float, ...] = (
+        10000.0, 100000.0, 1000000.0, 10000000.0),
+    assumed_reference_attenuation_db_per_m: float = 0.01,
+    assumed_capacitance_pf_per_m: float = 100.0,
+    assumed_capacitance_lengths_m: tuple[float, ...] = (1.0, 3.0, 10.0, 30.0),
+    assumed_source_resistance_ohm: float = 100000.0,
+    assumed_source_resistances_ohm: tuple[float, ...] = (50.0, 1000.0, 100000.0),
+    assumed_delay_tempco_ppm_per_k: tuple[float, ...] = (10.0, 50.0, 200.0),
+    assumed_temperature_excursion_k: float = 40.0,
+    assumed_strain_fractions: tuple[float, ...] = (0.0001, 0.001, 0.01),
+    assumed_capacitance_increase_fractions: tuple[float, ...] = (0.05, 0.2, 1.0),
+    assumed_dc_resistance_ohm_per_m: tuple[float, ...] = (0.02, 0.1, 0.5),
+    assumed_dc_lengths_m: tuple[float, ...] = (30.0, 100.0),
+    assumed_supply_currents_a: tuple[float, ...] = (0.01, 0.1),
+    assumed_delay_budgets_ns: tuple[float, ...] = (1.0, 10.0),
+    assumed_attenuation_budgets: tuple[float, ...] = (0.99, 0.9, 0.5),
+    assumed_drift_budget_ns: float = 1.0,
+) -> dict[str, object]:
+    """eLoran receiver cable integrity: the cable is a delay line.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real cable,
+    antenna or receiver. A cable delays before it attenuates:
+    assumed lengths of 1/5/10/30/100 m at an assumed velocity
+    factor of 0.66 delay the assumed 100,000 Hz carrier by about
+    5.054001/25.270007/50.540014/151.620043/505.400144 ns (phase
+    about 0.181944/0.90972/1.819441/5.458322/18.194405 degrees,
+    apparent range about 1.515152/7.575758/15.151515/45.454545/
+    151.515152 m), and the velocity factor is itself a premise:
+    the assumed 30 m run reads about 151.620043 ns at the assumed
+    0.66 against about 125.086536 ns at an assumed 0.8 and about
+    117.728504 ns at an assumed 0.85, so naming the wrong assumed
+    factor misplaces the fix by about 26.533507 ns before any
+    electronics is switched on. Attenuation is the smaller term
+    at the carrier and grows with the square root of frequency
+    under the declared reading: assumed coefficients of
+    0.001/0.01/0.05 dB/m lose about 0.1/1/5 dB over an assumed
+    100 m (voltage factor about 0.988553/0.891251/0.562341), and
+    the assumed 0.01 dB/m reference over the assumed 30 m loses
+    about 0.094868/0.3/0.948683/3 dB at assumed 10,000/100,000/
+    1,000,000/10,000,000 Hz. The capacitance is the load that
+    matters against a high-impedance antenna source: at an
+    assumed 100 pF/m behind an assumed 100,000 ohm source,
+    assumed 1/3/10/30 m present about 100/300/1,000/3,000 pF,
+    poles at about 15,915.494309/5,305.16477/1,591.549431/
+    530.516477 Hz and attenuation at the carrier of about
+    0.157177/0.052977/0.015913/0.005305 under the declared
+    lumped reading (the assumed run is electrically short
+    against the assumed carrier wavelength in the cable), while
+    the same assumed 10 m behind assumed source resistances of
+    50/1,000/100,000 ohm attenuates by about 0.999507/0.846733/
+    0.015913 -- the buffer belongs at the antenna end of the
+    cable, not the receiver end. The delay also moves: assumed
+    delay tempcos of 10/50/200 ppm/K over an assumed 40 K
+    excursion drift the assumed 30 m run by about 0.060648/
+    0.30324/1.21296 ns, assumed strain fractions of
+    0.0001/0.001/0.01 move it by about 0.015162/0.15162/1.5162
+    ns, and assumed capacitance increases of 0.05/0.2/1 (the
+    declared water-ingress reading, delay scaling with the
+    square root) add about 3.744269/14.471392/62.803078 ns --
+    ingress is a timing fault long before it is a loss fault.
+    The same run feeds an active antenna: assumed loop
+    resistances of 0.02/0.1/0.5 ohm/m over assumed 30 m at an
+    assumed 0.1 A drop about 120/600/3,000 mV (assumed 100 m:
+    about 400/2,000/10,000 mV; at an assumed 0.01 A, a tenth of
+    each). Inverted, assumed uncalibrated delay budgets of
+    1/10 ns allow cable of at most about 0.197863/1.97863 m at
+    the assumed velocity factor, assumed attenuation budgets of
+    0.99/0.9/0.5 against the assumed source allow capacitance
+    of at most about 2.267835/7.708226/27.566445 pF -- about
+    0.022678 m of the assumed cable at the 0.99 budget -- an
+    assumed 1 ns drift budget over the assumed excursion on the
+    assumed run allows delay tempco of at most about
+    164.885852 ppm/K, and the same budget allows strain of at
+    most about 0.006595. Every receiver specification therefore
+    declares its cable in metres, nanoseconds, picofarads and
+    millivolts at once -- length and velocity factor as a
+    calibrated delay, attenuation against frequency, capacitance
+    against source resistance with the buffer placed accordingly,
+    thermal, strain and ingress drift of that delay, and supply
+    drop to the active antenna -- because the cable that was
+    treated as wire is the delay line the fix is measured
+    through.
+    """
+    if not 0 < assumed_velocity_factor <= 1:
+        raise ValueError("assumed velocity factor in (0, 1]")
+    if assumed_reference_length_m <= 0 or assumed_carrier_hz <= 0:
+        raise ValueError("assumed length and carrier must be positive")
+    if assumed_capacitance_pf_per_m <= 0:
+        raise ValueError("assumed capacitance per metre positive")
+    if assumed_source_resistance_ohm <= 0:
+        raise ValueError("assumed source resistance positive")
+    if assumed_drift_budget_ns <= 0:
+        raise ValueError("assumed drift budget positive")
+    import math
+    light_speed = 299792458.0
+    reference_delay_s = (assumed_reference_length_m
+                         / (assumed_velocity_factor * light_speed))
+
+    delay_rows = []
+    for length in assumed_lengths_m:
+        if length <= 0:
+            raise ValueError("assumed lengths must be positive")
+        delay_s = length / (assumed_velocity_factor * light_speed)
+        delay_rows.append({
+            "assumed_length_m": length,
+            "delay_ns": round(delay_s * 1e9, 6),
+            "phase_degrees": round(
+                360 * assumed_carrier_hz * delay_s, 6),
+            "apparent_range_m": round(light_speed * delay_s, 6),
+        })
+
+    velocity_rows = []
+    for factor in assumed_velocity_factors:
+        if not 0 < factor <= 1:
+            raise ValueError("assumed velocity factors in (0, 1]")
+        velocity_rows.append({
+            "assumed_velocity_factor": factor,
+            "delay_ns": round(
+                assumed_reference_length_m
+                / (factor * light_speed) * 1e9, 6),
+        })
+
+    attenuation_rows = []
+    for coefficient in assumed_attenuation_db_per_m:
+        if coefficient < 0:
+            raise ValueError("assumed attenuation nonnegative")
+        row = {"assumed_attenuation_db_per_m": coefficient}
+        for length in assumed_attenuation_lengths_m:
+            row[f"loss_db_{length:g}m"] = round(coefficient * length, 6)
+        row["voltage_factor_longest"] = round(
+            10 ** (-coefficient
+                   * max(assumed_attenuation_lengths_m) / 20), 6)
+        attenuation_rows.append(row)
+
+    frequency_rows = []
+    for frequency in assumed_frequencies_hz:
+        if frequency <= 0:
+            raise ValueError("assumed frequencies must be positive")
+        frequency_rows.append({
+            "assumed_frequency_hz": frequency,
+            "loss_db": round(
+                assumed_reference_attenuation_db_per_m
+                * assumed_reference_length_m
+                * math.sqrt(frequency / assumed_carrier_hz), 6),
+        })
+
+    def lumped(capacitance_f, resistance_ohm):
+        pole = 1 / (2 * math.pi * resistance_ohm * capacitance_f)
+        return pole, 1 / math.sqrt(
+            1 + (assumed_carrier_hz / pole) ** 2)
+
+    capacitance_rows = []
+    for length in assumed_capacitance_lengths_m:
+        if length <= 0:
+            raise ValueError("assumed capacitance lengths positive")
+        capacitance_pf = assumed_capacitance_pf_per_m * length
+        pole, attenuation = lumped(
+            capacitance_pf * 1e-12, assumed_source_resistance_ohm)
+        capacitance_rows.append({
+            "assumed_length_m": length,
+            "capacitance_pf": round(capacitance_pf, 6),
+            "pole_hz": round(pole, 6),
+            "attenuation": round(attenuation, 6),
+        })
+
+    reference_capacitance_f = (assumed_capacitance_pf_per_m
+                               * 10.0 * 1e-12)
+    source_rows = []
+    for resistance in assumed_source_resistances_ohm:
+        if resistance <= 0:
+            raise ValueError("assumed source resistances positive")
+        pole, attenuation = lumped(reference_capacitance_f, resistance)
+        source_rows.append({
+            "assumed_source_resistance_ohm": resistance,
+            "pole_hz": round(pole, 6),
+            "attenuation": round(attenuation, 6),
+        })
+
+    temperature_rows = [{
+        "assumed_delay_tempco_ppm_per_k": tempco,
+        "drift_ns": round(
+            reference_delay_s * tempco * 1e-6
+            * assumed_temperature_excursion_k * 1e9, 6),
+    } for tempco in assumed_delay_tempco_ppm_per_k]
+
+    strain_rows = []
+    for strain in assumed_strain_fractions:
+        if strain < 0:
+            raise ValueError("assumed strain nonnegative")
+        strain_rows.append({
+            "assumed_strain_fraction": strain,
+            "delay_change_ns": round(
+                reference_delay_s * strain * 1e9, 6),
+        })
+
+    water_rows = []
+    for increase in assumed_capacitance_increase_fractions:
+        if increase < 0:
+            raise ValueError("assumed capacitance increase nonnegative")
+        water_rows.append({
+            "assumed_capacitance_increase_fraction": increase,
+            "delay_factor": round(math.sqrt(1 + increase), 6),
+            "extra_delay_ns": round(
+                reference_delay_s * (math.sqrt(1 + increase) - 1)
+                * 1e9, 6),
+        })
+
+    dc_rows = []
+    for resistance in assumed_dc_resistance_ohm_per_m:
+        if resistance < 0:
+            raise ValueError("assumed DC resistance nonnegative")
+        for length in assumed_dc_lengths_m:
+            for current in assumed_supply_currents_a:
+                dc_rows.append({
+                    "assumed_dc_resistance_ohm_per_m": resistance,
+                    "assumed_length_m": length,
+                    "assumed_current_a": current,
+                    "drop_mv": round(
+                        2 * resistance * length * current * 1e3, 6),
+                })
+
+    delay_budget_rows = [{
+        "assumed_delay_budget_ns": budget,
+        "max_length_m": round(
+            assumed_velocity_factor * light_speed * budget * 1e-9, 6),
+    } for budget in assumed_delay_budgets_ns]
+
+    capacitance_budget_rows = []
+    for budget in assumed_attenuation_budgets:
+        if not 0 < budget < 1:
+            raise ValueError("assumed attenuation budgets in (0, 1)")
+        max_pf = (math.sqrt(1 / budget ** 2 - 1)
+                  / (2 * math.pi * assumed_carrier_hz
+                     * assumed_source_resistance_ohm) * 1e12)
+        capacitance_budget_rows.append({
+            "assumed_attenuation_budget": budget,
+            "max_capacitance_pf": round(max_pf, 6),
+            "max_length_m": round(
+                max_pf / assumed_capacitance_pf_per_m, 6),
+        })
+
+    requirements = {
+        "velocity_factor_error_ns": round(
+            velocity_rows[0]["delay_ns"] - velocity_rows[1]["delay_ns"],
+            6),
+        "max_delay_tempco_ppm_per_k": round(
+            assumed_drift_budget_ns * 1e-9
+            / (reference_delay_s * assumed_temperature_excursion_k)
+            * 1e6, 6),
+        "max_strain_fraction": round(
+            assumed_drift_budget_ns * 1e-9 / reference_delay_s, 6),
+    }
+
+    return {
+        "delay_rows": delay_rows,
+        "velocity_rows": velocity_rows,
+        "attenuation_rows": attenuation_rows,
+        "frequency_rows": frequency_rows,
+        "capacitance_rows": capacitance_rows,
+        "source_rows": source_rows,
+        "temperature_rows": temperature_rows,
+        "strain_rows": strain_rows,
+        "water_rows": water_rows,
+        "dc_rows": dc_rows,
+        "delay_budget_rows": delay_budget_rows,
+        "capacitance_budget_rows": capacitance_budget_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -32308,6 +32587,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_esd_protection_sensitivity(),
         "eloran_receiver_connector_sensitivity":
             eloran_receiver_connector_sensitivity(),
+        "eloran_receiver_cable_sensitivity":
+            eloran_receiver_cable_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

@@ -105,6 +105,7 @@ from farol_sim import (
     eloran_receiver_power_integrity_sensitivity,
     eloran_receiver_esd_protection_sensitivity,
     eloran_receiver_connector_sensitivity,
+    eloran_receiver_cable_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6364,6 +6365,87 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_connector_sensitivity(
                 assumed_wear_targets_ohm=(0.01,))
+
+    def test_receiver_cable_is_a_delay_line(self):
+        result = eloran_receiver_cable_sensitivity()
+        delay = {r["assumed_length_m"]: r for r in result["delay_rows"]}
+        self.assertAlmostEqual(delay[30.0]["delay_ns"], 151.620043,
+                               places=6)
+        self.assertAlmostEqual(delay[100.0]["phase_degrees"], 18.194405,
+                               places=6)
+        self.assertAlmostEqual(delay[10.0]["apparent_range_m"], 15.151515,
+                               places=6)
+        velocity = {r["assumed_velocity_factor"]: r
+                    for r in result["velocity_rows"]}
+        self.assertAlmostEqual(velocity[0.8]["delay_ns"], 125.086536,
+                               places=6)
+        attenuation = {r["assumed_attenuation_db_per_m"]: r
+                       for r in result["attenuation_rows"]}
+        self.assertAlmostEqual(attenuation[0.05]["loss_db_100m"], 5.0,
+                               places=6)
+        self.assertAlmostEqual(
+            attenuation[0.01]["voltage_factor_longest"], 0.891251,
+            places=6)
+        frequency = {r["assumed_frequency_hz"]: r
+                     for r in result["frequency_rows"]}
+        self.assertAlmostEqual(frequency[1000000.0]["loss_db"], 0.948683,
+                               places=6)
+        capacitance = {r["assumed_length_m"]: r
+                       for r in result["capacitance_rows"]}
+        self.assertAlmostEqual(capacitance[10.0]["pole_hz"], 1591.549431,
+                               places=6)
+        self.assertAlmostEqual(capacitance[30.0]["attenuation"], 0.005305,
+                               places=6)
+        source = {r["assumed_source_resistance_ohm"]: r
+                  for r in result["source_rows"]}
+        self.assertAlmostEqual(source[50.0]["attenuation"], 0.999507,
+                               places=6)
+        self.assertAlmostEqual(source[100000.0]["attenuation"], 0.015913,
+                               places=6)
+        temperature = {r["assumed_delay_tempco_ppm_per_k"]: r
+                       for r in result["temperature_rows"]}
+        self.assertAlmostEqual(temperature[200.0]["drift_ns"], 1.21296,
+                               places=6)
+        strain = {r["assumed_strain_fraction"]: r
+                  for r in result["strain_rows"]}
+        self.assertAlmostEqual(strain[0.01]["delay_change_ns"], 1.5162,
+                               places=6)
+        water = {r["assumed_capacitance_increase_fraction"]: r
+                 for r in result["water_rows"]}
+        self.assertAlmostEqual(water[0.2]["extra_delay_ns"], 14.471392,
+                               places=6)
+        dc = {(r["assumed_dc_resistance_ohm_per_m"],
+               r["assumed_length_m"], r["assumed_current_a"]): r
+              for r in result["dc_rows"]}
+        self.assertAlmostEqual(dc[(0.1, 100.0, 0.1)]["drop_mv"], 2000.0,
+                               places=6)
+        delay_budget = {r["assumed_delay_budget_ns"]: r
+                        for r in result["delay_budget_rows"]}
+        self.assertAlmostEqual(delay_budget[10.0]["max_length_m"],
+                               1.97863, places=6)
+        cap_budget = {r["assumed_attenuation_budget"]: r
+                      for r in result["capacitance_budget_rows"]}
+        self.assertAlmostEqual(cap_budget[0.99]["max_capacitance_pf"],
+                               2.267835, places=6)
+        self.assertAlmostEqual(cap_budget[0.99]["max_length_m"],
+                               0.022678, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(requirements["velocity_factor_error_ns"],
+                               26.533507, places=6)
+        self.assertAlmostEqual(
+            requirements["max_delay_tempco_ppm_per_k"], 164.885852,
+            places=6)
+        self.assertAlmostEqual(requirements["max_strain_fraction"],
+                               0.006595, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_cable_sensitivity(
+                assumed_velocity_factor=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_cable_sensitivity(
+                assumed_attenuation_budgets=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_cable_sensitivity(
+                assumed_lengths_m=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
