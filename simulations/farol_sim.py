@@ -9261,6 +9261,97 @@ def eloran_receiver_intermodulation_sensitivity(
         "max_coherent_product_by_wanted_dbm":{str(w):round(w+20.0*math.log10(max_ratio),4) for w in assumed_wanted_powers_dbm}}
 
 
+def eloran_receiver_cross_modulation_sensitivity(
+    assumed_blocker_powers_dbm: tuple[float, ...] = (-60.0, -50.0, -40.0, -30.0),
+    assumed_iip3_values_dbm: tuple[float, ...] = (-20.0, 0.0),
+    assumed_blocker_am_depth: float = 0.3,
+    assumed_am_depths: tuple[float, ...] = (0.1, 0.3, 1.0),
+    assumed_reference_blocker_dbm: float = -40.0,
+    assumed_reference_iip3_dbm: float = -20.0,
+    assumed_transferred_depth_budgets: tuple[float, ...] = (0.001, 0.01, 0.05),
+    assumed_envelope_time_constant_us: float = 10.0,
+    assumed_timing_budget_ns: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver cross-modulation: the neighbour lends its envelope.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real amplifier,
+    mixer, neighbour or receiver: under an assumed memoryless cubic
+    nonlinearity, a strong amplitude-modulated neighbour at assumed
+    power Pb and assumed AM depth m modulates the gain seen by a
+    weak wanted signal, whose gain factor is 1 - 2*p*(1 + 2*m*cos)
+    with p = Pb/P_IIP3 in linear power, so the wanted carrier
+    acquires transferred AM depth 4*p*m/(1 - 2*p), in anti-phase
+    with the neighbour envelope, with sidebands at the neighbour
+    modulation frequency each (depth/2) in amplitude below the
+    carrier. The transferred depth grows about tenfold per assumed
+    10 dB of neighbour power while p stays small, and preselection
+    ahead of the first active stage relieves it decibel for
+    decibel in neighbour power. Pure transferred AM is symmetric
+    sidebands, so a phase estimator is first-order immune; an
+    envelope timing estimator is not: a fractional envelope error
+    equal to the transferred depth shifts a threshold crossing by
+    depth times an assumed envelope time constant. Inverted, a
+    transferred-depth budget b at assumed depth m allows
+    p = b/(4*m + 2*b). The cubic model itself fails as 2*p
+    approaches 1. No value states any real neighbour or receiver.
+    """
+    if not 0.0 < assumed_blocker_am_depth <= 1.0:
+        raise ValueError("blocker AM depth must be in (0, 1]")
+    if any(not 0.0 < m <= 1.0 for m in assumed_am_depths):
+        raise ValueError("AM depths must be in (0, 1]")
+    if any(b <= 0 for b in assumed_transferred_depth_budgets):
+        raise ValueError("transferred-depth budgets must be positive")
+    if assumed_envelope_time_constant_us <= 0 or assumed_timing_budget_ns <= 0:
+        raise ValueError("envelope constant and timing budget must be positive")
+    if not assumed_blocker_powers_dbm or not assumed_iip3_values_dbm:
+        raise ValueError("blocker and IIP3 grids must be non-empty")
+
+    def transferred(blocker_dbm: float, iip3_dbm: float, depth: float) -> float:
+        p = 10.0 ** ((blocker_dbm - iip3_dbm) / 10.0)
+        if 2.0 * p >= 1.0:
+            raise ValueError("cubic model fails: blocker too close to IIP3")
+        return 4.0 * p * depth / (1.0 - 2.0 * p)
+
+    rows = []
+    for blocker in assumed_blocker_powers_dbm:
+        entry = {"assumed_blocker_power_dbm": blocker}
+        for iip3 in assumed_iip3_values_dbm:
+            depth = transferred(blocker, iip3, assumed_blocker_am_depth)
+            entry[f"transferred_depth_at_iip3_{iip3:g}"] = round(depth, 6)
+            entry[f"sideband_below_carrier_db_at_iip3_{iip3:g}"] = round(
+                20.0 * math.log10(depth / 2.0), 4)
+            entry[f"envelope_timing_shift_ns_at_iip3_{iip3:g}"] = round(
+                depth * assumed_envelope_time_constant_us * 1000.0, 4)
+        rows.append(entry)
+    depth_rows = [{
+        "assumed_blocker_am_depth": m,
+        "transferred_depth": round(transferred(
+            assumed_reference_blocker_dbm, assumed_reference_iip3_dbm, m), 6),
+    } for m in assumed_am_depths]
+    budget_rows = []
+    for budget in assumed_transferred_depth_budgets:
+        p = budget / (4.0 * assumed_blocker_am_depth + 2.0 * budget)
+        below = -10.0 * math.log10(p)
+        budget_rows.append({
+            "assumed_transferred_depth_budget": budget,
+            "max_blocker_below_iip3_db": round(below, 4),
+            "required_iip3_for_reference_blocker_dbm": round(
+                assumed_reference_blocker_dbm + below, 4),
+            "required_preselection_at_reference_iip3_db": round(max(
+                0.0, assumed_reference_blocker_dbm
+                - (assumed_reference_iip3_dbm - below)), 4),
+        })
+    return {
+        "rows": rows,
+        "depth_rows": depth_rows,
+        "budget_rows": budget_rows,
+        "max_transferred_depth_for_timing_budget": round(
+            assumed_timing_budget_ns
+            / (assumed_envelope_time_constant_us * 1000.0), 6),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -28786,6 +28877,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_compression_sensitivity(),
         "eloran_receiver_intermodulation_sensitivity":
             eloran_receiver_intermodulation_sensitivity(),
+        "eloran_receiver_cross_modulation_sensitivity":
+            eloran_receiver_cross_modulation_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

@@ -84,6 +84,7 @@ from farol_sim import (
     eloran_receiver_dc_offset_sensitivity,
     eloran_receiver_compression_sensitivity,
     eloran_receiver_intermodulation_sensitivity,
+    eloran_receiver_cross_modulation_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4723,6 +4724,30 @@ class TimingAndPlanningTests(unittest.TestCase):
         self.assertAlmostEqual(result["max_coherent_product_by_wanted_dbm"]["-100.0"], -144.0365, places=4)
         with self.assertRaises(ValueError):
             eloran_receiver_intermodulation_sensitivity(assumed_margin_below_floor_db=-1.0)
+
+    def test_receiver_cross_modulation_neighbour_lends_its_envelope(self):
+        result = eloran_receiver_cross_modulation_sensitivity()
+        rows = {r["assumed_blocker_power_dbm"]: r for r in result["rows"]}
+        # Assumed -40 dBm neighbour, AM depth 0.3, IIP3 -20 dBm:
+        # transferred depth 4*p*m/(1-2p), p=0.01, about 0.012245.
+        self.assertAlmostEqual(rows[-40.0]["transferred_depth_at_iip3_-20"], 0.012245, places=6)
+        self.assertAlmostEqual(rows[-40.0]["sideband_below_carrier_db_at_iip3_-20"], -44.2615, places=4)
+        self.assertAlmostEqual(rows[-40.0]["envelope_timing_shift_ns_at_iip3_-20"], 122.449, places=4)
+        self.assertAlmostEqual(rows[-50.0]["transferred_depth_at_iip3_-20"], 0.001202, places=6)
+        self.assertAlmostEqual(rows[-30.0]["transferred_depth_at_iip3_-20"], 0.15, places=6)
+        self.assertAlmostEqual(rows[-40.0]["transferred_depth_at_iip3_0"], 0.00012, places=6)
+        depths = {r["assumed_blocker_am_depth"]: r for r in result["depth_rows"]}
+        self.assertAlmostEqual(depths[1.0]["transferred_depth"], 0.040816, places=6)
+        budgets = {r["assumed_transferred_depth_budget"]: r for r in result["budget_rows"]}
+        self.assertAlmostEqual(budgets[0.001]["max_blocker_below_iip3_db"], 30.799, places=4)
+        self.assertAlmostEqual(budgets[0.001]["required_iip3_for_reference_blocker_dbm"], -9.201, places=4)
+        self.assertAlmostEqual(budgets[0.001]["required_preselection_at_reference_iip3_db"], 10.799, places=4)
+        self.assertAlmostEqual(budgets[0.01]["required_preselection_at_reference_iip3_db"], 0.8636, places=4)
+        self.assertAlmostEqual(result["max_transferred_depth_for_timing_budget"], 0.001, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_cross_modulation_sensitivity(assumed_blocker_am_depth=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_cross_modulation_sensitivity(assumed_blocker_powers_dbm=(-20.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
