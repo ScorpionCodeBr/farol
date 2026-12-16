@@ -102,6 +102,7 @@ from farol_sim import (
     eloran_receiver_reference_sensitivity,
     eloran_receiver_digital_interface_sensitivity,
     eloran_receiver_thermal_sensitivity,
+    eloran_receiver_power_integrity_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6106,6 +6107,91 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_thermal_sensitivity(
                 assumed_ambients_c=(125.0,))
+
+    def test_receiver_power_integrity_sag_is_a_reset(self):
+        result = eloran_receiver_power_integrity_sensitivity()
+        sag = {r["assumed_load_current_a"]: r
+               for r in result["sag_rows"]}
+        self.assertAlmostEqual(sag[0.5]["rail_v"], 3.2, places=6)
+        self.assertAlmostEqual(sag[2.0]["rail_v"], 2.9, places=6)
+        self.assertAlmostEqual(
+            sag[2.0]["margin_remaining_v"], -0.1, places=6)
+        self.assertAlmostEqual(
+            sag[0.1]["max_source_resistance_ohm"], 3.0, places=6)
+        holdup = {r["assumed_capacitance_f"]: r
+                  for r in result["holdup_rows"]}
+        self.assertAlmostEqual(
+            holdup[10000e-6]["holdup_ms"], 6.0, places=6)
+        self.assertAlmostEqual(
+            holdup[100000e-6]["holdup_ms"], 60.0, places=6)
+        required = {r["assumed_holdup_time_s"]: r
+                    for r in result["required_capacitance_rows"]}
+        self.assertAlmostEqual(
+            required[1.0]["required_capacitance_f"], 1.666667,
+            places=6)
+        esr = {r["assumed_esr_ohm"]: r for r in result["esr_rows"]}
+        self.assertAlmostEqual(
+            esr[1.0]["instant_drop_v"], 0.5, places=6)
+        self.assertAlmostEqual(
+            esr[1.0]["margin_remaining_v"], -0.2, places=6)
+        inrush = {r["assumed_resistance_ohm"]: r
+                  for r in result["inrush_rows"]}
+        self.assertAlmostEqual(
+            inrush[0.1]["peak_current_a"], 33.0, places=6)
+        self.assertAlmostEqual(
+            inrush[0.1]["i_squared_t_a2s"], 0.5445, places=6)
+        self.assertAlmostEqual(
+            inrush[10.0]["tau_ms"], 100.0, places=6)
+        linear = {r["assumed_input_v"]: r
+                  for r in result["linear_rows"]}
+        self.assertAlmostEqual(
+            linear[12.0]["dissipation_w"], 4.35, places=6)
+        self.assertAlmostEqual(
+            linear[5.0]["efficiency_percent"], 66.0, places=6)
+        switching = {r["assumed_efficiency"]: r
+                     for r in result["switching_rows"]}
+        self.assertAlmostEqual(
+            switching[0.85]["loss_w"], 0.291176, places=6)
+        headroom = {r["assumed_source_v"]: r
+                    for r in result["headroom_rows"]}
+        self.assertAlmostEqual(
+            headroom[3.7]["headroom_beyond_dropout_v"], 0.1,
+            places=6)
+        self.assertAlmostEqual(
+            headroom[3.2]["headroom_beyond_dropout_v"], -0.4,
+            places=6)
+        constant_power = {r["assumed_voltage_v"]: r
+                          for r in result["constant_power_rows"]}
+        self.assertAlmostEqual(
+            constant_power[0.5]["current_a"], 3.3, places=6)
+        triggers = {r["assumed_sag_amplitude_v"]: r
+                    for r in result["sag_trigger_rows"]}
+        self.assertFalse(triggers[0.15]["exceeds_hysteresis"])
+        self.assertTrue(triggers[0.3]["exceeds_hysteresis"])
+        interruptions = {
+            r["assumed_interruptions_per_day"]: r
+            for r in result["interruption_rows"]}
+        self.assertAlmostEqual(
+            interruptions[100.0]["availability_percent"],
+            98.599537, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(
+            requirements["min_source_v_stacked"], 4.05, places=6)
+        self.assertAlmostEqual(
+            requirements["min_voltage_at_current_limit_v"], 1.65,
+            places=6)
+        self.assertAlmostEqual(
+            requirements["reboot_to_bulk_usable_ratio"],
+            349.206349, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_power_integrity_sensitivity(
+                assumed_min_operating_v=3.3)
+        with self.assertRaises(ValueError):
+            eloran_receiver_power_integrity_sensitivity(
+                assumed_switching_efficiencies=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_power_integrity_sensitivity(
+                assumed_brownout_rising_v=2.9)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

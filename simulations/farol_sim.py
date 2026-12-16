@@ -11894,6 +11894,321 @@ def eloran_receiver_thermal_sensitivity(
     }
 
 
+def eloran_receiver_power_integrity_sensitivity(
+    assumed_rail_v: float = 3.3,
+    assumed_min_operating_v: float = 3.0,
+    assumed_source_resistance_ohm: float = 0.2,
+    assumed_load_currents_a: tuple[float, ...] = (0.1, 0.5, 1.0, 2.0),
+    assumed_reference_current_a: float = 0.5,
+    assumed_holdup_capacitances_f: tuple[float, ...] = (
+        100e-6, 1000e-6, 10000e-6, 100000e-6),
+    assumed_holdup_times_s: tuple[float, ...] = (0.01, 0.1, 1.0),
+    assumed_esrs_ohm: tuple[float, ...] = (0.01, 0.1, 1.0),
+    assumed_bulk_capacitance_f: float = 10000e-6,
+    assumed_inrush_resistances_ohm: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_linear_input_voltages_v: tuple[float, ...] = (5.0, 12.0),
+    assumed_switching_efficiencies: tuple[float, ...] = (
+        0.85, 0.90, 0.95),
+    assumed_dropout_v: float = 0.3,
+    assumed_source_voltages_v: tuple[float, ...] = (
+        4.2, 3.7, 3.6, 3.4, 3.2),
+    assumed_protection_drops_v: tuple[float, ...] = (0.3, 0.7),
+    assumed_switch_resistance_ohm: float = 0.01,
+    assumed_fuse_resistance_ohm: float = 0.1,
+    assumed_constant_power_voltages_v: tuple[float, ...] = (
+        3.3, 1.65, 1.0, 0.5),
+    assumed_current_limit_a: float = 1.0,
+    assumed_brownout_falling_v: float = 2.9,
+    assumed_brownout_rising_v: float = 3.05,
+    assumed_sag_amplitudes_v: tuple[float, ...] = (0.05, 0.15, 0.3),
+    assumed_outage_s: float = 0.1,
+    assumed_reboot_s: float = 2.0,
+    assumed_reacquisition_s: float = 10.0,
+    assumed_interruptions_per_day: tuple[float, ...] = (1.0, 10.0, 100.0),
+) -> dict[str, object]:
+    """eLoran receiver power integrity: a sag is a reset.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real source,
+    regulator, capacitor, fuse or receiver. The rail margin is
+    spent by every series term at once: at an assumed 3.3 V rail,
+    assumed 3.0 V minimum and assumed 0.2 ohm source resistance,
+    assumed load currents of 0.1/0.5/1/2 A sag the rail to about
+    3.28/3.2/3.1/2.9 V, so the assumed 2 A case is already below
+    the assumed minimum before ripple, protection or dropout is
+    counted; inverted, the assumed 0.3 V margin allows source
+    resistance of at most about 3/0.6/0.3/0.15 ohm at those
+    currents. Hold-up capacitance bridges milliseconds, not
+    outages: at the assumed 0.5 A reference load and assumed
+    0.3 V allowed droop, assumed capacitances of 100/1,000/
+    10,000/100,000 uF hold about 0.06/0.6/6/60 ms, and holding
+    an assumed 0.01/0.1/1 s wants about 0.016667/0.166667/
+    1.666667 F; the series resistance steps first, assumed ESR
+    of 0.01/0.1/1 ohm dropping about 0.005/0.05/0.5 V instantly
+    at the assumed reference current, so the assumed 1 ohm case
+    spends the whole margin before capacitance can help. The
+    same bulk capacitor is an inrush load at switch-on: assumed
+    10,000 uF charged to the assumed rail through assumed
+    0.1/1/10 ohm peaks at about 33/3.3/0.33 A with tau about
+    1/10/100 ms and fuse stress I-squared-t of about 0.5445/
+    0.05445/0.005445 A2s, about 33 mC and about 54.45 mJ stored
+    -- the resistance that tames the peak is the resistance
+    that sags the rail. Conversion is heat by another name:
+    a linear stage from assumed 5/12 V to the assumed rail at
+    the assumed reference current dissipates about 0.85/4.35 W
+    at about 66/27.5 percent efficiency, while assumed
+    switching efficiencies of 85/90/95 percent lose about
+    0.291176/0.183333/0.086842 W delivering the assumed
+    1.65 W load. Headroom stacks in volts, not intentions:
+    with assumed dropout of 0.3 V, assumed source voltages of
+    4.2/3.7/3.6/3.4/3.2 V leave about 0.6/0.1/0/-0.2/-0.4 V
+    beyond dropout, and adding assumed protection drop of
+    0.3 V, assumed fuse drop of 0.05 V and assumed source sag
+    of 0.1 V raises the minimum source to about 4.05 V -- an
+    assumed 3.7 V source that looks safely above the rail
+    cannot hold it. Protection itself is priced in the same
+    budget: assumed diode drops of 0.3/0.7 V lose about
+    0.15/0.35 W at the assumed reference current, an assumed
+    0.01 ohm switch drops about 0.005 V and loses about
+    0.0025 W, and the assumed 0.1 ohm fuse drops about 0.05 V.
+    A constant-power load fights current limiting: the assumed
+    1.65 W load draws about 0.5/1/1.65/3.3 A at assumed
+    3.3/1.65/1/0.5 V, so an assumed 1 A limit can only sustain
+    it at or above about 1.65 V and startup below that voltage
+    collapses instead of charging. Brownout needs hysteresis
+    wider than the sag that caused it: assumed falling/rising
+    thresholds of 2.9/3.05 V give about 0.15 V of hysteresis,
+    so assumed sag amplitudes of 0.05 V cannot retrigger it
+    while 0.15 V sits on the edge and 0.3 V chatters through
+    it. And an interruption costs the restart, not the outage:
+    assumed outage/reboot/reacquisition of 0.1/2/10 s is about
+    12.1 s down per event, about 99.985995/99.859954/98.599537
+    percent availability at assumed 1/10/100 interruptions a
+    day, while the assumed 10,000 uF capacitor's usable energy
+    between the assumed rail and minimum is only about
+    0.00945 J against about 3.3 J to reboot at the assumed
+    load -- about 349.206349 times less. No value states any
+    real source, regulator, capacitor, fuse or receiver.
+    """
+    if assumed_rail_v <= 0 or assumed_min_operating_v <= 0:
+        raise ValueError("rail voltages must be positive")
+    if assumed_min_operating_v >= assumed_rail_v:
+        raise ValueError("minimum operating voltage below rail")
+    if assumed_source_resistance_ohm < 0:
+        raise ValueError("source resistance must be non-negative")
+    if any(i <= 0 for i in assumed_load_currents_a):
+        raise ValueError("load currents must be positive")
+    if assumed_reference_current_a <= 0:
+        raise ValueError("reference current must be positive")
+    if any(c <= 0 for c in assumed_holdup_capacitances_f):
+        raise ValueError("hold-up capacitances must be positive")
+    if any(t <= 0 for t in assumed_holdup_times_s):
+        raise ValueError("hold-up times must be positive")
+    if any(r < 0 for r in assumed_esrs_ohm):
+        raise ValueError("ESR values must be non-negative")
+    if assumed_bulk_capacitance_f <= 0:
+        raise ValueError("bulk capacitance must be positive")
+    if any(r <= 0 for r in assumed_inrush_resistances_ohm):
+        raise ValueError("inrush resistances must be positive")
+    if any(v <= assumed_rail_v
+           for v in assumed_linear_input_voltages_v):
+        raise ValueError("linear inputs must exceed the rail")
+    if any(not 0 < e < 1 for e in assumed_switching_efficiencies):
+        raise ValueError("efficiencies must lie between 0 and 1")
+    if assumed_dropout_v < 0:
+        raise ValueError("dropout must be non-negative")
+    if any(v <= 0 for v in assumed_source_voltages_v):
+        raise ValueError("source voltages must be positive")
+    if any(d < 0 for d in assumed_protection_drops_v):
+        raise ValueError("protection drops must be non-negative")
+    if assumed_switch_resistance_ohm < 0:
+        raise ValueError("switch resistance must be non-negative")
+    if assumed_fuse_resistance_ohm < 0:
+        raise ValueError("fuse resistance must be non-negative")
+    if any(v <= 0 for v in assumed_constant_power_voltages_v):
+        raise ValueError("constant-power voltages must be positive")
+    if assumed_current_limit_a <= 0:
+        raise ValueError("current limit must be positive")
+    if assumed_brownout_rising_v <= assumed_brownout_falling_v:
+        raise ValueError("rising threshold must exceed falling")
+    if any(s < 0 for s in assumed_sag_amplitudes_v):
+        raise ValueError("sag amplitudes must be non-negative")
+    if min(assumed_outage_s, assumed_reboot_s,
+           assumed_reacquisition_s) < 0:
+        raise ValueError("interruption times must be non-negative")
+    if any(n < 0 for n in assumed_interruptions_per_day):
+        raise ValueError("interruptions must be non-negative")
+
+    margin_v = assumed_rail_v - assumed_min_operating_v
+    load_power_w = assumed_rail_v * assumed_reference_current_a
+
+    sag_rows = []
+    for current in assumed_load_currents_a:
+        drop = current * assumed_source_resistance_ohm
+        sag_rows.append({
+            "assumed_load_current_a": current,
+            "sag_v": round(drop, 6),
+            "rail_v": round(assumed_rail_v - drop, 6),
+            "margin_remaining_v": round(margin_v - drop, 6),
+            "max_source_resistance_ohm": round(
+                margin_v / current, 6),
+        })
+
+    holdup_rows = [{
+        "assumed_capacitance_f": capacitance,
+        "holdup_ms": round(
+            capacitance * margin_v
+            / assumed_reference_current_a * 1000.0, 6),
+        "usable_energy_j": round(
+            0.5 * capacitance
+            * (assumed_rail_v ** 2
+               - assumed_min_operating_v ** 2), 6),
+    } for capacitance in assumed_holdup_capacitances_f]
+
+    required_rows = [{
+        "assumed_holdup_time_s": seconds,
+        "required_capacitance_f": round(
+            assumed_reference_current_a * seconds / margin_v, 6),
+    } for seconds in assumed_holdup_times_s]
+
+    esr_rows = [{
+        "assumed_esr_ohm": esr,
+        "instant_drop_v": round(
+            assumed_reference_current_a * esr, 6),
+        "margin_remaining_v": round(
+            margin_v - assumed_reference_current_a * esr, 6),
+    } for esr in assumed_esrs_ohm]
+
+    inrush_rows = []
+    for resistance in assumed_inrush_resistances_ohm:
+        inrush_rows.append({
+            "assumed_resistance_ohm": resistance,
+            "peak_current_a": round(
+                assumed_rail_v / resistance, 6),
+            "tau_ms": round(
+                resistance * assumed_bulk_capacitance_f
+                * 1000.0, 6),
+            "i_squared_t_a2s": round(
+                assumed_rail_v ** 2 * assumed_bulk_capacitance_f
+                / (2.0 * resistance), 6),
+        })
+
+    linear_rows = [{
+        "assumed_input_v": voltage,
+        "dissipation_w": round(
+            (voltage - assumed_rail_v)
+            * assumed_reference_current_a, 6),
+        "efficiency_percent": round(
+            assumed_rail_v / voltage * 100.0, 6),
+    } for voltage in assumed_linear_input_voltages_v]
+
+    switching_rows = [{
+        "assumed_efficiency": efficiency,
+        "input_power_w": round(load_power_w / efficiency, 6),
+        "loss_w": round(
+            load_power_w / efficiency - load_power_w, 6),
+    } for efficiency in assumed_switching_efficiencies]
+
+    headroom_rows = [{
+        "assumed_source_v": voltage,
+        "headroom_beyond_dropout_v": round(
+            voltage - assumed_dropout_v - assumed_rail_v, 6),
+    } for voltage in assumed_source_voltages_v]
+
+    protection_rows = [{
+        "assumed_drop_v": drop,
+        "loss_w": round(drop * assumed_reference_current_a, 6),
+    } for drop in assumed_protection_drops_v]
+
+    constant_power_rows = [{
+        "assumed_voltage_v": voltage,
+        "current_a": round(load_power_w / voltage, 6),
+    } for voltage in assumed_constant_power_voltages_v]
+
+    hysteresis_v = round(assumed_brownout_rising_v
+                         - assumed_brownout_falling_v, 6)
+    sag_trigger_rows = [{
+        "assumed_sag_amplitude_v": amplitude,
+        "exceeds_hysteresis": amplitude > hysteresis_v,
+        "hysteresis_margin_v": round(
+            hysteresis_v - amplitude, 6),
+    } for amplitude in assumed_sag_amplitudes_v]
+
+    downtime_s = (assumed_outage_s + assumed_reboot_s
+                  + assumed_reacquisition_s)
+    interruption_rows = [{
+        "assumed_interruptions_per_day": count,
+        "downtime_s_per_day": round(count * downtime_s, 6),
+        "availability_percent": round(
+            (86400.0 - count * downtime_s) / 86400.0 * 100.0, 6),
+    } for count in assumed_interruptions_per_day]
+
+    bulk_usable_j = (
+        0.5 * assumed_bulk_capacitance_f
+        * (assumed_rail_v ** 2 - assumed_min_operating_v ** 2))
+    reboot_energy_j = load_power_w * assumed_reboot_s
+    fuse_drop_v = (assumed_reference_current_a
+                   * assumed_fuse_resistance_ohm)
+    source_sag_v = (assumed_reference_current_a
+                    * assumed_source_resistance_ohm)
+    reference_protection_v = (
+        assumed_protection_drops_v[0]
+        if assumed_protection_drops_v else 0.0)
+
+    requirements = {
+        "rail_margin_v": round(margin_v, 6),
+        "load_power_w": round(load_power_w, 6),
+        "max_source_resistance_ohm_at_reference": round(
+            margin_v / assumed_reference_current_a, 6),
+        "max_esr_ohm_at_reference": round(
+            margin_v / assumed_reference_current_a, 6),
+        "bulk_charge_mc": round(
+            assumed_bulk_capacitance_f * assumed_rail_v
+            * 1000.0, 6),
+        "bulk_stored_energy_mj": round(
+            0.5 * assumed_bulk_capacitance_f
+            * assumed_rail_v ** 2 * 1000.0, 6),
+        "bulk_usable_energy_j": round(bulk_usable_j, 6),
+        "switch_drop_v": round(
+            assumed_reference_current_a
+            * assumed_switch_resistance_ohm, 6),
+        "switch_loss_w": round(
+            assumed_reference_current_a ** 2
+            * assumed_switch_resistance_ohm, 6),
+        "fuse_drop_v": round(fuse_drop_v, 6),
+        "fuse_loss_w": round(
+            assumed_reference_current_a ** 2
+            * assumed_fuse_resistance_ohm, 6),
+        "min_source_v_stacked": round(
+            assumed_rail_v + assumed_dropout_v
+            + reference_protection_v + fuse_drop_v
+            + source_sag_v, 6),
+        "min_voltage_at_current_limit_v": round(
+            load_power_w / assumed_current_limit_a, 6),
+        "brownout_hysteresis_v": round(hysteresis_v, 6),
+        "downtime_s_per_interruption": round(downtime_s, 6),
+        "reboot_energy_j": round(reboot_energy_j, 6),
+        "reboot_to_bulk_usable_ratio": round(
+            reboot_energy_j / bulk_usable_j, 6),
+    }
+
+    return {
+        "sag_rows": sag_rows,
+        "holdup_rows": holdup_rows,
+        "required_capacitance_rows": required_rows,
+        "esr_rows": esr_rows,
+        "inrush_rows": inrush_rows,
+        "linear_rows": linear_rows,
+        "switching_rows": switching_rows,
+        "headroom_rows": headroom_rows,
+        "protection_rows": protection_rows,
+        "constant_power_rows": constant_power_rows,
+        "sag_trigger_rows": sag_trigger_rows,
+        "interruption_rows": interruption_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -31455,6 +31770,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_digital_interface_sensitivity(),
         "eloran_receiver_thermal_sensitivity":
             eloran_receiver_thermal_sensitivity(),
+        "eloran_receiver_power_integrity_sensitivity":
+            eloran_receiver_power_integrity_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
