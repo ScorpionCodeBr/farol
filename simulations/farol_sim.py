@@ -19784,6 +19784,324 @@ def eloran_receiver_electromigration_sensitivity(
     }
 
 
+def eloran_receiver_dielectric_breakdown_sensitivity(
+    assumed_spacings_mm: tuple[float, ...] = (0.1, 0.25, 0.5, 1.0),
+    assumed_reference_spacing_mm: float = 0.5,
+    assumed_voltages_v: tuple[float, ...] = (25.0, 50.0, 100.0, 200.0),
+    assumed_reference_voltage_v: float = 100.0,
+    assumed_field_exponent: float = 4.0,
+    assumed_reference_life_years: float = 100.0,
+    assumed_temperatures_c: tuple[float, ...] = (
+        25.0, 40.0, 60.0, 85.0),
+    assumed_reference_temperature_c: float = 60.0,
+    assumed_activation_energy_ev: float = 0.7,
+    assumed_relative_humidities_percent: tuple[float, ...] = (
+        60.0, 75.0, 85.0, 95.0),
+    assumed_reference_relative_humidity_percent: float = 85.0,
+    assumed_humidity_exponent: float = 3.0,
+    assumed_void_fractions: tuple[float, ...] = (
+        0.0, 0.1, 0.25, 0.5),
+    assumed_void_dielectric_contrast: float = 4.0,
+    assumed_partial_discharge_inception_field_v_per_mm: float = 150.0,
+    assumed_breakdown_field_v_per_mm: float = 3000.0,
+    assumed_service_years: tuple[float, ...] = (1.0, 3.0, 10.0, 20.0),
+    assumed_reference_service_years: float = 10.0,
+    assumed_site_count: float = 100.0,
+    assumed_weibull_shape: float = 2.0,
+    assumed_life_budget_years: float = 25.0,
+    assumed_probability_budget: float = 0.01,
+    assumed_field_budget_v_per_mm: float = 100.0,
+) -> dict[str, object]:
+    """eLoran receiver dielectric breakdown: insulation is a countdown.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real insulation,
+    board or receiver, and no value states any real breakdown
+    strength, discharge rate, life or failure rate: assumed
+    electric field is assumed voltage over assumed spacing,
+    assumed characteristic life follows an assumed inverse-power
+    voltage-endurance form in that field times assumed Arrhenius
+    temperature and assumed humidity power factors, an assumed
+    void fraction raises the local field by one plus the fraction
+    times an assumed dielectric contrast minus one, assumed
+    partial-discharge inception and breakdown voltages are assumed
+    inception and breakdown fields times assumed spacing, one
+    assumed site fails by assumed service years with Weibull
+    probability at assumed shape and any of an assumed site count
+    with one minus the complement to that count, partial erosion
+    is service over life with the field and leakage read from the
+    remaining thickness, and inverted spacing, voltage,
+    temperature, humidity, void and count budgets are algebra
+    (table in docs/SIMULATION_RESULTS.md). The insulation does
+    not announce a single breakdown voltage; it spends years
+    below it, so spacing, voltage, temperature, humidity and
+    voids are declared together, never an insulation name alone.
+    """
+    positive = (
+        assumed_reference_spacing_mm, assumed_reference_voltage_v,
+        assumed_field_exponent, assumed_reference_life_years,
+        assumed_activation_energy_ev,
+        assumed_reference_relative_humidity_percent,
+        assumed_humidity_exponent,
+        assumed_void_dielectric_contrast,
+        assumed_partial_discharge_inception_field_v_per_mm,
+        assumed_breakdown_field_v_per_mm,
+        assumed_reference_service_years, assumed_site_count,
+        assumed_weibull_shape, assumed_life_budget_years,
+        assumed_field_budget_v_per_mm)
+    if any(value <= 0 for value in positive):
+        raise ValueError(
+            "assumed dielectric premises must be positive")
+    if not 0.0 < assumed_probability_budget < 1.0:
+        raise ValueError(
+            "assumed probability budget must lie between 0 and 1")
+    temperatures = (
+        assumed_temperatures_c + (assumed_reference_temperature_c,))
+    if any(value <= -273.15 for value in temperatures):
+        raise ValueError(
+            "assumed temperature must exceed absolute zero")
+    for name, values in (
+            ("spacings", assumed_spacings_mm),
+            ("voltages", assumed_voltages_v),
+            ("service years", assumed_service_years)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    humidities = (assumed_relative_humidities_percent
+                  + (assumed_reference_relative_humidity_percent,))
+    if any(not 0.0 < value <= 100.0 for value in humidities):
+        raise ValueError(
+            "assumed relative humidity must lie in (0, 100]")
+    if any(not 0.0 <= value < 1.0
+           for value in assumed_void_fractions):
+        raise ValueError(
+            "assumed void fraction must lie in [0, 1)")
+
+    boltzmann_ev_per_k = 8.617333262e-5
+    reference_temperature_k = assumed_reference_temperature_c + 273.15
+    reference_field = (assumed_reference_voltage_v
+                       / assumed_reference_spacing_mm)
+
+    def temperature_factor(temperature_c: float) -> float:
+        return math.exp(
+            assumed_activation_energy_ev / boltzmann_ev_per_k
+            * (1.0 / reference_temperature_k
+               - 1.0 / (temperature_c + 273.15)))
+
+    def humidity_factor(relative_humidity_percent: float) -> float:
+        return (relative_humidity_percent
+                / assumed_reference_relative_humidity_percent
+                ) ** assumed_humidity_exponent
+
+    def void_enhancement(void_fraction: float) -> float:
+        return 1.0 + void_fraction * (
+            assumed_void_dielectric_contrast - 1.0)
+
+    def life_years(field_v_per_mm: float,
+                   temperature_c: float | None = None,
+                   relative_humidity_percent: float | None = None,
+                   ) -> float:
+        temperature = (assumed_reference_temperature_c
+                       if temperature_c is None else temperature_c)
+        humidity = (assumed_reference_relative_humidity_percent
+                    if relative_humidity_percent is None
+                    else relative_humidity_percent)
+        return (assumed_reference_life_years
+                * (reference_field / field_v_per_mm)
+                ** assumed_field_exponent
+                / temperature_factor(temperature)
+                / humidity_factor(humidity))
+
+    def one_site_probability(life: float) -> float:
+        return 1.0 - math.exp(
+            -(assumed_reference_service_years / life)
+            ** assumed_weibull_shape)
+
+    def any_site_probability(life: float, count: float) -> float:
+        return 1.0 - (1.0 - one_site_probability(life)) ** count
+
+    def row(life: float) -> dict[str, float]:
+        return {
+            "characteristic_life_years": life,
+            "one_site_probability": one_site_probability(life),
+            "any_site_probability": any_site_probability(
+                life, assumed_site_count),
+        }
+
+    spacing_rows = []
+    for spacing in assumed_spacings_mm:
+        field = assumed_reference_voltage_v / spacing
+        inception = (
+            assumed_partial_discharge_inception_field_v_per_mm
+            * spacing)
+        breakdown = assumed_breakdown_field_v_per_mm * spacing
+        spacing_rows.append({
+            "assumed_spacing_mm": spacing,
+            "electric_field_v_per_mm": field,
+            "partial_discharge_inception_voltage_v": inception,
+            "applied_over_inception_ratio": (
+                assumed_reference_voltage_v / inception),
+            "breakdown_voltage_v": breakdown,
+            "breakdown_margin_ratio": (
+                breakdown / assumed_reference_voltage_v),
+            **row(life_years(field)),
+        })
+    voltage_rows = []
+    for voltage in assumed_voltages_v:
+        field = voltage / assumed_reference_spacing_mm
+        inception = (
+            assumed_partial_discharge_inception_field_v_per_mm
+            * assumed_reference_spacing_mm)
+        voltage_rows.append({
+            "assumed_voltage_v": voltage,
+            "electric_field_v_per_mm": field,
+            "applied_over_inception_ratio": voltage / inception,
+            "breakdown_margin_ratio": (
+                assumed_breakdown_field_v_per_mm
+                * assumed_reference_spacing_mm / voltage),
+            **row(life_years(field)),
+        })
+    temperature_rows = [{
+        "assumed_temperature_c": temperature,
+        "rate_factor": temperature_factor(temperature),
+        **row(life_years(reference_field,
+                         temperature_c=temperature)),
+    } for temperature in assumed_temperatures_c]
+    humidity_rows = [{
+        "assumed_relative_humidity_percent": humidity,
+        "rate_factor": humidity_factor(humidity),
+        **row(life_years(
+            reference_field,
+            relative_humidity_percent=humidity)),
+    } for humidity in assumed_relative_humidities_percent]
+    void_rows = []
+    for fraction in assumed_void_fractions:
+        enhancement = void_enhancement(fraction)
+        local_field = reference_field * enhancement
+        void_rows.append({
+            "assumed_void_fraction": fraction,
+            "field_enhancement": enhancement,
+            "local_field_v_per_mm": local_field,
+            **row(life_years(local_field)),
+        })
+    reference_life = life_years(reference_field)
+    reference_one = one_site_probability(reference_life)
+    service_rows = []
+    for years in assumed_service_years:
+        fraction = years / reference_life
+        remaining = max(0.0, 1.0 - fraction)
+        service_rows.append({
+            "assumed_service_years": years,
+            "eroded_fraction_of_thickness": fraction,
+            "field_multiplier": (
+                1.0 / remaining if remaining > 0 else math.inf),
+            "leakage_multiplier": (
+                1.0 / remaining ** 2 if remaining > 0 else math.inf),
+            "one_site_probability": 1.0 - math.exp(
+                -(years / reference_life) ** assumed_weibull_shape),
+        })
+    max_one = 1.0 - (1.0 - assumed_probability_budget) ** (
+        1.0 / assumed_site_count)
+    life_needed = assumed_reference_service_years / (
+        -math.log(1.0 - max_one)) ** (1.0 / assumed_weibull_shape)
+
+    def max_temperature_c(life_target: float) -> float:
+        rate_factor_needed = reference_life / life_target
+        max_temperature_k = 1.0 / (
+            1.0 / reference_temperature_k
+            - math.log(rate_factor_needed)
+            * boltzmann_ev_per_k / assumed_activation_energy_ev)
+        return max_temperature_k - 273.15
+
+    def min_spacing_mm(life_target: float) -> float:
+        return (assumed_reference_spacing_mm
+                * (life_target / reference_life)
+                ** (1.0 / assumed_field_exponent))
+
+    def max_voltage_v(life_target: float) -> float:
+        return (assumed_reference_voltage_v
+                * (reference_life / life_target)
+                ** (1.0 / assumed_field_exponent))
+
+    def max_humidity_percent(life_target: float) -> float:
+        return (assumed_reference_relative_humidity_percent
+                * (reference_life / life_target)
+                ** (1.0 / assumed_humidity_exponent))
+
+    def max_void_fraction(life_target: float) -> float:
+        enhancement = (reference_life / life_target) ** (
+            1.0 / assumed_field_exponent)
+        return ((enhancement - 1.0)
+                / (assumed_void_dielectric_contrast - 1.0))
+
+    requirements = {
+        "reference_electric_field_v_per_mm": reference_field,
+        "reference_partial_discharge_inception_voltage_v": (
+            assumed_partial_discharge_inception_field_v_per_mm
+            * assumed_reference_spacing_mm),
+        "reference_applied_over_inception_ratio": (
+            assumed_reference_voltage_v
+            / (assumed_partial_discharge_inception_field_v_per_mm
+               * assumed_reference_spacing_mm)),
+        "reference_breakdown_voltage_v": (
+            assumed_breakdown_field_v_per_mm
+            * assumed_reference_spacing_mm),
+        "reference_breakdown_margin_ratio": (
+            assumed_breakdown_field_v_per_mm
+            * assumed_reference_spacing_mm
+            / assumed_reference_voltage_v),
+        "reference_characteristic_life_years": reference_life,
+        "reference_one_site_probability": reference_one,
+        "reference_any_site_probability": any_site_probability(
+            reference_life, assumed_site_count),
+        "min_spacing_for_life_budget_mm": min_spacing_mm(
+            assumed_life_budget_years),
+        "max_voltage_for_life_budget_v": max_voltage_v(
+            assumed_life_budget_years),
+        "max_temperature_for_life_budget_c": max_temperature_c(
+            assumed_life_budget_years),
+        "max_relative_humidity_for_life_budget_percent": (
+            max_humidity_percent(assumed_life_budget_years)),
+        "max_void_fraction_for_life_budget": max_void_fraction(
+            assumed_life_budget_years),
+        "max_one_probability_for_budget": max_one,
+        "life_needed_for_probability_budget_years": life_needed,
+        "min_spacing_for_probability_budget_mm": min_spacing_mm(
+            life_needed),
+        "max_voltage_for_probability_budget_v": max_voltage_v(
+            life_needed),
+        "max_temperature_for_probability_budget_c": (
+            max_temperature_c(life_needed)),
+        "max_relative_humidity_for_probability_budget_percent": (
+            max_humidity_percent(life_needed)),
+        "max_void_fraction_for_probability_budget": (
+            max_void_fraction(life_needed)),
+        "max_site_count_for_budget": (
+            math.log(1.0 - assumed_probability_budget)
+            / math.log(1.0 - reference_one)),
+        "min_spacing_for_field_budget_mm": (
+            assumed_reference_voltage_v
+            / assumed_field_budget_v_per_mm),
+        "max_voltage_for_field_budget_v": (
+            assumed_field_budget_v_per_mm
+            * assumed_reference_spacing_mm),
+        "min_spacing_to_stay_below_inception_mm": (
+            assumed_reference_voltage_v
+            / assumed_partial_discharge_inception_field_v_per_mm),
+        "max_voltage_to_stay_below_inception_v": (
+            assumed_partial_discharge_inception_field_v_per_mm
+            * assumed_reference_spacing_mm),
+    }
+    return {
+        "spacing_rows": spacing_rows,
+        "voltage_rows": voltage_rows,
+        "temperature_rows": temperature_rows,
+        "humidity_rows": humidity_rows,
+        "void_rows": void_rows,
+        "service_rows": service_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -39409,6 +39727,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_conductive_anodic_filament_sensitivity(),
         "eloran_receiver_electromigration_sensitivity":
             eloran_receiver_electromigration_sensitivity(),
+        "eloran_receiver_dielectric_breakdown_sensitivity":
+            eloran_receiver_dielectric_breakdown_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

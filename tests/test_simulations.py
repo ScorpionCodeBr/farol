@@ -134,6 +134,7 @@ from farol_sim import (
     eloran_receiver_tin_whisker_sensitivity,
     eloran_receiver_conductive_anodic_filament_sensitivity,
     eloran_receiver_electromigration_sensitivity,
+    eloran_receiver_dielectric_breakdown_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8627,6 +8628,134 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_net_dc_fractions=(1.5,))
         with self.assertRaises(ValueError):
             eloran_receiver_electromigration_sensitivity(
+                assumed_probability_budget=1.0)
+
+    def test_receiver_dielectric_breakdown_insulation_countdown(self):
+        result = eloran_receiver_dielectric_breakdown_sensitivity()
+        spacings = {r["assumed_spacing_mm"]: r
+                    for r in result["spacing_rows"]}
+        self.assertAlmostEqual(
+            spacings[0.5]["electric_field_v_per_mm"], 200.0,
+            places=6)
+        self.assertAlmostEqual(
+            spacings[0.1]["characteristic_life_years"], 0.16,
+            places=6)
+        self.assertAlmostEqual(
+            spacings[1.0]["characteristic_life_years"], 1600.0,
+            places=6)
+        self.assertAlmostEqual(
+            spacings[0.5]["any_site_probability"], 0.632121,
+            places=6)
+        self.assertAlmostEqual(
+            spacings[1.0]["any_site_probability"], 0.003899,
+            places=6)
+        self.assertAlmostEqual(
+            spacings[0.5]["applied_over_inception_ratio"],
+            1.333333, places=6)
+        self.assertAlmostEqual(
+            spacings[0.5]["breakdown_margin_ratio"], 15.0,
+            places=6)
+        voltages = {r["assumed_voltage_v"]: r
+                    for r in result["voltage_rows"]}
+        self.assertAlmostEqual(
+            voltages[25.0]["characteristic_life_years"], 25600.0,
+            places=6)
+        self.assertAlmostEqual(
+            voltages[200.0]["characteristic_life_years"], 6.25,
+            places=6)
+        self.assertAlmostEqual(
+            voltages[25.0]["any_site_probability"], 0.000015259,
+            places=9)
+        temperatures = {r["assumed_temperature_c"]: r
+                        for r in result["temperature_rows"]}
+        self.assertAlmostEqual(
+            temperatures[85.0]["rate_factor"], 5.484924, places=6)
+        self.assertAlmostEqual(
+            temperatures[25.0]["characteristic_life_years"],
+            1750.212843, places=4)
+        self.assertAlmostEqual(
+            temperatures[40.0]["any_site_probability"], 0.043428,
+            places=6)
+        humidities = {
+            r["assumed_relative_humidity_percent"]: r
+            for r in result["humidity_rows"]}
+        self.assertAlmostEqual(
+            humidities[60.0]["rate_factor"], 0.351720, places=6)
+        self.assertAlmostEqual(
+            humidities[95.0]["characteristic_life_years"],
+            71.628517, places=6)
+        self.assertAlmostEqual(
+            humidities[95.0]["any_site_probability"], 0.857594,
+            places=6)
+        voids = {r["assumed_void_fraction"]: r
+                 for r in result["void_rows"]}
+        self.assertAlmostEqual(
+            voids[0.1]["field_enhancement"], 1.3, places=6)
+        self.assertAlmostEqual(
+            voids[0.1]["characteristic_life_years"], 35.012780,
+            places=6)
+        self.assertAlmostEqual(
+            voids[0.5]["characteristic_life_years"], 2.56,
+            places=6)
+        service = {r["assumed_service_years"]: r
+                   for r in result["service_rows"]}
+        self.assertAlmostEqual(
+            service[10.0]["field_multiplier"], 1.111111, places=6)
+        self.assertAlmostEqual(
+            service[20.0]["leakage_multiplier"], 1.5625, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["reference_breakdown_voltage_v"], 1500.0, places=6)
+        self.assertAlmostEqual(
+            req["reference_any_site_probability"], 0.632121,
+            places=6)
+        self.assertAlmostEqual(
+            req["min_spacing_for_life_budget_mm"], 0.353553,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_voltage_for_life_budget_v"], 141.421356,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_temperature_for_life_budget_c"], 80.083138,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_void_fraction_for_life_budget"], 0.138071,
+            places=6)
+        self.assertAlmostEqual(
+            req["life_needed_for_probability_budget_years"],
+            997.492669, places=6)
+        self.assertAlmostEqual(
+            req["min_spacing_for_probability_budget_mm"], 0.888582,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_voltage_for_probability_budget_v"], 56.269437,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_temperature_for_probability_budget_c"],
+            31.282441, places=6)
+        self.assertAlmostEqual(
+            req["max_relative_humidity_for_probability_budget_percent"],
+            39.486535, places=6)
+        self.assertLess(
+            req["max_void_fraction_for_probability_budget"], 0.0)
+        self.assertAlmostEqual(
+            req["max_site_count_for_budget"], 1.005034, places=6)
+        self.assertAlmostEqual(
+            req["min_spacing_for_field_budget_mm"], 1.0, places=6)
+        self.assertAlmostEqual(
+            req["min_spacing_to_stay_below_inception_mm"],
+            0.666667, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_dielectric_breakdown_sensitivity(
+                assumed_spacings_mm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_dielectric_breakdown_sensitivity(
+                assumed_relative_humidities_percent=(101.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_dielectric_breakdown_sensitivity(
+                assumed_void_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_dielectric_breakdown_sensitivity(
                 assumed_probability_budget=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
