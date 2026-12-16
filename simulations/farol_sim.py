@@ -19491,6 +19491,299 @@ def eloran_receiver_conductive_anodic_filament_sensitivity(
     }
 
 
+def eloran_receiver_electromigration_sensitivity(
+    assumed_widths_mm: tuple[float, ...] = (0.1, 0.25, 0.5, 1.0),
+    assumed_reference_width_mm: float = 0.5,
+    assumed_thickness_um: float = 35.0,
+    assumed_currents_a: tuple[float, ...] = (0.1, 0.5, 1.0, 2.0),
+    assumed_reference_current_a: float = 1.0,
+    assumed_temperatures_c: tuple[float, ...] = (
+        25.0, 40.0, 60.0, 85.0),
+    assumed_reference_temperature_c: float = 60.0,
+    assumed_activation_energy_ev: float = 0.9,
+    assumed_current_exponent: float = 2.0,
+    assumed_reference_life_years: float = 100.0,
+    assumed_via_counts: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0),
+    assumed_net_dc_fractions: tuple[float, ...] = (
+        1.0, 0.5, 0.1, 0.01),
+    assumed_service_years: tuple[float, ...] = (1.0, 3.0, 10.0, 20.0),
+    assumed_reference_service_years: float = 10.0,
+    assumed_trace_count: float = 100.0,
+    assumed_weibull_shape: float = 2.0,
+    assumed_trace_length_m: float = 0.1,
+    assumed_resistivity_ohm_m: float = 1.7e-8,
+    assumed_thermal_resistance_k_per_w: float = 50.0,
+    assumed_life_budget_years: float = 25.0,
+    assumed_probability_budget: float = 0.01,
+    assumed_voltage_drop_budget_v: float = 0.05,
+) -> dict[str, object]:
+    """eLoran receiver electromigration: the trace eats itself.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real conductor,
+    board or receiver, and no value states any real migration
+    rate, life or failure rate: assumed characteristic life
+    follows an assumed Black form, inverse assumed current
+    density to an assumed exponent times an assumed Arrhenius
+    temperature factor, current density is assumed current over
+    assumed width times assumed thickness, parallel assumed
+    vias and an assumed net direct-current fraction divide
+    that density, one assumed trace fails by assumed service
+    years with Weibull probability at assumed shape and any of
+    an assumed trace count with one minus the complement to
+    that count, partial voiding is service over life with the
+    resistance, drop and heating read from the remaining
+    section, and inverted width, current, temperature, count
+    and length budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). The conductor moves atom by
+    atom where the current crowds, so width, current,
+    temperature, vias and net direct current are declared
+    together, never a conductor name alone.
+    """
+    positive = (
+        assumed_reference_width_mm, assumed_thickness_um,
+        assumed_reference_current_a, assumed_activation_energy_ev,
+        assumed_current_exponent, assumed_reference_life_years,
+        assumed_reference_service_years, assumed_trace_count,
+        assumed_weibull_shape, assumed_trace_length_m,
+        assumed_resistivity_ohm_m,
+        assumed_thermal_resistance_k_per_w,
+        assumed_life_budget_years, assumed_voltage_drop_budget_v)
+    if any(value <= 0 for value in positive):
+        raise ValueError(
+            "assumed electromigration premises must be positive")
+    if not 0.0 < assumed_probability_budget < 1.0:
+        raise ValueError(
+            "assumed probability budget must lie between 0 and 1")
+    temperatures = (
+        assumed_temperatures_c + (assumed_reference_temperature_c,))
+    if any(value <= -273.15 for value in temperatures):
+        raise ValueError(
+            "assumed temperature must exceed absolute zero")
+    for name, values in (
+            ("widths", assumed_widths_mm),
+            ("currents", assumed_currents_a),
+            ("via counts", assumed_via_counts),
+            ("service years", assumed_service_years)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(not 0.0 < value <= 1.0
+           for value in assumed_net_dc_fractions):
+        raise ValueError(
+            "assumed net direct-current fraction must lie in (0, 1]")
+
+    boltzmann_ev_per_k = 8.617333262e-5
+    reference_temperature_k = assumed_reference_temperature_c + 273.15
+    thickness_m = assumed_thickness_um * 1.0e-6
+
+    def current_density_a_per_cm2(current_a: float,
+                                  width_mm: float) -> float:
+        area_cm2 = width_mm * 0.1 * assumed_thickness_um * 1.0e-4
+        return current_a / area_cm2
+
+    reference_density = current_density_a_per_cm2(
+        assumed_reference_current_a, assumed_reference_width_mm)
+
+    def temperature_factor(temperature_c: float) -> float:
+        return math.exp(
+            assumed_activation_energy_ev / boltzmann_ev_per_k
+            * (1.0 / reference_temperature_k
+               - 1.0 / (temperature_c + 273.15)))
+
+    def life_years(density: float, temperature_c: float) -> float:
+        return (
+            assumed_reference_life_years
+            * (reference_density / density)
+            ** assumed_current_exponent
+            / temperature_factor(temperature_c))
+
+    def one_trace_probability(life: float) -> float:
+        return 1.0 - math.exp(
+            -(assumed_reference_service_years / life)
+            ** assumed_weibull_shape)
+
+    def any_trace_probability(life: float, count: float) -> float:
+        return 1.0 - (1.0 - one_trace_probability(life)) ** count
+
+    def row(life: float) -> dict[str, float]:
+        return {
+            "characteristic_life_years": life,
+            "one_trace_probability": one_trace_probability(life),
+            "any_trace_probability": any_trace_probability(
+                life, assumed_trace_count),
+        }
+
+    def resistance_ohm(width_mm: float) -> float:
+        return (assumed_resistivity_ohm_m * assumed_trace_length_m
+                / (width_mm * 1.0e-3 * thickness_m))
+
+    width_rows = []
+    for width in assumed_widths_mm:
+        density = current_density_a_per_cm2(
+            assumed_reference_current_a, width)
+        resistance = resistance_ohm(width)
+        power = assumed_reference_current_a ** 2 * resistance
+        width_rows.append({
+            "assumed_width_mm": width,
+            "current_density_a_per_cm2": density,
+            "resistance_ohm": resistance,
+            "voltage_drop_v": (
+                assumed_reference_current_a * resistance),
+            "power_w": power,
+            "temperature_rise_k": (
+                power * assumed_thermal_resistance_k_per_w),
+            **row(life_years(
+                density, assumed_reference_temperature_c)),
+        })
+    current_rows = []
+    for current in assumed_currents_a:
+        density = current_density_a_per_cm2(
+            current, assumed_reference_width_mm)
+        resistance = resistance_ohm(assumed_reference_width_mm)
+        power = current ** 2 * resistance
+        current_rows.append({
+            "assumed_current_a": current,
+            "current_density_a_per_cm2": density,
+            "voltage_drop_v": current * resistance,
+            "power_w": power,
+            "temperature_rise_k": (
+                power * assumed_thermal_resistance_k_per_w),
+            **row(life_years(
+                density, assumed_reference_temperature_c)),
+        })
+    temperature_rows = [{
+        "assumed_temperature_c": temperature,
+        "rate_factor": temperature_factor(temperature),
+        **row(life_years(reference_density, temperature)),
+    } for temperature in assumed_temperatures_c]
+    via_rows = []
+    for count in assumed_via_counts:
+        density = reference_density / count
+        life = life_years(density, assumed_reference_temperature_c)
+        via_rows.append({
+            "assumed_via_count": count,
+            "current_density_per_via_a_per_cm2": density,
+            "characteristic_life_years": life,
+            "any_via_probability": any_trace_probability(
+                life, count),
+            "density_multiplier_after_one_void": (
+                count / (count - 1.0) if count > 1.0 else math.inf),
+            "life_multiplier_after_one_void": (
+                ((count - 1.0) / count) ** assumed_current_exponent
+                if count > 1.0 else 0.0),
+        })
+    net_dc_rows = [{
+        "assumed_net_dc_fraction": fraction,
+        "effective_current_density_a_per_cm2": (
+            fraction * reference_density),
+        **row(life_years(
+            fraction * reference_density,
+            assumed_reference_temperature_c)),
+    } for fraction in assumed_net_dc_fractions]
+    reference_life = life_years(
+        reference_density, assumed_reference_temperature_c)
+    reference_one = one_trace_probability(reference_life)
+    reference_resistance = resistance_ohm(
+        assumed_reference_width_mm)
+    service_rows = []
+    for years in assumed_service_years:
+        fraction = years / reference_life
+        remaining = max(0.0, 1.0 - fraction)
+        resistance = (
+            reference_resistance / remaining
+            if remaining > 0 else math.inf)
+        power = assumed_reference_current_a ** 2 * resistance
+        service_rows.append({
+            "assumed_service_years": years,
+            "voided_fraction_of_section": fraction,
+            "resistance_multiplier": (
+                1.0 / remaining if remaining > 0 else math.inf),
+            "voltage_drop_v": (
+                assumed_reference_current_a * resistance),
+            "temperature_rise_k": (
+                power * assumed_thermal_resistance_k_per_w),
+            "one_trace_probability": 1.0 - math.exp(
+                -(years / reference_life) ** assumed_weibull_shape),
+        })
+    max_one = 1.0 - (1.0 - assumed_probability_budget) ** (
+        1.0 / assumed_trace_count)
+    life_needed = assumed_reference_service_years / (
+        -math.log(1.0 - max_one)) ** (1.0 / assumed_weibull_shape)
+
+    def max_temperature_c(life_target: float) -> float:
+        rate_factor_needed = reference_life / life_target
+        max_temperature_k = 1.0 / (
+            1.0 / reference_temperature_k
+            - math.log(rate_factor_needed)
+            * boltzmann_ev_per_k / assumed_activation_energy_ev)
+        return max_temperature_k - 273.15
+
+    def min_width_mm(life_target: float) -> float:
+        return (assumed_reference_width_mm
+                * (life_target / reference_life)
+                ** (1.0 / assumed_current_exponent))
+
+    requirements = {
+        "reference_current_density_a_per_cm2": reference_density,
+        "reference_resistance_ohm": reference_resistance,
+        "reference_voltage_drop_v": (
+            assumed_reference_current_a * reference_resistance),
+        "reference_power_w": (
+            assumed_reference_current_a ** 2
+            * reference_resistance),
+        "reference_temperature_rise_k": (
+            assumed_reference_current_a ** 2
+            * reference_resistance
+            * assumed_thermal_resistance_k_per_w),
+        "reference_characteristic_life_years": reference_life,
+        "reference_one_trace_probability": reference_one,
+        "reference_any_trace_probability": any_trace_probability(
+            reference_life, assumed_trace_count),
+        "min_width_for_life_budget_mm": min_width_mm(
+            assumed_life_budget_years),
+        "max_current_for_life_budget_a": (
+            assumed_reference_current_a
+            * (reference_life / assumed_life_budget_years)
+            ** (1.0 / assumed_current_exponent)),
+        "max_temperature_for_life_budget_c": max_temperature_c(
+            assumed_life_budget_years),
+        "max_one_probability_for_budget": max_one,
+        "life_needed_for_probability_budget_years": life_needed,
+        "min_width_for_probability_budget_mm": min_width_mm(
+            life_needed),
+        "max_current_for_probability_budget_a": (
+            assumed_reference_current_a
+            * (reference_life / life_needed)
+            ** (1.0 / assumed_current_exponent)),
+        "max_temperature_for_probability_budget_c": (
+            max_temperature_c(life_needed)),
+        "max_trace_count_for_budget": (
+            math.log(1.0 - assumed_probability_budget)
+            / math.log(1.0 - reference_one)),
+        "min_width_for_voltage_drop_budget_mm": (
+            assumed_resistivity_ohm_m * assumed_trace_length_m
+            * assumed_reference_current_a
+            / (thickness_m * assumed_voltage_drop_budget_v)
+            * 1000.0),
+        "max_current_for_voltage_drop_budget_a": (
+            assumed_voltage_drop_budget_v / reference_resistance),
+        "max_length_for_voltage_drop_budget_m": (
+            assumed_voltage_drop_budget_v
+            * assumed_reference_width_mm * 1.0e-3 * thickness_m
+            / (assumed_resistivity_ohm_m
+               * assumed_reference_current_a)),
+    }
+    return {
+        "width_rows": width_rows,
+        "current_rows": current_rows,
+        "temperature_rows": temperature_rows,
+        "via_rows": via_rows,
+        "net_dc_rows": net_dc_rows,
+        "service_rows": service_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -39114,6 +39407,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_tin_whisker_sensitivity(),
         "eloran_receiver_conductive_anodic_filament_sensitivity":
             eloran_receiver_conductive_anodic_filament_sensitivity(),
+        "eloran_receiver_electromigration_sensitivity":
+            eloran_receiver_electromigration_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

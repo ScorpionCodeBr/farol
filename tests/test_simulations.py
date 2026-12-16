@@ -133,6 +133,7 @@ from farol_sim import (
     eloran_receiver_solder_joint_sensitivity,
     eloran_receiver_tin_whisker_sensitivity,
     eloran_receiver_conductive_anodic_filament_sensitivity,
+    eloran_receiver_electromigration_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8515,6 +8516,117 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_relative_humidities_percent=(101.0,))
         with self.assertRaises(ValueError):
             eloran_receiver_conductive_anodic_filament_sensitivity(
+                assumed_probability_budget=1.0)
+
+    def test_receiver_electromigration_trace_eats_itself(self):
+        result = eloran_receiver_electromigration_sensitivity()
+        widths = {r["assumed_width_mm"]: r
+                  for r in result["width_rows"]}
+        self.assertAlmostEqual(
+            widths[0.5]["current_density_a_per_cm2"],
+            5714.285714, places=4)
+        self.assertAlmostEqual(
+            widths[0.1]["characteristic_life_years"], 4.0, places=6)
+        self.assertAlmostEqual(
+            widths[1.0]["characteristic_life_years"], 400.0,
+            places=6)
+        self.assertAlmostEqual(
+            widths[0.5]["any_trace_probability"], 0.632121, places=6)
+        self.assertAlmostEqual(
+            widths[1.0]["any_trace_probability"], 0.060587, places=6)
+        self.assertAlmostEqual(
+            widths[0.1]["voltage_drop_v"], 0.485714, places=6)
+        self.assertAlmostEqual(
+            widths[0.1]["temperature_rise_k"], 24.285714, places=6)
+        currents = {r["assumed_current_a"]: r
+                    for r in result["current_rows"]}
+        self.assertAlmostEqual(
+            currents[0.1]["characteristic_life_years"], 10000.0,
+            places=6)
+        self.assertAlmostEqual(
+            currents[2.0]["characteristic_life_years"], 25.0,
+            places=6)
+        self.assertAlmostEqual(
+            currents[2.0]["temperature_rise_k"], 19.428571, places=6)
+        temperatures = {r["assumed_temperature_c"]: r
+                        for r in result["temperature_rows"]}
+        self.assertAlmostEqual(
+            temperatures[85.0]["rate_factor"], 8.919946, places=6)
+        self.assertAlmostEqual(
+            temperatures[25.0]["characteristic_life_years"],
+            3965.150585, places=4)
+        self.assertAlmostEqual(
+            temperatures[40.0]["any_trace_probability"], 0.018070,
+            places=6)
+        vias = {r["assumed_via_count"]: r
+                for r in result["via_rows"]}
+        self.assertAlmostEqual(
+            vias[4.0]["characteristic_life_years"], 1600.0, places=6)
+        self.assertAlmostEqual(
+            vias[8.0]["any_via_probability"], 0.000019531, places=9)
+        self.assertAlmostEqual(
+            vias[4.0]["density_multiplier_after_one_void"],
+            1.333333, places=6)
+        self.assertAlmostEqual(
+            vias[2.0]["life_multiplier_after_one_void"], 0.25,
+            places=6)
+        net_dc = {r["assumed_net_dc_fraction"]: r
+                  for r in result["net_dc_rows"]}
+        self.assertAlmostEqual(
+            net_dc[0.1]["characteristic_life_years"], 10000.0,
+            places=6)
+        self.assertAlmostEqual(
+            net_dc[0.01]["characteristic_life_years"], 1000000.0,
+            places=6)
+        service = {r["assumed_service_years"]: r
+                   for r in result["service_rows"]}
+        self.assertAlmostEqual(
+            service[10.0]["resistance_multiplier"], 1.111111,
+            places=6)
+        self.assertAlmostEqual(
+            service[20.0]["voltage_drop_v"], 0.121429, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["reference_voltage_drop_v"], 0.097143, places=6)
+        self.assertAlmostEqual(
+            req["reference_any_trace_probability"], 0.632121,
+            places=6)
+        self.assertAlmostEqual(
+            req["min_width_for_life_budget_mm"], 0.25, places=6)
+        self.assertAlmostEqual(
+            req["max_temperature_for_life_budget_c"], 75.413734,
+            places=6)
+        self.assertAlmostEqual(
+            req["life_needed_for_probability_budget_years"],
+            997.492669, places=6)
+        self.assertAlmostEqual(
+            req["min_width_for_probability_budget_mm"], 1.579155,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_current_for_probability_budget_a"], 0.316625,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_temperature_for_probability_budget_c"],
+            37.227908, places=6)
+        self.assertAlmostEqual(
+            req["max_trace_count_for_budget"], 1.005034, places=6)
+        self.assertAlmostEqual(
+            req["min_width_for_voltage_drop_budget_mm"], 0.971429,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_current_for_voltage_drop_budget_a"], 0.514706,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_length_for_voltage_drop_budget_m"], 0.051471,
+            places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_electromigration_sensitivity(
+                assumed_widths_mm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_electromigration_sensitivity(
+                assumed_net_dc_fractions=(1.5,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_electromigration_sensitivity(
                 assumed_probability_budget=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
