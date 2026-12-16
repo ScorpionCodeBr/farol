@@ -23877,6 +23877,302 @@ def eloran_receiver_rtc_backup_sensitivity(
             "restart_rows": restart_rows,
             "requirements": requirements}
 
+def eloran_receiver_brownout_supervisor_sensitivity(
+    assumed_nominal_rail_v: float = 3.3,
+    assumed_minimum_operating_v: float = 2.7,
+    assumed_threshold_values_v: tuple[float, ...] = (
+        2.63, 2.8, 2.93, 3.08),
+    assumed_reference_threshold_v: float = 2.93,
+    assumed_threshold_tolerance_fractions: tuple[float, ...] = (
+        0.005, 0.01, 0.02, 0.05),
+    assumed_rail_tolerance_fractions: tuple[float, ...] = (
+        0.01, 0.02, 0.05, 0.1),
+    assumed_ripple_amplitudes_v: tuple[float, ...] = (
+        0.01, 0.05, 0.1, 0.2),
+    assumed_hysteresis_values_v: tuple[float, ...] = (
+        0.0, 0.01, 0.05, 0.1),
+    assumed_fall_rates_v_per_s: tuple[float, ...] = (
+        0.001, 0.01, 0.1, 1.0, 10.0),
+    assumed_response_delays_s: tuple[float, ...] = (
+        0.000001, 0.00001, 0.0001, 0.001),
+    assumed_reference_response_delay_s: float = 0.00001,
+    assumed_dip_durations_s: tuple[float, ...] = (
+        0.001, 0.01, 0.1, 1.0),
+    assumed_capacitances_f: tuple[float, ...] = (
+        0.00001, 0.0001, 0.001, 0.01),
+    assumed_reference_capacitance_f: float = 0.001,
+    assumed_load_currents_a: tuple[float, ...] = (
+        0.01, 0.1, 0.5, 1.0),
+    assumed_reference_load_current_a: float = 0.1,
+    assumed_reset_timeouts_s: tuple[float, ...] = (
+        0.001, 0.01, 0.1, 1.0),
+    assumed_reference_reset_timeout_s: float = 0.1,
+    assumed_boot_time_s: float = 2.0,
+    assumed_reacquisition_time_s: float = 5.0,
+    assumed_events_per_day: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_quiescent_currents_ua: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_usable_battery_wh: float = 5.0,
+    assumed_reference_speed_m_per_s: float = 50.0 / 3.6,
+    assumed_stale_budget_m: float = 30.0,
+    assumed_dip_budget_s: float = 0.1,
+    assumed_sleep_budget_years: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver brown-out supervisor: the threshold is a window.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real supervisor,
+    rail, capacitor, processor or receiver, and no value states
+    any real threshold, delay or life: an assumed threshold set
+    below the assumed minimum operating voltage lets the assumed
+    processor run undefined before reset ever asserts, while an
+    assumed threshold set near the assumed nominal rail resets on
+    assumed rail tolerance and ripple that are not a fault;
+    assumed threshold tolerance widens both ends at once;
+    assumed hysteresis smaller than assumed ripple chatters, and
+    assumed hysteresis larger than the assumed recovery margin
+    never releases; an assumed falling rail spends assumed time
+    between assumed threshold and assumed minimum operating
+    voltage that assumed response delay must fit inside, and a
+    slow assumed fall spends far longer in that assumed band
+    than a fast one; assumed dip ride-through is assumed charge
+    over assumed load, not assumed capacitance alone; an assumed
+    reset timeout is assumed downtime that compounds with assumed
+    boot and reacquisition at assumed event rates; and assumed
+    supervisor quiescent current is an assumed sleep load beside
+    everything else (table in docs/SIMULATION_RESULTS.md). A
+    receiver specification that names a reset threshold without
+    its window has not specified when the receiver is allowed to
+    believe its own output.
+    """
+    positive = (
+        assumed_nominal_rail_v, assumed_minimum_operating_v,
+        assumed_reference_threshold_v,
+        assumed_reference_response_delay_s,
+        assumed_reference_capacitance_f,
+        assumed_reference_load_current_a,
+        assumed_reference_reset_timeout_s, assumed_boot_time_s,
+        assumed_reacquisition_time_s, assumed_usable_battery_wh,
+        assumed_reference_speed_m_per_s, assumed_stale_budget_m,
+        assumed_dip_budget_s, assumed_sleep_budget_years)
+    positive_tuples = (
+        assumed_threshold_values_v,
+        assumed_threshold_tolerance_fractions,
+        assumed_rail_tolerance_fractions,
+        assumed_fall_rates_v_per_s, assumed_response_delays_s,
+        assumed_dip_durations_s, assumed_capacitances_f,
+        assumed_load_currents_a, assumed_reset_timeouts_s,
+        assumed_events_per_day, assumed_quiescent_currents_ua)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or not assumed_ripple_amplitudes_v
+            or any(v < 0 for v in assumed_ripple_amplitudes_v)
+            or not assumed_hysteresis_values_v
+            or any(v < 0 for v in assumed_hysteresis_values_v)
+            or assumed_minimum_operating_v >= assumed_nominal_rail_v
+            or assumed_reference_threshold_v
+            <= assumed_minimum_operating_v
+            or assumed_reference_threshold_v >= assumed_nominal_rail_v
+            or max(assumed_threshold_tolerance_fractions) >= 1.0
+            or max(assumed_rail_tolerance_fractions) >= 1.0):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    seconds_per_day = 86400.0
+    threshold_rows = []
+    for threshold in assumed_threshold_values_v:
+        threshold_rows.append({
+            "threshold_v": threshold,
+            "margin_above_minimum_operating_v": (
+                threshold - assumed_minimum_operating_v),
+            "margin_below_nominal_rail_v": (
+                assumed_nominal_rail_v - threshold),
+            "runs_undefined_before_reset": (
+                threshold < assumed_minimum_operating_v),
+        })
+    tolerance_rows = []
+    for fraction in assumed_threshold_tolerance_fractions:
+        low = assumed_reference_threshold_v * (1.0 - fraction)
+        high = assumed_reference_threshold_v * (1.0 + fraction)
+        tolerance_rows.append({
+            "tolerance_fraction": fraction,
+            "threshold_low_v": low,
+            "threshold_high_v": high,
+            "low_margin_above_minimum_v": (
+                low - assumed_minimum_operating_v),
+            "high_margin_below_nominal_v": (
+                assumed_nominal_rail_v - high),
+        })
+    rail_rows = []
+    for fraction in assumed_rail_tolerance_fractions:
+        rail_low = assumed_nominal_rail_v * (1.0 - fraction)
+        rail_rows.append({
+            "rail_tolerance_fraction": fraction,
+            "rail_low_v": rail_low,
+            "margin_above_reference_threshold_v": (
+                rail_low - assumed_reference_threshold_v),
+            "false_reset_without_fault": (
+                rail_low < assumed_reference_threshold_v),
+        })
+    ripple_rows = []
+    for amplitude in assumed_ripple_amplitudes_v:
+        trough = (assumed_nominal_rail_v
+                  * (1.0 - max(assumed_rail_tolerance_fractions))
+                  - amplitude)
+        rail_reference_low = (
+            assumed_nominal_rail_v
+            * (1.0 - assumed_rail_tolerance_fractions[2]))
+        trough_reference = rail_reference_low - amplitude
+        ripple_rows.append({
+            "ripple_amplitude_v": amplitude,
+            "trough_at_worst_rail_v": trough,
+            "trough_at_reference_rail_v": trough_reference,
+            "margin_at_reference_rail_v": (
+                trough_reference - assumed_reference_threshold_v),
+        })
+    hysteresis_rows = []
+    for hysteresis in assumed_hysteresis_values_v:
+        release = assumed_reference_threshold_v + hysteresis
+        hysteresis_rows.append({
+            "hysteresis_v": hysteresis,
+            "release_threshold_v": release,
+            "margin_below_nominal_v": (
+                assumed_nominal_rail_v - release),
+            "chatters_at_reference_ripple": (
+                hysteresis
+                < 2.0 * assumed_ripple_amplitudes_v[1]),
+        })
+    fall_rows = []
+    band_v = (assumed_reference_threshold_v
+              - assumed_minimum_operating_v)
+    for rate in assumed_fall_rates_v_per_s:
+        fall_rows.append({
+            "fall_rate_v_per_s": rate,
+            "seconds_in_band": band_v / rate,
+            "voltage_fall_during_reference_delay_v": (
+                rate * assumed_reference_response_delay_s),
+            "margin_after_reference_delay_v": (
+                band_v - rate * assumed_reference_response_delay_s),
+        })
+    delay_rows = []
+    for delay in assumed_response_delays_s:
+        delay_rows.append({
+            "response_delay_s": delay,
+            "max_fall_rate_v_per_s": band_v / delay,
+            "fall_at_fastest_rate_v": (
+                max(assumed_fall_rates_v_per_s) * delay),
+        })
+    dip_rows = []
+    for duration in assumed_dip_durations_s:
+        dip_rows.append({
+            "dip_duration_s": duration,
+            "droop_at_reference_v": (
+                assumed_reference_load_current_a * duration
+                / assumed_reference_capacitance_f),
+            "min_capacitance_f": (
+                assumed_reference_load_current_a * duration
+                / band_v),
+        })
+    capacitance_rows = []
+    for capacitance in assumed_capacitances_f:
+        capacitance_rows.append({
+            "capacitance_f": capacitance,
+            "ride_through_s": (
+                capacitance * band_v
+                / assumed_reference_load_current_a),
+        })
+    load_rows = []
+    for current in assumed_load_currents_a:
+        load_rows.append({
+            "load_current_a": current,
+            "ride_through_s": (
+                assumed_reference_capacitance_f * band_v / current),
+        })
+    timeout_rows = []
+    for timeout in assumed_reset_timeouts_s:
+        downtime = (timeout + assumed_boot_time_s
+                    + assumed_reacquisition_time_s)
+        timeout_rows.append({
+            "reset_timeout_s": timeout,
+            "downtime_s": downtime,
+            "stale_distance_m": (
+                downtime * assumed_reference_speed_m_per_s),
+        })
+    reference_downtime_s = (
+        assumed_reference_reset_timeout_s + assumed_boot_time_s
+        + assumed_reacquisition_time_s)
+    event_rows = []
+    for events in assumed_events_per_day:
+        event_rows.append({
+            "events_per_day": events,
+            "downtime_s": reference_downtime_s,
+            "availability_fraction": (
+                1.0 - events * reference_downtime_s
+                / seconds_per_day),
+        })
+    quiescent_rows = []
+    for current_ua in assumed_quiescent_currents_ua:
+        power_w = assumed_nominal_rail_v * current_ua * 1e-6
+        quiescent_rows.append({
+            "quiescent_current_ua": current_ua,
+            "sleep_power_w": power_w,
+            "battery_years": (
+                assumed_usable_battery_wh / power_w
+                / (365.0 * 24.0)),
+        })
+    rail_reference_low_v = (
+        assumed_nominal_rail_v
+        * (1.0 - assumed_rail_tolerance_fractions[2]))
+    requirements = {
+        "band_v": band_v,
+        "rail_reference_low_v": rail_reference_low_v,
+        "max_threshold_tolerance_for_minimum": (
+            1.0 - assumed_minimum_operating_v
+            / assumed_reference_threshold_v),
+        "max_threshold_tolerance_for_rail_reference_low": (
+            rail_reference_low_v / assumed_reference_threshold_v
+            - 1.0),
+        "min_hysteresis_v_for_reference_ripple": (
+            2.0 * assumed_ripple_amplitudes_v[1]),
+        "max_hysteresis_v_before_nominal": (
+            assumed_nominal_rail_v - assumed_reference_threshold_v),
+        "max_response_delay_s_at_fastest_fall": (
+            band_v / max(assumed_fall_rates_v_per_s)),
+        "min_capacitance_f_for_dip_budget": (
+            assumed_reference_load_current_a * assumed_dip_budget_s
+            / band_v),
+        "max_load_current_a_for_dip_budget": (
+            assumed_reference_capacitance_f * band_v
+            / assumed_dip_budget_s),
+        "max_downtime_for_stale_budget_s": (
+            assumed_stale_budget_m
+            / assumed_reference_speed_m_per_s),
+        "max_reset_timeout_s_for_stale_budget": (
+            assumed_stale_budget_m
+            / assumed_reference_speed_m_per_s
+            - assumed_boot_time_s - assumed_reacquisition_time_s),
+        "max_quiescent_current_ua_for_sleep_budget": (
+            assumed_usable_battery_wh
+            / (assumed_sleep_budget_years * 365.0 * 24.0)
+            / assumed_nominal_rail_v * 1e6),
+        "reference_downtime_s": reference_downtime_s,
+    }
+    return {"threshold_rows": threshold_rows,
+            "tolerance_rows": tolerance_rows,
+            "rail_rows": rail_rows,
+            "ripple_rows": ripple_rows,
+            "hysteresis_rows": hysteresis_rows,
+            "fall_rows": fall_rows,
+            "delay_rows": delay_rows,
+            "dip_rows": dip_rows,
+            "capacitance_rows": capacitance_rows,
+            "load_rows": load_rows,
+            "timeout_rows": timeout_rows,
+            "event_rows": event_rows,
+            "quiescent_rows": quiescent_rows,
+            "requirements": requirements}
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -43538,6 +43834,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_watchdog_sensitivity(),
         "eloran_receiver_rtc_backup_sensitivity":
             eloran_receiver_rtc_backup_sensitivity(),
+        "eloran_receiver_brownout_supervisor_sensitivity":
+            eloran_receiver_brownout_supervisor_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

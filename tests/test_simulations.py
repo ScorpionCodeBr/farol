@@ -152,6 +152,7 @@ from farol_sim import (
     eloran_receiver_linear_regulator_sensitivity,
     eloran_receiver_watchdog_sensitivity,
     eloran_receiver_rtc_backup_sensitivity,
+    eloran_receiver_brownout_supervisor_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -10482,6 +10483,147 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_rtc_backup_sensitivity(
                 assumed_series_drops_v=(1.5,))
+
+    def test_receiver_brownout_threshold_is_a_window(self):
+        r = eloran_receiver_brownout_supervisor_sensitivity()
+        # Assumed threshold below assumed minimum operating
+        # voltage runs undefined before reset ever asserts.
+        for row, expected in zip(
+                r["threshold_rows"], [-0.07, 0.1, 0.23, 0.38]):
+            self.assertAlmostEqual(
+                row["margin_above_minimum_operating_v"], expected,
+                places=12)
+        self.assertTrue(
+            r["threshold_rows"][0]["runs_undefined_before_reset"])
+        self.assertFalse(
+            r["threshold_rows"][2]["runs_undefined_before_reset"])
+        # Assumed tolerance widens both ends at once.
+        for row, expected in zip(
+                r["tolerance_rows"],
+                [0.21535, 0.2007, 0.1714, 0.0835]):
+            self.assertAlmostEqual(
+                row["low_margin_above_minimum_v"], expected,
+                places=12)
+        for row, expected in zip(
+                r["tolerance_rows"],
+                [0.35535, 0.3407, 0.3114, 0.2235]):
+            self.assertAlmostEqual(
+                row["high_margin_below_nominal_v"], expected,
+                places=12)
+        # Assumed rail tolerance and ripple spend the false-
+        # reset margin: worst assumed trough crosses reference.
+        for row, expected in zip(
+                r["rail_rows"], [0.337, 0.304, 0.205, 0.04]):
+            self.assertAlmostEqual(
+                row["margin_above_reference_threshold_v"], expected,
+                places=12)
+        for row, expected in zip(
+                r["ripple_rows"], [0.195, 0.155, 0.105, 0.005]):
+            self.assertAlmostEqual(
+                row["margin_at_reference_rail_v"], expected,
+                places=12)
+        self.assertAlmostEqual(
+            r["ripple_rows"][1]["trough_at_worst_rail_v"], 2.92,
+            places=12)
+        # Assumed hysteresis below twice assumed ripple chatters.
+        for row, expected in zip(
+                r["hysteresis_rows"], [2.93, 2.94, 2.98, 3.03]):
+            self.assertAlmostEqual(
+                row["release_threshold_v"], expected, places=12)
+        self.assertTrue(
+            r["hysteresis_rows"][2]["chatters_at_reference_ripple"])
+        self.assertFalse(
+            r["hysteresis_rows"][3]["chatters_at_reference_ripple"])
+        # Assumed slow fall spends assumed minutes in the band;
+        # assumed fast fall gives assumed delay milliseconds.
+        for row, expected in zip(
+                r["fall_rows"], [230.0, 23.0, 2.3, 0.23, 0.023]):
+            self.assertAlmostEqual(
+                row["seconds_in_band"], expected, places=12)
+        for row, expected in zip(
+                r["delay_rows"],
+                [230000.0, 23000.0, 2300.0, 230.0]):
+            self.assertAlmostEqual(
+                row["max_fall_rate_v_per_s"], expected, places=9)
+        # Assumed dip ride-through is charge over load: the
+        # assumed reference capacitor holds milliseconds only.
+        for row, expected in zip(
+                r["capacitance_rows"],
+                [0.000023, 0.00023, 0.0023, 0.023]):
+            self.assertAlmostEqual(
+                row["ride_through_s"], expected, places=15)
+        for row, expected in zip(
+                r["load_rows"], [0.023, 0.0023, 0.00046, 0.00023]):
+            self.assertAlmostEqual(
+                row["ride_through_s"], expected, places=15)
+        for row, expected in zip(
+                r["dip_rows"],
+                [0.0004347826086956522, 0.004347826086956522,
+                 0.043478260869565216, 0.43478260869565216]):
+            self.assertAlmostEqual(
+                row["min_capacitance_f"], expected, places=15)
+        # Assumed reset timeout is downtime with boot and
+        # reacquisition; stale budget already negative.
+        for row, expected in zip(
+                r["timeout_rows"], [7.001, 7.01, 7.1, 8.0]):
+            self.assertAlmostEqual(
+                row["downtime_s"], expected, places=12)
+        self.assertAlmostEqual(
+            r["timeout_rows"][2]["stale_distance_m"],
+            98.61111111111111, places=12)
+        for row, expected in zip(
+                r["event_rows"],
+                [0.9999991782407407, 0.9999917824074074,
+                 0.9999178240740741, 0.9991782407407407]):
+            self.assertAlmostEqual(
+                row["availability_fraction"], expected, places=15)
+        # Assumed quiescent current is a sleep load.
+        for row, expected in zip(
+                r["quiescent_rows"],
+                [1729.62501729625, 172.962501729625,
+                 17.2962501729625, 1.72962501729625]):
+            self.assertAlmostEqual(
+                row["battery_years"], expected, places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(req["band_v"], 0.23, places=12)
+        self.assertAlmostEqual(
+            req["rail_reference_low_v"], 3.135, places=12)
+        self.assertAlmostEqual(
+            req["max_threshold_tolerance_for_minimum"],
+            0.07849829351535836, places=15)
+        self.assertAlmostEqual(
+            req["max_threshold_tolerance_for_rail_reference_low"],
+            0.06996587030716724, places=15)
+        self.assertAlmostEqual(
+            req["min_hysteresis_v_for_reference_ripple"], 0.1,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_hysteresis_v_before_nominal"], 0.37,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_response_delay_s_at_fastest_fall"], 0.023,
+            places=12)
+        self.assertAlmostEqual(
+            req["min_capacitance_f_for_dip_budget"],
+            0.043478260869565216, places=15)
+        self.assertAlmostEqual(
+            req["max_load_current_a_for_dip_budget"], 0.0023,
+            places=15)
+        self.assertAlmostEqual(
+            req["max_downtime_for_stale_budget_s"], 2.16,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_reset_timeout_s_for_stale_budget"], -4.84,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_quiescent_current_ua_for_sleep_budget"],
+            17.2962501729625, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_brownout_supervisor_sensitivity(
+                assumed_reference_threshold_v=2.7)
+        with self.assertRaises(ValueError):
+            eloran_receiver_brownout_supervisor_sensitivity(
+                assumed_reference_threshold_v=3.3)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
