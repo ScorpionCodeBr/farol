@@ -23386,6 +23386,222 @@ def eloran_receiver_linear_regulator_sensitivity(
             "requirements": requirements}
 
 
+def eloran_receiver_watchdog_sensitivity(
+    assumed_nominal_timeout_s: float = 2.0,
+    assumed_timeout_tolerance_fractions: tuple[float, ...] = (
+        0.01, 0.05, 0.2, 0.5),
+    assumed_reference_tolerance_fraction: float = 0.2,
+    assumed_service_period_s: float = 1.0,
+    assumed_blocking_times_s: tuple[float, ...] = (
+        0.0, 0.1, 0.5, 1.5),
+    assumed_window_open_fraction: float = 0.5,
+    assumed_service_times_s: tuple[float, ...] = (
+        0.1, 0.5, 1.5, 2.5),
+    assumed_boot_times_s: tuple[float, ...] = (
+        0.5, 2.0, 5.0, 15.0),
+    assumed_reference_boot_time_s: float = 5.0,
+    assumed_reset_pulse_s: float = 0.1,
+    assumed_reboot_time_s: float = 2.0,
+    assumed_reacquisition_time_s: float = 10.0,
+    assumed_hangs_per_day: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_speeds_m_per_s: tuple[float, ...] = (
+        1.4, 50.0 / 3.6, 250.0 / 3.6),
+    assumed_false_block_probabilities: tuple[float, ...] = (
+        0.000001, 0.00001, 0.0001, 0.001),
+    assumed_watchdog_failure_rate_per_year: float = 0.01,
+    assumed_proof_test_intervals_days: tuple[float, ...] = (
+        1.0, 30.0, 365.0),
+    assumed_stale_distance_budget_m: float = 30.0,
+    assumed_reference_speed_m_per_s: float = 50.0 / 3.6,
+    assumed_false_resets_per_year_budget: float = 1.0,
+    assumed_latent_failure_budget: float = 0.001,
+    assumed_service_margin_fraction: float = 0.25,
+) -> dict[str, object]:
+    """eLoran receiver watchdog: the timeout is a window.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real watchdog,
+    oscillator, processor or receiver, and no value states any
+    real timeout, boot time or failure rate: an assumed nominal
+    timeout is really an assumed tolerance band, so the assumed
+    service period plus assumed worst blocking must fit under
+    the assumed minimum timeout, not the nominal; an assumed
+    window watchdog also resets on assumed service that arrives
+    too early, which is how an assumed runaway loop that pets
+    too fast is caught; an assumed boot longer than the assumed
+    minimum timeout boot-loops unless assumed startup blanking
+    covers it, and that blanking is assumed time with no
+    protection; an assumed hang is detected only after up to
+    the assumed maximum timeout and then costs assumed reset
+    pulse plus reboot plus reacquisition, during which an
+    assumed moving user travels on a stale output; assumed rare
+    blocking per assumed service compounds over the assumed
+    services in a day into assumed false resets; and an assumed
+    watchdog that has itself failed latently protects nothing
+    until an assumed proof test finds it (table in
+    docs/SIMULATION_RESULTS.md). A watchdog specification
+    written as one timeout number says neither what band the
+    service must fit, nor what the reset costs, nor whether
+    the watchdog is alive.
+    """
+    positive = (
+        assumed_nominal_timeout_s,
+        assumed_reference_tolerance_fraction,
+        assumed_service_period_s,
+        assumed_reference_boot_time_s,
+        assumed_reset_pulse_s,
+        assumed_reboot_time_s,
+        assumed_reacquisition_time_s,
+        assumed_watchdog_failure_rate_per_year,
+        assumed_stale_distance_budget_m,
+        assumed_reference_speed_m_per_s,
+        assumed_false_resets_per_year_budget,
+        assumed_latent_failure_budget,
+    )
+    positive_tuples = (
+        assumed_timeout_tolerance_fractions,
+        assumed_service_times_s, assumed_boot_times_s,
+        assumed_hangs_per_day, assumed_speeds_m_per_s,
+        assumed_false_block_probabilities,
+        assumed_proof_test_intervals_days)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or not assumed_blocking_times_s
+            or any(v < 0 for v in assumed_blocking_times_s)
+            or max(assumed_timeout_tolerance_fractions) >= 1.0
+            or assumed_reference_tolerance_fraction >= 1.0
+            or not 0.0 < assumed_window_open_fraction < 1.0
+            or not 0.0 < assumed_service_margin_fraction < 1.0
+            or max(assumed_false_block_probabilities) >= 1.0
+            or assumed_service_period_s
+            >= assumed_nominal_timeout_s
+            * (1.0 - assumed_reference_tolerance_fraction)):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    min_timeout_s = assumed_nominal_timeout_s * (
+        1.0 - assumed_reference_tolerance_fraction)
+    max_timeout_s = assumed_nominal_timeout_s * (
+        1.0 + assumed_reference_tolerance_fraction)
+    tolerance_rows = []
+    for fraction in assumed_timeout_tolerance_fractions:
+        low = assumed_nominal_timeout_s * (1.0 - fraction)
+        high = assumed_nominal_timeout_s * (1.0 + fraction)
+        tolerance_rows.append({
+            "tolerance_fraction": fraction,
+            "min_timeout_s": low,
+            "max_timeout_s": high,
+            "service_margin_s": low - assumed_service_period_s,
+            "max_service_period_s": low,
+        })
+    blocking_rows = []
+    for blocking in assumed_blocking_times_s:
+        gap = assumed_service_period_s + blocking
+        blocking_rows.append({
+            "blocking_time_s": blocking,
+            "worst_service_gap_s": gap,
+            "margin_to_min_timeout_s": min_timeout_s - gap,
+            "false_reset": gap >= min_timeout_s,
+        })
+    window_open_s = assumed_window_open_fraction * min_timeout_s
+    window_rows = []
+    for service_time in assumed_service_times_s:
+        window_rows.append({
+            "service_time_s": service_time,
+            "too_early": service_time < window_open_s,
+            "too_late": service_time >= min_timeout_s,
+            "accepted": window_open_s <= service_time < min_timeout_s,
+        })
+    boot_rows = []
+    for boot_time in assumed_boot_times_s:
+        boot_rows.append({
+            "boot_time_s": boot_time,
+            "boot_loops_without_blanking": boot_time >= min_timeout_s,
+            "blanking_needed_s": max(0.0, boot_time - min_timeout_s),
+            "unprotected_fraction_of_boot": (
+                max(0.0, boot_time - min_timeout_s) / boot_time),
+        })
+    downtime_per_hang_s = (
+        max_timeout_s + assumed_reset_pulse_s
+        + assumed_reboot_time_s + assumed_reacquisition_time_s)
+    hang_rows = []
+    for hangs in assumed_hangs_per_day:
+        down_s = hangs * downtime_per_hang_s
+        hang_rows.append({
+            "hangs_per_day": hangs,
+            "downtime_per_hang_s": downtime_per_hang_s,
+            "downtime_s_per_day": down_s,
+            "availability_fraction": 1.0 - down_s / 86400.0,
+        })
+    stale_rows = []
+    for speed in assumed_speeds_m_per_s:
+        stale_rows.append({
+            "speed_m_per_s": speed,
+            "stale_distance_worst_m": speed * downtime_per_hang_s,
+            "stale_distance_mean_detection_m": speed * (
+                assumed_nominal_timeout_s / 2.0
+                + assumed_reset_pulse_s + assumed_reboot_time_s
+                + assumed_reacquisition_time_s),
+        })
+    services_per_day = 86400.0 / assumed_service_period_s
+    false_rows = []
+    for probability in assumed_false_block_probabilities:
+        false_rows.append({
+            "false_block_probability": probability,
+            "services_per_day": services_per_day,
+            "expected_false_resets_per_day": (
+                services_per_day * probability),
+            "expected_false_resets_per_year": (
+                services_per_day * probability * 365.0),
+        })
+    proof_rows = []
+    for interval_days in assumed_proof_test_intervals_days:
+        latent = (assumed_watchdog_failure_rate_per_year
+                  * interval_days / 365.0 / 2.0)
+        proof_rows.append({
+            "proof_test_interval_days": interval_days,
+            "mean_latent_failure_probability": latent,
+            "protection_availability_fraction": 1.0 - latent,
+        })
+    requirements = {
+        "min_timeout_s": min_timeout_s,
+        "max_timeout_s": max_timeout_s,
+        "window_open_s": window_open_s,
+        "window_width_s": min_timeout_s - window_open_s,
+        "max_service_period_with_margin_s": min_timeout_s * (
+            1.0 - assumed_service_margin_fraction),
+        "max_blocking_time_s": (
+            min_timeout_s - assumed_service_period_s),
+        "blanking_needed_for_reference_boot_s": max(
+            0.0, assumed_reference_boot_time_s - min_timeout_s),
+        "downtime_per_hang_s": downtime_per_hang_s,
+        "max_downtime_for_stale_budget_s": (
+            assumed_stale_distance_budget_m
+            / assumed_reference_speed_m_per_s),
+        "stale_distance_at_reference_speed_m": (
+            assumed_reference_speed_m_per_s * downtime_per_hang_s),
+        "max_false_block_probability": (
+            assumed_false_resets_per_year_budget
+            / (services_per_day * 365.0)),
+        "max_proof_test_interval_days": (
+            2.0 * assumed_latent_failure_budget
+            / assumed_watchdog_failure_rate_per_year * 365.0),
+        "max_tolerance_fraction_for_service": (
+            1.0 - assumed_service_period_s
+            / assumed_nominal_timeout_s),
+    }
+    return {"tolerance_rows": tolerance_rows,
+            "blocking_rows": blocking_rows,
+            "window_rows": window_rows,
+            "boot_rows": boot_rows,
+            "hang_rows": hang_rows,
+            "stale_rows": stale_rows,
+            "false_rows": false_rows,
+            "proof_rows": proof_rows,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -43043,6 +43259,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_dc_dc_converter_sensitivity(),
         "eloran_receiver_linear_regulator_sensitivity":
             eloran_receiver_linear_regulator_sensitivity(),
+        "eloran_receiver_watchdog_sensitivity":
+            eloran_receiver_watchdog_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

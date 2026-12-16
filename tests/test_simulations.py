@@ -150,6 +150,7 @@ from farol_sim import (
     eloran_receiver_solar_charging_sensitivity,
     eloran_receiver_dc_dc_converter_sensitivity,
     eloran_receiver_linear_regulator_sensitivity,
+    eloran_receiver_watchdog_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -10230,6 +10231,120 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_linear_regulator_sensitivity(
                 assumed_droop_budget_v=0.025)
+
+    def test_receiver_watchdog_timeout_is_a_window(self):
+        r = eloran_receiver_watchdog_sensitivity()
+        # Assumed nominal timeout 2 s is an assumed band: at
+        # assumed tolerance 0.5 the assumed minimum equals the
+        # assumed 1 s service period and leaves no margin.
+        for row, expected in zip(
+                r["tolerance_rows"], [1.98, 1.9, 1.6, 1.0]):
+            self.assertAlmostEqual(row["min_timeout_s"], expected,
+                                   places=12)
+        for row, expected in zip(
+                r["tolerance_rows"], [2.02, 2.1, 2.4, 3.0]):
+            self.assertAlmostEqual(row["max_timeout_s"], expected,
+                                   places=12)
+        self.assertAlmostEqual(
+            r["tolerance_rows"][-1]["service_margin_s"], 0.0,
+            places=12)
+        # Assumed blocking adds to the assumed service period:
+        # only the largest assumed blocking false-resets against
+        # the assumed minimum timeout of 1.6 s.
+        for row, expected in zip(
+                r["blocking_rows"], [0.6, 0.5, 0.1, -0.9]):
+            self.assertAlmostEqual(
+                row["margin_to_min_timeout_s"], expected, places=12)
+        self.assertEqual(
+            [row["false_reset"] for row in r["blocking_rows"]],
+            [False, False, False, True])
+        # Assumed window opens at 0.8 s: assumed service at
+        # 0.1/0.5 s is too early, 1.5 s is accepted, 2.5 s late.
+        self.assertEqual(
+            [row["accepted"] for row in r["window_rows"]],
+            [False, False, True, False])
+        self.assertEqual(
+            [row["too_early"] for row in r["window_rows"]],
+            [True, True, False, False])
+        # Assumed boot at or past the assumed minimum timeout
+        # boot-loops without assumed blanking, and the assumed
+        # blanking is unprotected assumed boot time.
+        for row, expected in zip(
+                r["boot_rows"], [0.0, 0.4, 3.4, 13.4]):
+            self.assertAlmostEqual(row["blanking_needed_s"],
+                                   expected, places=12)
+        self.assertAlmostEqual(
+            r["boot_rows"][-1]["unprotected_fraction_of_boot"],
+            0.8933333333333333, places=12)
+        # Assumed hang costs assumed maximum timeout plus reset
+        # pulse, reboot and reacquisition: 14.5 s assumed down
+        # per assumed hang however rare the assumed hang.
+        for row, expected in zip(
+                r["hang_rows"],
+                [0.9999983217592593, 0.9999832175925926,
+                 0.9998321759259259, 0.9983217592592593]):
+            self.assertAlmostEqual(row["availability_fraction"],
+                                   expected, places=12)
+        self.assertAlmostEqual(
+            r["hang_rows"][2]["downtime_per_hang_s"], 14.5,
+            places=12)
+        # Assumed stale distance is assumed speed times assumed
+        # downtime: about 201.388889 m at the assumed reference
+        # speed, past the assumed 30 m budget.
+        for row, expected in zip(
+                r["stale_rows"],
+                [20.3, 201.38888888888889, 1006.9444444444445]):
+            self.assertAlmostEqual(row["stale_distance_worst_m"],
+                                   expected, places=9)
+        # Assumed rare blocking compounds over assumed services
+        # in a day: even the smallest assumed probability reads
+        # about 31.536 assumed false resets a year.
+        for row, expected in zip(
+                r["false_rows"],
+                [31.536, 315.36, 3153.6, 31536.0]):
+            self.assertAlmostEqual(
+                row["expected_false_resets_per_year"], expected,
+                places=9)
+        # Assumed latent watchdog failure grows with assumed
+        # proof-test interval: yearly assumed proof leaves
+        # assumed mean latent probability 0.005.
+        for row, expected in zip(
+                r["proof_rows"],
+                [1.3698630136986302e-05, 0.000410958904109589,
+                 0.005]):
+            self.assertAlmostEqual(
+                row["mean_latent_failure_probability"], expected,
+                places=15)
+        req = r["requirements"]
+        self.assertAlmostEqual(req["min_timeout_s"], 1.6, places=12)
+        self.assertAlmostEqual(req["max_timeout_s"], 2.4, places=12)
+        self.assertAlmostEqual(req["window_open_s"], 0.8, places=12)
+        self.assertAlmostEqual(req["window_width_s"], 0.8, places=12)
+        self.assertAlmostEqual(
+            req["max_service_period_with_margin_s"], 1.2, places=12)
+        self.assertAlmostEqual(req["max_blocking_time_s"], 0.6,
+                               places=12)
+        self.assertAlmostEqual(
+            req["blanking_needed_for_reference_boot_s"], 3.4,
+            places=12)
+        self.assertAlmostEqual(req["downtime_per_hang_s"], 14.5,
+                               places=12)
+        self.assertAlmostEqual(
+            req["max_downtime_for_stale_budget_s"], 2.16, places=12)
+        self.assertAlmostEqual(
+            req["max_false_block_probability"],
+            3.1709791983764586e-08, places=18)
+        self.assertAlmostEqual(
+            req["max_proof_test_interval_days"], 73.0, places=12)
+        self.assertAlmostEqual(
+            req["max_tolerance_fraction_for_service"], 0.5,
+            places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_watchdog_sensitivity(
+                assumed_service_period_s=1.6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_watchdog_sensitivity(
+                assumed_window_open_fraction=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
