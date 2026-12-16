@@ -13020,6 +13020,232 @@ def eloran_receiver_cable_sensitivity(
     }
 
 
+def eloran_receiver_lightning_sensitivity(
+    assumed_peak_currents_a: tuple[float, ...] = (
+        1000.0, 10000.0, 50000.0, 100000.0),
+    assumed_rise_time_s: float = 10e-6,
+    assumed_rise_times_s: tuple[float, ...] = (1e-6, 10e-6, 100e-6),
+    assumed_reference_current_a: float = 10000.0,
+    assumed_lead_inductance_h_per_m: float = 1e-6,
+    assumed_lead_lengths_m: tuple[float, ...] = (0.1, 0.5, 1.0, 5.0, 10.0),
+    assumed_ground_resistances_ohm: tuple[float, ...] = (1.0, 10.0, 100.0),
+    assumed_duration_s: float = 20e-6,
+    assumed_clamp_voltage_v: float = 600.0,
+    assumed_clamp_currents_a: tuple[float, ...] = (100.0, 1000.0, 10000.0),
+    assumed_receiver_path_ohm: float = 10.0,
+    assumed_bond_path_ohm: tuple[float, ...] = (10.0, 1.0, 0.1),
+    assumed_isolation_capacitances_pf: tuple[float, ...] = (
+        1.0, 10.0, 100.0, 1000.0),
+    assumed_voltage_step_v: float = 10000.0,
+    assumed_voltage_rise_s: float = 1e-6,
+    assumed_load_ohm: float = 50.0,
+    assumed_let_through_budgets_v: tuple[float, ...] = (1000.0, 5000.0),
+    assumed_ground_rise_budgets_v: tuple[float, ...] = (1000.0, 10000.0),
+    assumed_residual_budgets_v: tuple[float, ...] = (1.0, 10.0, 50.0),
+    assumed_energy_margin_factor: float = 2.0,
+) -> dict[str, object]:
+    """eLoran receiver lightning surge: the earth lead is an inductor.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real strike,
+    site, antenna or receiver, and no value states any real
+    lightning rate or standard waveform: the declared reading is
+    a linear current ramp to the assumed peak in the assumed
+    rise time and a rectangular assumed duration for charge,
+    I-squared-t and clamp energy. Assumed peaks of
+    1,000/10,000/50,000/100,000 A rising in an assumed 10 us
+    give di/dt of about 1e8/1e9/5e9/1e10 A/s, so an assumed
+    lead inductance of 1 uH/m drops about 100/1,000/5,000/
+    10,000 V per metre of earth lead -- at the assumed
+    10,000 A reference, assumed leads of 0.1/0.5/1/5/10 m add
+    about 100/500/1,000/5,000/10,000 V on top of an assumed
+    600 V clamp, a let-through of about 700/1,100/1,600/5,600/
+    10,600 V: the clamp voltage is the smaller term once the
+    lead passes about 0.6 m, and rise time is the premise that
+    sets it (assumed 1/10/100 us at the reference current read
+    about 10,000/1,000/100 V per metre). Earthing alone does
+    not hold the reference point down either: the assumed
+    10,000 A through assumed ground resistances of 1/10/100 ohm
+    raises local earth by about 10,000/100,000/1,000,000 V, so
+    what protects the receiver is bonding everything to rise
+    together and giving the current a path that is not the
+    receiver: with an assumed 10 ohm receiver path in parallel
+    with assumed bond paths of 10/1/0.1 ohm, the receiver
+    still carries a fraction of about 0.5/0.090909/0.009901 of
+    the assumed reference current, about 5,000/909.090909/
+    99.009901 A. The clamp itself is an energy device, not a
+    voltage label: at the assumed 600 V over the assumed
+    20 us rectangle, assumed clamp currents of 100/1,000/
+    10,000 A dissipate about 1.2/12/120 J and pass about
+    2/20/200 mC, while the assumed peaks carry I-squared-t of
+    about 20/2,000/50,000/200,000 A2s -- the series element
+    and the clamp are sized by those integrals, not by the
+    peak alone. Isolation is not a wall at surge speed: an
+    assumed 10,000 V step in an assumed 1 us across assumed
+    isolation capacitances of 1/10/100/1,000 pF drives about
+    0.01/0.1/1/10 A into the assumed 50 ohm load, about
+    0.5/5/50/500 V on the protected side. Inverted, assumed
+    let-through budgets of 1,000/5,000 V against the assumed
+    clamp and reference ramp allow earth leads of at most
+    about 0.4/4.4 m, assumed ground-rise budgets of
+    1,000/10,000 V at the assumed reference current allow
+    ground resistance of at most about 0.1/1 ohm -- a bonding
+    requirement, not an earthing one -- assumed residual
+    budgets of 1/10/50 V allow isolation capacitance of at
+    most about 2/20/100 pF under the assumed step, and an
+    assumed energy margin factor of 2 on the assumed
+    1,000 A clamp case asks for a rating of at least about
+    24 J. Every receiver specification therefore declares its
+    surge path in amperes per second, volts per metre, joules
+    and picofarads at once -- assumed peak and rise, lead
+    length as added let-through, ground rise against bonding,
+    current sharing away from the receiver, clamp energy and
+    charge, and isolation capacitance at surge dv/dt --
+    because the earth lead that was treated as zero is the
+    inductor the surge is measured across.
+    """
+    if assumed_rise_time_s <= 0 or assumed_duration_s <= 0:
+        raise ValueError("assumed rise and duration must be positive")
+    if assumed_reference_current_a <= 0 or assumed_clamp_voltage_v <= 0:
+        raise ValueError("assumed reference current and clamp positive")
+    if assumed_lead_inductance_h_per_m <= 0:
+        raise ValueError("assumed lead inductance positive")
+    if assumed_receiver_path_ohm <= 0 or assumed_load_ohm <= 0:
+        raise ValueError("assumed path and load resistances positive")
+    if assumed_voltage_step_v <= 0 or assumed_voltage_rise_s <= 0:
+        raise ValueError("assumed voltage step and rise positive")
+    if assumed_energy_margin_factor < 1:
+        raise ValueError("assumed energy margin factor at least 1")
+    reference_didt = assumed_reference_current_a / assumed_rise_time_s
+    lead_volts_per_m = assumed_lead_inductance_h_per_m * reference_didt
+
+    peak_rows = []
+    for peak in assumed_peak_currents_a:
+        if peak <= 0:
+            raise ValueError("assumed peak currents must be positive")
+        didt = peak / assumed_rise_time_s
+        peak_rows.append({
+            "assumed_peak_current_a": peak,
+            "didt_a_per_s": round(didt, 6),
+            "lead_volts_per_m": round(
+                assumed_lead_inductance_h_per_m * didt, 6),
+            "charge_c": round(peak * assumed_duration_s, 6),
+            "i2t_a2s": round(peak ** 2 * assumed_duration_s, 6),
+        })
+
+    rise_rows = []
+    for rise in assumed_rise_times_s:
+        if rise <= 0:
+            raise ValueError("assumed rise times must be positive")
+        rise_rows.append({
+            "assumed_rise_time_s": rise,
+            "lead_volts_per_m": round(
+                assumed_lead_inductance_h_per_m
+                * assumed_reference_current_a / rise, 6),
+        })
+
+    lead_rows = []
+    for length in assumed_lead_lengths_m:
+        if length < 0:
+            raise ValueError("assumed lead lengths nonnegative")
+        added = lead_volts_per_m * length
+        lead_rows.append({
+            "assumed_lead_length_m": length,
+            "added_volts": round(added, 6),
+            "let_through_v": round(assumed_clamp_voltage_v + added, 6),
+        })
+
+    ground_rows = []
+    for resistance in assumed_ground_resistances_ohm:
+        if resistance < 0:
+            raise ValueError("assumed ground resistances nonnegative")
+        ground_rows.append({
+            "assumed_ground_resistance_ohm": resistance,
+            "ground_rise_v": round(
+                assumed_reference_current_a * resistance, 6),
+        })
+
+    clamp_rows = []
+    for current in assumed_clamp_currents_a:
+        if current <= 0:
+            raise ValueError("assumed clamp currents must be positive")
+        clamp_rows.append({
+            "assumed_clamp_current_a": current,
+            "energy_j": round(
+                assumed_clamp_voltage_v * current
+                * assumed_duration_s, 6),
+            "charge_mc": round(current * assumed_duration_s * 1e3, 6),
+        })
+
+    sharing_rows = []
+    for bond in assumed_bond_path_ohm:
+        if bond <= 0:
+            raise ValueError("assumed bond paths must be positive")
+        fraction = ((1 / assumed_receiver_path_ohm)
+                    / (1 / assumed_receiver_path_ohm + 1 / bond))
+        sharing_rows.append({
+            "assumed_bond_path_ohm": bond,
+            "receiver_fraction": round(fraction, 6),
+            "receiver_current_a": round(
+                fraction * assumed_reference_current_a, 6),
+        })
+
+    dvdt = assumed_voltage_step_v / assumed_voltage_rise_s
+    isolation_rows = []
+    for capacitance_pf in assumed_isolation_capacitances_pf:
+        if capacitance_pf < 0:
+            raise ValueError("assumed isolation capacitance nonnegative")
+        current = capacitance_pf * 1e-12 * dvdt
+        isolation_rows.append({
+            "assumed_isolation_capacitance_pf": capacitance_pf,
+            "coupled_current_a": round(current, 6),
+            "residual_v": round(current * assumed_load_ohm, 6),
+        })
+
+    let_through_rows = []
+    for budget in assumed_let_through_budgets_v:
+        if budget <= assumed_clamp_voltage_v:
+            raise ValueError("assumed let-through budget above clamp")
+        let_through_rows.append({
+            "assumed_let_through_budget_v": budget,
+            "max_lead_length_m": round(
+                (budget - assumed_clamp_voltage_v) / lead_volts_per_m, 6),
+        })
+
+    ground_budget_rows = [{
+        "assumed_ground_rise_budget_v": budget,
+        "max_ground_resistance_ohm": round(
+            budget / assumed_reference_current_a, 6),
+    } for budget in assumed_ground_rise_budgets_v]
+
+    residual_rows = [{
+        "assumed_residual_budget_v": budget,
+        "max_isolation_capacitance_pf": round(
+            budget / (assumed_load_ohm * dvdt) * 1e12, 6),
+    } for budget in assumed_residual_budgets_v]
+
+    requirements = {
+        "lead_equals_clamp_length_m": round(
+            assumed_clamp_voltage_v / lead_volts_per_m, 6),
+        "min_clamp_energy_rating_j": round(
+            assumed_energy_margin_factor * clamp_rows[1]["energy_j"], 6),
+    }
+
+    return {
+        "peak_rows": peak_rows,
+        "rise_rows": rise_rows,
+        "lead_rows": lead_rows,
+        "ground_rows": ground_rows,
+        "clamp_rows": clamp_rows,
+        "sharing_rows": sharing_rows,
+        "isolation_rows": isolation_rows,
+        "let_through_rows": let_through_rows,
+        "ground_budget_rows": ground_budget_rows,
+        "residual_rows": residual_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),

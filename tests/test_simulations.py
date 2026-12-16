@@ -106,6 +106,7 @@ from farol_sim import (
     eloran_receiver_esd_protection_sensitivity,
     eloran_receiver_connector_sensitivity,
     eloran_receiver_cable_sensitivity,
+    eloran_receiver_lightning_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6446,6 +6447,80 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_cable_sensitivity(
                 assumed_lengths_m=(0.0,))
+
+    def test_receiver_lightning_earth_lead_is_an_inductor(self):
+        result = eloran_receiver_lightning_sensitivity()
+        peak = {r["assumed_peak_current_a"]: r
+                for r in result["peak_rows"]}
+        self.assertAlmostEqual(peak[10000.0]["lead_volts_per_m"],
+                               1000.0, places=6)
+        self.assertAlmostEqual(peak[100000.0]["i2t_a2s"], 200000.0,
+                               places=6)
+        self.assertAlmostEqual(peak[50000.0]["charge_c"], 1.0,
+                               places=6)
+        rise = {r["assumed_rise_time_s"]: r for r in result["rise_rows"]}
+        self.assertAlmostEqual(rise[1e-6]["lead_volts_per_m"], 10000.0,
+                               places=6)
+        self.assertAlmostEqual(rise[100e-6]["lead_volts_per_m"], 100.0,
+                               places=6)
+        lead = {r["assumed_lead_length_m"]: r
+                for r in result["lead_rows"]}
+        self.assertAlmostEqual(lead[0.1]["let_through_v"], 700.0,
+                               places=6)
+        self.assertAlmostEqual(lead[10.0]["let_through_v"], 10600.0,
+                               places=6)
+        ground = {r["assumed_ground_resistance_ohm"]: r
+                  for r in result["ground_rows"]}
+        self.assertAlmostEqual(ground[10.0]["ground_rise_v"], 100000.0,
+                               places=6)
+        clamp = {r["assumed_clamp_current_a"]: r
+                 for r in result["clamp_rows"]}
+        self.assertAlmostEqual(clamp[1000.0]["energy_j"], 12.0,
+                               places=6)
+        self.assertAlmostEqual(clamp[10000.0]["charge_mc"], 200.0,
+                               places=6)
+        sharing = {r["assumed_bond_path_ohm"]: r
+                   for r in result["sharing_rows"]}
+        self.assertAlmostEqual(sharing[10.0]["receiver_fraction"], 0.5,
+                               places=6)
+        self.assertAlmostEqual(sharing[0.1]["receiver_current_a"],
+                               99.009901, places=6)
+        isolation = {r["assumed_isolation_capacitance_pf"]: r
+                     for r in result["isolation_rows"]}
+        self.assertAlmostEqual(isolation[100.0]["coupled_current_a"],
+                               1.0, places=6)
+        self.assertAlmostEqual(isolation[1000.0]["residual_v"], 500.0,
+                               places=6)
+        let_through = {r["assumed_let_through_budget_v"]: r
+                       for r in result["let_through_rows"]}
+        self.assertAlmostEqual(let_through[1000.0]["max_lead_length_m"],
+                               0.4, places=6)
+        self.assertAlmostEqual(let_through[5000.0]["max_lead_length_m"],
+                               4.4, places=6)
+        ground_budget = {r["assumed_ground_rise_budget_v"]: r
+                         for r in result["ground_budget_rows"]}
+        self.assertAlmostEqual(
+            ground_budget[1000.0]["max_ground_resistance_ohm"], 0.1,
+            places=6)
+        residual = {r["assumed_residual_budget_v"]: r
+                    for r in result["residual_rows"]}
+        self.assertAlmostEqual(
+            residual[10.0]["max_isolation_capacitance_pf"], 20.0,
+            places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(
+            requirements["lead_equals_clamp_length_m"], 0.6, places=6)
+        self.assertAlmostEqual(
+            requirements["min_clamp_energy_rating_j"], 24.0, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_lightning_sensitivity(
+                assumed_rise_time_s=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_lightning_sensitivity(
+                assumed_let_through_budgets_v=(600.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_lightning_sensitivity(
+                assumed_peak_currents_a=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
