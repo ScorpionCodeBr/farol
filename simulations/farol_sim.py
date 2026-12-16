@@ -16512,6 +16512,223 @@ def eloran_receiver_water_ingress_sensitivity(
     }
 
 
+def eloran_receiver_ice_accretion_sensitivity(
+    assumed_accretion_rates_mm_per_h: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 5.0),
+    assumed_duration_h: float = 24.0,
+    assumed_exposed_area_m2: float = 0.1,
+    assumed_ice_density_kg_per_m3: float = 917.0,
+    assumed_thicknesses_mm: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0, 25.0),
+    assumed_relative_permittivity: float = 3.2,
+    assumed_field_fraction: float = 0.01,
+    assumed_field_depth_mm: float = 10.0,
+    assumed_quality_factor: float = 50.0,
+    assumed_carrier_hz: float = 100000.0,
+    assumed_mast_diameter_m: float = 0.05,
+    assumed_mast_length_m: float = 1.0,
+    assumed_wind_thicknesses_mm: tuple[float, ...] = (
+        0.0, 5.0, 10.0, 25.0),
+    assumed_wind_speeds_m_per_s: tuple[float, ...] = (
+        10.0, 20.0, 30.0, 50.0),
+    assumed_air_density_kg_per_m3: float = 1.225,
+    assumed_drag_coefficient: float = 1.0,
+    assumed_heater_powers_w: tuple[float, ...] = (10.0, 50.0, 100.0),
+    assumed_latent_heat_j_per_kg: float = 334000.0,
+    assumed_specific_heat_j_per_kg_k: float = 2100.0,
+    assumed_warming_k: float = 10.0,
+    assumed_trapped_volumes_ml: tuple[float, ...] = (
+        10.0, 100.0, 1000.0),
+    assumed_expansion_fraction: float = 0.09,
+    assumed_offset_m: float = 0.1,
+    assumed_drop_height_m: float = 3.0,
+    assumed_phase_budget_ns: float = 10.0,
+    assumed_gravity_m_per_s2: float = 9.80665,
+) -> dict[str, object]:
+    """eLoran receiver ice accretion: the film spends the phase.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real frost, site,
+    antenna, mast or receiver, and no value states any real
+    accretion rate, permittivity or life: thickness is rate*time,
+    mass is density*area*thickness, capacitance fraction is
+    field fraction*(permittivity-1)*t/(t+field depth) with
+    frequency fraction half of it, phase is
+    Q/(pi*carrier)*frequency fraction, sensitivity is
+    -10*log10(1+(2*Q*frequency fraction)^2), wind force is
+    drag*air density*v^2/2*(diameter+2t)*length, melt energy is
+    mass*(latent heat+specific heat*warming) with melt time
+    energy/power and keep-up power from the hourly mass,
+    expansion is volume*fraction, torque is mass*g*offset, drop
+    energy is mass*g*height, and inverting a phase budget gives
+    the thickness whose capacitance fraction spends it (table in
+    docs/SIMULATION_RESULTS.md). Accretion is a calendar with
+    mass: assumed rates of 0.1/0.5/1/5 mm/h over an assumed 24 h
+    lay about 2.4/12/24/120 mm and, over an assumed 0.1 m2 at an
+    assumed ice density of 917 kg/m3, about
+    0.22008/1.1004/2.2008/11.004 kg, arriving at about
+    0.00917/0.04585/0.0917/0.4585 kg/h. The film spends phase
+    long before sensitivity: at an assumed relative permittivity
+    of 3.2, assumed field fraction of 0.01 and assumed field
+    depth of 10 mm, assumed thicknesses of 0.01/0.1/1/10/25 mm
+    read about 1.748955/17.333707/159.154943/875.352187/
+    1,250.503124 ns at an assumed Q of 50 on the assumed
+    100,000 Hz carrier, against sensitivity of only about
+    -0.000005/-0.000515/-0.043214/-1.147777/-2.088032 dB -- a
+    receiver can still hear through ice whose timing it can no
+    longer trust. Ice widens the sail: on an assumed mast of
+    0.05 m diameter and 1 m length, assumed thicknesses of
+    0/5/10/25 mm present about 0.05/0.06/0.07/0.1 m2 and at an
+    assumed wind of 30 m/s pull about
+    27.5625/33.075/38.5875/55.125 N, about
+    76.5625/91.875/107.1875/153.125 N at an assumed 50 m/s.
+    Melting is latent heat with a deadline: the assumed masses
+    above need about 0.078128/0.390642/0.781284/3.90642 MJ
+    including assumed warming of 10 K, about
+    0.434047/2.170233/4.340467/21.702333 h at an assumed 50 W
+    heater, while merely keeping up with the assumed rates asks
+    about 0.904264/4.521319/9.042639/45.213194 W -- preventing
+    the film and removing the slab are different machines.
+    Trapped water expands into the seal: assumed volumes of
+    10/100/1,000 mL at an assumed expansion fraction of 0.09
+    grow by about 0.9/9/90 mL. What accretes asymmetrically
+    leans, and what sheds falls: assumed masses of
+    0.22008/2.2008/11.004 kg at an assumed offset of 0.1 m read
+    about 0.215825/2.158248/10.791238 Nm, and the assumed
+    2.2008 kg reference dropping an assumed 3 m arrives with
+    about 64.747426 J at about 7.670717 m/s. Inverted, an
+    assumed phase budget of 10 ns allows a film of at most
+    about 0.057448 mm, spent in about
+    0.57448/0.114896/0.057448/0.01149 h at the assumed rates,
+    so the budget is met by prevention, retuning or declared
+    outage, never by waiting for the slab to melt. Every
+    receiver specification therefore declares its ice path in
+    millimetres, kilograms, nanoseconds and watts at once --
+    rate and duration against mass, thickness against phase and
+    sensitivity, thickness against frontal area and wind force,
+    mass against melt energy and heater power, trapped volume
+    against expansion, offset mass against torque and drop
+    energy -- because the receiver does not fail when the ice
+    is thick; it fails when the first film moves its phase and
+    nobody declared the budget it was spending.
+    """
+    positive = (
+        assumed_duration_h, assumed_exposed_area_m2,
+        assumed_ice_density_kg_per_m3, assumed_field_depth_mm,
+        assumed_quality_factor, assumed_carrier_hz,
+        assumed_mast_diameter_m, assumed_mast_length_m,
+        assumed_air_density_kg_per_m3, assumed_drag_coefficient,
+        assumed_latent_heat_j_per_kg,
+        assumed_specific_heat_j_per_kg_k, assumed_offset_m,
+        assumed_drop_height_m, assumed_phase_budget_ns,
+        assumed_gravity_m_per_s2)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed ice premises must be positive")
+    if assumed_relative_permittivity <= 1:
+        raise ValueError("assumed permittivity must exceed one")
+    if not 0 < assumed_field_fraction <= 1:
+        raise ValueError("assumed field fraction must lie in (0, 1]")
+    if not 0 < assumed_expansion_fraction < 1:
+        raise ValueError("assumed expansion must lie in (0, 1)")
+    if assumed_warming_k < 0:
+        raise ValueError("assumed warming must not be negative")
+    for name, values in (
+            ("accretion rates", assumed_accretion_rates_mm_per_h),
+            ("thicknesses", assumed_thicknesses_mm),
+            ("wind speeds", assumed_wind_speeds_m_per_s),
+            ("heater powers", assumed_heater_powers_w),
+            ("trapped volumes", assumed_trapped_volumes_ml)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(value < 0 for value in assumed_wind_thicknesses_mm):
+        raise ValueError("assumed wind thicknesses must not be negative")
+
+    melt_j_per_kg = (assumed_latent_heat_j_per_kg
+                     + assumed_specific_heat_j_per_kg_k
+                     * assumed_warming_k)
+    accretion_rows = []
+    for rate in assumed_accretion_rates_mm_per_h:
+        thickness_mm = rate * assumed_duration_h
+        mass_kg = (assumed_ice_density_kg_per_m3
+                   * assumed_exposed_area_m2 * thickness_mm / 1000.0)
+        per_hour = (assumed_ice_density_kg_per_m3
+                    * assumed_exposed_area_m2 * rate / 1000.0)
+        energy_j = mass_kg * melt_j_per_kg
+        accretion_rows.append({
+            "assumed_rate_mm_per_h": rate,
+            "thickness_mm": thickness_mm,
+            "mass_kg": mass_kg,
+            "mass_kg_per_h": per_hour,
+            "melt_energy_mj": energy_j / 1e6,
+            "melt_hours": {
+                f"{power:g}": energy_j / power / 3600.0
+                for power in assumed_heater_powers_w},
+            "keep_up_heater_w": per_hour * melt_j_per_kg / 3600.0,
+            "torque_nm": mass_kg * assumed_gravity_m_per_s2
+            * assumed_offset_m,
+            "drop_energy_j": mass_kg * assumed_gravity_m_per_s2
+            * assumed_drop_height_m,
+        })
+    detuning_rows = []
+    for thickness in assumed_thicknesses_mm:
+        capacitance_fraction = (
+            assumed_field_fraction
+            * (assumed_relative_permittivity - 1.0)
+            * thickness / (thickness + assumed_field_depth_mm))
+        frequency_fraction = 0.5 * capacitance_fraction
+        detuning_rows.append({
+            "assumed_thickness_mm": thickness,
+            "capacitance_fraction": capacitance_fraction,
+            "phase_ns": assumed_quality_factor
+            / (math.pi * assumed_carrier_hz)
+            * frequency_fraction * 1e9,
+            "sensitivity_db": -10.0 * math.log10(
+                1.0 + (2.0 * assumed_quality_factor
+                       * frequency_fraction) ** 2),
+        })
+    wind_rows = []
+    for thickness in assumed_wind_thicknesses_mm:
+        area = ((assumed_mast_diameter_m + 2.0 * thickness / 1000.0)
+                * assumed_mast_length_m)
+        wind_rows.append({
+            "assumed_thickness_mm": thickness,
+            "frontal_area_m2": area,
+            "force_n": {
+                f"{speed:g}": assumed_drag_coefficient
+                * 0.5 * assumed_air_density_kg_per_m3
+                * speed ** 2 * area
+                for speed in assumed_wind_speeds_m_per_s},
+        })
+    expansion_rows = [{
+        "assumed_trapped_volume_ml": volume,
+        "expansion_ml": volume * assumed_expansion_fraction,
+    } for volume in assumed_trapped_volumes_ml]
+    budget_fraction = (assumed_phase_budget_ns * 1e-9 * math.pi
+                       * assumed_carrier_hz / assumed_quality_factor)
+    budget_capacitance = 2.0 * budget_fraction
+    scale = (assumed_field_fraction
+             * (assumed_relative_permittivity - 1.0))
+    if budget_capacitance >= scale:
+        raise ValueError("assumed phase budget exceeds the film scale")
+    max_thickness = (assumed_field_depth_mm * budget_capacitance
+                     / (scale - budget_capacitance))
+    requirements = {
+        "max_thickness_mm": max_thickness,
+        "hours_to_phase_budget": {
+            f"{rate:g}": max_thickness / rate
+            for rate in assumed_accretion_rates_mm_per_h},
+        "drop_speed_m_per_s": math.sqrt(
+            2.0 * assumed_gravity_m_per_s2 * assumed_drop_height_m),
+    }
+    return {
+        "accretion_rows": accretion_rows,
+        "detuning_rows": detuning_rows,
+        "wind_rows": wind_rows,
+        "expansion_rows": expansion_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -36107,6 +36324,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_insect_ingress_sensitivity(),
         "eloran_receiver_water_ingress_sensitivity":
             eloran_receiver_water_ingress_sensitivity(),
+        "eloran_receiver_ice_accretion_sensitivity":
+            eloran_receiver_ice_accretion_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

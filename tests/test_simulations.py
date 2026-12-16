@@ -119,6 +119,7 @@ from farol_sim import (
     eloran_receiver_fungal_growth_sensitivity,
     eloran_receiver_insect_ingress_sensitivity,
     eloran_receiver_water_ingress_sensitivity,
+    eloran_receiver_ice_accretion_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7532,6 +7533,62 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_water_ingress_sensitivity(
                 assumed_runoff_residuals=(0.0,))
+
+    def test_receiver_ice_film_spends_the_phase(self):
+        result = eloran_receiver_ice_accretion_sensitivity()
+        acc = {r["assumed_rate_mm_per_h"]: r
+               for r in result["accretion_rows"]}
+        self.assertAlmostEqual(acc[1.0]["thickness_mm"], 24.0, places=6)
+        self.assertAlmostEqual(acc[1.0]["mass_kg"], 2.2008, places=6)
+        self.assertAlmostEqual(acc[5.0]["mass_kg"], 11.004, places=6)
+        self.assertAlmostEqual(acc[1.0]["melt_energy_mj"], 0.781284,
+                               places=6)
+        self.assertAlmostEqual(acc[1.0]["melt_hours"]["50"],
+                               4.340467, places=6)
+        self.assertAlmostEqual(acc[1.0]["keep_up_heater_w"], 9.042639,
+                               places=6)
+        self.assertAlmostEqual(acc[1.0]["torque_nm"], 2.158248,
+                               places=6)
+        self.assertAlmostEqual(acc[1.0]["drop_energy_j"], 64.747426,
+                               places=6)
+        det = {r["assumed_thickness_mm"]: r
+               for r in result["detuning_rows"]}
+        self.assertAlmostEqual(det[0.1]["phase_ns"], 17.333707,
+                               places=6)
+        self.assertAlmostEqual(det[1.0]["phase_ns"], 159.154943,
+                               places=6)
+        self.assertAlmostEqual(det[1.0]["sensitivity_db"], -0.043214,
+                               places=6)
+        self.assertAlmostEqual(det[25.0]["phase_ns"], 1250.503124,
+                               places=6)
+        wind = {r["assumed_thickness_mm"]: r
+                for r in result["wind_rows"]}
+        self.assertAlmostEqual(wind[25.0]["frontal_area_m2"], 0.1,
+                               places=6)
+        self.assertAlmostEqual(wind[25.0]["force_n"]["30"], 55.125,
+                               places=6)
+        self.assertAlmostEqual(wind[0.0]["force_n"]["50"], 76.5625,
+                               places=6)
+        exp = {r["assumed_trapped_volume_ml"]: r
+               for r in result["expansion_rows"]}
+        self.assertAlmostEqual(exp[1000.0]["expansion_ml"], 90.0,
+                               places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["max_thickness_mm"], 0.057448,
+                               places=6)
+        self.assertAlmostEqual(req["hours_to_phase_budget"]["0.1"],
+                               0.57448, places=6)
+        self.assertAlmostEqual(req["drop_speed_m_per_s"], 7.670717,
+                               places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_ice_accretion_sensitivity(
+                assumed_accretion_rates_mm_per_h=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_ice_accretion_sensitivity(
+                assumed_field_fraction=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_ice_accretion_sensitivity(
+                assumed_expansion_fraction=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
