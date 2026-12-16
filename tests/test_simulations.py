@@ -93,6 +93,7 @@ from farol_sim import (
     eloran_receiver_supply_ripple_sensitivity,
     eloran_receiver_common_mode_rejection_sensitivity,
     eloran_receiver_shielding_sensitivity,
+    eloran_receiver_grounding_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5365,6 +5366,85 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_shielding_sensitivity(
                 assumed_aperture_se_db_cases=(-1.0,))
+
+    def test_receiver_grounding_the_ground_is_a_conductor(self):
+        result = eloran_receiver_grounding_sensitivity()
+        shared = {(r["assumed_ground_current_a"],
+                   r["assumed_shared_resistance_ohm"]): r
+                  for r in result["shared_rows"]}
+        # V = I*R into an assumed 50 ohm load: every decade of
+        # assumed current or shared resistance is 20 dB, and
+        # even an assumed microamp through an assumed ohm sits
+        # far over the assumed floor.
+        self.assertAlmostEqual(
+            shared[(1e-6, 0.01)]["residue_above_floor_db"],
+            -22.0248, places=4)
+        self.assertAlmostEqual(
+            shared[(1e-6, 1.0)]["residue_above_floor_db"],
+            17.9752, places=4)
+        self.assertAlmostEqual(
+            shared[(1e-4, 0.1)]["residue_dbm"], -86.9897,
+            places=4)
+        self.assertAlmostEqual(
+            shared[(1e-4, 0.1)]["sigma_multiplier"], 79.212662,
+            places=6)
+        self.assertAlmostEqual(
+            shared[(1e-3, 10.0)]["residue_above_floor_db"],
+            97.9752, places=4)
+        # A lead is not its DC resistance: assumed 1 uH/m makes
+        # reactance pass the assumed 0.1 ohm, so length and
+        # frequency set the coupling at the assumed carrier.
+        lead = {(r["assumed_lead_length_m"],
+                 r["assumed_frequency_hz"]): r
+                for r in result["lead_rows"]}
+        self.assertAlmostEqual(
+            lead[(0.1, 100000.0)]["lead_impedance_ohm"],
+            0.118101, places=6)
+        self.assertAlmostEqual(
+            lead[(1.0, 100000.0)]["lead_impedance_ohm"],
+            0.636227, places=6)
+        self.assertAlmostEqual(
+            lead[(10.0, 100000.0)]["lead_impedance_ohm"],
+            6.283981, places=6)
+        self.assertAlmostEqual(
+            lead[(10.0, 100000.0)]["residue_above_floor_db"],
+            73.9399, places=4)
+        # Equal parallel paths divide resistance by count:
+        # 20*log10(n) decibels, no more.
+        par = {r["assumed_parallel_path_count"]: r
+               for r in result["parallel_rows"]}
+        self.assertAlmostEqual(
+            par[2]["improvement_db_vs_single_path"], 6.0206,
+            places=4)
+        self.assertAlmostEqual(
+            par[10]["residue_dbm_at_reference_current"],
+            -86.9897, places=4)
+        # Inverted: residue an assumed 10 dB below the assumed
+        # floor caps I*|Z| at about 39.9 nV into the assumed
+        # load, so allowed assumed current falls as 1/|Z|.
+        self.assertAlmostEqual(
+            result["max_coupled_voltage_v"], 3.992455e-8,
+            delta=1e-13)
+        budget = {r["assumed_shared_resistance_ohm"]: r
+                  for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budget[0.1]["max_ground_current_a"], 3.992455e-7,
+            delta=1e-12)
+        lead_budget = {r["assumed_lead_length_m"]: r
+                       for r in result["lead_budget_rows"]}
+        self.assertAlmostEqual(
+            lead_budget[10.0]["max_ground_current_a"],
+            6.353384e-9, delta=1e-14)
+        with self.assertRaises(ValueError):
+            eloran_receiver_grounding_sensitivity(
+                assumed_ground_resistances_ohm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_grounding_sensitivity(
+                assumed_lead_lengths_m=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_grounding_sensitivity(
+                assumed_parallel_path_counts=(0,))
+
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

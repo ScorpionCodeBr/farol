@@ -10392,6 +10392,162 @@ def eloran_receiver_shielding_sensitivity(
         "required_effective_se_db": round(required, 4),
     }
 
+def eloran_receiver_grounding_sensitivity(
+    assumed_ground_currents_a: tuple[float, ...] = (
+        1e-6, 1e-5, 1e-4, 1e-3),
+    assumed_ground_resistances_ohm: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_lead_lengths_m: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_lead_inductance_h_per_m: float = 1e-6,
+    assumed_lead_resistance_ohm: float = 0.1,
+    assumed_frequencies_hz: tuple[float, ...] = (
+        10_000.0, 100_000.0, 1_000_000.0),
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_reference_current_a: float = 1e-4,
+    assumed_parallel_path_counts: tuple[int, ...] = (1, 2, 4, 10),
+    assumed_parallel_path_resistance_ohm: float = 1.0,
+    assumed_load_ohm: float = 50.0,
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_residue_margin_below_floor_db: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver grounding: the ground is a conductor.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real ground,
+    lead, interferer or receiver. A shared ground impedance
+    converts an assumed ground current into a voltage in series
+    with the input, V = I*|Z|, priced as delivered power
+    V^2/R_load into an assumed load: every decade of assumed
+    current or shared resistance is 20 dB of residue, so a
+    ground shared with a noisy neighbour is a coupling path no
+    enclosure wall closes. A ground lead is not its DC
+    resistance: with an assumed inductance per metre its
+    impedance is sqrt(R^2 + (2*pi*f*L)^2), so past the corner
+    where reactance passes resistance the lead length and the
+    frequency, not the ohmmeter reading, set the coupling, and
+    a long lead at an assumed carrier can present ohms where
+    the meter promised milliohms. Parallel ground paths divide
+    the shared resistance by their count when equal, buying
+    20*log10(n) decibels -- star grounding priced as arithmetic,
+    not as advice. Inverted, holding the residue an assumed
+    margin below an assumed floor caps the product I*|Z| at a
+    fixed voltage, so the allowed assumed ground current falls
+    in inverse proportion to whatever impedance is shared.
+    No value states any real ground current, resistance, lead
+    or receiver.
+    """
+    if any(i <= 0 for i in assumed_ground_currents_a):
+        raise ValueError("ground currents must be positive")
+    if any(r <= 0 for r in assumed_ground_resistances_ohm):
+        raise ValueError("ground resistances must be positive")
+    if any(length <= 0 for length in assumed_lead_lengths_m):
+        raise ValueError("lead lengths must be positive")
+    if assumed_lead_inductance_h_per_m <= 0:
+        raise ValueError("lead inductance must be positive")
+    if assumed_lead_resistance_ohm < 0:
+        raise ValueError("lead resistance must be non-negative")
+    if any(f <= 0 for f in assumed_frequencies_hz):
+        raise ValueError("frequencies must be positive")
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if assumed_reference_current_a <= 0:
+        raise ValueError("reference current must be positive")
+    if any(n < 1 for n in assumed_parallel_path_counts):
+        raise ValueError("parallel path counts must be at least 1")
+    if assumed_parallel_path_resistance_ohm <= 0:
+        raise ValueError("parallel path resistance must be positive")
+    if assumed_load_ohm <= 0:
+        raise ValueError("load must be positive")
+    if assumed_residue_margin_below_floor_db < 0:
+        raise ValueError("residue margin must be non-negative")
+
+    def residue_dbm(voltage: float) -> float:
+        return 10.0 * math.log10(
+            voltage * voltage / assumed_load_ohm / 1e-3)
+
+    def sigma_multiplier(residue: float) -> float:
+        return math.sqrt(1.0 + 10.0 ** (
+            (residue - assumed_noise_floor_dbm) / 10.0))
+
+    shared_rows = []
+    for current in assumed_ground_currents_a:
+        for resistance in assumed_ground_resistances_ohm:
+            voltage = current * resistance
+            residue = residue_dbm(voltage)
+            shared_rows.append({
+                "assumed_ground_current_a": current,
+                "assumed_shared_resistance_ohm": resistance,
+                "coupled_voltage_v": voltage,
+                "residue_dbm": round(residue, 4),
+                "residue_above_floor_db": round(
+                    residue - assumed_noise_floor_dbm, 4),
+                "sigma_multiplier": round(
+                    sigma_multiplier(residue), 6),
+            })
+
+    def lead_impedance(length: float, frequency: float) -> float:
+        reactance = (2.0 * math.pi * frequency
+                     * assumed_lead_inductance_h_per_m * length)
+        return math.sqrt(assumed_lead_resistance_ohm ** 2
+                         + reactance ** 2)
+
+    lead_rows = []
+    for length in assumed_lead_lengths_m:
+        for frequency in assumed_frequencies_hz:
+            impedance = lead_impedance(length, frequency)
+            residue = residue_dbm(
+                assumed_reference_current_a * impedance)
+            lead_rows.append({
+                "assumed_lead_length_m": length,
+                "assumed_frequency_hz": frequency,
+                "lead_impedance_ohm": round(impedance, 6),
+                "residue_dbm_at_reference_current": round(
+                    residue, 4),
+                "residue_above_floor_db": round(
+                    residue - assumed_noise_floor_dbm, 4),
+            })
+
+    parallel_rows = []
+    for count in assumed_parallel_path_counts:
+        equivalent = (assumed_parallel_path_resistance_ohm
+                      / count)
+        residue = residue_dbm(
+            assumed_reference_current_a * equivalent)
+        parallel_rows.append({
+            "assumed_parallel_path_count": count,
+            "equivalent_resistance_ohm": round(equivalent, 6),
+            "residue_dbm_at_reference_current": round(residue, 4),
+            "improvement_db_vs_single_path": round(
+                20.0 * math.log10(count), 4),
+        })
+
+    max_residue_dbm = (assumed_noise_floor_dbm
+                       - assumed_residue_margin_below_floor_db)
+    max_voltage = math.sqrt(
+        10.0 ** ((max_residue_dbm - 30.0) / 10.0)
+        * assumed_load_ohm)
+    budget_rows = [{
+        "assumed_shared_resistance_ohm": resistance,
+        "max_ground_current_a": max_voltage / resistance,
+    } for resistance in assumed_ground_resistances_ohm]
+    lead_budget_rows = [{
+        "assumed_lead_length_m": length,
+        "lead_impedance_ohm_at_carrier": round(
+            lead_impedance(length, assumed_carrier_hz), 6),
+        "max_ground_current_a": max_voltage / lead_impedance(
+            length, assumed_carrier_hz),
+    } for length in assumed_lead_lengths_m]
+    return {
+        "shared_rows": shared_rows,
+        "lead_rows": lead_rows,
+        "parallel_rows": parallel_rows,
+        "budget_rows": budget_rows,
+        "lead_budget_rows": lead_budget_rows,
+        "max_coupled_voltage_v": max_voltage,
+        "max_residue_dbm": round(max_residue_dbm, 4),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -29935,6 +30091,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_common_mode_rejection_sensitivity(),
         "eloran_receiver_shielding_sensitivity":
             eloran_receiver_shielding_sensitivity(),
+        "eloran_receiver_grounding_sensitivity":
+            eloran_receiver_grounding_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
