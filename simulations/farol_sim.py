@@ -24448,6 +24448,252 @@ def eloran_receiver_soft_start_inrush_sensitivity(
             "repetition_rows": repetition_rows,
             "requirements": requirements}
 
+def eloran_receiver_power_sequencing_sensitivity(
+    assumed_rail_voltages_v: tuple[float, ...] = (
+        1.0, 1.8, 3.3, 5.0),
+    assumed_rail_delays_ms: tuple[float, ...] = (
+        0.0, 2.0, 5.0, 10.0),
+    assumed_rail_ramp_times_ms: tuple[float, ...] = (
+        1.0, 2.0, 4.0, 8.0),
+    assumed_valid_fraction: float = 0.95,
+    assumed_delay_tolerance_fraction: float = 0.2,
+    assumed_ramp_tolerance_fraction: float = 0.3,
+    assumed_io_voltage_v: float = 3.3,
+    assumed_core_voltage_v: float = 1.0,
+    assumed_diode_drop_v: float = 0.3,
+    assumed_series_resistances_ohm: tuple[float, ...] = (
+        10.0, 100.0, 1000.0, 10000.0),
+    assumed_backfeed_current_budget_a: float = 0.001,
+    assumed_crystal_startup_ms: float = 5.0,
+    assumed_pll_lock_ms: float = 2.0,
+    assumed_reset_delays_ms: tuple[float, ...] = (
+        0.0, 1.0, 5.0, 10.0, 50.0),
+    assumed_discharge_capacitance_f: float = 0.0001,
+    assumed_discharge_resistances_ohm: tuple[float, ...] = (
+        100.0, 1000.0, 10000.0, 100000.0),
+    assumed_reference_discharge_resistance_ohm: float = 1000.0,
+    assumed_restart_waits_s: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_residual_threshold_fraction: float = 0.1,
+    assumed_fault_timeouts_ms: tuple[float, ...] = (
+        5.0, 10.0, 20.0, 50.0, 100.0),
+    assumed_dip_fractions: tuple[float, ...] = (
+        0.02, 0.05, 0.1, 0.2),
+    assumed_reference_rail_v: float = 3.3,
+    assumed_boot_time_s: float = 2.0,
+    assumed_reacquisition_time_s: float = 5.0,
+    assumed_reference_speed_m_per_s: float = 50.0 / 3.6,
+    assumed_sequence_budget_ms: float = 20.0,
+) -> dict[str, object]:
+    """eLoran receiver power sequencing: order is a specification.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real regulator,
+    sequencer, supervisor or receiver, and no value states any
+    real rail, delay or limit: assumed rails become assumed
+    valid in an assumed order separated by assumed gaps that
+    assumed delay and ramp tolerances partly spend, so nominal
+    order is not worst-case order; an assumed input driven
+    before its assumed core rail exists back-powers that rail
+    through an assumed protection diode toward an assumed
+    voltage far above its assumed nominal, with assumed current
+    set by assumed series resistance alone; assumed reset
+    released at assumed power-good still precedes assumed
+    crystal startup plus assumed phase-locked-loop lock; an
+    assumed quick restart meets an assumed residual rail that
+    has not discharged below the assumed sequencer threshold,
+    so the assumed sequence may be skipped entirely; an assumed
+    fault timeout shorter than the assumed healthy sequence
+    latches a fault on a healthy start; and an assumed
+    non-monotonic dip past the assumed valid fraction revokes
+    validity mid-ramp (table in docs/SIMULATION_RESULTS.md). A
+    receiver specification that names its rails without their
+    order, tolerances, backfeed path, reset release, discharge
+    wait and fault timeout has not specified how it starts.
+    """
+    positive = (
+        assumed_io_voltage_v, assumed_core_voltage_v,
+        assumed_diode_drop_v, assumed_backfeed_current_budget_a,
+        assumed_crystal_startup_ms, assumed_pll_lock_ms,
+        assumed_discharge_capacitance_f,
+        assumed_reference_discharge_resistance_ohm,
+        assumed_reference_rail_v, assumed_boot_time_s,
+        assumed_reacquisition_time_s,
+        assumed_reference_speed_m_per_s,
+        assumed_sequence_budget_ms)
+    positive_tuples = (
+        assumed_rail_voltages_v, assumed_rail_ramp_times_ms,
+        assumed_series_resistances_ohm,
+        assumed_discharge_resistances_ohm,
+        assumed_restart_waits_s, assumed_fault_timeouts_ms)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or len(assumed_rail_delays_ms)
+            != len(assumed_rail_voltages_v)
+            or len(assumed_rail_ramp_times_ms)
+            != len(assumed_rail_voltages_v)
+            or any(v < 0 for v in assumed_rail_delays_ms)
+            or not assumed_reset_delays_ms
+            or any(v < 0 for v in assumed_reset_delays_ms)
+            or not 0.0 < assumed_valid_fraction < 1.0
+            or not 0.0 <= assumed_delay_tolerance_fraction < 1.0
+            or not 0.0 <= assumed_ramp_tolerance_fraction < 1.0
+            or not 0.0 < assumed_residual_threshold_fraction < 1.0
+            or not assumed_dip_fractions
+            or any(not 0.0 < v < 1.0
+                   for v in assumed_dip_fractions)
+            or assumed_io_voltage_v - assumed_diode_drop_v
+            <= assumed_core_voltage_v):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    rail_rows = []
+    valid_times_ms = []
+    for voltage, delay, ramp in zip(
+            assumed_rail_voltages_v, assumed_rail_delays_ms,
+            assumed_rail_ramp_times_ms):
+        valid = delay + assumed_valid_fraction * ramp
+        valid_times_ms.append(valid)
+        rail_rows.append({
+            "rail_v": voltage,
+            "delay_ms": delay,
+            "ramp_time_ms": ramp,
+            "slew_v_per_ms": voltage / ramp,
+            "valid_time_ms": valid,
+            "full_time_ms": delay + ramp,
+        })
+    gap_rows = []
+    for index in range(len(rail_rows) - 1):
+        latest = (
+            assumed_rail_delays_ms[index]
+            * (1.0 + assumed_delay_tolerance_fraction)
+            + assumed_valid_fraction
+            * assumed_rail_ramp_times_ms[index]
+            * (1.0 + assumed_ramp_tolerance_fraction))
+        earliest = (
+            assumed_rail_delays_ms[index + 1]
+            * (1.0 - assumed_delay_tolerance_fraction)
+            + assumed_valid_fraction
+            * assumed_rail_ramp_times_ms[index + 1]
+            * (1.0 - assumed_ramp_tolerance_fraction))
+        gap_rows.append({
+            "from_rail_v": assumed_rail_voltages_v[index],
+            "to_rail_v": assumed_rail_voltages_v[index + 1],
+            "nominal_gap_ms": (
+                valid_times_ms[index + 1] - valid_times_ms[index]),
+            "worst_case_gap_ms": earliest - latest,
+            "order_preserved_worst_case": earliest > latest,
+        })
+    backfeed_voltage_v = assumed_io_voltage_v - assumed_diode_drop_v
+    backfeed_excess_v = backfeed_voltage_v - assumed_core_voltage_v
+    backfeed_rows = []
+    for resistance in assumed_series_resistances_ohm:
+        current = backfeed_excess_v / resistance
+        backfeed_rows.append({
+            "series_resistance_ohm": resistance,
+            "backfeed_current_a": current,
+            "diode_dissipation_w": assumed_diode_drop_v * current,
+            "within_current_budget": (
+                current <= assumed_backfeed_current_budget_a),
+        })
+    last_valid_ms = max(valid_times_ms)
+    sequence_full_ms = max(
+        delay + ramp for delay, ramp in zip(
+            assumed_rail_delays_ms, assumed_rail_ramp_times_ms))
+    ready_ms = (last_valid_ms + assumed_crystal_startup_ms
+                + assumed_pll_lock_ms)
+    reset_rows = []
+    for delay in assumed_reset_delays_ms:
+        release = last_valid_ms + delay
+        reset_rows.append({
+            "reset_delay_ms": delay,
+            "release_time_ms": release,
+            "margin_after_ready_ms": release - ready_ms,
+            "released_after_ready": release >= ready_ms,
+        })
+    discharge_rows = []
+    for resistance in assumed_discharge_resistances_ohm:
+        tau = resistance * assumed_discharge_capacitance_f
+        discharge_rows.append({
+            "discharge_resistance_ohm": resistance,
+            "time_constant_s": tau,
+            "seconds_to_residual_threshold": (
+                -math.log(assumed_residual_threshold_fraction)
+                * tau),
+            "seconds_to_one_percent": -math.log(0.01) * tau,
+        })
+    reference_tau_s = (assumed_reference_discharge_resistance_ohm
+                       * assumed_discharge_capacitance_f)
+    restart_rows = []
+    for wait in assumed_restart_waits_s:
+        residual = math.exp(-wait / reference_tau_s)
+        restart_rows.append({
+            "restart_wait_s": wait,
+            "residual_fraction": residual,
+            "below_residual_threshold": (
+                residual <= assumed_residual_threshold_fraction),
+        })
+    timeout_rows = []
+    for timeout in assumed_fault_timeouts_ms:
+        timeout_rows.append({
+            "fault_timeout_ms": timeout,
+            "margin_over_healthy_sequence_ms": (
+                timeout - sequence_full_ms),
+            "false_fault_on_healthy_start": (
+                timeout < sequence_full_ms),
+        })
+    valid_floor_v = assumed_valid_fraction * assumed_reference_rail_v
+    dip_rows = []
+    for fraction in assumed_dip_fractions:
+        dipped = assumed_reference_rail_v * (1.0 - fraction)
+        dip_rows.append({
+            "dip_fraction": fraction,
+            "dipped_rail_v": dipped,
+            "stays_valid": dipped >= valid_floor_v,
+        })
+    downtime_s = (sequence_full_ms / 1000.0 + assumed_boot_time_s
+                  + assumed_reacquisition_time_s)
+    requirements = {
+        "last_valid_time_ms": last_valid_ms,
+        "sequence_full_time_ms": sequence_full_ms,
+        "ready_time_ms": ready_ms,
+        "min_nominal_gap_ms": min(
+            row["nominal_gap_ms"] for row in gap_rows),
+        "min_worst_case_gap_ms": min(
+            row["worst_case_gap_ms"] for row in gap_rows),
+        "backfeed_voltage_v": backfeed_voltage_v,
+        "backfeed_ratio_to_core_nominal": (
+            backfeed_voltage_v / assumed_core_voltage_v),
+        "min_series_resistance_ohm_for_backfeed_budget": (
+            backfeed_excess_v / assumed_backfeed_current_budget_a),
+        "min_reset_delay_ms_after_power_good": (
+            assumed_crystal_startup_ms + assumed_pll_lock_ms),
+        "min_discharge_wait_s_to_residual_threshold": (
+            -math.log(assumed_residual_threshold_fraction)
+            * reference_tau_s),
+        "max_discharge_resistance_ohm_for_one_second_wait": (
+            1.0 / (-math.log(assumed_residual_threshold_fraction)
+                   * assumed_discharge_capacitance_f)),
+        "min_fault_timeout_ms_for_healthy_sequence": (
+            sequence_full_ms),
+        "max_dip_fraction_staying_valid": (
+            1.0 - assumed_valid_fraction),
+        "sequence_headroom_ms_against_budget": (
+            assumed_sequence_budget_ms - sequence_full_ms),
+        "downtime_s": downtime_s,
+        "stale_distance_m": (
+            downtime_s * assumed_reference_speed_m_per_s),
+    }
+    return {"rail_rows": rail_rows,
+            "gap_rows": gap_rows,
+            "backfeed_rows": backfeed_rows,
+            "reset_rows": reset_rows,
+            "discharge_rows": discharge_rows,
+            "restart_rows": restart_rows,
+            "timeout_rows": timeout_rows,
+            "dip_rows": dip_rows,
+            "requirements": requirements}
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -44113,6 +44359,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_brownout_supervisor_sensitivity(),
         "eloran_receiver_soft_start_inrush_sensitivity":
             eloran_receiver_soft_start_inrush_sensitivity(),
+        "eloran_receiver_power_sequencing_sensitivity":
+            eloran_receiver_power_sequencing_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

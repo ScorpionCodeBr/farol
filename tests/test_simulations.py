@@ -154,6 +154,7 @@ from farol_sim import (
     eloran_receiver_rtc_backup_sensitivity,
     eloran_receiver_brownout_supervisor_sensitivity,
     eloran_receiver_soft_start_inrush_sensitivity,
+    eloran_receiver_power_sequencing_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -10768,6 +10769,89 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_soft_start_inrush_sensitivity(
                 assumed_residual_fractions=(1.0,))
+
+    def test_receiver_power_sequencing_order_is_specification(self):
+        r = eloran_receiver_power_sequencing_sensitivity()
+        rails = {row["rail_v"]: row for row in r["rail_rows"]}
+        # Assumed valid at 95% of ramp: delay + 0.95 * ramp.
+        self.assertAlmostEqual(rails[1.0]["valid_time_ms"], 0.95,
+                               places=12)
+        self.assertAlmostEqual(rails[5.0]["valid_time_ms"], 17.6,
+                               places=12)
+        self.assertAlmostEqual(rails[3.3]["slew_v_per_ms"], 0.825,
+                               places=12)
+        gaps = r["gap_rows"]
+        self.assertAlmostEqual(gaps[0]["nominal_gap_ms"], 2.95,
+                               places=12)
+        # Worst case: earlier rail late, later rail early.
+        self.assertAlmostEqual(gaps[0]["worst_case_gap_ms"], 1.695,
+                               places=12)
+        self.assertTrue(all(
+            row["order_preserved_worst_case"] for row in gaps))
+        back = {row["series_resistance_ohm"]: row
+                for row in r["backfeed_rows"]}
+        # Assumed excess 3.3 - 0.3 - 1.0 = 2.0 V over series R.
+        self.assertAlmostEqual(back[10.0]["backfeed_current_a"], 0.2,
+                               places=12)
+        self.assertAlmostEqual(back[10000.0]["backfeed_current_a"],
+                               0.0002, places=12)
+        self.assertFalse(back[1000.0]["within_current_budget"])
+        self.assertTrue(back[10000.0]["within_current_budget"])
+        reset = {row["reset_delay_ms"]: row
+                 for row in r["reset_rows"]}
+        # Ready at 17.6 + 5 + 2 = 24.6 ms; power-good release is
+        # 7 ms early, only the 10 ms assumed delay clears it.
+        self.assertAlmostEqual(
+            reset[0.0]["margin_after_ready_ms"], -7.0, places=12)
+        self.assertFalse(reset[5.0]["released_after_ready"])
+        self.assertTrue(reset[10.0]["released_after_ready"])
+        discharge = {row["discharge_resistance_ohm"]: row
+                     for row in r["discharge_rows"]}
+        self.assertAlmostEqual(
+            discharge[1000.0]["seconds_to_residual_threshold"],
+            0.23025850929940456, places=12)
+        restart = {row["restart_wait_s"]: row
+                   for row in r["restart_rows"]}
+        self.assertAlmostEqual(restart[0.01]["residual_fraction"],
+                               0.9048374180359595, places=12)
+        self.assertFalse(restart[0.1]["below_residual_threshold"])
+        self.assertTrue(restart[1.0]["below_residual_threshold"])
+        timeouts = {row["fault_timeout_ms"]: row
+                    for row in r["timeout_rows"]}
+        self.assertTrue(
+            timeouts[10.0]["false_fault_on_healthy_start"])
+        self.assertFalse(
+            timeouts[20.0]["false_fault_on_healthy_start"])
+        dips = {row["dip_fraction"]: row for row in r["dip_rows"]}
+        self.assertTrue(dips[0.05]["stays_valid"])
+        self.assertFalse(dips[0.1]["stays_valid"])
+        req = r["requirements"]
+        self.assertAlmostEqual(req["sequence_full_time_ms"], 18.0,
+                               places=12)
+        self.assertAlmostEqual(req["ready_time_ms"], 24.6,
+                               places=12)
+        self.assertAlmostEqual(req["backfeed_voltage_v"], 3.0,
+                               places=12)
+        self.assertAlmostEqual(
+            req["backfeed_ratio_to_core_nominal"], 3.0, places=12)
+        self.assertAlmostEqual(
+            req["min_series_resistance_ohm_for_backfeed_budget"],
+            2000.0, places=12)
+        self.assertAlmostEqual(
+            req["min_reset_delay_ms_after_power_good"], 7.0,
+            places=12)
+        self.assertAlmostEqual(
+            req["min_discharge_wait_s_to_residual_threshold"],
+            0.23025850929940456, places=12)
+        self.assertAlmostEqual(
+            req["max_dip_fraction_staying_valid"], 0.05, places=12)
+        self.assertAlmostEqual(req["downtime_s"], 7.018, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_power_sequencing_sensitivity(
+                assumed_valid_fraction=1.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_power_sequencing_sensitivity(
+                assumed_rail_delays_ms=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

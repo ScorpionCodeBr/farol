@@ -3779,6 +3779,57 @@ Reading: a soft-start specified by its ramp time misses the terms that bind, bec
 
 Leitura: partida suave especificada pelo tempo de rampa perde os termos que amarram, porque a rampa assumida mais rápida derruba a entrada assumida inteira, toda resistência de limite assumida dissipa os mesmos 0,72 J assumidos enquanto só pico e estresse de fusível caem, o menor fusível assumido não sobrevive à carga de referência assumida, desvio assumido com 10% de residual ou pré-carga assumida de 90% ainda lê pico assumido de 12 A, limitador assumido quente lê vinte vezes seu pico frio assumido, e limite de corrente assumido igual à carga assumida nunca termina. Consequências para o plano: capacitância contra carga e energia, resistência de fonte contra pico, rampa contra queda e dissipação, resistência de limite contra estresse de fusível e tempo de carga, desvio e pré-carga contra tensão residual, repartida quente contra resistência fria, limite de corrente contra carga, repetição contra potência média, tudo declarado.
 
+## eLoran receiver power sequencing / Sequenciamento de alimentação do receptor eLoran
+
+Exact arithmetic under assumed premises, an emulation of the receiver-design space, not a claim about any real regulator, sequencer, supervisor or receiver, and no value states any real rail, delay or limit: assumed rails become assumed valid in an assumed order separated by assumed gaps that assumed tolerances partly spend; an assumed input driven before its assumed core rail exists back-powers that rail through an assumed protection diode; assumed reset released at assumed power-good precedes assumed crystal startup plus assumed loop lock; an assumed quick restart meets an assumed residual rail above the assumed sequencer threshold; an assumed fault timeout shorter than the assumed healthy sequence latches a fault on a healthy start; and an assumed dip past the assumed valid fraction revokes validity mid-ramp.
+
+| Assumed rail (V) | Assumed delay (ms) | Assumed ramp (ms) | Assumed valid at 95% (ms) | Assumed full (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.0 | 0 | 1 | 0.95 | 1 |
+| 1.8 | 2 | 2 | 3.9 | 4 |
+| 3.3 | 5 | 4 | 8.8 | 9 |
+| 5.0 | 10 | 8 | 17.6 | 18 |
+
+| Assumed gap | Nominal (ms) | Worst case under assumed 20% delay / 30% ramp tolerance (ms) |
+| --- | ---: | ---: |
+| 1.0 V to 1.8 V | 2.95 | 1.695 |
+| 1.8 V to 3.3 V | 4.9 | 1.79 |
+| 3.3 V to 5.0 V | 8.8 | 2.38 |
+
+| Assumed series resistance (ohm) | Assumed backfeed current (A) | Within assumed 1 mA budget |
+| ---: | ---: | --- |
+| 10 | 0.2 | no |
+| 100 | 0.02 | no |
+| 1,000 | 0.002 | no |
+| 10,000 | 0.0002 | yes |
+
+| Assumed reset delay after power-good (ms) | Margin after assumed readiness at 24.6 ms (ms) |
+| ---: | ---: |
+| 0 | -7 |
+| 1 | -6 |
+| 5 | -2 |
+| 10 | 3 |
+| 50 | 43 |
+
+| Assumed restart wait (s) | Assumed residual fraction (tau 0.1 s) | Below assumed 10% threshold |
+| ---: | ---: | --- |
+| 0.01 | 0.904837 | no |
+| 0.1 | 0.367879 | no |
+| 1 | 0.000045 | yes |
+| 10 | about 0 | yes |
+
+| Assumed fault timeout (ms) | Margin over assumed healthy 18 ms sequence (ms) |
+| ---: | ---: |
+| 5 | -13 |
+| 10 | -8 |
+| 20 | 2 |
+| 50 | 32 |
+| 100 | 82 |
+
+Reading: sequencing specified by nominal rail order misses the terms that bind, because assumed tolerances shrink the smallest assumed gap from 2.95 ms to about 1.695 ms, an assumed driven input back-powers the assumed 1.0 V core toward about 3.0 V and only the largest assumed series resistance meets the assumed 1 mA budget, assumed reset at power-good releases about 7 ms before assumed crystal plus loop readiness, assumed restart waits of 0.01/0.1 s still meet about 90/37% residual rail, assumed fault timeouts of 5/10 ms false-fault the assumed healthy 18 ms sequence, and an assumed dip past 5% revokes validity. Consequences for the plan: rail order against worst-case gaps, backfeed against series resistance and input state, reset release against clock readiness, discharge wait against residual threshold, fault timeout against healthy sequence time, dip against valid fraction, all declared.
+
+Leitura: sequenciamento especificado pela ordem nominal dos trilhos perde os termos que amarram, porque tolerâncias assumidas encolhem o menor intervalo assumido de 2,95 ms para cerca de 1,695 ms, entrada assumida acionada retroalimenta o núcleo assumido de 1,0 V rumo a cerca de 3,0 V e só a maior resistência em série assumida cumpre o orçamento assumido de 1 mA, reset assumido no power-good libera cerca de 7 ms antes da prontidão assumida de cristal mais malha, esperas de repartida assumidas de 0,01/0,1 s ainda encontram cerca de 90/37% de trilho residual, timeouts de falha assumidos de 5/10 ms geram falha falsa na sequência saudável assumida de 18 ms, e mergulho assumido além de 5% revoga a validade. Consequências para o plano: ordem dos trilhos contra intervalos de pior caso, retroalimentação contra resistência em série e estado das entradas, liberação de reset contra prontidão do relógio, espera de descarga contra limiar residual, timeout de falha contra tempo de sequência saudável, mergulho contra fração válida, tudo declarado.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.
