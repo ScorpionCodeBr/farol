@@ -126,6 +126,7 @@ from farol_sim import (
     eloran_receiver_drop_impact_sensitivity,
     eloran_receiver_stacking_load_sensitivity,
     eloran_receiver_mounting_fastener_sensitivity,
+    eloran_receiver_cable_strain_relief_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7977,6 +7978,88 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_mounting_fastener_sensitivity(
                 assumed_mass_kg=-5.0)
+
+    def test_receiver_cable_strain_relief_friction_holds_pull(self):
+        result = eloran_receiver_cable_strain_relief_sensitivity()
+        pull = {r["assumed_pull_n"]: r for r in result["pull_rows"]}
+        self.assertAlmostEqual(pull[25.0]["hold_safety_factor"],
+                               12.0, places=6)
+        self.assertAlmostEqual(pull[200.0]["hold_safety_factor"],
+                               1.5, places=6)
+        clamp = {r["assumed_clamp_normal_n"]: r
+                 for r in result["clamp_rows"]}
+        self.assertAlmostEqual(clamp[100.0]["friction_hold_n"],
+                               60.0, places=6)
+        self.assertAlmostEqual(clamp[1000.0]["hold_safety_factor"],
+                               6.0, places=6)
+        friction = {r["assumed_friction_coefficient"]: r
+                    for r in result["friction_rows"]}
+        self.assertAlmostEqual(friction[0.1]["friction_hold_n"],
+                               100.0, places=6)
+        self.assertAlmostEqual(friction[0.5]["hold_safety_factor"],
+                               5.0, places=6)
+        length = {r["assumed_contact_length_m"]: r
+                  for r in result["length_rows"]}
+        self.assertAlmostEqual(length[0.01]["clamp_pressure_mpa"],
+                               1.591549, places=6)
+        self.assertAlmostEqual(length[0.04]["clamp_pressure_mpa"],
+                               0.397887, places=6)
+        bend = {r["assumed_bend_radius_m"]: r
+                for r in result["bend_rows"]}
+        self.assertAlmostEqual(bend[0.02]["outer_strain"],
+                               0.2, places=6)
+        self.assertAlmostEqual(bend[0.05]["outer_strain"],
+                               0.090909, places=6)
+        self.assertAlmostEqual(bend[0.2]["line_load_n_per_m"],
+                               500.0, places=6)
+        angle = {r["assumed_pull_angle_deg"]: r
+                 for r in result["angle_rows"]}
+        self.assertAlmostEqual(angle[30.0]["axial_n"],
+                               86.60254, places=6)
+        self.assertAlmostEqual(angle[60.0]["transverse_moment_nm"],
+                               4.330127, places=6)
+        self.assertAlmostEqual(angle[90.0]["transverse_moment_nm"],
+                               5.0, places=6)
+        dynamic = {r["assumed_dynamic_factor"]: r
+                   for r in result["dynamic_rows"]}
+        self.assertAlmostEqual(dynamic[3.0]["hold_safety_factor"],
+                               1.0, places=6)
+        self.assertAlmostEqual(
+            dynamic[5.0]["residual_to_connector_n"], 200.0, places=6)
+        relaxation = {r["assumed_relaxation_fraction"]: r
+                      for r in result["relaxation_rows"]}
+        self.assertAlmostEqual(relaxation[0.4]["remaining_hold_n"],
+                               120.0, places=6)
+        conductor = {r["assumed_conductor_area_mm2"]: r
+                     for r in result["conductor_rows"]}
+        self.assertAlmostEqual(
+            conductor[0.5]["stress_if_relief_fails_mpa"],
+            200.0, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["reference_hold_n"],
+                               300.0, places=6)
+        self.assertAlmostEqual(req["reference_clamp_pressure_mpa"],
+                               0.795775, places=6)
+        self.assertAlmostEqual(
+            req["clamp_normal_for_pull_budget_n"]["200N"],
+            666.666667, places=6)
+        self.assertAlmostEqual(
+            req["min_friction_for_reference_pull"], 0.2, places=6)
+        self.assertAlmostEqual(
+            req["min_contact_length_for_pressure_budget_mm"],
+            31.830989, places=6)
+        self.assertAlmostEqual(
+            req["min_bend_radius_for_strain_budget_mm"]["0.02"],
+            245.0, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_cable_strain_relief_sensitivity(
+                assumed_relaxation_fractions=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_cable_strain_relief_sensitivity(
+                assumed_pull_angles_deg=(120.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_cable_strain_relief_sensitivity(
+                assumed_reference_pull_n=-100.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

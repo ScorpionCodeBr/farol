@@ -17971,6 +17971,203 @@ def eloran_receiver_mounting_fastener_sensitivity(
     }
 
 
+def eloran_receiver_cable_strain_relief_sensitivity(
+    assumed_pull_forces_n: tuple[float, ...] = (
+        25.0, 50.0, 100.0, 200.0),
+    assumed_reference_pull_n: float = 100.0,
+    assumed_clamp_normal_forces_n: tuple[float, ...] = (
+        100.0, 250.0, 500.0, 1000.0),
+    assumed_reference_clamp_normal_n: float = 500.0,
+    assumed_friction_coefficients: tuple[float, ...] = (
+        0.1, 0.2, 0.3, 0.5),
+    assumed_reference_friction_coefficient: float = 0.3,
+    assumed_contact_sides: float = 2.0,
+    assumed_cable_diameter_m: float = 0.01,
+    assumed_contact_lengths_m: tuple[float, ...] = (
+        0.01, 0.02, 0.04),
+    assumed_reference_contact_length_m: float = 0.02,
+    assumed_bend_radii_m: tuple[float, ...] = (
+        0.02, 0.05, 0.1, 0.2),
+    assumed_pull_angles_deg: tuple[float, ...] = (
+        0.0, 30.0, 60.0, 90.0),
+    assumed_exit_lever_m: float = 0.05,
+    assumed_dynamic_factors: tuple[float, ...] = (
+        1.0, 2.0, 3.0, 5.0),
+    assumed_relaxation_fractions: tuple[float, ...] = (
+        1.0, 0.8, 0.6, 0.4),
+    assumed_conductor_areas_mm2: tuple[float, ...] = (
+        0.5, 1.0, 2.5),
+    assumed_pull_budgets_n: tuple[float, ...] = (
+        50.0, 100.0, 200.0),
+    assumed_safety_factor: float = 2.0,
+    assumed_pressure_budget_mpa: float = 0.5,
+    assumed_strain_budgets: tuple[float, ...] = (
+        0.02, 0.05, 0.1),
+) -> dict[str, object]:
+    """eLoran receiver cable strain relief: friction holds the pull.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real cable,
+    clamp, gland, connector or receiver, and no value states any
+    real strength, friction or survival rate: friction hold is
+    contact sides*friction coefficient*clamp normal force, clamp
+    pressure is normal force over pi*cable diameter*contact
+    length, outer bend strain is cable radius/(bend radius+cable
+    radius) with line load pull/bend radius, an angled pull
+    splits into axial and transverse parts with transverse moment
+    over the exit lever, dynamic factors multiply the pull,
+    relaxation fractions scale the hold that remains, conductor
+    stress is pull over conductor area if the relief lets go, and
+    inverted normal, friction, length and bend budgets are
+    algebra (table in docs/SIMULATION_RESULTS.md). The connector
+    only sees the pull the clamp failed to hold.
+    """
+    positive = (
+        assumed_reference_pull_n,
+        assumed_reference_clamp_normal_n,
+        assumed_reference_friction_coefficient,
+        assumed_contact_sides, assumed_cable_diameter_m,
+        assumed_reference_contact_length_m, assumed_exit_lever_m,
+        assumed_safety_factor, assumed_pressure_budget_mpa)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed strain relief premises must be positive")
+    for name, values in (
+            ("pull forces", assumed_pull_forces_n),
+            ("clamp normal forces", assumed_clamp_normal_forces_n),
+            ("friction coefficients", assumed_friction_coefficients),
+            ("contact lengths", assumed_contact_lengths_m),
+            ("bend radii", assumed_bend_radii_m),
+            ("dynamic factors", assumed_dynamic_factors),
+            ("conductor areas", assumed_conductor_areas_mm2),
+            ("pull budgets", assumed_pull_budgets_n)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(not 0 <= value <= 90 for value in assumed_pull_angles_deg):
+        raise ValueError("assumed pull angles must lie in [0, 90]")
+    if any(not 0 < value <= 1
+           for value in assumed_relaxation_fractions):
+        raise ValueError(
+            "assumed relaxation fractions must lie in (0, 1]")
+    if any(not 0 < value < 1 for value in assumed_strain_budgets):
+        raise ValueError("assumed strain budgets must lie in (0, 1)")
+
+    cable_radius = assumed_cable_diameter_m / 2.0
+
+    def hold_n(normal_n: float, coefficient: float) -> float:
+        return assumed_contact_sides * coefficient * normal_n
+
+    reference_hold = hold_n(
+        assumed_reference_clamp_normal_n,
+        assumed_reference_friction_coefficient)
+    pull_rows = [{
+        "assumed_pull_n": pull,
+        "hold_safety_factor": reference_hold / pull,
+        "residual_to_connector_n": max(0.0, pull - reference_hold),
+    } for pull in assumed_pull_forces_n]
+    clamp_rows = [{
+        "assumed_clamp_normal_n": normal,
+        "friction_hold_n": hold_n(
+            normal, assumed_reference_friction_coefficient),
+        "hold_safety_factor": (
+            hold_n(normal, assumed_reference_friction_coefficient)
+            / assumed_reference_pull_n),
+    } for normal in assumed_clamp_normal_forces_n]
+    friction_rows = [{
+        "assumed_friction_coefficient": coefficient,
+        "friction_hold_n": hold_n(
+            assumed_reference_clamp_normal_n, coefficient),
+        "hold_safety_factor": (
+            hold_n(assumed_reference_clamp_normal_n, coefficient)
+            / assumed_reference_pull_n),
+    } for coefficient in assumed_friction_coefficients]
+    length_rows = [{
+        "assumed_contact_length_m": length,
+        "contact_area_m2": (
+            math.pi * assumed_cable_diameter_m * length),
+        "clamp_pressure_mpa": (
+            assumed_reference_clamp_normal_n
+            / (math.pi * assumed_cable_diameter_m * length)
+            / 1000000.0),
+    } for length in assumed_contact_lengths_m]
+    bend_rows = [{
+        "assumed_bend_radius_m": radius,
+        "outer_strain": cable_radius / (radius + cable_radius),
+        "line_load_n_per_m": assumed_reference_pull_n / radius,
+        "bend_multiple_of_diameter": (
+            radius / assumed_cable_diameter_m),
+    } for radius in assumed_bend_radii_m]
+    angle_rows = [{
+        "assumed_pull_angle_deg": angle,
+        "axial_n": assumed_reference_pull_n * math.cos(
+            math.radians(angle)),
+        "transverse_n": assumed_reference_pull_n * math.sin(
+            math.radians(angle)),
+        "transverse_moment_nm": (
+            assumed_reference_pull_n * math.sin(math.radians(angle))
+            * assumed_exit_lever_m),
+    } for angle in assumed_pull_angles_deg]
+    dynamic_rows = [{
+        "assumed_dynamic_factor": factor,
+        "effective_pull_n": assumed_reference_pull_n * factor,
+        "hold_safety_factor": (
+            reference_hold / (assumed_reference_pull_n * factor)),
+        "residual_to_connector_n": max(
+            0.0, assumed_reference_pull_n * factor - reference_hold),
+    } for factor in assumed_dynamic_factors]
+    relaxation_rows = [{
+        "assumed_relaxation_fraction": fraction,
+        "remaining_hold_n": reference_hold * fraction,
+        "hold_safety_factor": (
+            reference_hold * fraction / assumed_reference_pull_n),
+    } for fraction in assumed_relaxation_fractions]
+    conductor_rows = [{
+        "assumed_conductor_area_mm2": area,
+        "stress_if_relief_fails_mpa": (
+            assumed_reference_pull_n / (area / 1000000.0)
+            / 1000000.0),
+    } for area in assumed_conductor_areas_mm2]
+    requirements = {
+        "reference_hold_n": reference_hold,
+        "reference_hold_safety_factor": (
+            reference_hold / assumed_reference_pull_n),
+        "reference_clamp_pressure_mpa": (
+            assumed_reference_clamp_normal_n
+            / (math.pi * assumed_cable_diameter_m
+               * assumed_reference_contact_length_m) / 1000000.0),
+        "clamp_normal_for_pull_budget_n": {
+            f"{budget:g}N": (
+                assumed_safety_factor * budget
+                / (assumed_contact_sides
+                   * assumed_reference_friction_coefficient))
+            for budget in assumed_pull_budgets_n},
+        "min_friction_for_reference_pull": (
+            assumed_safety_factor * assumed_reference_pull_n
+            / (assumed_contact_sides
+               * assumed_reference_clamp_normal_n)),
+        "min_contact_length_for_pressure_budget_mm": (
+            assumed_reference_clamp_normal_n
+            / (math.pi * assumed_cable_diameter_m
+               * assumed_pressure_budget_mpa * 1000000.0) * 1000.0),
+        "min_bend_radius_for_strain_budget_mm": {
+            f"{budget:g}": (
+                cable_radius * (1.0 / budget - 1.0) * 1000.0)
+            for budget in assumed_strain_budgets},
+        "max_pull_before_slip_n": reference_hold,
+    }
+    return {
+        "pull_rows": pull_rows,
+        "clamp_rows": clamp_rows,
+        "friction_rows": friction_rows,
+        "length_rows": length_rows,
+        "bend_rows": bend_rows,
+        "angle_rows": angle_rows,
+        "dynamic_rows": dynamic_rows,
+        "relaxation_rows": relaxation_rows,
+        "conductor_rows": conductor_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -37580,6 +37777,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_stacking_load_sensitivity(),
         "eloran_receiver_mounting_fastener_sensitivity":
             eloran_receiver_mounting_fastener_sensitivity(),
+        "eloran_receiver_cable_strain_relief_sensitivity":
+            eloran_receiver_cable_strain_relief_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
