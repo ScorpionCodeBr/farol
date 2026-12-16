@@ -16929,6 +16929,220 @@ def eloran_receiver_hail_impact_sensitivity(
     }
 
 
+def eloran_receiver_wind_loading_sensitivity(
+    assumed_wind_speeds_m_per_s: tuple[float, ...] = (
+        10.0, 20.0, 30.0, 40.0, 50.0),
+    assumed_air_density_kg_per_m3: float = 1.225,
+    assumed_drag_coefficient: float = 1.2,
+    assumed_frontal_area_m2: float = 0.1,
+    assumed_centre_height_m: float = 2.0,
+    assumed_reference_wind_m_per_s: float = 30.0,
+    assumed_gust_factors: tuple[float, ...] = (1.3, 1.5, 2.0),
+    assumed_frontal_areas_m2: tuple[float, ...] = (
+        0.01, 0.1, 0.5, 1.0),
+    assumed_drag_coefficients: tuple[float, ...] = (
+        0.5, 1.0, 1.5, 2.0),
+    assumed_mast_diameter_m: float = 0.05,
+    assumed_strouhal_number: float = 0.2,
+    assumed_vortex_duty_fraction: float = 0.01,
+    assumed_days_per_year: float = 365.0,
+    assumed_base_width_m: float = 0.5,
+    assumed_safety_factor: float = 1.5,
+    assumed_existing_mass_kg: float = 10.0,
+    assumed_anchor_spacing_m: float = 0.2,
+    assumed_gravity_m_per_s2: float = 9.80665,
+    assumed_force_budgets_n: tuple[float, ...] = (100.0, 1000.0),
+    assumed_moment_budgets_nm: tuple[float, ...] = (100.0, 500.0),
+    assumed_anchor_tension_budget_n: float = 500.0,
+) -> dict[str, object]:
+    """eLoran receiver wind loading: the gust is squared.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real storm, site,
+    mast, enclosure or receiver, and no value states any real wind
+    speed, drag, strength or anchoring: dynamic pressure is
+    air density*speed^2/2, drag force is drag coefficient times
+    pressure times frontal area, overturning moment is force
+    times centre height, a gust factor multiplies speed and so
+    multiplies force by its square, vortex shedding frequency is
+    Strouhal number*speed/mast diameter with cycles frequency
+    times duty fraction times seconds per year, ballast restoring
+    moment is mass*gravity*base width/2, anchor tension is moment
+    over anchor spacing, and inverting a force or moment budget
+    takes the square root of twice the budget over density, drag,
+    area (and height) (table in docs/SIMULATION_RESULTS.md).
+    The gust is squared: assumed winds of 10/20/30/40/50 m/s at
+    assumed air density 1.225 kg/m3 read dynamic pressures of
+    about 61.25/245/551.25/980/1,531.25 Pa, and on an assumed
+    frontal area of 0.1 m2 at assumed drag coefficient 1.2 they
+    pull about 7.35/29.4/66.15/117.6/183.75 N, an overturning
+    moment of about 14.7/58.8/132.3/235.2/367.5 Nm at an assumed
+    centre height of 2 m -- doubling the assumed wind quadruples
+    every load, so the mean wind writes nothing. A gust factor
+    is a force multiplier in disguise: assumed factors of
+    1.3/1.5/2 on the assumed 30 m/s reference are assumed winds
+    of 39/45/60 m/s pulling about 111.7935/148.8375/264.6 N,
+    force multipliers of about 1.69/2.25/4. Area and shape are
+    linear levers on a squared load: assumed frontal areas of
+    0.01/0.1/0.5/1 m2 at the assumed reference pull about
+    6.615/66.15/330.75/661.5 N, and assumed drag coefficients
+    of 0.5/1/1.5/2 pull about 27.5625/55.125/82.6875/110.25 N
+    against about 66.15 N at the assumed 1.2. The mast also
+    sings: at assumed Strouhal number 0.2 on an assumed mast
+    diameter of 0.05 m, shedding runs at about
+    40/80/120/160/200 Hz across the assumed winds, and at the
+    assumed reference an assumed duty fraction of 0.01 still
+    accumulates about 37,843,200 cycles a year (about
+    3,784,320,000 continuous) -- fatigue counts cycles the
+    static load never mentions. Weight is a weak anchor: holding
+    the assumed reference moment with assumed safety factor 1.5
+    on an assumed base width of 0.5 m needs about 80.945073 kg
+    of ballast, about 224.847425 kg at the assumed 50 m/s, while
+    an assumed existing mass of 10 kg restores only about
+    24.516625 Nm and overturns above an assumed wind of about
+    12.914324 m/s; anchors at assumed spacing 0.2 m instead see
+    tensions of about 661.5/1,837.5 N at the assumed 30/50 m/s.
+    Inverted, assumed force budgets of 100/1,000 N allow winds
+    of at most about 36.885556/116.642369 m/s, assumed moment
+    budgets of 100/500 Nm allow at most about
+    26.082027/58.321184 m/s, and an assumed anchor tension
+    budget of 500 N needs spacing of at least about 0.2646 m at
+    the assumed reference and about 0.735 m at the assumed
+    50 m/s. Every receiver specification therefore declares its
+    wind path in pascals, newtons, newton-metres, hertz and
+    kilograms at once -- speed against pressure, force and
+    moment, gust factor against force multiplier, area and drag
+    against force, shedding against cycles, ballast and anchor
+    spacing against overturning -- because the receiver does not
+    fail under the average wind; it fails under the squared
+    gust on the largest assumed face, held by the lightest
+    assumed anchor, and nobody declared that load.
+    """
+    positive = (
+        assumed_air_density_kg_per_m3, assumed_drag_coefficient,
+        assumed_frontal_area_m2, assumed_centre_height_m,
+        assumed_reference_wind_m_per_s, assumed_mast_diameter_m,
+        assumed_strouhal_number, assumed_days_per_year,
+        assumed_base_width_m, assumed_safety_factor,
+        assumed_existing_mass_kg, assumed_anchor_spacing_m,
+        assumed_gravity_m_per_s2,
+        assumed_anchor_tension_budget_n)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed wind premises must be positive")
+    for name, values in (
+            ("wind speeds", assumed_wind_speeds_m_per_s),
+            ("gust factors", assumed_gust_factors),
+            ("frontal areas", assumed_frontal_areas_m2),
+            ("drag coefficients", assumed_drag_coefficients),
+            ("force budgets", assumed_force_budgets_n),
+            ("moment budgets", assumed_moment_budgets_nm)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if not 0 < assumed_vortex_duty_fraction <= 1:
+        raise ValueError(
+            "assumed vortex duty fraction must lie in (0, 1]")
+
+    def load(speed: float, area: float, drag: float) -> dict:
+        pressure = 0.5 * assumed_air_density_kg_per_m3 * speed ** 2
+        force = drag * pressure * area
+        return {"dynamic_pressure_pa": pressure, "force_n": force,
+                "overturning_moment_nm":
+                    force * assumed_centre_height_m}
+
+    wind_rows = [{
+        "assumed_wind_speed_m_per_s": speed,
+        **load(speed, assumed_frontal_area_m2,
+               assumed_drag_coefficient),
+        "vortex_frequency_hz": assumed_strouhal_number * speed
+            / assumed_mast_diameter_m,
+    } for speed in assumed_wind_speeds_m_per_s]
+    reference = load(assumed_reference_wind_m_per_s,
+                     assumed_frontal_area_m2,
+                     assumed_drag_coefficient)
+    gust_rows = []
+    for factor in assumed_gust_factors:
+        values = load(assumed_reference_wind_m_per_s * factor,
+                      assumed_frontal_area_m2,
+                      assumed_drag_coefficient)
+        gust_rows.append({
+            "assumed_gust_factor": factor,
+            "gust_speed_m_per_s":
+                assumed_reference_wind_m_per_s * factor,
+            **values,
+            "force_multiplier": values["force_n"]
+                / reference["force_n"],
+        })
+    area_rows = [{
+        "assumed_frontal_area_m2": area,
+        **load(assumed_reference_wind_m_per_s, area,
+               assumed_drag_coefficient),
+    } for area in assumed_frontal_areas_m2]
+    drag_rows = [{
+        "assumed_drag_coefficient": drag,
+        **load(assumed_reference_wind_m_per_s,
+               assumed_frontal_area_m2, drag),
+    } for drag in assumed_drag_coefficients]
+    reference_frequency = (assumed_strouhal_number
+                           * assumed_reference_wind_m_per_s
+                           / assumed_mast_diameter_m)
+    seconds_per_year = assumed_days_per_year * 86400.0
+    vortex = {
+        "reference_frequency_hz": reference_frequency,
+        "cycles_per_year_at_duty": reference_frequency
+            * assumed_vortex_duty_fraction * seconds_per_year,
+        "cycles_per_year_continuous":
+            reference_frequency * seconds_per_year,
+    }
+    restoring = (assumed_existing_mass_kg
+                 * assumed_gravity_m_per_s2
+                 * assumed_base_width_m / 2.0)
+    denominator = (assumed_air_density_kg_per_m3
+                   * assumed_drag_coefficient
+                   * assumed_frontal_area_m2)
+    requirements = {
+        "required_ballast_kg": {
+            f"{speed:g}": assumed_safety_factor
+                * load(speed, assumed_frontal_area_m2,
+                       assumed_drag_coefficient
+                       )["overturning_moment_nm"]
+                / (assumed_gravity_m_per_s2
+                   * assumed_base_width_m / 2.0)
+            for speed in assumed_wind_speeds_m_per_s},
+        "anchor_tension_n": {
+            f"{speed:g}": load(speed, assumed_frontal_area_m2,
+                               assumed_drag_coefficient
+                               )["overturning_moment_nm"]
+                / assumed_anchor_spacing_m
+            for speed in assumed_wind_speeds_m_per_s},
+        "min_anchor_spacing_m": {
+            f"{speed:g}": load(speed, assumed_frontal_area_m2,
+                               assumed_drag_coefficient
+                               )["overturning_moment_nm"]
+                / assumed_anchor_tension_budget_n
+            for speed in assumed_wind_speeds_m_per_s},
+        "existing_restoring_moment_nm": restoring,
+        "max_wind_before_overturn_m_per_s": math.sqrt(
+            2.0 * restoring
+            / (denominator * assumed_centre_height_m)),
+        "max_wind_for_force_m_per_s": {
+            f"{budget:g}": math.sqrt(2.0 * budget / denominator)
+            for budget in assumed_force_budgets_n},
+        "max_wind_for_moment_m_per_s": {
+            f"{budget:g}": math.sqrt(
+                2.0 * budget
+                / (denominator * assumed_centre_height_m))
+            for budget in assumed_moment_budgets_nm},
+    }
+    return {
+        "wind_rows": wind_rows,
+        "gust_rows": gust_rows,
+        "area_rows": area_rows,
+        "drag_rows": drag_rows,
+        "vortex": vortex,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -36528,6 +36742,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_ice_accretion_sensitivity(),
         "eloran_receiver_hail_impact_sensitivity":
             eloran_receiver_hail_impact_sensitivity(),
+        "eloran_receiver_wind_loading_sensitivity":
+            eloran_receiver_wind_loading_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

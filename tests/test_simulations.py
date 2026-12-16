@@ -121,6 +121,7 @@ from farol_sim import (
     eloran_receiver_water_ingress_sensitivity,
     eloran_receiver_ice_accretion_sensitivity,
     eloran_receiver_hail_impact_sensitivity,
+    eloran_receiver_wind_loading_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7653,6 +7654,67 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_hail_impact_sensitivity(
                 assumed_damaging_fractions=(1.5,))
+
+    def test_receiver_wind_gust_is_squared(self):
+        result = eloran_receiver_wind_loading_sensitivity()
+        wind = {r["assumed_wind_speed_m_per_s"]: r
+                for r in result["wind_rows"]}
+        self.assertAlmostEqual(wind[30.0]["dynamic_pressure_pa"],
+                               551.25, places=6)
+        self.assertAlmostEqual(wind[30.0]["force_n"], 66.15,
+                               places=6)
+        self.assertAlmostEqual(
+            wind[50.0]["overturning_moment_nm"], 367.5, places=6)
+        self.assertAlmostEqual(
+            wind[50.0]["force_n"] / wind[25.0]["force_n"]
+            if 25.0 in wind else
+            wind[40.0]["force_n"] / wind[20.0]["force_n"],
+            4.0, places=6)
+        self.assertAlmostEqual(wind[30.0]["vortex_frequency_hz"],
+                               120.0, places=6)
+        gust = {r["assumed_gust_factor"]: r
+                for r in result["gust_rows"]}
+        self.assertAlmostEqual(gust[1.5]["force_n"], 148.8375,
+                               places=6)
+        self.assertAlmostEqual(gust[2.0]["force_multiplier"], 4.0,
+                               places=6)
+        area = {r["assumed_frontal_area_m2"]: r
+                for r in result["area_rows"]}
+        self.assertAlmostEqual(area[1.0]["force_n"], 661.5,
+                               places=6)
+        drag = {r["assumed_drag_coefficient"]: r
+                for r in result["drag_rows"]}
+        self.assertAlmostEqual(drag[0.5]["force_n"], 27.5625,
+                               places=6)
+        self.assertAlmostEqual(
+            result["vortex"]["cycles_per_year_at_duty"],
+            37843200.0, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["required_ballast_kg"]["30"],
+                               80.945073, places=6)
+        self.assertAlmostEqual(req["anchor_tension_n"]["50"],
+                               1837.5, places=6)
+        self.assertAlmostEqual(req["min_anchor_spacing_m"]["50"],
+                               0.735, places=6)
+        self.assertAlmostEqual(
+            req["max_wind_before_overturn_m_per_s"], 12.914324,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_wind_for_force_m_per_s"]["100"], 36.885556,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_wind_for_moment_m_per_s"]["100"], 26.082027,
+            places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_wind_loading_sensitivity(
+                assumed_wind_speeds_m_per_s=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_wind_loading_sensitivity(
+                assumed_vortex_duty_fraction=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_wind_loading_sensitivity(
+                assumed_frontal_area_m2=-0.1)
+
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
