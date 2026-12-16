@@ -92,6 +92,7 @@ from farol_sim import (
     eloran_receiver_lo_harmonic_sensitivity,
     eloran_receiver_supply_ripple_sensitivity,
     eloran_receiver_common_mode_rejection_sensitivity,
+    eloran_receiver_shielding_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5262,6 +5263,108 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_common_mode_rejection_sensitivity(
                 assumed_pre_attenuations_db=(-1.0,))
+
+    def test_receiver_shielding_the_hole_is_the_shield(self):
+        result = eloran_receiver_shielding_sensitivity()
+        mat = {(r["assumed_material"],
+                r["assumed_frequency_hz"]): r
+               for r in result["material_rows"]}
+        # Absorption only, no reflection credit: skin depth
+        # sqrt(1/(pi*f*mu0*mu_r*sigma)), absorption
+        # 8.6859*t/delta at an assumed 0.5 mm -- a nonmagnetic
+        # high-conductivity wall absorbs little at an assumed
+        # low carrier, and assumed permeability, not
+        # conductivity alone, shortens the skin depth.
+        self.assertAlmostEqual(
+            mat[("nonmagnetic high-conductivity", 10000.0)]
+            ["skin_depth_mm"], 0.660855, places=6)
+        self.assertAlmostEqual(
+            mat[("nonmagnetic high-conductivity", 10000.0)]
+            ["absorption_db_at_assumed_thickness"], 6.5717,
+            places=4)
+        self.assertAlmostEqual(
+            mat[("nonmagnetic high-conductivity", 100000.0)]
+            ["absorption_db_at_assumed_thickness"], 20.7816,
+            places=4)
+        self.assertAlmostEqual(
+            mat[("nonmagnetic high-conductivity", 1000000.0)]
+            ["absorption_db_at_assumed_thickness"], 65.7171,
+            places=4)
+        self.assertAlmostEqual(
+            mat[("magnetic moderate-conductivity", 100000.0)]
+            ["absorption_db_at_assumed_thickness"], 86.2907,
+            places=4)
+        # A slot caps the enclosure: declared assumed model
+        # 20*log10(lambda/(2*L)), 20 dB less per decade of
+        # frequency or slot length.
+        slot = {(r["assumed_frequency_hz"],
+                 r["assumed_slot_length_m"]): r
+                for r in result["slot_rows"]}
+        self.assertAlmostEqual(
+            slot[(100000.0, 0.1)]["slot_se_db"], 83.5158,
+            places=4)
+        self.assertAlmostEqual(
+            slot[(1000000.0, 0.1)]["slot_se_db"], 63.5158,
+            places=4)
+        self.assertAlmostEqual(
+            slot[(100000.0, 1.0)]["slot_se_db"], 63.5158,
+            places=4)
+        # Wall and aperture are parallel leakage paths whose
+        # powers add: equal paths lose 3.0103 dB, and raising
+        # the wall past the aperture buys almost nothing.
+        leak = {(r["assumed_wall_se_db"],
+                 r["assumed_aperture_se_db"]): r
+                for r in result["leakage_rows"]}
+        self.assertAlmostEqual(
+            leak[(60.0, 60.0)]["effective_se_db"], 56.9897,
+            places=4)
+        self.assertAlmostEqual(
+            leak[(120.0, 60.0)]["effective_se_db"], 60.0,
+            places=4)
+        self.assertAlmostEqual(
+            leak[(120.0, 60.0)]["residue_above_floor_db"],
+            24.9649, places=4)
+        self.assertAlmostEqual(
+            leak[(120.0, 60.0)]["sigma_multiplier"], 17.739295,
+            places=6)
+        self.assertAlmostEqual(
+            leak[(95.0, 80.0)]["effective_se_db"], 79.8648,
+            places=4)
+        self.assertAlmostEqual(
+            leak[(120.0, 100.0)]["residue_above_floor_db"],
+            -14.9919, places=4)
+        # Inverted: residue an assumed 10 dB below the assumed
+        # floor against an assumed -40 dBm interferer needs
+        # 94.9649 dB effective, and absorption alone at the
+        # assumed 100,000 Hz carrier needs millimetres of
+        # nonmagnetic wall against a fraction of a millimetre
+        # of the assumed magnetic material.
+        self.assertAlmostEqual(
+            result["required_effective_se_db"], 94.9649,
+            places=4)
+        budget = {r["assumed_material"]: r
+                  for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budget["nonmagnetic high-conductivity"]
+            ["thickness_mm_for_required_absorption"], 2.284836,
+            places=6)
+        self.assertAlmostEqual(
+            budget["nonmagnetic lower-conductivity"]
+            ["thickness_mm_for_required_absorption"], 2.94127,
+            places=6)
+        self.assertAlmostEqual(
+            budget["magnetic moderate-conductivity"]
+            ["thickness_mm_for_required_absorption"], 0.550261,
+            places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_shielding_sensitivity(
+                assumed_thickness_mm=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_shielding_sensitivity(
+                assumed_materials=(("assumed", 0.0, 1.0),))
+        with self.assertRaises(ValueError):
+            eloran_receiver_shielding_sensitivity(
+                assumed_aperture_se_db_cases=(-1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

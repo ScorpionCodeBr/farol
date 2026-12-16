@@ -10240,6 +10240,158 @@ def eloran_receiver_common_mode_rejection_sensitivity(
         "max_conversion_ratio": round(max_ratio, 8),
     }
 
+
+def eloran_receiver_shielding_sensitivity(
+    assumed_materials: tuple[tuple[str, float, float], ...] = (
+        ("nonmagnetic high-conductivity", 5.8e7, 1.0),
+        ("nonmagnetic lower-conductivity", 3.5e7, 1.0),
+        ("magnetic moderate-conductivity", 1.0e7, 100.0),
+    ),
+    assumed_frequencies_hz: tuple[float, ...] = (
+        10_000.0, 100_000.0, 1_000_000.0),
+    assumed_thickness_mm: float = 0.5,
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_slot_lengths_m: tuple[float, ...] = (0.01, 0.1, 1.0),
+    assumed_slot_frequencies_hz: tuple[float, ...] = (
+        100_000.0, 1_000_000.0, 10_000_000.0),
+    assumed_wall_se_db_cases: tuple[float, ...] = (60.0, 95.0, 120.0),
+    assumed_aperture_se_db_cases: tuple[float, ...] = (
+        40.0, 60.0, 80.0, 100.0),
+    assumed_interferer_dbm: float = -40.0,
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_residue_margin_below_floor_db: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver shielding: the hole is the shield.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real enclosure,
+    material, interferer or receiver. Only the absorption
+    component of a solid wall is priced, with no reflection
+    credit taken: skin depth delta = sqrt(1/(pi*f*mu0*mu_r*
+    sigma)) for assumed conductivity sigma and relative
+    permeability mu_r, and absorption 8.6859*t/delta decibels
+    for assumed thickness t, so absorption grows only with the
+    square root of frequency, conductivity and permeability --
+    at an assumed low carrier a nonmagnetic wall is mostly
+    transparent to the magnetic component under this declared
+    no-reflection-credit reading, and permeability, not
+    conductivity alone, is what shortens the skin depth. A slot
+    or seam is priced by the declared assumed model
+    20*log10(lambda/(2*L)) for assumed slot length L below
+    lambda/2 (zero at or beyond it), so the longest uninterrupted
+    opening, not the wall, caps what an enclosure can claim, and
+    the cap falls 20 dB per decade of frequency or slot length.
+    Wall and aperture are parallel leakage paths whose powers
+    add: effective shielding is -10*log10(10^(-wall/10) +
+    10^(-aperture/10)), never the better of the two, so raising
+    the wall past the aperture buys almost nothing. Against an
+    assumed in-band interferer and assumed floor, inverted,
+    holding the residue an assumed margin below the floor sets
+    a required effective shielding, and with it the wall
+    thickness absorption alone would need at the assumed
+    carrier for each assumed material. No value states any
+    real material property, enclosure or shielding level.
+    """
+    if not assumed_materials:
+        raise ValueError("materials must not be empty")
+    if any(sigma <= 0 or mu_r <= 0
+           for _, sigma, mu_r in assumed_materials):
+        raise ValueError(
+            "conductivity and permeability must be positive")
+    if any(f <= 0 for f in assumed_frequencies_hz):
+        raise ValueError("frequencies must be positive")
+    if assumed_thickness_mm <= 0:
+        raise ValueError("thickness must be positive")
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(length <= 0 for length in assumed_slot_lengths_m):
+        raise ValueError("slot lengths must be positive")
+    if any(f <= 0 for f in assumed_slot_frequencies_hz):
+        raise ValueError("slot frequencies must be positive")
+    if any(se < 0 for se in assumed_wall_se_db_cases):
+        raise ValueError("wall shielding cases must be non-negative")
+    if any(se < 0 for se in assumed_aperture_se_db_cases):
+        raise ValueError(
+            "aperture shielding cases must be non-negative")
+    if assumed_residue_margin_below_floor_db < 0:
+        raise ValueError("residue margin must be non-negative")
+
+    mu0 = 4.0 * math.pi * 1e-7
+    speed_of_light = 299_792_458.0
+    absorption_constant = 20.0 / math.log(10.0)
+
+    def skin_depth_m(sigma: float, mu_r: float,
+                     frequency: float) -> float:
+        return math.sqrt(
+            1.0 / (math.pi * frequency * mu0 * mu_r * sigma))
+
+    required = (assumed_interferer_dbm
+                - (assumed_noise_floor_dbm
+                   - assumed_residue_margin_below_floor_db))
+    material_rows = []
+    for label, sigma, mu_r in assumed_materials:
+        for frequency in assumed_frequencies_hz:
+            depth = skin_depth_m(sigma, mu_r, frequency)
+            material_rows.append({
+                "assumed_material": label,
+                "assumed_conductivity_s_per_m": sigma,
+                "assumed_relative_permeability": mu_r,
+                "assumed_frequency_hz": frequency,
+                "skin_depth_mm": round(depth * 1_000.0, 6),
+                "absorption_db_at_assumed_thickness": round(
+                    absorption_constant
+                    * (assumed_thickness_mm / 1_000.0) / depth, 4),
+            })
+    budget_rows = []
+    for label, sigma, mu_r in assumed_materials:
+        depth = skin_depth_m(sigma, mu_r, assumed_carrier_hz)
+        budget_rows.append({
+            "assumed_material": label,
+            "skin_depth_mm_at_carrier": round(depth * 1_000.0, 6),
+            "thickness_mm_for_required_absorption": round(
+                required / absorption_constant * depth * 1_000.0, 6),
+        })
+    slot_rows = []
+    for frequency in assumed_slot_frequencies_hz:
+        wavelength = speed_of_light / frequency
+        for length in assumed_slot_lengths_m:
+            slot_se = (20.0 * math.log10(wavelength / (2.0 * length))
+                       if length < wavelength / 2.0 else 0.0)
+            slot_rows.append({
+                "assumed_frequency_hz": frequency,
+                "assumed_slot_length_m": length,
+                "slot_se_db": round(slot_se, 4),
+            })
+
+    def sigma_multiplier(residue: float) -> float:
+        return math.sqrt(1.0 + 10.0 ** (
+            (residue - assumed_noise_floor_dbm) / 10.0))
+
+    leakage_rows = []
+    for wall in assumed_wall_se_db_cases:
+        for aperture in assumed_aperture_se_db_cases:
+            effective = -10.0 * math.log10(
+                10.0 ** (-wall / 10.0)
+                + 10.0 ** (-aperture / 10.0))
+            residue = assumed_interferer_dbm - effective
+            leakage_rows.append({
+                "assumed_wall_se_db": wall,
+                "assumed_aperture_se_db": aperture,
+                "effective_se_db": round(effective, 4),
+                "residue_dbm": round(residue, 4),
+                "residue_above_floor_db": round(
+                    residue - assumed_noise_floor_dbm, 4),
+                "sigma_multiplier": round(
+                    sigma_multiplier(residue), 6),
+            })
+    return {
+        "material_rows": material_rows,
+        "budget_rows": budget_rows,
+        "slot_rows": slot_rows,
+        "leakage_rows": leakage_rows,
+        "required_effective_se_db": round(required, 4),
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -29781,6 +29933,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_supply_ripple_sensitivity(),
         "eloran_receiver_common_mode_rejection_sensitivity":
             eloran_receiver_common_mode_rejection_sensitivity(),
+        "eloran_receiver_shielding_sensitivity":
+            eloran_receiver_shielding_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
