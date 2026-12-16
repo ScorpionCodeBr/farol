@@ -22104,6 +22104,228 @@ def eloran_receiver_redundant_supply_or_sensitivity(
             "requirements": requirements}
 
 
+def eloran_receiver_battery_backup_sensitivity(
+    assumed_voltage_v: float = 12.0,
+    assumed_load_power_w: float = 10.0,
+    assumed_capacities_ah: tuple[float, ...] = (7.0, 18.0, 40.0, 100.0),
+    assumed_reference_capacity_ah: float = 40.0,
+    assumed_depth_of_discharge: float = 0.5,
+    assumed_discharge_efficiency: float = 0.85,
+    assumed_depths_of_discharge: tuple[float, ...] = (
+        0.3, 0.5, 0.8, 1.0),
+    assumed_reference_cycles: float = 500.0,
+    assumed_reference_depth: float = 0.5,
+    assumed_cycle_exponent: float = 1.5,
+    assumed_aging_fractions: tuple[float, ...] = (1.0, 0.9, 0.8, 0.7),
+    assumed_temperature_fractions: tuple[float, ...] = (
+        1.0, 0.9, 0.8, 0.6),
+    assumed_combined_aging_fraction: float = 0.8,
+    assumed_combined_temperature_fraction: float = 0.8,
+    assumed_self_discharge_monthly_fractions: tuple[float, ...] = (
+        0.01, 0.03, 0.1),
+    assumed_storage_months: tuple[float, ...] = (6.0, 12.0),
+    assumed_internal_resistances_ohm: tuple[float, ...] = (
+        0.01, 0.05, 0.1, 0.5),
+    assumed_surge_current_a: float = 5.0,
+    assumed_charge_currents_a: tuple[float, ...] = (0.5, 2.0, 5.0, 10.0),
+    assumed_charge_efficiency: float = 0.85,
+    assumed_cutoff_reserve_fraction: float = 0.1,
+    assumed_runtime_budget_h: float = 24.0,
+    assumed_cycle_budget: float = 1000.0,
+    assumed_remaining_budget: float = 0.9,
+    assumed_remaining_months: float = 6.0,
+    assumed_sag_budget_v: float = 0.5,
+    assumed_recharge_budget_h: float = 8.0,
+) -> dict[str, object]:
+    """eLoran receiver battery backup: nameplate amp-hours are not hours.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real battery,
+    charger, load or receiver, and no value states any real
+    capacity, cycle life, self-discharge, resistance or life:
+    an assumed load draws on assumed capacities through an
+    assumed usable depth of discharge and discharge efficiency,
+    deeper assumed discharge buys runtime with assumed cycle
+    life falling as a power law, assumed aging and temperature
+    fractions multiply the nameplate down before the outage
+    starts, assumed monthly self-discharge compounds in storage
+    and an assumed float charge must replace it, assumed
+    internal resistance sags the terminal under assumed load
+    and surge currents, assumed charge currents set how long
+    recovery takes after the outage, an assumed low-voltage
+    cutoff reserve is capacity that may not be spent, and
+    inverted runtime, cycle, storage, sag and recharge budgets
+    are algebra (table in docs/SIMULATION_RESULTS.md). A backup
+    battery is specified at end of life, cold, half discharged
+    and after storage, or it is specified for the day it was
+    installed: the outage does not schedule itself for then.
+    """
+    positive = (
+        assumed_voltage_v, assumed_load_power_w,
+        assumed_reference_capacity_ah, assumed_reference_cycles,
+        assumed_cycle_exponent, assumed_surge_current_a,
+        assumed_runtime_budget_h, assumed_cycle_budget,
+        assumed_remaining_months, assumed_sag_budget_v,
+        assumed_recharge_budget_h,
+    )
+    positive_tuples = (
+        assumed_capacities_ah, assumed_internal_resistances_ohm,
+        assumed_charge_currents_a, assumed_storage_months)
+    fractions = (
+        assumed_depth_of_discharge, assumed_discharge_efficiency,
+        assumed_reference_depth, assumed_combined_aging_fraction,
+        assumed_combined_temperature_fraction,
+        assumed_charge_efficiency, assumed_remaining_budget)
+    fraction_tuples = (
+        assumed_depths_of_discharge, assumed_aging_fractions,
+        assumed_temperature_fractions,
+        assumed_self_discharge_monthly_fractions)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples + fraction_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or any(not 0 < v <= 1 for v in fractions)
+            or any(not 0 < v <= 1 for t in fraction_tuples for v in t)
+            or not 0 <= assumed_cutoff_reserve_fraction < 1
+            or assumed_depth_of_discharge
+            + assumed_cutoff_reserve_fraction > 1
+            or assumed_sag_budget_v >= assumed_voltage_v):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    def runtime_h(capacity_ah: float, depth: float,
+                  derate: float = 1.0) -> float:
+        return (capacity_ah * assumed_voltage_v * depth
+                * assumed_discharge_efficiency * derate
+                / assumed_load_power_w)
+
+    capacity_rows = [{
+        "capacity_ah": capacity,
+        "nameplate_energy_wh": capacity * assumed_voltage_v,
+        "usable_energy_wh": (capacity * assumed_voltage_v
+                             * assumed_depth_of_discharge
+                             * assumed_discharge_efficiency),
+        "runtime_h": runtime_h(capacity, assumed_depth_of_discharge),
+    } for capacity in assumed_capacities_ah]
+    depth_rows = []
+    for depth in assumed_depths_of_discharge:
+        cycles = assumed_reference_cycles * (
+            assumed_reference_depth / depth) ** assumed_cycle_exponent
+        depth_rows.append({
+            "depth_of_discharge": depth,
+            "runtime_h": runtime_h(assumed_reference_capacity_ah, depth),
+            "cycles": cycles,
+            "lifetime_delivered_kwh": (
+                cycles * assumed_reference_capacity_ah
+                * assumed_voltage_v * depth
+                * assumed_discharge_efficiency / 1000.0),
+        })
+    derate_rows = []
+    for label, values in (("aging", assumed_aging_fractions),
+                          ("temperature",
+                           assumed_temperature_fractions)):
+        for fraction in values:
+            derate_rows.append({
+                "derate_kind": label,
+                "fraction": fraction,
+                "runtime_h": runtime_h(
+                    assumed_reference_capacity_ah,
+                    assumed_depth_of_discharge, fraction),
+            })
+    combined_derate = (assumed_combined_aging_fraction
+                       * assumed_combined_temperature_fraction)
+    storage_rows = []
+    for rate in assumed_self_discharge_monthly_fractions:
+        storage_rows.append({
+            "monthly_fraction": rate,
+            "remaining_fractions": [
+                (1.0 - rate) ** months
+                for months in assumed_storage_months],
+            "runtime_after_storage_h": [
+                runtime_h(assumed_reference_capacity_ah,
+                           assumed_depth_of_discharge,
+                           (1.0 - rate) ** months)
+                for months in assumed_storage_months],
+            "float_power_w": (assumed_reference_capacity_ah
+                              * assumed_voltage_v * rate
+                              / (30.0 * 24.0)),
+            "float_energy_year_wh": (assumed_reference_capacity_ah
+                                     * assumed_voltage_v * rate
+                                     * 12.0),
+        })
+    load_current = assumed_load_power_w / assumed_voltage_v
+    resistance_rows = [{
+        "internal_resistance_ohm": resistance,
+        "load_sag_v": load_current * resistance,
+        "surge_sag_v": assumed_surge_current_a * resistance,
+        "terminal_voltage_surge_v": (assumed_voltage_v
+                                     - assumed_surge_current_a
+                                     * resistance),
+        "heat_load_w": load_current ** 2 * resistance,
+        "heat_surge_w": assumed_surge_current_a ** 2 * resistance,
+    } for resistance in assumed_internal_resistances_ohm]
+    used_ah = (assumed_reference_capacity_ah
+               * assumed_depth_of_discharge)
+    charge_rows = [{
+        "charge_current_a": current,
+        "recharge_time_h": used_ah / (current
+                                      * assumed_charge_efficiency),
+        "charger_power_w": (assumed_voltage_v * current
+                            / assumed_charge_efficiency),
+        "charge_rate_fraction_per_h": (
+            current / assumed_reference_capacity_ah),
+    } for current in assumed_charge_currents_a]
+    cutoff = {
+        "runtime_without_reserve_h": runtime_h(
+            assumed_reference_capacity_ah,
+            assumed_depth_of_discharge
+            + assumed_cutoff_reserve_fraction),
+        "runtime_with_reserve_h": runtime_h(
+            assumed_reference_capacity_ah,
+            assumed_depth_of_discharge),
+        "combined_derate_fraction": combined_derate,
+        "runtime_combined_derate_h": runtime_h(
+            assumed_reference_capacity_ah,
+            assumed_depth_of_discharge, combined_derate),
+        "load_current_a": load_current,
+    }
+    usable_fraction = (assumed_depth_of_discharge
+                       * assumed_discharge_efficiency)
+    requirements = {
+        "min_capacity_for_runtime_budget_ah": (
+            assumed_load_power_w * assumed_runtime_budget_h
+            / (assumed_voltage_v * usable_fraction)),
+        "min_capacity_derated_for_runtime_budget_ah": (
+            assumed_load_power_w * assumed_runtime_budget_h
+            / (assumed_voltage_v * usable_fraction
+               * combined_derate)),
+        "max_depth_for_cycle_budget": assumed_reference_depth * (
+            assumed_reference_cycles / assumed_cycle_budget)
+        ** (1.0 / assumed_cycle_exponent),
+        "max_self_discharge_monthly_fraction": 1.0 - (
+            assumed_remaining_budget
+            ** (1.0 / assumed_remaining_months)),
+        "max_internal_resistance_for_sag_budget_ohm": (
+            assumed_sag_budget_v / assumed_surge_current_a),
+        "min_charge_current_for_recharge_budget_a": (
+            used_ah / (assumed_recharge_budget_h
+                       * assumed_charge_efficiency)),
+        "max_load_power_for_runtime_budget_w": (
+            assumed_reference_capacity_ah * assumed_voltage_v
+            * usable_fraction / assumed_runtime_budget_h),
+        "max_load_power_derated_for_runtime_budget_w": (
+            assumed_reference_capacity_ah * assumed_voltage_v
+            * usable_fraction * combined_derate
+            / assumed_runtime_budget_h),
+    }
+    return {"capacity_rows": capacity_rows,
+            "depth_rows": depth_rows,
+            "derate_rows": derate_rows,
+            "storage_rows": storage_rows,
+            "resistance_rows": resistance_rows,
+            "charge_rows": charge_rows,
+            "cutoff": cutoff,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -41751,6 +41973,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_reverse_polarity_sensitivity(),
         "eloran_receiver_redundant_supply_or_sensitivity":
             eloran_receiver_redundant_supply_or_sensitivity(),
+        "eloran_receiver_battery_backup_sensitivity":
+            eloran_receiver_battery_backup_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

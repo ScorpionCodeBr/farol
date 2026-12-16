@@ -145,6 +145,7 @@ from farol_sim import (
     eloran_receiver_efuse_sensitivity,
     eloran_receiver_reverse_polarity_sensitivity,
     eloran_receiver_redundant_supply_or_sensitivity,
+    eloran_receiver_battery_backup_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9644,6 +9645,109 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_redundant_supply_or_sensitivity(
                 assumed_both_failed_budget=0.0001)
+
+    def test_receiver_battery_backup_nameplate_is_not_hours(self):
+        r = eloran_receiver_battery_backup_sensitivity()
+        # Assumed 10 W load, assumed depth 0.5, assumed
+        # efficiency 0.85: only 0.425 of nameplate energy is
+        # delivered, so assumed 40 Ah reads 20.4 h, not 48 h.
+        for row, expected in zip(
+                r["capacity_rows"], [3.57, 9.18, 20.4, 51.0]):
+            self.assertAlmostEqual(row["runtime_h"], expected,
+                                   places=12)
+        self.assertAlmostEqual(
+            r["capacity_rows"][2]["usable_energy_wh"], 204.0,
+            places=12)
+        # Deeper assumed discharge buys hours with assumed
+        # cycle life: full assumed depth doubles runtime and
+        # cuts assumed cycles and lifetime delivered energy.
+        for row, expected in zip(
+                r["depth_rows"], [12.24, 20.4, 32.64, 40.8]):
+            self.assertAlmostEqual(row["runtime_h"], expected,
+                                   places=12)
+        self.assertAlmostEqual(r["depth_rows"][0]["cycles"],
+                               1075.828707279838, places=9)
+        self.assertAlmostEqual(r["depth_rows"][-1]["cycles"],
+                               176.7766952966369, places=12)
+        self.assertAlmostEqual(
+            r["depth_rows"][0]["lifetime_delivered_kwh"],
+            131.68143377105216, places=9)
+        self.assertAlmostEqual(
+            r["depth_rows"][-1]["lifetime_delivered_kwh"],
+            72.12489168102785, places=9)
+        # Assumed aging and temperature multiply before the
+        # outage: combined assumed 0.8 x 0.8 leaves 13.056 h.
+        self.assertAlmostEqual(r["derate_rows"][3]["runtime_h"],
+                               14.28, places=12)
+        self.assertAlmostEqual(r["derate_rows"][-1]["runtime_h"],
+                               12.24, places=12)
+        self.assertAlmostEqual(
+            r["cutoff"]["runtime_combined_derate_h"], 13.056,
+            places=12)
+        self.assertAlmostEqual(
+            r["cutoff"]["runtime_without_reserve_h"], 24.48,
+            places=12)
+        # Assumed self-discharge compounds in storage; the
+        # assumed float charge that replaces it is small but
+        # never zero.
+        self.assertAlmostEqual(
+            r["storage_rows"][1]["remaining_fractions"][-1],
+            0.6938423609954377, places=15)
+        self.assertAlmostEqual(
+            r["storage_rows"][-1]["runtime_after_storage_h"][-1],
+            5.761562544212402, places=12)
+        self.assertAlmostEqual(r["storage_rows"][1]["float_power_w"],
+                               0.02, places=12)
+        self.assertAlmostEqual(
+            r["storage_rows"][-1]["float_energy_year_wh"], 576.0,
+            places=12)
+        # Assumed internal resistance is invisible at the
+        # assumed load and decisive at the assumed surge.
+        for row, expected in zip(
+                r["resistance_rows"], [0.05, 0.25, 0.5, 2.5]):
+            self.assertAlmostEqual(row["surge_sag_v"], expected,
+                                   places=12)
+        self.assertAlmostEqual(
+            r["resistance_rows"][-1]["terminal_voltage_surge_v"],
+            9.5, places=12)
+        self.assertAlmostEqual(
+            r["resistance_rows"][-1]["heat_surge_w"], 12.5,
+            places=12)
+        # Recovery is a charger budget: assumed 0.5 A needs
+        # about 47 h to replace the assumed discharge.
+        for row, expected in zip(
+                r["charge_rows"],
+                [47.05882352941177, 11.764705882352942,
+                 4.705882352941177, 2.3529411764705883]):
+            self.assertAlmostEqual(row["recharge_time_h"], expected,
+                                   places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(
+            req["min_capacity_for_runtime_budget_ah"],
+            47.05882352941177, places=12)
+        self.assertAlmostEqual(
+            req["min_capacity_derated_for_runtime_budget_ah"],
+            73.52941176470588, places=12)
+        self.assertAlmostEqual(req["max_depth_for_cycle_budget"],
+                               0.3149802624737183, places=15)
+        self.assertAlmostEqual(
+            req["max_self_discharge_monthly_fraction"],
+            0.01740680614731016, places=15)
+        self.assertAlmostEqual(
+            req["max_internal_resistance_for_sag_budget_ohm"], 0.1,
+            places=12)
+        self.assertAlmostEqual(
+            req["min_charge_current_for_recharge_budget_a"],
+            2.9411764705882355, places=12)
+        self.assertAlmostEqual(
+            req["max_load_power_derated_for_runtime_budget_w"],
+            5.44, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_battery_backup_sensitivity(
+                assumed_depth_of_discharge=0.95)
+        with self.assertRaises(ValueError):
+            eloran_receiver_battery_backup_sensitivity(
+                assumed_capacities_ah=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
