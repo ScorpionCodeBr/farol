@@ -143,6 +143,7 @@ from farol_sim import (
     eloran_receiver_ptc_resettable_fuse_sensitivity,
     eloran_receiver_crowbar_thyristor_sensitivity,
     eloran_receiver_efuse_sensitivity,
+    eloran_receiver_reverse_polarity_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9433,6 +9434,112 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_efuse_sensitivity(
                 assumed_output_capacitances_f=(0.0,))
+
+    def test_receiver_reverse_polarity_diode_is_a_heater(self):
+        r = eloran_receiver_reverse_polarity_sensitivity()
+        # Assumed Schottky 0.3 V plus 0.05 ohms against assumed
+        # MOSFET 0.01 ohms: at assumed 2 A the diode burns
+        # twenty times the transistor power and rises 40 K.
+        for row, expected in zip(
+                r["load_rows"], [0.305, 0.325, 0.35, 0.4]):
+            self.assertAlmostEqual(row["schottky_drop_v"], expected,
+                                   places=12)
+        self.assertAlmostEqual(r["load_rows"][-1]["schottky_power_w"],
+                               0.8, places=12)
+        self.assertAlmostEqual(r["load_rows"][-1]["schottky_rise_k"],
+                               40.0, places=12)
+        self.assertAlmostEqual(
+            r["load_rows"][-1]["schottky_over_mosfet_power"], 20.0,
+            places=12)
+        # Assumed tempco 0.004/K and assumed leakage doubling
+        # every 10 K from an assumed 0.1 mA: hot leakage reads
+        # 6.4 mA and a thermal loop gain below one, for now.
+        for row, expected in zip(
+                r["temperature_rows"], [0.01, 0.0114, 0.0124]):
+            self.assertAlmostEqual(
+                row["mosfet_on_resistance_ohm"], expected, places=12)
+        self.assertAlmostEqual(
+            r["temperature_rows"][-1]["reverse_leakage_a"], 0.0064,
+            places=12)
+        self.assertAlmostEqual(
+            r["temperature_rows"][-1]["reverse_leakage_power_w"],
+            0.0768, places=12)
+        self.assertAlmostEqual(
+            r["temperature_rows"][-1]["leakage_thermal_loop_gain"],
+            0.266168517335019, places=12)
+        # A wrongly oriented assumed body diode conducts the
+        # reversed assumed 12 V through the assumed source.
+        for row, expected in zip(
+                r["body_diode_rows"], [113.0, 11.3, 1.13, 0.113]):
+            self.assertAlmostEqual(row["body_diode_current_a"],
+                                   expected, places=12)
+        self.assertAlmostEqual(
+            r["body_diode_rows"][0]["body_diode_power_w"], 79.1,
+            places=12)
+        # Assumed capacitance holds an assumed 0.5 A load for
+        # an assumed 2 V droop far longer than it backfeeds an
+        # assumed 0.1 ohm shorted input; linear charging puts
+        # half the stored energy in the pass element.
+        for row, expected in zip(
+                r["capacitance_rows"],
+                [0.0004, 0.00188, 0.004, 0.0188]):
+            self.assertAlmostEqual(row["holdup_time_s"], expected,
+                                   places=12)
+        self.assertAlmostEqual(
+            r["capacitance_rows"][-1]["backfeed_time_constant_s"],
+            0.00047, places=12)
+        self.assertAlmostEqual(
+            r["capacitance_rows"][-1][
+                "linear_charge_energy_in_pass_element_j"],
+            0.3384, places=12)
+        self.assertAlmostEqual(
+            r["capacitance_rows"][-1][
+                "linear_charge_average_power_w"], 33.84, places=12)
+        # Weak assumed gate drive multiplies resistance; the
+        # assumed 15 V clamp, not the assumed 20 V rating,
+        # takes the assumed transients.
+        for row, expected in zip(
+                r["gate_drive_rows"],
+                [6.153846153846154, 2.6666666666666665, 0.8]):
+            self.assertAlmostEqual(
+                row["on_resistance_multiplier"], expected, places=12)
+        for row, expected in zip(
+                r["transient_rows"], [0.0, 0.0135, 0.0315, 0.0495]):
+            self.assertAlmostEqual(row["clamp_power_w"], expected,
+                                   places=12)
+        # Assumed turnoff delay ramps reverse current through
+        # the assumed 10 uH loop at the assumed supply.
+        for row, expected in zip(
+                r["turnoff_rows"], [0.12, 1.2, 12.0]):
+            self.assertAlmostEqual(row["reverse_current_a"], expected,
+                                   places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(
+            req["max_on_resistance_for_drop_budget_ohm"], 0.05,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_on_resistance_for_power_budget_ohm"], 0.025,
+            places=12)
+        self.assertAlmostEqual(
+            req["min_capacitance_for_holdup_budget_f"], 0.0025,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_ambient_for_leakage_budget_c"],
+            55.58893689053569, places=12)
+        self.assertAlmostEqual(req["critical_ambient_c"],
+                               104.09588156885829, places=12)
+        self.assertAlmostEqual(
+            req["max_turnoff_delay_for_reverse_budget_s"],
+            8.333333333333334e-07, places=18)
+        self.assertAlmostEqual(
+            req["hot_schottky_over_mosfet_power"],
+            16.129032258064516, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_reverse_polarity_sensitivity(
+                assumed_gate_clamp_voltage_v=20.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_reverse_polarity_sensitivity(
+                assumed_load_currents_a=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

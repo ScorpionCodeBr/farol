@@ -21648,6 +21648,250 @@ def eloran_receiver_efuse_sensitivity(
             "requirements": requirements}
 
 
+def eloran_receiver_reverse_polarity_sensitivity(
+    assumed_supply_voltage_v: float = 12.0,
+    assumed_load_currents_a: tuple[float, ...] = (0.1, 0.5, 1.0, 2.0),
+    assumed_schottky_forward_base_v: float = 0.3,
+    assumed_schottky_dynamic_resistance_ohm: float = 0.05,
+    assumed_mosfet_on_resistance_ohm: float = 0.01,
+    assumed_mosfet_tempco_fraction_per_k: float = 0.004,
+    assumed_reference_temperature_c: float = 25.0,
+    assumed_ambient_temperatures_c: tuple[float, ...] = (
+        25.0, 60.0, 85.0),
+    assumed_thermal_resistance_k_per_w: float = 50.0,
+    assumed_reverse_leakage_reference_a: float = 0.0001,
+    assumed_leakage_doubling_interval_k: float = 10.0,
+    assumed_body_diode_forward_v: float = 0.7,
+    assumed_source_resistances_ohm: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_holdup_capacitances_f: tuple[float, ...] = (
+        100e-6, 470e-6, 1000e-6, 4700e-6),
+    assumed_holdup_load_current_a: float = 0.5,
+    assumed_allowed_droop_v: float = 2.0,
+    assumed_shorted_input_resistance_ohm: float = 0.1,
+    assumed_charge_time_s: float = 0.010,
+    assumed_gate_supply_voltages_v: tuple[float, ...] = (
+        3.3, 5.0, 12.0),
+    assumed_gate_threshold_v: float = 2.0,
+    assumed_gate_reference_drive_v: float = 10.0,
+    assumed_gate_voltage_rating_v: float = 20.0,
+    assumed_gate_clamp_voltage_v: float = 15.0,
+    assumed_gate_resistor_ohm: float = 10000.0,
+    assumed_transient_voltages_v: tuple[float, ...] = (
+        12.0, 24.0, 36.0, 48.0),
+    assumed_loop_inductance_h: float = 10e-6,
+    assumed_turnoff_delays_s: tuple[float, ...] = (
+        0.1e-6, 1e-6, 10e-6),
+    assumed_drop_budget_v: float = 0.1,
+    assumed_power_budget_w: float = 0.1,
+    assumed_holdup_budget_s: float = 0.010,
+    assumed_leakage_power_budget_w: float = 0.01,
+    assumed_reverse_current_budget_a: float = 1.0,
+) -> dict[str, object]:
+    """eLoran receiver reverse polarity: the diode is a heater.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real diode,
+    transistor, controller, supply, load or receiver, and no
+    value states any real forward voltage, resistance, leakage
+    or life: an assumed series Schottky drop is a fixed assumed
+    base plus an assumed dynamic resistance, an assumed MOSFET
+    on-resistance rises with assumed temperature and weakens at
+    low assumed gate drive, assumed reverse leakage doubles
+    every assumed interval and feeds its own heating, a wrongly
+    oriented assumed body diode conducts the reversed assumed
+    supply through the assumed source resistance, assumed input
+    capacitance holds the load up only if reverse blocking
+    stops it backfeeding a shorted input, linear charging
+    dissipates half the stored energy in the pass element,
+    assumed gate transients meet an assumed clamp and rating,
+    assumed turnoff delay lets reverse current ramp through
+    the assumed loop inductance, and inverted drop, power,
+    holdup, leakage and delay budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). Reverse protection chosen as
+    a diode symbol can burn a third of a volt forever, leak
+    itself into thermal runaway hot, conduct through the body
+    diode it was meant to replace, or turn off too late to
+    block anything.
+    """
+    positive = (
+        assumed_supply_voltage_v, assumed_schottky_forward_base_v,
+        assumed_schottky_dynamic_resistance_ohm,
+        assumed_mosfet_on_resistance_ohm,
+        assumed_mosfet_tempco_fraction_per_k,
+        assumed_thermal_resistance_k_per_w,
+        assumed_reverse_leakage_reference_a,
+        assumed_leakage_doubling_interval_k,
+        assumed_body_diode_forward_v, assumed_holdup_load_current_a,
+        assumed_allowed_droop_v, assumed_shorted_input_resistance_ohm,
+        assumed_charge_time_s, assumed_gate_threshold_v,
+        assumed_gate_reference_drive_v, assumed_gate_voltage_rating_v,
+        assumed_gate_clamp_voltage_v, assumed_gate_resistor_ohm,
+        assumed_loop_inductance_h, assumed_drop_budget_v,
+        assumed_power_budget_w, assumed_holdup_budget_s,
+        assumed_leakage_power_budget_w,
+        assumed_reverse_current_budget_a,
+    )
+    tuples = (assumed_load_currents_a, assumed_ambient_temperatures_c,
+              assumed_source_resistances_ohm,
+              assumed_holdup_capacitances_f,
+              assumed_gate_supply_voltages_v,
+              assumed_transient_voltages_v, assumed_turnoff_delays_s)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in tuples)
+            or any(v <= 0 for t in tuples for v in t)
+            or assumed_body_diode_forward_v >= assumed_supply_voltage_v
+            or assumed_gate_clamp_voltage_v
+            >= assumed_gate_voltage_rating_v
+            or assumed_gate_reference_drive_v
+            <= assumed_gate_threshold_v
+            or any(v <= assumed_gate_threshold_v
+                   for v in assumed_gate_supply_voltages_v)
+            or any(t < assumed_reference_temperature_c
+                   for t in assumed_ambient_temperatures_c)):
+        raise ValueError("assumed premises must be positive and ordered")
+    load_rows = []
+    for i in assumed_load_currents_a:
+        schottky_drop_v = (assumed_schottky_forward_base_v
+                           + assumed_schottky_dynamic_resistance_ohm * i)
+        mosfet_drop_v = i * assumed_mosfet_on_resistance_ohm
+        load_rows.append({
+            "load_current_a": i,
+            "schottky_drop_v": schottky_drop_v,
+            "schottky_power_w": schottky_drop_v * i,
+            "schottky_drop_fraction": schottky_drop_v
+            / assumed_supply_voltage_v,
+            "schottky_rise_k": schottky_drop_v * i
+            * assumed_thermal_resistance_k_per_w,
+            "mosfet_drop_v": mosfet_drop_v,
+            "mosfet_power_w": mosfet_drop_v * i,
+            "schottky_over_mosfet_power": schottky_drop_v
+            / mosfet_drop_v,
+        })
+    temperature_rows = []
+    for t in assumed_ambient_temperatures_c:
+        resistance = assumed_mosfet_on_resistance_ohm * (
+            1.0 + assumed_mosfet_tempco_fraction_per_k
+            * (t - assumed_reference_temperature_c))
+        leakage = assumed_reverse_leakage_reference_a * 2.0 ** (
+            (t - assumed_reference_temperature_c)
+            / assumed_leakage_doubling_interval_k)
+        leakage_power = assumed_supply_voltage_v * leakage
+        max_current = assumed_load_currents_a[-1]
+        temperature_rows.append({
+            "ambient_temperature_c": t,
+            "mosfet_on_resistance_ohm": resistance,
+            "mosfet_drop_at_max_load_v": max_current * resistance,
+            "mosfet_power_at_max_load_w": max_current ** 2
+            * resistance,
+            "reverse_leakage_a": leakage,
+            "reverse_leakage_power_w": leakage_power,
+            "leakage_thermal_loop_gain":
+                assumed_thermal_resistance_k_per_w * leakage_power
+                * math.log(2.0) / assumed_leakage_doubling_interval_k,
+        })
+    body_diode_rows = []
+    for r in assumed_source_resistances_ohm:
+        current = ((assumed_supply_voltage_v
+                    - assumed_body_diode_forward_v) / r)
+        body_diode_rows.append({
+            "source_resistance_ohm": r,
+            "body_diode_current_a": current,
+            "body_diode_power_w": assumed_body_diode_forward_v
+            * current,
+        })
+    capacitance_rows = []
+    for c in assumed_holdup_capacitances_f:
+        stored = 0.5 * c * assumed_supply_voltage_v ** 2
+        capacitance_rows.append({
+            "capacitance_f": c,
+            "holdup_time_s": c * assumed_allowed_droop_v
+            / assumed_holdup_load_current_a,
+            "backfeed_time_constant_s":
+                assumed_shorted_input_resistance_ohm * c,
+            "linear_charge_energy_in_pass_element_j": stored,
+            "linear_charge_average_power_w": stored
+            / assumed_charge_time_s,
+        })
+    gate_drive_rows = []
+    for v in assumed_gate_supply_voltages_v:
+        gate_drive_rows.append({
+            "gate_supply_voltage_v": v,
+            "on_resistance_multiplier":
+                (assumed_gate_reference_drive_v
+                 - assumed_gate_threshold_v)
+                / (v - assumed_gate_threshold_v),
+        })
+    transient_rows = []
+    for v in assumed_transient_voltages_v:
+        clamp_current = max(
+            0.0, v - assumed_gate_clamp_voltage_v) \
+            / assumed_gate_resistor_ohm
+        transient_rows.append({
+            "transient_voltage_v": v,
+            "over_gate_rating": v / assumed_gate_voltage_rating_v,
+            "clamp_current_a": clamp_current,
+            "clamp_power_w": assumed_gate_clamp_voltage_v
+            * clamp_current,
+        })
+    turnoff_rows = []
+    for delay in assumed_turnoff_delays_s:
+        reverse_current = (assumed_supply_voltage_v * delay
+                           / assumed_loop_inductance_h)
+        turnoff_rows.append({
+            "turnoff_delay_s": delay,
+            "reverse_current_a": reverse_current,
+            "reverse_charge_c": 0.5 * reverse_current * delay,
+        })
+    max_current = assumed_load_currents_a[-1]
+    critical_leakage_power = (
+        assumed_leakage_doubling_interval_k
+        / (assumed_thermal_resistance_k_per_w * math.log(2.0)))
+    critical_leakage = critical_leakage_power \
+        / assumed_supply_voltage_v
+    requirements = {
+        "max_on_resistance_for_drop_budget_ohm":
+            assumed_drop_budget_v / max_current,
+        "max_forward_voltage_for_drop_budget_v":
+            assumed_drop_budget_v,
+        "max_on_resistance_for_power_budget_ohm":
+            assumed_power_budget_w / max_current ** 2,
+        "max_forward_voltage_for_power_budget_v":
+            assumed_power_budget_w / max_current,
+        "min_capacitance_for_holdup_budget_f":
+            assumed_holdup_load_current_a * assumed_holdup_budget_s
+            / assumed_allowed_droop_v,
+        "max_leakage_for_power_budget_a":
+            assumed_leakage_power_budget_w / assumed_supply_voltage_v,
+        "max_ambient_for_leakage_budget_c":
+            assumed_reference_temperature_c
+            + assumed_leakage_doubling_interval_k * math.log2(
+                assumed_leakage_power_budget_w
+                / assumed_supply_voltage_v
+                / assumed_reverse_leakage_reference_a),
+        "critical_leakage_power_w": critical_leakage_power,
+        "critical_leakage_a": critical_leakage,
+        "critical_ambient_c": assumed_reference_temperature_c
+        + assumed_leakage_doubling_interval_k * math.log2(
+            critical_leakage / assumed_reverse_leakage_reference_a),
+        "max_turnoff_delay_for_reverse_budget_s":
+            assumed_loop_inductance_h
+            * assumed_reverse_current_budget_a
+            / assumed_supply_voltage_v,
+        "hot_schottky_over_mosfet_power":
+            load_rows[-1]["schottky_power_w"]
+            / temperature_rows[-1]["mosfet_power_at_max_load_w"],
+    }
+    return {"load_rows": load_rows,
+            "temperature_rows": temperature_rows,
+            "body_diode_rows": body_diode_rows,
+            "capacitance_rows": capacitance_rows,
+            "gate_drive_rows": gate_drive_rows,
+            "transient_rows": transient_rows,
+            "turnoff_rows": turnoff_rows,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -41291,6 +41535,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_crowbar_thyristor_sensitivity(),
         "eloran_receiver_efuse_sensitivity":
             eloran_receiver_efuse_sensitivity(),
+        "eloran_receiver_reverse_polarity_sensitivity":
+            eloran_receiver_reverse_polarity_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
