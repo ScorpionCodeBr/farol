@@ -117,6 +117,7 @@ from farol_sim import (
     eloran_receiver_dust_ingress_sensitivity,
     eloran_receiver_salt_deposition_sensitivity,
     eloran_receiver_fungal_growth_sensitivity,
+    eloran_receiver_insect_ingress_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7377,6 +7378,87 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_fungal_growth_sensitivity(
                 assumed_doubling_times_h=(0.0,))
+
+    def test_receiver_insect_nest_spends_the_vent(self):
+        result = eloran_receiver_insect_ingress_sensitivity()
+        aperture = {r["assumed_body_width_mm"]: r
+                    for r in result["aperture_rows"]}
+        self.assertAlmostEqual(
+            aperture[0.3]["passage_ratio"]["0.1"], 0.416667,
+            places=6)
+        self.assertAlmostEqual(
+            aperture[1.0]["passage_ratio"]["0.5"], 0.625, places=6)
+        self.assertAlmostEqual(
+            aperture[3.0]["passage_ratio"]["5"], 2.083333, places=6)
+        self.assertAlmostEqual(
+            aperture[0.3]["max_aperture_mm_at_safety_factor"], 0.12,
+            places=6)
+        mesh = {r["assumed_mesh_aperture_mm"]: r
+                for r in result["mesh_rows"]}
+        self.assertAlmostEqual(
+            mesh[0.1]["open_fraction"], 0.111111, places=6)
+        self.assertAlmostEqual(
+            mesh[0.1]["pressure_multiplier"], 81.0, places=6)
+        self.assertAlmostEqual(
+            mesh[0.25]["pressure_multiplier"], 10.4976, places=6)
+        self.assertAlmostEqual(
+            mesh[0.5]["vent_area_cm2"], 39.2, places=6)
+        entry = {r["assumed_entry_rate_per_day"]: r
+                 for r in result["entry_rows"]}
+        self.assertAlmostEqual(
+            entry[0.001]["probability_at_least_one_1_year"],
+            0.305803, places=6)
+        self.assertAlmostEqual(
+            entry[0.001]["probability_at_least_one_10_years"],
+            0.974009, places=6)
+        self.assertAlmostEqual(
+            entry[0.01]["mean_days_to_first_entry"], 100.0, places=6)
+        nest = {r["assumed_entry_rate_per_day"]: r
+                for r in result["nest_rows"]}
+        self.assertAlmostEqual(
+            nest[1.0]["mass_mg_per_year"], 3650.0, places=6)
+        self.assertAlmostEqual(
+            nest[10.0]["days_to_mass_budget"], 100.0, places=6)
+        thermal = {r["assumed_nest_coverage"]: r
+                   for r in result["thermal_rows"]}
+        self.assertAlmostEqual(
+            thermal[0.5]["extra_rise_k"], 10.0, places=6)
+        self.assertAlmostEqual(
+            thermal[1.0]["total_rise_k"], 30.0, places=6)
+        chew = {r["assumed_insulation_thickness_mm"]: r
+                for r in result["chew_rows"]}
+        self.assertAlmostEqual(
+            chew[1.0]["days_to_conductor"]["0.1"], 10.0, places=6)
+        self.assertAlmostEqual(
+            chew[2.0]["days_to_conductor"]["0.01"], 200.0, places=6)
+        notch = {r["assumed_notch_fraction"]: r
+                 for r in result["notch_rows"]}
+        self.assertAlmostEqual(
+            notch[0.9]["resistance_multiplier"], 10.0, places=6)
+        self.assertAlmostEqual(
+            notch[0.99]["resistance_multiplier"], 100.0, places=6)
+        debris = {r["assumed_debris_density_per_cm2"]: r
+                  for r in result["debris_rows"]}
+        self.assertAlmostEqual(
+            debris[1.0]["bridging_probability"], 0.095163, places=6)
+        self.assertAlmostEqual(
+            debris[10.0]["bridging_probability"], 0.632121, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["years_10"]["probability_0.01"], 0.000002753517,
+            delta=1e-12)
+        self.assertAlmostEqual(
+            req["years_10"]["probability_0.1"], 0.000028865894,
+            delta=1e-12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_insect_ingress_sensitivity(
+                assumed_apertures_mm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_insect_ingress_sensitivity(
+                assumed_notch_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_insect_ingress_sensitivity(
+                assumed_probability_budgets=(1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

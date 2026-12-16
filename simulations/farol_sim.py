@@ -16052,6 +16052,228 @@ def eloran_receiver_fungal_growth_sensitivity(
     }
 
 
+def eloran_receiver_insect_ingress_sensitivity(
+    assumed_apertures_mm: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0, 5.0),
+    assumed_body_widths_mm: tuple[float, ...] = (0.3, 1.0, 3.0),
+    assumed_squeeze_factor: float = 0.8,
+    assumed_safety_factor: float = 2.0,
+    assumed_mesh_apertures_mm: tuple[float, ...] = (
+        0.1, 0.25, 0.5, 1.0, 2.0),
+    assumed_wire_diameter_mm: float = 0.2,
+    assumed_airflow_m3_per_s: float = 0.001,
+    assumed_face_velocity_m_per_s: float = 0.5,
+    assumed_entry_rates_per_day: tuple[float, ...] = (
+        0.001, 0.01, 0.1, 1.0),
+    assumed_nest_entry_rates_per_day: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_mass_per_entry_mg: float = 10.0,
+    assumed_nest_mass_budget_mg: float = 10000.0,
+    assumed_nest_coverages: tuple[float, ...] = (0.1, 0.5, 1.0),
+    assumed_power_w: float = 2.0,
+    assumed_base_thermal_resistance_k_per_w: float = 5.0,
+    assumed_nest_thermal_resistance_k_per_w: float = 10.0,
+    assumed_insulation_thicknesses_mm: tuple[float, ...] = (
+        0.5, 1.0, 2.0),
+    assumed_chew_rates_mm_per_day: tuple[float, ...] = (
+        0.01, 0.1, 1.0),
+    assumed_notch_fractions: tuple[float, ...] = (
+        0.1, 0.5, 0.9, 0.99),
+    assumed_debris_densities_per_cm2: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_gap_zone_mm2: float = 10.0,
+    assumed_probability_budgets: tuple[float, ...] = (
+        0.01, 0.05, 0.1),
+    assumed_requirement_years: tuple[float, ...] = (5.0, 10.0, 20.0),
+) -> dict[str, object]:
+    """eLoran receiver insect ingress: the nest spends the vent.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real animal,
+    site, enclosure, cable or receiver, and no value states any
+    real entry, nesting or chewing: passage reads aperture /
+    (squeeze factor * body width) and opens at a ratio of 1, mesh
+    open fraction is (aperture / (aperture + wire))^2 with
+    pressure multiplier 1/open^2 and vent area airflow /
+    (face velocity * open), entries are Poisson with chance
+    1 - exp(-rate * days), nest mass is rate * mass per entry,
+    nest heat is power * (base + coverage * nest) thermal
+    resistance, chewing reaches a conductor in thickness / rate,
+    a notch multiplies resistance by 1 / (1 - fraction), debris
+    bridging is Poisson over the gap zone, and inverting a
+    probability budget gives rate -ln(1 - budget) / days (table
+    in docs/SIMULATION_RESULTS.md). The aperture is a gate, not
+    a filter: at an assumed squeeze factor of 0.8, assumed body
+    widths of 0.3/1/3 mm read passage ratios of about
+    0.416667/0.125/0.041667 at an assumed aperture of 0.1 mm but
+    about 2.083333/0.625/0.208333 at 0.5 mm and about
+    20.833333/6.25/2.083333 at 5 mm, so one assumed vent size
+    admits the smallest assumed body and bars the largest, and
+    an assumed safety factor of 2 caps the aperture at about
+    0.12/0.4/1.2 mm respectively. Fineness is paid in air: with
+    an assumed wire of 0.2 mm, assumed mesh apertures of
+    0.1/0.25/0.5/1/2 mm read open fractions of about
+    0.111111/0.308642/0.510204/0.694444/0.826446 and pressure
+    multipliers of about 81/10.4976/3.8416/2.0736/1.4641, and
+    holding an assumed airflow of 0.001 m3/s at an assumed face
+    velocity of 0.5 m/s then needs vent areas of about
+    180/64.8/39.2/28.8 cm2 at the first four apertures -- the
+    gate can be bought back with area, never with hope. Rare
+    entry is not no entry: assumed entry rates of
+    0.001/0.01/0.1/1 per day read about 0.365/3.65/36.5/365
+    entries a year, a chance of at least one entry in a year of
+    about 0.305803/0.974009/1/1 and in ten years of about
+    0.974009/1/1/1, with mean waits to the first entry of about
+    1,000/100/10/1 days. What enters accumulates: at an assumed
+    10 mg a entry, assumed rates of 0.01/0.1/1/10 a day deposit
+    about 36.5/365/3,650/36,500 mg a year and spend an assumed
+    nest budget of 10,000 mg in about
+    100,000/10,000/1,000/100 days, and the nest insulates as it
+    grows: assumed coverages of 0.1/0.5/1 at assumed power of
+    2 W add about 2/10/20 K over an assumed base rise of 10 K.
+    Teeth are a calendar too: assumed insulation thicknesses of
+    0.5/1/2 mm at assumed chew rates of 0.01/0.1/1 mm a day
+    reach the conductor in about 50/5/0.5, 100/10/1 and
+    200/20/2 days, and the notch then prices itself in ohms:
+    assumed conductor fractions removed of 0.1/0.5/0.9/0.99
+    multiply resistance by about 1.111111/2/10/100. Debris
+    needs no resident: assumed debris densities of
+    0.01/0.1/1/10 per cm2 over an assumed gap zone of 10 mm2
+    read means of about 0.001/0.01/0.1/1 particles and bridging
+    chances of about 0.0009995/0.00995017/0.09516258/0.63212056.
+    Inverted, holding the chance of any entry to assumed budgets
+    of 0.01/0.05/0.1 over assumed service of 10 years allows
+    entry rates of at most about
+    0.000002753517/0.000014052957/0.000028865894 a day, which no
+    inspection interval at the assumed rates above can fake.
+    Every receiver specification therefore declares its animal
+    path in millimetres, entries and ohms at once -- aperture
+    against body width, mesh fineness against vent area and
+    pressure, entry rate against service years, mass per entry
+    against nest budget, coverage against temperature rise,
+    insulation against chew rate, notch against resistance,
+    debris density against gap zone -- because the nest does
+    not attack the receiver once; it moves in through the vent
+    the cooling asked for and spends the airflow, the heat path
+    and the cable together.
+    """
+    positive = (
+        assumed_squeeze_factor, assumed_safety_factor,
+        assumed_wire_diameter_mm, assumed_airflow_m3_per_s,
+        assumed_face_velocity_m_per_s, assumed_mass_per_entry_mg,
+        assumed_nest_mass_budget_mg, assumed_power_w,
+        assumed_base_thermal_resistance_k_per_w,
+        assumed_nest_thermal_resistance_k_per_w,
+        assumed_gap_zone_mm2)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed insect premises must be positive")
+    if any(a <= 0 for a in assumed_apertures_mm):
+        raise ValueError("assumed apertures must be positive")
+    if any(b <= 0 for b in assumed_body_widths_mm):
+        raise ValueError("assumed body widths must be positive")
+    if any(a <= 0 for a in assumed_mesh_apertures_mm):
+        raise ValueError("assumed mesh apertures must be positive")
+    if any(r < 0 for r in assumed_entry_rates_per_day):
+        raise ValueError("assumed entry rates must be non-negative")
+    if any(r <= 0 for r in assumed_nest_entry_rates_per_day):
+        raise ValueError("assumed nest rates must be positive")
+    if any(not 0 <= c <= 1 for c in assumed_nest_coverages):
+        raise ValueError("assumed nest coverages must lie in [0, 1]")
+    if any(t <= 0 for t in assumed_insulation_thicknesses_mm):
+        raise ValueError("assumed thicknesses must be positive")
+    if any(r <= 0 for r in assumed_chew_rates_mm_per_day):
+        raise ValueError("assumed chew rates must be positive")
+    if any(not 0 <= f < 1 for f in assumed_notch_fractions):
+        raise ValueError("assumed notch fractions must lie in [0, 1)")
+    if any(d < 0 for d in assumed_debris_densities_per_cm2):
+        raise ValueError("assumed debris densities must be non-negative")
+    if any(not 0 < p < 1 for p in assumed_probability_budgets):
+        raise ValueError("assumed probability budgets must lie in (0, 1)")
+    if any(y <= 0 for y in assumed_requirement_years):
+        raise ValueError("assumed requirement years must be positive")
+
+    aperture_rows = [{
+        "assumed_body_width_mm": body,
+        "passage_ratio": {
+            f"{aperture:g}": aperture
+            / (assumed_squeeze_factor * body)
+            for aperture in assumed_apertures_mm},
+        "max_aperture_mm_at_safety_factor":
+            assumed_squeeze_factor * body / assumed_safety_factor,
+    } for body in assumed_body_widths_mm]
+    mesh_rows = []
+    for aperture in assumed_mesh_apertures_mm:
+        open_fraction = (aperture
+                         / (aperture + assumed_wire_diameter_mm)) ** 2
+        mesh_rows.append({
+            "assumed_mesh_aperture_mm": aperture,
+            "open_fraction": open_fraction,
+            "velocity_multiplier": 1.0 / open_fraction,
+            "pressure_multiplier": 1.0 / open_fraction ** 2,
+            "vent_area_cm2": assumed_airflow_m3_per_s
+            / (assumed_face_velocity_m_per_s * open_fraction) * 1e4,
+        })
+    entry_rows = [{
+        "assumed_entry_rate_per_day": rate,
+        "entries_per_year": rate * 365.0,
+        "probability_at_least_one_1_year":
+            1.0 - math.exp(-rate * 365.0),
+        "probability_at_least_one_10_years":
+            1.0 - math.exp(-rate * 3650.0),
+        "mean_days_to_first_entry":
+            1.0 / rate if rate > 0 else math.inf,
+    } for rate in assumed_entry_rates_per_day]
+    nest_rows = [{
+        "assumed_entry_rate_per_day": rate,
+        "mass_mg_per_year": rate * assumed_mass_per_entry_mg * 365.0,
+        "days_to_mass_budget": assumed_nest_mass_budget_mg
+        / (rate * assumed_mass_per_entry_mg),
+    } for rate in assumed_nest_entry_rates_per_day]
+    thermal_rows = [{
+        "assumed_nest_coverage": coverage,
+        "extra_rise_k": assumed_power_w * coverage
+        * assumed_nest_thermal_resistance_k_per_w,
+        "total_rise_k": assumed_power_w * (
+            assumed_base_thermal_resistance_k_per_w
+            + coverage * assumed_nest_thermal_resistance_k_per_w),
+    } for coverage in assumed_nest_coverages]
+    chew_rows = [{
+        "assumed_insulation_thickness_mm": thickness,
+        "days_to_conductor": {
+            f"{rate:g}": thickness / rate
+            for rate in assumed_chew_rates_mm_per_day},
+    } for thickness in assumed_insulation_thicknesses_mm]
+    notch_rows = [{
+        "assumed_notch_fraction": fraction,
+        "resistance_multiplier": 1.0 / (1.0 - fraction),
+    } for fraction in assumed_notch_fractions]
+    debris_rows = []
+    for density in assumed_debris_densities_per_cm2:
+        mean = density * assumed_gap_zone_mm2 / 100.0
+        debris_rows.append({
+            "assumed_debris_density_per_cm2": density,
+            "mean_particles_in_gap_zone": mean,
+            "bridging_probability": 1.0 - math.exp(-mean),
+        })
+    requirements = {}
+    for years in assumed_requirement_years:
+        requirements[f"years_{years:g}"] = {
+            f"probability_{budget:g}":
+                -math.log(1.0 - budget) / (365.0 * years)
+            for budget in assumed_probability_budgets}
+    return {
+        "aperture_rows": aperture_rows,
+        "mesh_rows": mesh_rows,
+        "entry_rows": entry_rows,
+        "nest_rows": nest_rows,
+        "thermal_rows": thermal_rows,
+        "chew_rows": chew_rows,
+        "notch_rows": notch_rows,
+        "debris_rows": debris_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -35643,6 +35865,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_salt_deposition_sensitivity(),
         "eloran_receiver_fungal_growth_sensitivity":
             eloran_receiver_fungal_growth_sensitivity(),
+        "eloran_receiver_insect_ingress_sensitivity":
+            eloran_receiver_insect_ingress_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
