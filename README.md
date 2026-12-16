@@ -43,6 +43,35 @@ Brazil has begun a national positioning, navigation, and timing process, and its
 
 What it does not yet have publicly is a civil terrestrial layer that lets an ordinary citizen keep navigating by phone when satellite signals fail, or a Brazilian civil eLoran network. Other countries operate or are rebuilding low-frequency terrestrial systems. Brazil is not behind for lack of assets; it is behind for lack of integration, public decision, funding, and schedule.
 
+## Hybrid-war resilience
+
+The central question is **hybrid-war resilience**. Satellite position
+and time can be attacked below open war: deliberate signal
+interference (jamming), false signals that deceive the receiver
+(spoofing), and sabotage of ground infrastructure make navigation
+untrustworthy exactly when a country most needs to coordinate — and
+the denial can itself be denied by its author. In northern Europe,
+repeated satellite-navigation interference over the Baltic since
+2023-2024, together with damage to undersea power and telecom cables
+and sabotage cases, led Finland, Sweden and their neighbours to treat
+continuity of essential services as civil preparedness, not technical
+convenience. Ukraine shows the other extreme: under invasion,
+continuity of critical services had to be engineered under fire,
+because no degraded mode existed ready-made.
+
+Farol is the position-and-time answer to that scenario: a fixed
+terrestrial reserve under national control that keeps working if the
+sky fails or is denied. No single link to cut, no foreign
+constellation to depend on, and declared uncertainty instead of a
+false position wearing the appearance of precision. As with Pix Mesh,
+the degraded mode must be planned in peacetime, because in a crisis
+there is no time to invent it.
+
+Sources for this section: Finnish and Baltic reports on hybrid
+threats, undersea cables and satellite-navigation interference,
+2023-2026; National Bank of Ukraine reports on wartime continuity,
+2022-2025 (the same sources already cited in Pix Mesh).
+
 ## Test the claims
 
 The repository includes reproducible simulations and unit tests:

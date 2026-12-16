@@ -43,6 +43,35 @@ O Brasil iniciou um processo nacional de posicionamento, navegação e tempo, e 
 
 O que ainda não possui publicamente é uma camada terrestre civil que permita ao cidadão comum continuar navegando pelo celular quando os sinais de satélite falham, nem uma rede eLoran civil brasileira. Outros países operam ou reconstroem sistemas terrestres de baixa frequência. O Brasil não está atrasado por falta de ativos; está atrasado por falta de integração, decisão pública, financiamento e cronograma.
 
+## Resiliência em guerra híbrida
+
+A questão central é **resiliência em guerra híbrida**. Posição e tempo
+por satélite podem ser atacados sem guerra aberta: interferência
+deliberada no sinal (jamming), sinal falso que engana o receptor
+(spoofing) e sabotagem da infraestrutura em terra fazem a navegação
+parar de ser confiável justamente quando o país mais precisa se
+coordenar — e a negação pode ser negada pelo autor. No norte da
+Europa, interferência repetida em navegação por satélite no Báltico
+desde 2023-2024, junto com danos a cabos submarinos de energia e
+telecomunicações e casos de sabotagem, levou Finlândia, Suécia e
+vizinhos a tratar continuidade de serviços essenciais como preparação
+civil, não conveniência técnica. A Ucrânia mostra o outro extremo:
+sob invasão, a continuidade de serviços críticos teve de ser
+engenheirada sob fogo, porque o modo degradado não existia pronto.
+
+O Farol é a resposta de posição e tempo a esse cenário: uma reserva
+terrestre fixa, sob controle nacional, que continua funcionando se o
+céu falhar ou for negado. Sem enlace único para cortar, sem
+constelação estrangeira para depender, e com incerteza declarada em
+vez de posição falsa com aparência de precisão. Como no Pix Mesh, o
+modo degradado precisa ser planejado em tempo de paz, porque em crise
+não há tempo de inventá-lo.
+
+Fontes desta seção: relatórios finlandeses e bálticos sobre ameaças
+híbridas, cabos submarinos e interferência em navegação por satélite,
+2023-2026; relatórios do Banco Nacional da Ucrânia sobre continuidade
+em guerra, 2022-2025 (as mesmas fontes já citadas no Pix Mesh).
+
 ## Teste as afirmações
 
 O repositório inclui simulações reproduzíveis e testes automatizados:
