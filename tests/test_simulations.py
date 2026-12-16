@@ -97,6 +97,7 @@ from farol_sim import (
     eloran_receiver_mismatch_sensitivity,
     eloran_receiver_self_desense_sensitivity,
     eloran_receiver_quantization_dither_sensitivity,
+    eloran_receiver_static_linearity_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5673,6 +5674,102 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_quantization_dither_sensitivity(
                 assumed_oversampling_ratios=(0.5,))
+
+    def test_receiver_static_linearity_bent_staircase(self):
+        result = eloran_receiver_static_linearity_sensitivity()
+        inl = {r["assumed_inl_peak_lsb"]: r
+               for r in result["inl_rows"]}
+        # Declared reading: trustworthy step is the full error
+        # band 2*INL, so assumed 12 bits with assumed INL of
+        # 1/2/4 LSB are accurate to only 11/10/9 bits, and the
+        # peak error bounds distortion against a full-scale
+        # sine peak.
+        self.assertAlmostEqual(
+            inl[1.0]["accurate_bits_at_reference_depth"], 11.0,
+            places=6)
+        self.assertAlmostEqual(
+            inl[4.0]["accurate_bits_at_reference_depth"], 9.0,
+            places=6)
+        self.assertAlmostEqual(
+            inl[2.0]["peak_error_vs_full_scale_sine_db"],
+            -60.206, places=4)
+        # Averaging divides only the random part: assumed INL
+        # bias of 2 LSB floors the total error at 2 LSB however
+        # many samples are averaged.
+        floor = inl[2.0]["error_floor_after_averaging_lsb"]
+        self.assertAlmostEqual(floor["1"], 2.061553, places=6)
+        self.assertAlmostEqual(floor["65536"], 2.000001, places=6)
+        # DNL at or below -1 is a missing code; under the
+        # declared Gaussian independent-code reading an assumed
+        # sigma of 0.3 LSB expects about 1.757431 missing codes
+        # among the assumed 4,096, sigma 0.2 about 0.001174.
+        dnl = {r["assumed_dnl_sigma_lsb"]: r
+               for r in result["dnl_rows"]}
+        self.assertAlmostEqual(
+            dnl[0.3]["expected_missing_codes_at_reference_depth"],
+            1.757431, places=6)
+        self.assertAlmostEqual(
+            dnl[0.3]["probability_at_least_one_missing"],
+            0.827578, places=6)
+        self.assertAlmostEqual(
+            dnl[0.2]["expected_missing_codes_at_reference_depth"],
+            0.001174, places=6)
+        # Two-point calibration removes gain and offset, not
+        # INL: half an LSB at full scale needs gain held to
+        # about 122.070312 ppm at assumed 12 bits, about
+        # 7.629395 ppm at 16; an assumed 0.1% gain error is
+        # 4.096 LSB at full scale at 12 bits.
+        gain = {r["assumed_bit_depth"]: r
+                for r in result["gain_rows"]}
+        self.assertAlmostEqual(
+            gain[12]["gain_ppm_for_half_lsb_at_full_scale"],
+            122.070312, places=6)
+        self.assertAlmostEqual(
+            gain[16]["gain_ppm_for_half_lsb_at_full_scale"],
+            7.629395, places=6)
+        self.assertAlmostEqual(
+            gain[12][
+                "full_scale_error_lsb_at_assumed_0_1_percent_gain"],
+            4.096, places=6)
+        # Drift reopens what calibration closed: assumed
+        # 10 ppm/K over an assumed 40 K swing is 400 ppm,
+        # about 1.6384 LSB at full scale at assumed 12 bits.
+        drift = {(r["assumed_gain_drift_ppm_per_k"],
+                  r["assumed_temperature_swing_k"]): r
+                 for r in result["drift_rows"]}
+        self.assertAlmostEqual(
+            drift[(10.0, 40.0)][
+                "full_scale_error_lsb_at_reference_depth"],
+            1.6384, places=6)
+        # An amplitude bias at a zero crossing is a timing
+        # bias: assumed 1 LSB of INL at the assumed carrier is
+        # about 0.777124 ns at full scale but about 77.712375 ns
+        # with the assumed signal 40 dB below full scale, so an
+        # assumed 10 ns budget allows about 12.867964 LSB there
+        # against only about 0.12868 LSB at the low level.
+        timing = {r["assumed_signal_level_dbfs"]: r
+                  for r in result["timing_rows"]}
+        self.assertAlmostEqual(
+            timing[0.0]["timing_bias_ns_per_inl_lsb"],
+            0.777124, places=6)
+        self.assertAlmostEqual(
+            timing[-40.0]["timing_bias_ns_per_inl_lsb"],
+            77.712375, places=6)
+        self.assertAlmostEqual(
+            timing[0.0]["max_inl_lsb_for_timing_budget"],
+            12.867964, places=6)
+        self.assertAlmostEqual(
+            timing[-40.0]["max_inl_lsb_for_timing_budget"],
+            0.12868, places=5)
+        with self.assertRaises(ValueError):
+            eloran_receiver_static_linearity_sensitivity(
+                assumed_inl_peak_lsb=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_static_linearity_sensitivity(
+                assumed_dnl_sigma_lsb=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_static_linearity_sensitivity(
+                assumed_carrier_hz=0.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

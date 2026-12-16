@@ -10930,6 +10930,147 @@ def eloran_receiver_quantization_dither_sensitivity(
     }
 
 
+
+def eloran_receiver_static_linearity_sensitivity(
+    assumed_bit_depths: tuple[int, ...] = (8, 12, 16),
+    assumed_inl_peak_lsb: tuple[float, ...] = (0.5, 1.0, 2.0, 4.0),
+    assumed_dnl_sigma_lsb: tuple[float, ...] = (0.1, 0.2, 0.3, 0.5),
+    assumed_reference_bit_depth: int = 12,
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_signal_levels_dbfs: tuple[float, ...] = (0.0, -20.0, -40.0),
+    assumed_timing_budget_ns: float = 10.0,
+    assumed_gain_drift_ppm_per_k: tuple[float, ...] = (
+        1.0, 5.0, 10.0, 25.0),
+    assumed_temperature_swings_k: tuple[float, ...] = (10.0, 40.0),
+    assumed_average_counts: tuple[int, ...] = (1, 256, 65_536),
+) -> dict[str, object]:
+    """eLoran receiver static linearity: the staircase is bent.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real converter
+    or receiver. Dither and averaging make quantization error
+    honest, but they do nothing to a bent transfer curve: an
+    assumed integral nonlinearity (INL) is a systematic bias at
+    each code, so averaging M samples divides only the random
+    part and the total error floors at the bias itself. Under
+    the declared reading that the trustworthy step is the full
+    error band 2*INL, an assumed 12-bit converter with assumed
+    INL of 1/2/4 LSB is accurate to only 11/10/9 bits however
+    fine its steps are, and its peak error against a full-scale
+    sine peak of 2^(N-1) LSB bounds distortion at about
+    -66.2266/-60.206/-54.1854 dB. Differential nonlinearity
+    (DNL) prices each code width as (1 + DNL) LSB: DNL at or
+    below -1 is a missing code, and under a declared Gaussian,
+    independent-code reading an assumed DNL sigma of 0.3 LSB
+    already expects about 1.757431 missing codes among the
+    assumed 4,096, while 0.2 expects about 0.001174. Gain error
+    grows with level and offset error does not, and two-point
+    calibration removes both -- which is exactly why it cannot
+    remove INL: holding full-scale error under half an LSB
+    needs gain held to about 122.070312 ppm at an assumed
+    12 bits (about 7.629395 ppm at 16), and assumed gain drift
+    of 10 ppm/K over an assumed 40 K swing reopens about
+    1.6384 LSB at full scale after calibration. Finally an
+    amplitude bias at a sine zero crossing is a timing bias,
+    INL/(2*pi*f*A): at the assumed 100,000 Hz carrier an
+    assumed 1 LSB of INL is about 0.777124 ns at full scale but
+    about 7.771237 ns with the assumed signal 20 dB below full
+    scale and about 77.712375 ns at 40 dB below, under the
+    declared worst-case reading that peak INL sits at the
+    operating point -- so an assumed 10 ns timing budget allows
+    about 12.867964 LSB of INL at full scale but only about
+    0.12868 LSB at the assumed -40 dB level. No value states
+    any real converter or receiver.
+    """
+    if any(bits <= 0 for bits in assumed_bit_depths):
+        raise ValueError("bit depths must be positive")
+    if any(inl <= 0 for inl in assumed_inl_peak_lsb):
+        raise ValueError("INL values must be positive")
+    if any(sigma <= 0 for sigma in assumed_dnl_sigma_lsb):
+        raise ValueError("DNL sigmas must be positive")
+    if assumed_reference_bit_depth <= 0:
+        raise ValueError("reference bit depth must be positive")
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if assumed_timing_budget_ns <= 0:
+        raise ValueError("timing budget must be positive")
+    if any(m < 1 for m in assumed_average_counts):
+        raise ValueError("average counts must be at least 1")
+
+    ref_codes = 2 ** assumed_reference_bit_depth
+    ref_peak_lsb = 2.0 ** (assumed_reference_bit_depth - 1)
+
+    inl_rows = []
+    for inl in assumed_inl_peak_lsb:
+        # Declared reading: trustworthy step = full error band
+        # 2*INL, so accurate bits = N - log2(2*INL).
+        inl_rows.append({
+            "assumed_inl_peak_lsb": inl,
+            "accurate_bits_at_reference_depth": round(
+                assumed_reference_bit_depth
+                - math.log2(2.0 * inl), 6),
+            "peak_error_vs_full_scale_sine_db": round(
+                20.0 * math.log10(inl / ref_peak_lsb), 4),
+            "error_floor_after_averaging_lsb": {
+                str(m): round(math.sqrt(inl ** 2 + 0.25 / m), 6)
+                for m in assumed_average_counts},
+        })
+
+    dnl_rows = []
+    for sigma in assumed_dnl_sigma_lsb:
+        # Declared Gaussian, independent-code reading:
+        # P(DNL <= -1) = Phi(-1/sigma), via erfc so the far
+        # tail does not underflow to a false zero.
+        p_missing = 0.5 * math.erfc(
+            1.0 / (sigma * math.sqrt(2.0)))
+        dnl_rows.append({
+            "assumed_dnl_sigma_lsb": sigma,
+            "missing_code_probability_per_code": p_missing,
+            "expected_missing_codes_at_reference_depth": round(
+                ref_codes * p_missing, 6),
+            "probability_at_least_one_missing": round(
+                1.0 - (1.0 - p_missing) ** ref_codes, 6),
+        })
+
+    gain_rows = [{
+        "assumed_bit_depth": bits,
+        "gain_ppm_for_half_lsb_at_full_scale": round(
+            0.5 / 2 ** bits * 1e6, 6),
+        "full_scale_error_lsb_at_assumed_0_1_percent_gain": round(
+            0.001 * 2 ** bits, 6),
+    } for bits in assumed_bit_depths]
+
+    drift_rows = []
+    for ppm_per_k in assumed_gain_drift_ppm_per_k:
+        for swing in assumed_temperature_swings_k:
+            drift_rows.append({
+                "assumed_gain_drift_ppm_per_k": ppm_per_k,
+                "assumed_temperature_swing_k": swing,
+                "gain_drift_ppm": round(ppm_per_k * swing, 6),
+                "full_scale_error_lsb_at_reference_depth": round(
+                    ppm_per_k * swing * 1e-6 * ref_codes, 6),
+            })
+
+    timing_rows = []
+    for level_dbfs in assumed_signal_levels_dbfs:
+        amplitude_lsb = ref_peak_lsb * 10.0 ** (level_dbfs / 20.0)
+        slope = 2.0 * math.pi * assumed_carrier_hz * amplitude_lsb
+        timing_rows.append({
+            "assumed_signal_level_dbfs": level_dbfs,
+            "timing_bias_ns_per_inl_lsb": round(1e9 / slope, 6),
+            "max_inl_lsb_for_timing_budget": round(
+                assumed_timing_budget_ns * 1e-9 * slope, 6),
+        })
+
+    return {
+        "inl_rows": inl_rows,
+        "dnl_rows": dnl_rows,
+        "gain_rows": gain_rows,
+        "drift_rows": drift_rows,
+        "timing_rows": timing_rows,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -30481,6 +30622,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_self_desense_sensitivity(),
         "eloran_receiver_quantization_dither_sensitivity":
             eloran_receiver_quantization_dither_sensitivity(),
+        "eloran_receiver_static_linearity_sensitivity":
+            eloran_receiver_static_linearity_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
