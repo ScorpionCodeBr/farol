@@ -103,6 +103,7 @@ from farol_sim import (
     eloran_receiver_digital_interface_sensitivity,
     eloran_receiver_thermal_sensitivity,
     eloran_receiver_power_integrity_sensitivity,
+    eloran_receiver_esd_protection_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6192,6 +6193,93 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_power_integrity_sensitivity(
                 assumed_brownout_rising_v=2.9)
+
+    def test_receiver_esd_clamp_is_a_load_too(self):
+        result = eloran_receiver_esd_protection_sensitivity()
+        strikes = {r["assumed_strike_v"]: r
+                   for r in result["strike_rows"]}
+        self.assertAlmostEqual(
+            strikes[2000.0]["peak_current_a"], 1.333333, places=6)
+        self.assertAlmostEqual(
+            strikes[2000.0]["energy_mj"], 0.2, places=6)
+        self.assertAlmostEqual(
+            strikes[4000.0]["energy_mj"], 0.8, places=6)
+        self.assertAlmostEqual(strikes[500.0]["tau_ns"], 150.0, places=6)
+        sharing = {r["assumed_input_capacitance_f"]: r
+                   for r in result["sharing_rows"]}
+        self.assertAlmostEqual(
+            sharing[10e-12]["shared_voltage_v"], 1818.181818, places=6)
+        clamp = {r["assumed_dynamic_resistance_ohm"]: r
+                 for r in result["clamp_rows"]}
+        self.assertAlmostEqual(
+            clamp[1.0]["residual_voltage_v"], 6.329114, places=6)
+        self.assertAlmostEqual(
+            clamp[10.0]["residual_voltage_v"], 18.211921, places=6)
+        low = {r["assumed_dynamic_resistance_ohm"]: r
+               for r in result["low_impedance_rows"]}
+        self.assertAlmostEqual(
+            low[0.5]["residual_voltage_v"], 104.0, places=6)
+        self.assertAlmostEqual(
+            low[5.0]["residual_voltage_v"], 358.571429, places=6)
+        series = {r["assumed_series_resistance_ohm"]: r
+                  for r in result["series_rows"]}
+        self.assertAlmostEqual(
+            series[10000.0]["clamp_current_a"], 0.173478, places=6)
+        self.assertAlmostEqual(
+            series[10000.0]["signal_attenuation"], 0.909091, places=6)
+        self.assertAlmostEqual(
+            series[100000.0]["johnson_noise_uv"], 5.659599, places=6)
+        caps = {r["assumed_protection_capacitance_f"]: r
+                for r in result["capacitance_rows"]}
+        self.assertAlmostEqual(caps[10e-12]["detune_ppm"], -5000.0,
+                               places=6)
+        self.assertAlmostEqual(caps[100e-12]["detune_hz"], -5000.0,
+                               places=6)
+        leakage = {r["assumed_leakage_a"]: r
+                   for r in result["leakage_rows"]}
+        self.assertAlmostEqual(
+            leakage[1e-8]["offset_at_max_source_mv"], 1.0, places=6)
+        self.assertAlmostEqual(
+            leakage[1e-6]["offset_to_signal_ratio"], 10000.0, places=6)
+        self.assertAlmostEqual(
+            leakage[1e-8]["shot_noise_nv"], 0.008005, places=6)
+        offsets = {r["assumed_source_resistance_ohm"]: r
+                   for r in result["source_offset_rows"]}
+        self.assertAlmostEqual(offsets[50.0]["offset_uv"], 0.5, places=6)
+        self.assertAlmostEqual(
+            offsets[100000.0]["offset_uv"], 1000.0, places=6)
+        bounce = {r["assumed_ground_inductance_h"]: r
+                  for r in result["bounce_rows"]}
+        self.assertAlmostEqual(
+            bounce[5e-9]["bounce_v_rise_1e-09s"], 6.666667, places=6)
+        self.assertAlmostEqual(
+            bounce[10e-9]["bounce_v_rise_1e-08s"], 1.333333, places=6)
+        required = {r["assumed_clamp_current_limit_a"]: r
+                    for r in result["required_series_rows"]}
+        self.assertAlmostEqual(
+            required[0.1]["required_series_resistance_ohm"], 18450.0,
+            places=6)
+        self.assertAlmostEqual(
+            required[0.01]["signal_attenuation"], 0.33557, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(
+            requirements["max_dynamic_resistance_ohm"], 1.505268,
+            places=6)
+        self.assertAlmostEqual(
+            requirements["max_protection_capacitance_pf"], 0.2, places=6)
+        self.assertAlmostEqual(
+            requirements["max_leakage_pa"], 10.0, places=6)
+        self.assertAlmostEqual(
+            requirements["clamp_energy_uj"], 0.9975, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_esd_protection_sensitivity(
+                assumed_reference_strike_v=5.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_esd_protection_sensitivity(
+                assumed_residual_limit_v=5.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_esd_protection_sensitivity(
+                assumed_source_capacitance_f=0.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

@@ -12209,6 +12209,296 @@ def eloran_receiver_power_integrity_sensitivity(
     }
 
 
+
+def eloran_receiver_esd_protection_sensitivity(
+    assumed_source_capacitance_f: float = 100e-12,
+    assumed_source_resistance_ohm: float = 1500.0,
+    assumed_strike_voltages_v: tuple[float, ...] = (
+        500.0, 1000.0, 2000.0, 4000.0),
+    assumed_reference_strike_v: float = 2000.0,
+    assumed_input_capacitances_f: tuple[float, ...] = (
+        5e-12, 10e-12, 50e-12),
+    assumed_clamp_voltage_v: float = 5.0,
+    assumed_clamp_dynamic_resistances_ohm: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0, 10.0),
+    assumed_low_impedance_source_ohm: float = 2.0,
+    assumed_low_impedance_strike_v: float = 500.0,
+    assumed_series_resistances_ohm: tuple[float, ...] = (
+        0.0, 100.0, 1000.0, 10000.0, 100000.0),
+    assumed_input_resistance_ohm: float = 100000.0,
+    assumed_temperature_k: float = 290.0,
+    assumed_bandwidth_hz: float = 20000.0,
+    assumed_carrier_hz: float = 100000.0,
+    assumed_tuned_capacitance_f: float = 1000e-12,
+    assumed_protection_capacitances_f: tuple[float, ...] = (
+        1e-12, 5e-12, 10e-12, 50e-12, 100e-12),
+    assumed_leakage_currents_a: tuple[float, ...] = (
+        1e-9, 1e-8, 1e-7, 1e-6),
+    assumed_antenna_source_resistances_ohm: tuple[float, ...] = (
+        50.0, 1000.0, 100000.0),
+    assumed_reference_leakage_a: float = 1e-8,
+    assumed_signal_v: float = 10e-6,
+    assumed_ground_inductances_h: tuple[float, ...] = (
+        1e-9, 5e-9, 10e-9),
+    assumed_rise_times_s: tuple[float, ...] = (1e-9, 10e-9),
+    assumed_residual_limit_v: float = 7.0,
+    assumed_clamp_current_limits_a: tuple[float, ...] = (0.1, 0.01),
+    assumed_detune_budget_ppm: float = 100.0,
+    assumed_offset_budget_v: float = 1e-6,
+) -> dict[str, object]:
+    """eLoran receiver ESD protection: the clamp is a load too.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real discharge
+    model, protection device, antenna or receiver. A strike is
+    charge looking for a path: an assumed 100 pF source through
+    an assumed 1,500 ohm at assumed 500/1,000/2,000/4,000 V
+    peaks at about 0.333333/0.666667/1.333333/2.666667 A with
+    about 0.05/0.1/0.2/0.4 uC and about 0.0125/0.05/0.2/0.8 mJ
+    at an assumed tau of about 150 ns, so energy grows with the
+    square of voltage while peak current only linearly. With no
+    clamp the charge merely shares: the assumed 2,000 V strike
+    into assumed input capacitances of 5/10/50 pF still leaves
+    about 1,904.761905/1,818.181818/1,333.333333 V on the
+    input, so input capacitance is not protection. A clamp
+    holds its voltage plus current times dynamic resistance:
+    at the assumed reference strike and assumed 5 V clamp,
+    assumed dynamic resistances of 0.5/1/2/5/10 ohm leave
+    residuals of about 5.664778/6.329114/7.656458/11.627907/
+    18.211921 V, and the same clamp against an assumed
+    low-impedance 500 V source through an assumed 2 ohm leaves
+    about 104/170/252.5/358.571429 V at assumed dynamic
+    resistances of 0.5/1/2/5 ohm -- the source impedance, not
+    the clamp label, decides the residual. Series resistance
+    buys current with signal: assumed series resistances of
+    0/100/1,000/10,000/100,000 ohm cut the assumed clamp
+    current to about 1.33/1.246875/0.798/0.173478/0.019655 A
+    but attenuate into an assumed 100,000 ohm input by about
+    1/0.999001/0.990099/0.909091/0.5 and add Johnson noise of
+    about 0/0.178972/0.565960/1.789722/5.659599 uV in an
+    assumed 20,000 Hz band at an assumed 290 K, against an
+    assumed 10 uV signal. The protection device also loads
+    the tuned antenna every second it is not clamping: assumed
+    protection capacitances of 1/5/10/50/100 pF detune an
+    assumed 1,000 pF tuned circuit at an assumed 100,000 Hz
+    carrier by about -500/-2,500/-5,000/-25,000/-50,000 ppm
+    (about -50/-250/-500/-2,500/-5,000 Hz), and assumed
+    leakage of 1/10/100/1,000 nA through an assumed 100,000
+    ohm antenna source offsets the input by about
+    0.1/1/10/100 mV -- ten to ten thousand times the assumed
+    signal -- while its shot noise in the assumed band is only
+    about 0.002532/0.008005/0.025315/0.080054 nV, so leakage
+    hurts as offset long before it hurts as noise; at the
+    assumed 10 nA reference leakage, assumed source resistances
+    of 50/1,000/100,000 ohm offset about 0.5/10/1,000 uV.
+    The discharge current returns through ground inductance:
+    the assumed reference peak of about 1.333333 A rising in
+    an assumed 1 ns bounces assumed ground inductances of
+    1/5/10 nH by about 1.333333/6.666667/13.333333 V, ten
+    times less at an assumed 10 ns rise, so the clamp's
+    ground path is part of the clamp. Inverted, an assumed
+    7 V residual limit at the assumed reference strike allows
+    dynamic resistance of at most about 1.505268 ohm, assumed
+    clamp current limits of 0.1/0.01 A want series resistance
+    of about 18,450/198,000 ohm (attenuating to about
+    0.844238/0.335570 with about 2.430994/7.963761 uV of
+    Johnson noise), an assumed 100 ppm detune budget allows
+    protection capacitance of at most about 0.2 pF on the
+    assumed tuned circuit, and an assumed 1 uV offset budget
+    through the assumed 100,000 ohm source allows leakage of
+    at most about 10 pA. Every receiver specification
+    therefore declares its discharge protection in volts,
+    amperes, picofarads and nanoamperes at once -- strike
+    charge and energy, residual against source impedance,
+    series resistance against attenuation and noise, protection
+    capacitance against detune, leakage against offset, ground
+    inductance against bounce -- because a clamp chosen only
+    for the strike is a load chosen against the signal.
+    """
+    if assumed_source_capacitance_f <= 0:
+        raise ValueError("assumed source capacitance must be positive")
+    if assumed_source_resistance_ohm <= 0:
+        raise ValueError("assumed source resistance must be positive")
+    if assumed_clamp_voltage_v <= 0:
+        raise ValueError("assumed clamp voltage must be positive")
+    if assumed_reference_strike_v <= assumed_clamp_voltage_v:
+        raise ValueError("assumed strike must exceed clamp voltage")
+    if assumed_residual_limit_v <= assumed_clamp_voltage_v:
+        raise ValueError("assumed residual limit must exceed clamp")
+    if assumed_input_resistance_ohm <= 0:
+        raise ValueError("assumed input resistance must be positive")
+    if assumed_tuned_capacitance_f <= 0:
+        raise ValueError("assumed tuned capacitance must be positive")
+    boltzmann = 1.380649e-23
+    elementary_charge = 1.602176634e-19
+
+    strike_rows = []
+    for voltage in assumed_strike_voltages_v:
+        if voltage <= 0:
+            raise ValueError("assumed strike voltages must be positive")
+        strike_rows.append({
+            "assumed_strike_v": voltage,
+            "peak_current_a": round(
+                voltage / assumed_source_resistance_ohm, 6),
+            "charge_uc": round(
+                assumed_source_capacitance_f * voltage * 1e6, 6),
+            "energy_mj": round(
+                0.5 * assumed_source_capacitance_f * voltage ** 2
+                * 1e3, 6),
+            "tau_ns": round(
+                assumed_source_resistance_ohm
+                * assumed_source_capacitance_f * 1e9, 6),
+        })
+
+    sharing_rows = []
+    for capacitance in assumed_input_capacitances_f:
+        if capacitance <= 0:
+            raise ValueError("assumed input capacitances positive")
+        sharing_rows.append({
+            "assumed_input_capacitance_f": capacitance,
+            "shared_voltage_v": round(
+                assumed_reference_strike_v
+                * assumed_source_capacitance_f
+                / (assumed_source_capacitance_f + capacitance), 6),
+        })
+
+    def clamp_row(dynamic_ohm, strike_v, source_ohm):
+        current = ((strike_v - assumed_clamp_voltage_v)
+                   / (source_ohm + dynamic_ohm))
+        residual = assumed_clamp_voltage_v + current * dynamic_ohm
+        return {
+            "assumed_dynamic_resistance_ohm": dynamic_ohm,
+            "clamp_current_a": round(current, 6),
+            "residual_voltage_v": round(residual, 6),
+            "peak_clamp_power_w": round(residual * current, 6),
+        }
+
+    clamp_rows = [clamp_row(r, assumed_reference_strike_v,
+                            assumed_source_resistance_ohm)
+                  for r in assumed_clamp_dynamic_resistances_ohm]
+    low_impedance_rows = [
+        clamp_row(r, assumed_low_impedance_strike_v,
+                  assumed_low_impedance_source_ohm)
+        for r in assumed_clamp_dynamic_resistances_ohm
+        if r <= 5.0]
+
+    series_rows = []
+    for resistance in assumed_series_resistances_ohm:
+        if resistance < 0:
+            raise ValueError("assumed series resistances nonnegative")
+        current = ((assumed_reference_strike_v
+                    - assumed_clamp_voltage_v)
+                   / (assumed_source_resistance_ohm + resistance))
+        series_rows.append({
+            "assumed_series_resistance_ohm": resistance,
+            "clamp_current_a": round(current, 6),
+            "series_drop_v": round(current * resistance, 6),
+            "signal_attenuation": round(
+                assumed_input_resistance_ohm
+                / (assumed_input_resistance_ohm + resistance), 6),
+            "johnson_noise_uv": round(
+                (4 * boltzmann * assumed_temperature_k * resistance
+                 * assumed_bandwidth_hz) ** 0.5 * 1e6, 6),
+        })
+
+    capacitance_rows = []
+    for capacitance in assumed_protection_capacitances_f:
+        if capacitance <= 0:
+            raise ValueError("assumed protection capacitances positive")
+        detune_ppm = (-0.5 * capacitance
+                      / assumed_tuned_capacitance_f * 1e6)
+        capacitance_rows.append({
+            "assumed_protection_capacitance_f": capacitance,
+            "reactance_ohm": round(
+                1.0 / (2 * 3.141592653589793 * assumed_carrier_hz
+                       * capacitance), 6),
+            "detune_ppm": round(detune_ppm, 6),
+            "detune_hz": round(detune_ppm * 1e-6 * assumed_carrier_hz, 6),
+        })
+
+    leakage_rows = []
+    for leakage in assumed_leakage_currents_a:
+        if leakage <= 0:
+            raise ValueError("assumed leakage currents must be positive")
+        leakage_rows.append({
+            "assumed_leakage_a": leakage,
+            "offset_at_max_source_mv": round(
+                leakage * max(assumed_antenna_source_resistances_ohm)
+                * 1e3, 6),
+            "offset_to_signal_ratio": round(
+                leakage * max(assumed_antenna_source_resistances_ohm)
+                / assumed_signal_v, 6),
+            "shot_noise_nv": round(
+                (2 * elementary_charge * leakage
+                 * assumed_bandwidth_hz) ** 0.5 * 1e9, 6),
+        })
+
+    source_offset_rows = [{
+        "assumed_source_resistance_ohm": resistance,
+        "offset_uv": round(
+            assumed_reference_leakage_a * resistance * 1e6, 6),
+    } for resistance in assumed_antenna_source_resistances_ohm]
+
+    reference_peak_a = (assumed_reference_strike_v
+                        / assumed_source_resistance_ohm)
+    bounce_rows = []
+    for inductance in assumed_ground_inductances_h:
+        row = {"assumed_ground_inductance_h": inductance}
+        for rise in assumed_rise_times_s:
+            row[f"bounce_v_rise_{rise:g}s"] = round(
+                inductance * reference_peak_a / rise, 6)
+        bounce_rows.append(row)
+
+    headroom_v = assumed_residual_limit_v - assumed_clamp_voltage_v
+    max_dynamic_ohm = (headroom_v * assumed_source_resistance_ohm
+                       / (assumed_reference_strike_v
+                          - assumed_clamp_voltage_v - headroom_v))
+    required_series_rows = []
+    for limit in assumed_clamp_current_limits_a:
+        if limit <= 0:
+            raise ValueError("assumed clamp current limits positive")
+        required = ((assumed_reference_strike_v
+                     - assumed_clamp_voltage_v) / limit
+                    - assumed_source_resistance_ohm)
+        required_series_rows.append({
+            "assumed_clamp_current_limit_a": limit,
+            "required_series_resistance_ohm": round(required, 6),
+            "signal_attenuation": round(
+                assumed_input_resistance_ohm
+                / (assumed_input_resistance_ohm + required), 6),
+            "johnson_noise_uv": round(
+                (4 * boltzmann * assumed_temperature_k * required
+                 * assumed_bandwidth_hz) ** 0.5 * 1e6, 6),
+        })
+
+    requirements = {
+        "max_dynamic_resistance_ohm": round(max_dynamic_ohm, 6),
+        "max_protection_capacitance_pf": round(
+            2 * assumed_detune_budget_ppm * 1e-6
+            * assumed_tuned_capacitance_f * 1e12, 6),
+        "max_leakage_pa": round(
+            assumed_offset_budget_v
+            / max(assumed_antenna_source_resistances_ohm) * 1e12, 6),
+        "clamp_energy_uj": round(
+            assumed_clamp_voltage_v * assumed_source_capacitance_f
+            * (assumed_reference_strike_v - assumed_clamp_voltage_v)
+            * 1e6, 6),
+    }
+
+    return {
+        "strike_rows": strike_rows,
+        "sharing_rows": sharing_rows,
+        "clamp_rows": clamp_rows,
+        "low_impedance_rows": low_impedance_rows,
+        "series_rows": series_rows,
+        "capacitance_rows": capacitance_rows,
+        "leakage_rows": leakage_rows,
+        "source_offset_rows": source_offset_rows,
+        "bounce_rows": bounce_rows,
+        "required_series_rows": required_series_rows,
+        "requirements": requirements,
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -31772,6 +32062,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_thermal_sensitivity(),
         "eloran_receiver_power_integrity_sensitivity":
             eloran_receiver_power_integrity_sensitivity(),
+        "eloran_receiver_esd_protection_sensitivity":
+            eloran_receiver_esd_protection_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
