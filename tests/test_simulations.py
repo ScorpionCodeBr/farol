@@ -104,6 +104,7 @@ from farol_sim import (
     eloran_receiver_thermal_sensitivity,
     eloran_receiver_power_integrity_sensitivity,
     eloran_receiver_esd_protection_sensitivity,
+    eloran_receiver_connector_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6280,6 +6281,89 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_esd_protection_sensitivity(
                 assumed_source_capacitance_f=0.0)
+
+    def test_receiver_connector_contact_ages(self):
+        result = eloran_receiver_connector_sensitivity()
+        contact = {r["assumed_contact_resistance_ohm"]: r
+                   for r in result["contact_rows"]}
+        self.assertAlmostEqual(contact[1.0]["attenuation"], 0.990099,
+                               places=6)
+        self.assertAlmostEqual(contact[10.0]["loss_db"], 0.827854,
+                               places=6)
+        self.assertAlmostEqual(contact[100.0]["loss_db"], 6.0206,
+                               places=6)
+        self.assertAlmostEqual(contact[0.1]["johnson_noise_nv"],
+                               5.659599, places=6)
+        power = {(r["assumed_current_a"],
+                  r["assumed_contact_resistance_ohm"]): r
+                 for r in result["power_rows"]}
+        self.assertAlmostEqual(power[(2.0, 0.1)]["drop_mv"], 200.0,
+                               places=6)
+        self.assertAlmostEqual(power[(2.0, 1.0)]["heating_mw"], 4000.0,
+                               places=6)
+        self.assertAlmostEqual(power[(0.5, 0.01)]["drop_mv"], 5.0,
+                               places=6)
+        fluctuation = {r["assumed_fluctuation_ohm"]: r
+                       for r in result["fluctuation_rows"]}
+        self.assertAlmostEqual(fluctuation[0.1]["sideband_dbc"],
+                               -66.0206, places=6)
+        self.assertAlmostEqual(fluctuation[1.0]["modulation_depth"],
+                               0.01, places=6)
+        dropout = {r["assumed_dropout_fraction"]: r
+                   for r in result["dropout_rows"]}
+        self.assertAlmostEqual(dropout[0.1]["sigma_multiplier"],
+                               1.054093, places=6)
+        self.assertAlmostEqual(dropout[0.9]["sigma_multiplier"],
+                               3.162278, places=6)
+        burst = {r["assumed_burst_duration_s"]: r
+                 for r in result["burst_rows"]}
+        self.assertAlmostEqual(burst[1.0]["groups_spanned"], 10.0,
+                               places=6)
+        thermo = {r["assumed_seebeck_uv_per_k"]: r
+                  for r in result["thermoelectric_rows"]}
+        self.assertAlmostEqual(thermo[10.0]["offset_uv_delta_t_5k"],
+                               50.0, places=6)
+        self.assertAlmostEqual(
+            thermo[40.0]["offset_to_signal_at_reference_delta_t"],
+            20.0, places=6)
+        shunt = {r["assumed_shunt_resistance_ohm"]: r
+                 for r in result["shunt_rows"]}
+        self.assertAlmostEqual(shunt[100000.0]["relative_attenuation"],
+                               0.666667, places=6)
+        self.assertAlmostEqual(shunt[1000.0]["relative_attenuation"],
+                               0.019608, places=6)
+        wear = {r["assumed_target_ohm"]: r for r in result["wear_rows"]}
+        self.assertAlmostEqual(wear[0.025]["cycles_to_target"], 15.0,
+                               places=6)
+        self.assertAlmostEqual(wear[1.0]["cycles_to_target"], 990.0,
+                               places=6)
+        loss = {r["assumed_loss_budget_db"]: r
+                for r in result["loss_budget_rows"]}
+        self.assertAlmostEqual(loss[0.1]["max_contact_resistance_ohm"],
+                               1.157945, places=6)
+        self.assertAlmostEqual(loss[1.0]["max_contact_resistance_ohm"],
+                               12.201845, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(requirements["max_contact_for_drop_ohm"],
+                               0.025, places=6)
+        self.assertAlmostEqual(
+            requirements["drop_to_loss_budget_ratio"], 46.3178,
+            places=6)
+        self.assertAlmostEqual(requirements["max_dropout_fraction"],
+                               0.173554, places=6)
+        self.assertAlmostEqual(requirements["max_delta_t_k"], 0.1,
+                               places=6)
+        self.assertAlmostEqual(requirements["min_shunt_resistance_ohm"],
+                               4950000.0, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_connector_sensitivity(
+                assumed_sigma_budget=1.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_connector_sensitivity(
+                assumed_dropout_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_connector_sensitivity(
+                assumed_wear_targets_ohm=(0.01,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

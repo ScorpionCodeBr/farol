@@ -12499,6 +12499,248 @@ def eloran_receiver_esd_protection_sensitivity(
         "requirements": requirements,
     }
 
+def eloran_receiver_connector_sensitivity(
+    assumed_contact_resistances_ohm: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0, 100.0),
+    assumed_source_ohm: float = 50.0,
+    assumed_load_ohm: float = 50.0,
+    assumed_temperature_k: float = 290.0,
+    assumed_bandwidth_hz: float = 20000.0,
+    assumed_signal_v: float = 10e-6,
+    assumed_power_currents_a: tuple[float, ...] = (0.5, 2.0),
+    assumed_power_contact_resistances_ohm: tuple[float, ...] = (
+        0.01, 0.1, 1.0),
+    assumed_resistance_fluctuations_ohm: tuple[float, ...] = (
+        0.01, 0.1, 1.0),
+    assumed_dropout_fractions: tuple[float, ...] = (
+        0.001, 0.01, 0.1, 0.5, 0.9),
+    assumed_burst_durations_s: tuple[float, ...] = (
+        0.001, 0.01, 0.1, 1.0),
+    assumed_group_period_s: float = 0.1,
+    assumed_seebeck_uv_per_k: tuple[float, ...] = (1.0, 10.0, 40.0),
+    assumed_temperature_differences_k: tuple[float, ...] = (
+        1.0, 5.0, 20.0),
+    assumed_reference_seebeck_uv_per_k: float = 10.0,
+    assumed_reference_delta_t_k: float = 5.0,
+    assumed_high_impedance_source_ohm: float = 100000.0,
+    assumed_input_resistance_ohm: float = 100000.0,
+    assumed_shunt_resistances_ohm: tuple[float, ...] = (
+        1000000.0, 100000.0, 10000.0, 1000.0),
+    assumed_initial_contact_ohm: float = 0.01,
+    assumed_wear_per_cycle_ohm: float = 0.001,
+    assumed_wear_targets_ohm: tuple[float, ...] = (0.025, 0.1, 1.0),
+    assumed_loss_budgets_db: tuple[float, ...] = (0.1, 1.0),
+    assumed_drop_budget_v: float = 0.05,
+    assumed_drop_current_a: float = 2.0,
+    assumed_sigma_budget: float = 1.1,
+    assumed_offset_budget_uv: float = 1.0,
+    assumed_relative_attenuation_budget: float = 0.99,
+) -> dict[str, object]:
+    """eLoran receiver connector integrity: the contact ages.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real connector,
+    contact material, antenna or receiver. A contact is a series
+    resistor that ages: assumed contact resistances of
+    0.01/0.1/1/10/100 ohm between an assumed 50 ohm source and
+    an assumed 50 ohm load attenuate by about
+    0.9999/0.999001/0.990099/0.909091/0.5 (loss about
+    0.000869/0.008682/0.086427/0.827854/6.0206 dB) and add
+    Johnson noise of about 1.789722/5.659599/17.897222/
+    56.595986/178.972224 nV in an assumed 20,000 Hz band at an
+    assumed 290 K, against an assumed 10 uV signal, so a signal
+    contact forgives ohms that a power contact does not: at an
+    assumed 2 A the same assumed 0.01/0.1/1 ohm drop about
+    20/200/2,000 mV and heat about 40/400/4,000 mW (at an
+    assumed 0.5 A, about 5/50/500 mV), and the assumed drop
+    budget binds about 46.3178 times tighter than the assumed
+    loss budget below. A contact that merely fluctuates
+    modulates: assumed resistance fluctuations of 0.01/0.1/1
+    ohm on the assumed 100 ohm loop give modulation depths of
+    about 0.0001/0.001/0.01 and sidebands of about
+    -86.0206/-66.0206/-46.0206 dBc, while a contact that opens
+    intermittently deletes time: assumed dropout fractions of
+    0.001/0.01/0.1/0.5/0.9 multiply sigma by about
+    1.0005/1.005038/1.054093/1.414214/3.162278, and assumed
+    bursts of 0.001/0.01/0.1/1 s span about 0.01/0.1/1/10
+    assumed 0.1 s groups, so burst length against group period
+    decides whether averaging even sees the loss. Dissimilar
+    metals add a battery: assumed Seebeck coefficients of
+    1/10/40 uV/K across an assumed 5 K difference offset the
+    input by about 5/50/200 uV, about 0.5/5/20 times the
+    assumed signal, and moisture adds a shunt: assumed shunt
+    resistances of 1,000,000/100,000/10,000/1,000 ohm across
+    an assumed 100,000 ohm input fed from an assumed 100,000
+    ohm source leave relative attenuation of about
+    0.952381/0.666667/0.166667/0.019608. Wear spends the
+    margin on a schedule: from an assumed 0.01 ohm growing an
+    assumed 0.001 ohm per mating cycle, the contact reaches
+    assumed 0.025/0.1/1 ohm in about 15/90/990 cycles.
+    Inverted, assumed loss budgets of 0.1/1 dB allow contact
+    resistance of at most about 1.157945/12.201845 ohm, an
+    assumed 50 mV drop budget at an assumed 2 A allows at
+    most about 0.025 ohm, an assumed sigma budget of 1.1
+    allows dropout fraction of at most about 0.173554, an
+    assumed 1 uV offset budget at the assumed 10 uV/K
+    reference allows a temperature difference of at most
+    about 0.1 K, and assumed relative attenuation of 0.99 on
+    the assumed high-impedance input wants shunt resistance
+    of at least about 4,950,000 ohm. Every receiver
+    specification therefore declares its connectors in ohms,
+    millivolts, cycles and kelvin at once -- signal loss,
+    power drop and heating, fluctuation sidebands, dropout
+    fraction and burst length, thermoelectric offset, moisture
+    shunt and wear schedule -- because the contact that was
+    negligible on the bench is the resistor that ages in the
+    field.
+    """
+    if assumed_source_ohm <= 0 or assumed_load_ohm <= 0:
+        raise ValueError("assumed source and load must be positive")
+    if assumed_group_period_s <= 0:
+        raise ValueError("assumed group period must be positive")
+    if assumed_sigma_budget <= 1.0:
+        raise ValueError("assumed sigma budget must exceed one")
+    if not 0 < assumed_relative_attenuation_budget < 1:
+        raise ValueError("assumed attenuation budget between 0 and 1")
+    if assumed_wear_per_cycle_ohm <= 0:
+        raise ValueError("assumed wear per cycle must be positive")
+    import math
+    boltzmann = 1.380649e-23
+    loop_ohm = assumed_source_ohm + assumed_load_ohm
+
+    contact_rows = []
+    for resistance in assumed_contact_resistances_ohm:
+        if resistance < 0:
+            raise ValueError("assumed contact resistances nonnegative")
+        attenuation = loop_ohm / (loop_ohm + resistance)
+        contact_rows.append({
+            "assumed_contact_resistance_ohm": resistance,
+            "attenuation": round(attenuation, 6),
+            "loss_db": round(-20 * math.log10(attenuation), 6),
+            "johnson_noise_nv": round(
+                (4 * boltzmann * assumed_temperature_k * resistance
+                 * assumed_bandwidth_hz) ** 0.5 * 1e9, 6),
+        })
+
+    power_rows = []
+    for current in assumed_power_currents_a:
+        if current <= 0:
+            raise ValueError("assumed power currents must be positive")
+        for resistance in assumed_power_contact_resistances_ohm:
+            power_rows.append({
+                "assumed_current_a": current,
+                "assumed_contact_resistance_ohm": resistance,
+                "drop_mv": round(current * resistance * 1e3, 6),
+                "heating_mw": round(current ** 2 * resistance * 1e3, 6),
+            })
+
+    fluctuation_rows = []
+    for fluctuation in assumed_resistance_fluctuations_ohm:
+        if fluctuation <= 0:
+            raise ValueError("assumed fluctuations must be positive")
+        depth = fluctuation / loop_ohm
+        fluctuation_rows.append({
+            "assumed_fluctuation_ohm": fluctuation,
+            "modulation_depth": round(depth, 6),
+            "sideband_dbc": round(20 * math.log10(depth / 2), 6),
+        })
+
+    dropout_rows = []
+    for fraction in assumed_dropout_fractions:
+        if not 0 <= fraction < 1:
+            raise ValueError("assumed dropout fractions in [0, 1)")
+        dropout_rows.append({
+            "assumed_dropout_fraction": fraction,
+            "sigma_multiplier": round(1 / (1 - fraction) ** 0.5, 6),
+        })
+
+    burst_rows = [{
+        "assumed_burst_duration_s": duration,
+        "groups_spanned": round(duration / assumed_group_period_s, 6),
+    } for duration in assumed_burst_durations_s]
+
+    thermoelectric_rows = []
+    for coefficient in assumed_seebeck_uv_per_k:
+        if coefficient <= 0:
+            raise ValueError("assumed Seebeck coefficients positive")
+        row = {"assumed_seebeck_uv_per_k": coefficient}
+        for delta_t in assumed_temperature_differences_k:
+            row[f"offset_uv_delta_t_{delta_t:g}k"] = round(
+                coefficient * delta_t, 6)
+        row["offset_to_signal_at_reference_delta_t"] = round(
+            coefficient * assumed_reference_delta_t_k
+            / (assumed_signal_v * 1e6), 6)
+        thermoelectric_rows.append(row)
+
+    baseline = (assumed_input_resistance_ohm
+                / (assumed_high_impedance_source_ohm
+                   + assumed_input_resistance_ohm))
+    shunt_rows = []
+    for shunt in assumed_shunt_resistances_ohm:
+        if shunt <= 0:
+            raise ValueError("assumed shunt resistances positive")
+        parallel = (assumed_input_resistance_ohm * shunt
+                    / (assumed_input_resistance_ohm + shunt))
+        attenuation = parallel / (
+            assumed_high_impedance_source_ohm + parallel)
+        shunt_rows.append({
+            "assumed_shunt_resistance_ohm": shunt,
+            "relative_attenuation": round(attenuation / baseline, 6),
+        })
+
+    wear_rows = []
+    for target in assumed_wear_targets_ohm:
+        if target <= assumed_initial_contact_ohm:
+            raise ValueError("assumed wear targets above initial")
+        wear_rows.append({
+            "assumed_target_ohm": target,
+            "cycles_to_target": round(
+                (target - assumed_initial_contact_ohm)
+                / assumed_wear_per_cycle_ohm, 6),
+        })
+
+    loss_budget_rows = [{
+        "assumed_loss_budget_db": budget,
+        "max_contact_resistance_ohm": round(
+            loop_ohm * (10 ** (budget / 20) - 1), 6),
+    } for budget in assumed_loss_budgets_db]
+
+    budget = assumed_relative_attenuation_budget
+    parallel_needed = (budget * assumed_high_impedance_source_ohm
+                       * assumed_input_resistance_ohm
+                       / (assumed_high_impedance_source_ohm
+                          + assumed_input_resistance_ohm
+                          - budget * assumed_high_impedance_source_ohm))
+    min_shunt = (parallel_needed * assumed_input_resistance_ohm
+                 / (assumed_input_resistance_ohm - parallel_needed))
+    max_for_drop = assumed_drop_budget_v / assumed_drop_current_a
+    requirements = {
+        "max_contact_for_drop_ohm": round(max_for_drop, 6),
+        "drop_to_loss_budget_ratio": round(
+            loss_budget_rows[0]["max_contact_resistance_ohm"]
+            / max_for_drop, 6),
+        "max_dropout_fraction": round(
+            1 - 1 / assumed_sigma_budget ** 2, 6),
+        "max_delta_t_k": round(
+            assumed_offset_budget_uv
+            / assumed_reference_seebeck_uv_per_k, 6),
+        "min_shunt_resistance_ohm": round(min_shunt, 6),
+    }
+
+    return {
+        "contact_rows": contact_rows,
+        "power_rows": power_rows,
+        "fluctuation_rows": fluctuation_rows,
+        "dropout_rows": dropout_rows,
+        "burst_rows": burst_rows,
+        "thermoelectric_rows": thermoelectric_rows,
+        "shunt_rows": shunt_rows,
+        "wear_rows": wear_rows,
+        "loss_budget_rows": loss_budget_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -32064,6 +32306,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_power_integrity_sensitivity(),
         "eloran_receiver_esd_protection_sensitivity":
             eloran_receiver_esd_protection_sensitivity(),
+        "eloran_receiver_connector_sensitivity":
+            eloran_receiver_connector_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
