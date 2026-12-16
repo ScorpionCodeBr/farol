@@ -9892,6 +9892,185 @@ def eloran_receiver_lo_harmonic_sensitivity(
         "required_total_rejection_db": round(required_total, 4),
     }
 
+
+def eloran_receiver_supply_ripple_sensitivity(
+    assumed_ripple_frequencies_hz: tuple[float, ...] = (
+        100.0, 1_000.0, 10_000.0, 100_000.0),
+    assumed_ripple_peak_volts: float = 0.01,
+    assumed_ripple_peak_volts_cases: tuple[float, ...] = (
+        0.001, 0.01, 0.1),
+    assumed_lo_pushing_hz_per_volt: float = 1_000.0,
+    assumed_gain_sensitivities_db_per_volt: tuple[float, ...] = (
+        1.0, 10.0, 100.0),
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_neighbour_dbm: float = -40.0,
+    assumed_preselect_half_width_hz: float = 50_000.0,
+    assumed_preselect_order: int = 4,
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_residue_margin_below_floor_db: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver supply ripple: the power supply transmits.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real supply,
+    regulator, oscillator, neighbour or receiver: an assumed
+    sinusoidal supply ripple of assumed peak volts at an assumed
+    ripple frequency pushes the local oscillator by an assumed
+    pushing coefficient, a frequency deviation K*V and a phase
+    modulation index beta = K*V/f_ripple, so every converted
+    carrier grows sidebands at plus and minus the ripple
+    frequency with exact amplitude ratio |J1(beta)/J0(beta)| to
+    the carrier (Bessel series, no small-beta shortcut; the
+    beta/2 reading is only its small-beta limit and stops
+    growing near beta of order 1). Under the declared worst-case
+    alignment reading an assumed neighbour sits one ripple
+    frequency away, so its nearer sideband lands in band: the
+    residue is neighbour power minus assumed Butterworth
+    preselection attenuation at that offset minus sideband
+    suppression. Because beta falls as 1/f_ripple and the
+    preselector pays almost nothing at small offsets, slow
+    ripple is the expensive kind per volt, while fast ripple
+    pays both ways. The same ripple also modulates gain by an
+    assumed sensitivity in decibels per volt, an amplitude
+    modulation index (ln(10)/20)*S*V under the declared
+    small-signal reading with sidebands at m/2, and that
+    suppression does not improve with ripple frequency at all,
+    and its rows take no preselection credit (the small-offset
+    reading): whichever path is weaker at the declared ripple
+    frequency is the specification. The oscillator phase wobble itself
+    peaks at beta radians, a peak timing wobble of
+    beta/(2*pi*f_carrier) under the declared open-loop reading,
+    with no tracking-loop or averaging credit taken. Inverted,
+    holding the residue an assumed margin below the assumed
+    floor sets a required total suppression at each ripple
+    frequency, and the small-beta inversion states the largest
+    pushing-times-ripple product, and the largest gain
+    sensitivity, that still pay it. No value states any real
+    ripple, pushing, gain sensitivity, neighbour or receiver.
+    """
+    if any(f <= 0 for f in assumed_ripple_frequencies_hz):
+        raise ValueError("ripple frequencies must be positive")
+    if assumed_ripple_peak_volts <= 0:
+        raise ValueError("ripple peak volts must be positive")
+    if any(v <= 0 for v in assumed_ripple_peak_volts_cases):
+        raise ValueError("ripple peak volt cases must be positive")
+    if assumed_lo_pushing_hz_per_volt <= 0:
+        raise ValueError("LO pushing must be positive")
+    if any(s < 0 for s in assumed_gain_sensitivities_db_per_volt):
+        raise ValueError("gain sensitivities must be non-negative")
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if assumed_preselect_half_width_hz <= 0:
+        raise ValueError("preselect half-width must be positive")
+    if (not isinstance(assumed_preselect_order, int)
+            or assumed_preselect_order < 1):
+        raise ValueError("preselect order must be a positive integer")
+    if assumed_residue_margin_below_floor_db < 0:
+        raise ValueError("residue margin must be non-negative")
+
+    def bessel(order: int, x: float) -> float:
+        total = 0.0
+        term = (x / 2.0) ** order / math.factorial(order)
+        k = 0
+        while True:
+            total += term if k % 2 == 0 else -term
+            k += 1
+            term *= (x / 2.0) ** 2 / (k * (k + order))
+            if abs(term) < 1e-18:
+                return total
+
+    def preselect_attenuation_db(offset_hz: float) -> float:
+        ratio = offset_hz / assumed_preselect_half_width_hz
+        return 10.0 * math.log10(
+            1.0 + ratio ** (2 * assumed_preselect_order))
+
+    def sigma_multiplier(residue: float) -> float:
+        return math.sqrt(1.0 + 10.0 ** (
+            (residue - assumed_noise_floor_dbm) / 10.0))
+
+    deviation_hz = (assumed_lo_pushing_hz_per_volt
+                    * assumed_ripple_peak_volts)
+    ripple_rows = []
+    for frequency in assumed_ripple_frequencies_hz:
+        beta = deviation_hz / frequency
+        ratio = abs(bessel(1, beta) / bessel(0, beta))
+        suppression = -20.0 * math.log10(ratio)
+        attenuation = preselect_attenuation_db(frequency)
+        residue = assumed_neighbour_dbm - attenuation - suppression
+        ripple_rows.append({
+            "assumed_ripple_frequency_hz": frequency,
+            "modulation_index_beta": round(beta, 6),
+            "sideband_suppression_db": round(suppression, 4),
+            "preselect_attenuation_db": round(attenuation, 4),
+            "residue_dbm": round(residue, 4),
+            "residue_above_floor_db": round(
+                residue - assumed_noise_floor_dbm, 4),
+            "sigma_multiplier": round(sigma_multiplier(residue), 6),
+            "peak_timing_wobble_ns": round(
+                beta / (2.0 * math.pi * assumed_carrier_hz) * 1e9, 4),
+        })
+    volts_rows = []
+    for volts in assumed_ripple_peak_volts_cases:
+        beta = (assumed_lo_pushing_hz_per_volt * volts
+                / assumed_ripple_frequencies_hz[0])
+        ratio = abs(bessel(1, beta) / bessel(0, beta))
+        suppression = -20.0 * math.log10(ratio)
+        residue = (assumed_neighbour_dbm
+                   - preselect_attenuation_db(
+                       assumed_ripple_frequencies_hz[0])
+                   - suppression)
+        volts_rows.append({
+            "assumed_ripple_peak_volts": volts,
+            "modulation_index_beta": round(beta, 6),
+            "sideband_suppression_db": round(suppression, 4),
+            "small_beta_suppression_db": round(
+                -20.0 * math.log10(beta / 2.0), 4),
+            "residue_above_floor_db": round(
+                residue - assumed_noise_floor_dbm, 4),
+        })
+    gain_rows = []
+    for sensitivity in assumed_gain_sensitivities_db_per_volt:
+        index = (math.log(10.0) / 20.0 * sensitivity
+                 * assumed_ripple_peak_volts)
+        suppression = -20.0 * math.log10(index / 2.0)
+        residue = assumed_neighbour_dbm - suppression
+        gain_rows.append({
+            "assumed_gain_sensitivity_db_per_volt": sensitivity,
+            "amplitude_modulation_index": round(index, 6),
+            "sideband_suppression_db": round(suppression, 4),
+            "residue_above_floor_db": round(
+                residue - assumed_noise_floor_dbm, 4),
+        })
+    target = (assumed_noise_floor_dbm
+              - assumed_residue_margin_below_floor_db)
+    required_total = assumed_neighbour_dbm - target
+    budget_rows = []
+    for frequency in assumed_ripple_frequencies_hz:
+        owed = required_total - preselect_attenuation_db(frequency)
+        max_beta = 2.0 * 10.0 ** (-owed / 20.0)
+        budget_rows.append({
+            "assumed_ripple_frequency_hz": frequency,
+            "sideband_suppression_owed_db": round(owed, 4),
+            "max_modulation_index_beta": round(max_beta, 8),
+            "max_frequency_deviation_hz": round(
+                max_beta * frequency, 6),
+            "max_lo_pushing_hz_per_volt": round(
+                max_beta * frequency / assumed_ripple_peak_volts, 4),
+            "max_ripple_peak_volts": round(
+                max_beta * frequency
+                / assumed_lo_pushing_hz_per_volt, 8),
+            "max_gain_sensitivity_db_per_volt": round(
+                max_beta / (math.log(10.0) / 20.0
+                            * assumed_ripple_peak_volts), 4),
+        })
+    return {
+        "ripple_rows": ripple_rows,
+        "volts_rows": volts_rows,
+        "gain_rows": gain_rows,
+        "budget_rows": budget_rows,
+        "required_total_suppression_db": round(required_total, 4),
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -29429,6 +29608,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_half_if_sensitivity(),
         "eloran_receiver_lo_harmonic_sensitivity":
             eloran_receiver_lo_harmonic_sensitivity(),
+        "eloran_receiver_supply_ripple_sensitivity":
+            eloran_receiver_supply_ripple_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

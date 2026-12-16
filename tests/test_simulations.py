@@ -90,6 +90,7 @@ from farol_sim import (
     eloran_receiver_selectivity_sensitivity,
     eloran_receiver_half_if_sensitivity,
     eloran_receiver_lo_harmonic_sensitivity,
+    eloran_receiver_supply_ripple_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5060,6 +5061,107 @@ class TimingAndPlanningTests(unittest.TestCase):
             eloran_receiver_lo_harmonic_sensitivity(
                 assumed_extra_harmonic_rejections_db=(-1.0,))
 
+
+
+    def test_receiver_supply_ripple_transmits(self):
+        result = eloran_receiver_supply_ripple_sensitivity()
+        rows = {r["assumed_ripple_frequency_hz"]: r
+                for r in result["ripple_rows"]}
+        # Assumed ripple 0.01 V peak, assumed LO pushing
+        # 1,000 Hz/V (deviation 10 Hz), assumed neighbour
+        # -40 dBm one ripple frequency away, assumed preselector
+        # order 4 half-width 50,000 Hz, assumed floor
+        # -124.9649 dBm. Beta falls as 1/f_ripple: slow ripple
+        # is the expensive kind per volt.
+        self.assertAlmostEqual(
+            rows[100.0]["modulation_index_beta"], 0.1, places=6)
+        self.assertAlmostEqual(
+            rows[100.0]["sideband_suppression_db"], 26.0097,
+            places=4)
+        self.assertAlmostEqual(
+            rows[100.0]["residue_above_floor_db"], 58.9552,
+            places=4)
+        self.assertAlmostEqual(
+            rows[100.0]["sigma_multiplier"], 886.663263, places=6)
+        self.assertAlmostEqual(
+            rows[100.0]["peak_timing_wobble_ns"], 159.1549,
+            places=4)
+        self.assertAlmostEqual(
+            rows[10000.0]["sideband_suppression_db"], 66.0206,
+            places=4)
+        self.assertAlmostEqual(
+            rows[10000.0]["residue_above_floor_db"], 18.9443,
+            places=4)
+        # Fast ripple pays both ways: beta 0.0001 and the
+        # preselector finally pays 24.0993 dB at that offset.
+        self.assertAlmostEqual(
+            rows[100000.0]["preselect_attenuation_db"], 24.0993,
+            places=4)
+        self.assertAlmostEqual(
+            rows[100000.0]["residue_above_floor_db"], -25.155,
+            places=4)
+        self.assertAlmostEqual(
+            rows[100000.0]["sigma_multiplier"], 1.001525, places=6)
+        # Exact Bessel, no small-beta shortcut: at assumed
+        # 0.1 V peak and assumed 100 Hz ripple beta is 1 and
+        # suppression reads 4.8054 dB, not the beta/2 reading
+        # of 6.0206 dB.
+        volts = {r["assumed_ripple_peak_volts"]: r
+                 for r in result["volts_rows"]}
+        self.assertAlmostEqual(
+            volts[0.1]["modulation_index_beta"], 1.0, places=6)
+        self.assertAlmostEqual(
+            volts[0.1]["sideband_suppression_db"], 4.8054,
+            places=4)
+        self.assertAlmostEqual(
+            volts[0.1]["small_beta_suppression_db"], 6.0206,
+            places=4)
+        self.assertAlmostEqual(
+            volts[0.001]["residue_above_floor_db"], 38.9444,
+            places=4)
+        # Gain modulation does not improve with ripple
+        # frequency: assumed 10 dB/V at assumed 0.01 V peak
+        # suppresses only 44.7969 dB however fast the ripple.
+        gain = {r["assumed_gain_sensitivity_db_per_volt"]: r
+                for r in result["gain_rows"]}
+        self.assertAlmostEqual(
+            gain[10.0]["amplitude_modulation_index"], 0.011513,
+            places=6)
+        self.assertAlmostEqual(
+            gain[10.0]["sideband_suppression_db"], 44.7969,
+            places=4)
+        self.assertAlmostEqual(
+            gain[1.0]["residue_above_floor_db"], 20.168, places=4)
+        # Inverted: residue an assumed 10 dB below the assumed
+        # floor needs 94.9649 dB total; at assumed 100 Hz that
+        # caps pushing at 0.3571 Hz/V for the assumed ripple,
+        # at assumed 100,000 Hz at 5,724.6845 Hz/V.
+        self.assertAlmostEqual(
+            result["required_total_suppression_db"], 94.9649,
+            places=4)
+        budget = {r["assumed_ripple_frequency_hz"]: r
+                  for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budget[100.0]["max_lo_pushing_hz_per_volt"], 0.3571,
+            places=4)
+        self.assertAlmostEqual(
+            budget[100.0]["max_gain_sensitivity_db_per_volt"],
+            0.031, places=4)
+        self.assertAlmostEqual(
+            budget[100000.0]["sideband_suppression_owed_db"],
+            70.8656, places=4)
+        self.assertAlmostEqual(
+            budget[100000.0]["max_lo_pushing_hz_per_volt"],
+            5724.6845, places=4)
+        with self.assertRaises(ValueError):
+            eloran_receiver_supply_ripple_sensitivity(
+                assumed_ripple_frequencies_hz=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_supply_ripple_sensitivity(
+                assumed_ripple_peak_volts=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_supply_ripple_sensitivity(
+                assumed_gain_sensitivities_db_per_volt=(-1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
