@@ -24694,6 +24694,205 @@ def eloran_receiver_power_sequencing_sensitivity(
             "dip_rows": dip_rows,
             "requirements": requirements}
 
+
+def eloran_receiver_crystal_startup_sensitivity(
+    assumed_frequency_hz: float = 10_000_000.0,
+    assumed_q_factors: tuple[float, ...] = (
+        10_000.0, 30_000.0, 100_000.0, 300_000.0),
+    assumed_amplitude_growth_ratio: float = 1_000_000.0,
+    assumed_startup_budget_ms: float = 5.0,
+    assumed_negative_resistance_ohm: float = 200.0,
+    assumed_esr_values_ohm: tuple[float, ...] = (
+        10.0, 25.0, 50.0, 100.0, 200.0),
+    assumed_reference_esr_ohm: float = 25.0,
+    assumed_required_margin_factor: float = 5.0,
+    assumed_margin_factors: tuple[float, ...] = (1.1, 2.0, 5.0, 10.0),
+    assumed_reference_q: float = 30_000.0,
+    assumed_motional_capacitance_pf: float = 0.002,
+    assumed_shunt_capacitance_pf: float = 5.0,
+    assumed_load_capacitances_pf: tuple[float, ...] = (
+        8.0, 12.0, 18.0, 27.0),
+    assumed_reference_load_pf: float = 18.0,
+    assumed_stray_capacitance_pf: float = 1.0,
+    assumed_frequency_budget_ppm: float = 1.0,
+    assumed_drive_currents_ua: tuple[float, ...] = (
+        50.0, 100.0, 200.0, 500.0),
+    assumed_drive_budget_uw: float = 1.0,
+    assumed_pushing_ppm_per_v: float = 0.5,
+    assumed_supply_ripple_v: float = 0.1,
+    assumed_holdover_s: float = 1.0,
+    assumed_range_budget_m: float = 30.0,
+) -> dict[str, object]:
+    """eLoran receiver crystal startup: Q is a startup time.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real crystal,
+    oscillator or receiver, and no value states any real Q,
+    resistance, capacitance or limit: under the declared
+    envelope model the assumed amplitude time constant is
+    Q / (pi * f), so assumed startup from assumed noise to
+    assumed full amplitude costs that constant times the
+    logarithm of the assumed growth ratio and the assumed
+    highest Q misses an assumed startup budget by more than an
+    order of magnitude; assumed oscillation exists only while
+    the assumed negative resistance exceeds the assumed
+    equivalent series resistance, and near an assumed margin
+    factor of one the same declared model stretches startup
+    without bound, so margin, not nominal oscillation, is the
+    specification; assumed load capacitance pulls the assumed
+    frequency by the declared motional-over-total formula, so
+    an assumed stray picofarad is an assumed frequency error
+    in parts per million, and parts per million over an
+    assumed holdover second are hundreds of assumed metres;
+    and assumed drive power is current squared times assumed
+    series resistance, so the assumed largest drive current
+    spends several times an assumed drive budget (table in
+    docs/SIMULATION_RESULTS.md). A receiver specification that
+    names its crystal frequency without Q, startup budget,
+    negative-resistance margin over worst-case series
+    resistance, load and stray capacitance, drive level and
+    supply pushing has not specified when, or whether, its
+    clock starts.
+    """
+    positive = (
+        assumed_frequency_hz, assumed_amplitude_growth_ratio,
+        assumed_startup_budget_ms,
+        assumed_negative_resistance_ohm, assumed_reference_esr_ohm,
+        assumed_required_margin_factor, assumed_reference_q,
+        assumed_motional_capacitance_pf,
+        assumed_shunt_capacitance_pf, assumed_reference_load_pf,
+        assumed_stray_capacitance_pf,
+        assumed_frequency_budget_ppm, assumed_drive_budget_uw,
+        assumed_pushing_ppm_per_v, assumed_supply_ripple_v,
+        assumed_holdover_s, assumed_range_budget_m)
+    positive_tuples = (
+        assumed_q_factors, assumed_esr_values_ohm,
+        assumed_load_capacitances_pf, assumed_drive_currents_ua)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or assumed_amplitude_growth_ratio <= 1.0
+            or not assumed_margin_factors
+            or any(v <= 1.0 for v in assumed_margin_factors)
+            or assumed_required_margin_factor <= 1.0):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    log_growth = math.log(assumed_amplitude_growth_ratio)
+    speed_of_light = 299_792_458.0
+
+    def startup_ms(q: float, margin: float = 2.0) -> float:
+        # Declared envelope model: tau = Q / (pi f (margin - 1)),
+        # so the reference margin of 2 recovers tau = Q / (pi f).
+        tau_s = q / (math.pi * assumed_frequency_hz * (margin - 1.0))
+        return tau_s * log_growth * 1000.0
+
+    q_rows = []
+    for q in assumed_q_factors:
+        start = startup_ms(q)
+        q_rows.append({
+            "q_factor": q,
+            "envelope_tau_ms": q / (math.pi * assumed_frequency_hz)
+            * 1000.0,
+            "startup_ms": start,
+            "within_startup_budget": start <= assumed_startup_budget_ms,
+        })
+
+    margin_rows = []
+    for esr in assumed_esr_values_ohm:
+        margin = assumed_negative_resistance_ohm / esr
+        margin_rows.append({
+            "esr_ohm": esr,
+            "margin_factor": margin,
+            "oscillates": margin > 1.0,
+            "meets_required_margin":
+                margin >= assumed_required_margin_factor,
+        })
+
+    growth_rows = []
+    for margin in assumed_margin_factors:
+        growth_rows.append({
+            "margin_factor": margin,
+            "startup_ms_at_reference_q": startup_ms(
+                assumed_reference_q, margin),
+        })
+
+    def pulling_ppm(load_pf: float) -> float:
+        return (assumed_motional_capacitance_pf
+                / (2.0 * (assumed_shunt_capacitance_pf + load_pf))
+                * 1_000_000.0)
+
+    reference_ppm = pulling_ppm(assumed_reference_load_pf)
+    load_rows = []
+    for load in assumed_load_capacitances_pf:
+        ppm = pulling_ppm(load)
+        sensitivity = (
+            -assumed_motional_capacitance_pf
+            / (2.0 * (assumed_shunt_capacitance_pf + load) ** 2)
+            * 1_000_000.0)
+        load_rows.append({
+            "load_capacitance_pf": load,
+            "pulling_ppm": ppm,
+            "offset_from_reference_ppm": ppm - reference_ppm,
+            "sensitivity_ppm_per_pf": sensitivity,
+        })
+
+    stray_ppm = (pulling_ppm(assumed_reference_load_pf
+                              + assumed_stray_capacitance_pf)
+                 - reference_ppm)
+    reference_sensitivity = (
+        -assumed_motional_capacitance_pf
+        / (2.0 * (assumed_shunt_capacitance_pf
+                  + assumed_reference_load_pf) ** 2) * 1_000_000.0)
+
+    drive_rows = []
+    for current_ua in assumed_drive_currents_ua:
+        power_uw = ((current_ua * 1e-6) ** 2
+                    * assumed_reference_esr_ohm * 1e6)
+        drive_rows.append({
+            "drive_current_ua": current_ua,
+            "drive_power_uw": power_uw,
+            "within_drive_budget": power_uw <= assumed_drive_budget_uw,
+        })
+
+    pushing_ppm = assumed_pushing_ppm_per_v * assumed_supply_ripple_v
+
+    def range_error_m(ppm: float) -> float:
+        return (abs(ppm) * 1e-6 * assumed_holdover_s
+                * speed_of_light)
+
+    requirements = {
+        "max_q_for_startup_budget": (
+            assumed_startup_budget_ms / 1000.0 * math.pi
+            * assumed_frequency_hz / log_growth),
+        "min_negative_resistance_ohm_for_required_margin_at_max_esr":
+            assumed_required_margin_factor * max(assumed_esr_values_ohm),
+        "max_esr_ohm_for_required_margin":
+            assumed_negative_resistance_ohm
+            / assumed_required_margin_factor,
+        "stray_offset_ppm": stray_ppm,
+        "max_stray_pf_for_frequency_budget": (
+            assumed_frequency_budget_ppm
+            / abs(reference_sensitivity)),
+        "max_drive_current_ua_for_drive_budget": (
+            math.sqrt(assumed_drive_budget_uw * 1e-6
+                      / assumed_reference_esr_ohm) * 1e6),
+        "pushing_ppm": pushing_ppm,
+        "stray_range_error_m_over_holdover": range_error_m(stray_ppm),
+        "pushing_range_error_m_over_holdover": range_error_m(pushing_ppm),
+        "max_ppm_for_range_budget_over_holdover": (
+            assumed_range_budget_m
+            / (assumed_holdover_s * speed_of_light) * 1e6),
+    }
+    return {
+        "assumed_frequency_hz": assumed_frequency_hz,
+        "q_rows": q_rows,
+        "margin_rows": margin_rows,
+        "growth_rows": growth_rows,
+        "load_rows": load_rows,
+        "drive_rows": drive_rows,
+        "requirements": requirements,
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -44361,6 +44560,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_soft_start_inrush_sensitivity(),
         "eloran_receiver_power_sequencing_sensitivity":
             eloran_receiver_power_sequencing_sensitivity(),
+        "eloran_receiver_crystal_startup_sensitivity":
+            eloran_receiver_crystal_startup_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

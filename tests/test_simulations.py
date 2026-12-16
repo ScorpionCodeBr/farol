@@ -155,6 +155,7 @@ from farol_sim import (
     eloran_receiver_brownout_supervisor_sensitivity,
     eloran_receiver_soft_start_inrush_sensitivity,
     eloran_receiver_power_sequencing_sensitivity,
+    eloran_receiver_crystal_startup_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -10852,6 +10853,76 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_power_sequencing_sensitivity(
                 assumed_rail_delays_ms=(0.0,))
+
+
+    def test_receiver_crystal_startup_q_is_a_startup_time(self):
+        r = eloran_receiver_crystal_startup_sensitivity()
+        q = {row["q_factor"]: row for row in r["q_rows"]}
+        # Declared envelope tau = Q / (pi f); startup is tau times
+        # ln(assumed growth ratio 1e6) at reference margin 2.
+        self.assertAlmostEqual(q[10000.0]["startup_ms"],
+                               4.397613593276565, places=12)
+        self.assertTrue(q[10000.0]["within_startup_budget"])
+        self.assertAlmostEqual(q[300000.0]["startup_ms"],
+                               131.92840779829697, places=12)
+        self.assertFalse(q[30000.0]["within_startup_budget"])
+        margins = {row["esr_ohm"]: row for row in r["margin_rows"]}
+        # Assumed negative resistance 200 ohm over assumed ESR.
+        self.assertAlmostEqual(margins[25.0]["margin_factor"], 8.0,
+                               places=12)
+        self.assertTrue(margins[25.0]["meets_required_margin"])
+        self.assertFalse(margins[50.0]["meets_required_margin"])
+        self.assertFalse(margins[200.0]["oscillates"])
+        growth = {row["margin_factor"]: row
+                  for row in r["growth_rows"]}
+        # Near margin 1 the declared model stretches startup.
+        self.assertAlmostEqual(
+            growth[1.1]["startup_ms_at_reference_q"],
+            131.92840779829686, places=12)
+        self.assertAlmostEqual(
+            growth[10.0]["startup_ms_at_reference_q"],
+            1.4658711977588554, places=12)
+        loads = {row["load_capacitance_pf"]: row
+                 for row in r["load_rows"]}
+        self.assertAlmostEqual(loads[18.0]["pulling_ppm"],
+                               43.47826086956522, places=12)
+        self.assertAlmostEqual(
+            loads[8.0]["offset_from_reference_ppm"],
+            33.4448160535117, places=12)
+        self.assertAlmostEqual(
+            loads[18.0]["sensitivity_ppm_per_pf"],
+            -1.890359168241966, places=12)
+        drive = {row["drive_current_ua"]: row
+                 for row in r["drive_rows"]}
+        self.assertAlmostEqual(drive[500.0]["drive_power_uw"], 6.25,
+                               places=12)
+        self.assertFalse(drive[500.0]["within_drive_budget"])
+        req = r["requirements"]
+        self.assertAlmostEqual(req["max_q_for_startup_budget"],
+                               11369.802948682012, places=9)
+        self.assertAlmostEqual(
+            req["max_esr_ohm_for_required_margin"], 40.0, places=12)
+        self.assertAlmostEqual(req["stray_offset_ppm"],
+                               -1.8115942028985543, places=12)
+        self.assertAlmostEqual(
+            req["max_stray_pf_for_frequency_budget"], 0.529,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_drive_current_ua_for_drive_budget"], 200.0,
+            places=12)
+        self.assertAlmostEqual(req["pushing_ppm"], 0.05, places=12)
+        self.assertAlmostEqual(
+            req["stray_range_error_m_over_holdover"],
+            543.1022789855083, places=9)
+        self.assertAlmostEqual(
+            req["max_ppm_for_range_budget_over_holdover"],
+            0.10006922855944561, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_crystal_startup_sensitivity(
+                assumed_margin_factors=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_crystal_startup_sensitivity(
+                assumed_amplitude_growth_ratio=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

@@ -3830,6 +3830,52 @@ Reading: sequencing specified by nominal rail order misses the terms that bind, 
 
 Leitura: sequenciamento especificado pela ordem nominal dos trilhos perde os termos que amarram, porque tolerâncias assumidas encolhem o menor intervalo assumido de 2,95 ms para cerca de 1,695 ms, entrada assumida acionada retroalimenta o núcleo assumido de 1,0 V rumo a cerca de 3,0 V e só a maior resistência em série assumida cumpre o orçamento assumido de 1 mA, reset assumido no power-good libera cerca de 7 ms antes da prontidão assumida de cristal mais malha, esperas de repartida assumidas de 0,01/0,1 s ainda encontram cerca de 90/37% de trilho residual, timeouts de falha assumidos de 5/10 ms geram falha falsa na sequência saudável assumida de 18 ms, e mergulho assumido além de 5% revoga a validade. Consequências para o plano: ordem dos trilhos contra intervalos de pior caso, retroalimentação contra resistência em série e estado das entradas, liberação de reset contra prontidão do relógio, espera de descarga contra limiar residual, timeout de falha contra tempo de sequência saudável, mergulho contra fração válida, tudo declarado.
 
+## eLoran receiver crystal startup / Partida do cristal do receptor eLoran
+
+Exact arithmetic under assumed premises, an emulation of the receiver-design space, not a claim about any real crystal, oscillator or receiver, and no value states any real Q, resistance, capacitance or limit: under the declared envelope model tau = Q/(pi f), assumed startup from assumed noise costs tau times the logarithm of the assumed growth ratio; assumed oscillation exists only while assumed negative resistance exceeds assumed series resistance, and near assumed margin one startup stretches without bound; assumed load and stray capacitance pull the assumed frequency in parts per million, which over an assumed holdover second are hundreds of assumed metres; and assumed drive power is current squared times assumed series resistance.
+
+Aritmética exata sob premissas assumidas, emulação do espaço de desenho do receptor, sem afirmar nada sobre cristal, oscilador ou receptor reais, e nenhum valor afirma Q, resistência, capacitância ou limite reais: sob o modelo de envelope declarado tau = Q/(pi f), a partida assumida desde o ruído assumido custa tau vezes o logaritmo da razão de crescimento assumida; a oscilação assumida só existe enquanto a resistência negativa assumida supera a resistência em série assumida, e perto da margem assumida um a partida estica sem limite; capacitância de carga e parasita assumidas puxam a frequência assumida em partes por milhão, que sobre um segundo de sustentação assumido são centenas de metros assumidos; e a potência de excitação assumida é corrente ao quadrado vezes a resistência em série assumida.
+
+| Assumed Q at assumed 10 MHz | Assumed envelope tau (ms) | Assumed startup, growth 1,000,000 (ms) | Within assumed 5 ms budget |
+| ---: | ---: | ---: | --- |
+| 10,000 | about 0.31831 | about 4.397614 | yes |
+| 30,000 | about 0.95493 | about 13.192841 | no |
+| 100,000 | about 3.183099 | about 43.976136 | no |
+| 300,000 | about 9.549297 | about 131.928408 | no |
+
+| Assumed series resistance (ohm) | Assumed margin factor, negative resistance 200 ohm | Meets assumed required margin 5 |
+| ---: | ---: | --- |
+| 10 | 20 | yes |
+| 25 | 8 | yes |
+| 50 | 4 | no |
+| 100 | 2 | no |
+| 200 | 1 | no (does not oscillate) |
+
+| Assumed margin factor at assumed Q 30,000 | Assumed startup (ms) |
+| ---: | ---: |
+| 1.1 | about 131.928408 |
+| 2 | about 13.192841 |
+| 5 | about 3.29821 |
+| 10 | about 1.465871 |
+
+| Assumed load capacitance (pF) | Assumed pulling (ppm) | Offset from assumed 18 pF reference (ppm) | Sensitivity (ppm/pF) |
+| ---: | ---: | ---: | ---: |
+| 8 | about 76.923077 | about +33.444816 | about -5.91716 |
+| 12 | about 58.823529 | about +15.345269 | about -3.460208 |
+| 18 | about 43.478261 | 0 | about -1.890359 |
+| 27 | 31.25 | about -12.228261 | about -0.976563 |
+
+| Assumed drive current (uA) into assumed 25 ohm | Assumed drive power (uW) | Within assumed 1 uW budget |
+| ---: | ---: | --- |
+| 50 | 0.0625 | yes |
+| 100 | 0.25 | yes |
+| 200 | 1 | yes |
+| 500 | 6.25 | no |
+
+Reading: crystal startup specified by nominal frequency misses the terms that bind, because only the smallest assumed Q meets the assumed 5 ms startup budget (inverted, assumed Q at most about 11,369.802949), assumed required margin 5 already fails at assumed series resistance of 50 ohm and caps it at 40 ohm, assumed startup at assumed Q 30,000 stretches from about 1.465871 ms at assumed margin 10 to about 131.928408 ms at assumed margin 1.1, one assumed stray picofarad at the assumed 18 pF reference reads about -1.811594 ppm (an assumed 1 ppm budget allows about 0.529 pF) worth about 543.102279 m over an assumed holdover second against an assumed 30 m budget allowing about 0.100069 ppm, assumed supply pushing already reads 0.05 ppm or about 14.989623 m, and the largest assumed drive current dissipates 6.25 uW against an assumed 1 uW budget capping assumed current at 200 uA. Consequences for the plan: Q against startup and reset release, negative-resistance margin over worst-case series resistance, load and stray capacitance against frequency budget, drive current against drive budget, supply pushing against range budget, all declared.
+
+Leitura: partida de cristal especificada pela frequência nominal perde os termos que amarram, porque só o menor Q assumido cumpre o orçamento de partida assumido de 5 ms (invertendo, Q assumido de no máximo cerca de 11.369,802949), a margem exigida assumida de 5 já falha na resistência em série assumida de 50 ohms e a limita a 40 ohms, a partida assumida com Q assumido de 30.000 estica de cerca de 1,465871 ms na margem assumida de 10 para cerca de 131,928408 ms na margem assumida de 1,1, um picofarad parasita assumido na referência assumida de 18 pF lê cerca de -1,811594 ppm (orçamento assumido de 1 ppm permite cerca de 0,529 pF) valendo cerca de 543,102279 m sobre um segundo de sustentação assumido contra orçamento assumido de 30 m que permite cerca de 0,100069 ppm, o empurrão de alimentação assumido já lê 0,05 ppm ou cerca de 14,989623 m, e a maior corrente de excitação assumida dissipa 6,25 uW contra orçamento assumido de 1 uW que limita a corrente assumida a 200 uA. Consequências para o plano: Q contra partida e liberação de reset, margem de resistência negativa sobre a resistência em série de pior caso, capacitância de carga e parasita contra orçamento de frequência, corrente de excitação contra orçamento de excitação, empurrão de alimentação contra orçamento de distância, tudo declarado.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.
