@@ -11211,6 +11211,204 @@ def eloran_receiver_settling_memory_sensitivity(
     }
 
 
+
+def eloran_receiver_reference_sensitivity(
+    assumed_bit_depths: tuple[int, ...] = (8, 12, 16),
+    assumed_reference_bit_depth: int = 12,
+    assumed_full_scale_v: float = 2.0,
+    assumed_drift_ppm_per_k: tuple[float, ...] = (1.0, 5.0, 25.0, 50.0),
+    assumed_temperature_excursion_k: float = 40.0,
+    assumed_signal_levels_dbfs: tuple[float, ...] = (0.0, -20.0, -40.0),
+    assumed_noise_uv_rms: tuple[float, ...] = (5.0, 20.0, 50.0, 200.0),
+    assumed_output_impedances_ohm: tuple[float, ...] = (0.01, 0.1, 1.0),
+    assumed_load_step_a: float = 1e-3,
+    assumed_kickback_charges_pc: tuple[float, ...] = (10.0, 100.0),
+    assumed_decoupling_uf: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_long_term_ppm_per_1000h: tuple[float, ...] = (10.0, 50.0, 200.0),
+    assumed_years: tuple[float, ...] = (1.0, 10.0),
+    assumed_envelope_time_constant_s: float = 30e-6,
+    assumed_timing_budget_ns: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver voltage reference: the ruler breathes.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real reference,
+    converter or receiver. Every code is a ratio to the
+    reference, so reference error is multiplicative: at an
+    assumed fraction x of full scale an assumed epsilon ppm of
+    reference error is x * 2**N * epsilon * 1e-6 LSB -- zero at
+    zero signal, largest at full scale, the opposite shape to
+    offset and INL. Half an LSB at full scale is about
+    122.070312 ppm at an assumed 12 bits but only about
+    7.629395 ppm at an assumed 16, so assumed drift of
+    25 ppm/K over an assumed 40 K excursion (1,000 ppm) is
+    about 4.096 LSB at full scale at 12 bits and about 65.536
+    at 16, yet only about 0.04096 LSB at an assumed -40 dBFS
+    at 12 bits. There is no ratiometric rescue: cancellation
+    needs the measured signal derived from the same reference,
+    and an antenna signal is not, so the full epsilon lands in
+    every amplitude. Pure gain error does not move a sine zero
+    crossing in first order, but under the declared envelope
+    reading (fixed threshold, assumed 30 us envelope time
+    constant) it moves envelope timing by epsilon * tau:
+    1,000 assumed ppm is about 30 ns, and an assumed 10 ns
+    budget allows only about 333.333333 ppm however clean the
+    carrier phase is. Reference noise is common gain noise,
+    not per-sample noise: an assumed 50 uV rms on an assumed
+    2 V full scale is 25 ppm rms, about 0.1024 LSB rms at full
+    scale at 12 bits and about 1.6384 at 16, and the
+    low-frequency part is shared by every sample and channel
+    in a group, so averaging samples does not divide it the
+    way it divides independent noise. The reference is also a
+    power node: an assumed 1 mA load step behind an assumed
+    0.1 ohm output impedance dips it about 100 uV (50 ppm,
+    about 0.2048 LSB at full scale), and assumed conversion
+    kickback of 100 pC on an assumed 0.1 uF decoupling
+    capacitor dips about 1,000 uV (about 2.048 LSB) where an
+    assumed 10 uF leaves about 0.02048 LSB -- decoupling is
+    part of the reference specification, not layout garnish.
+    Calibration removes initial accuracy and drift at the
+    calibration temperature; it does not remove the excursion
+    after it, hysteresis after a temperature cycle, noise, or
+    long-term drift -- an assumed 50 ppm per 1,000 h is about
+    438 ppm in an assumed year (about 1.794048 LSB at full
+    scale) and about 4,380 ppm in an assumed ten. Inverted,
+    half an LSB at full scale over the assumed excursion
+    allows drift of only about 3.051758 ppm/K at 12 bits and
+    about 0.190735 ppm/K at 16. No value states any real
+    reference, converter or receiver.
+    """
+    if any(bits <= 0 for bits in assumed_bit_depths):
+        raise ValueError("bit depths must be positive")
+    if assumed_reference_bit_depth <= 0:
+        raise ValueError("reference bit depth must be positive")
+    if assumed_full_scale_v <= 0:
+        raise ValueError("full scale must be positive")
+    if any(d < 0 for d in assumed_drift_ppm_per_k):
+        raise ValueError("drift must be non-negative")
+    if assumed_temperature_excursion_k <= 0:
+        raise ValueError("temperature excursion must be positive")
+    if any(n < 0 for n in assumed_noise_uv_rms):
+        raise ValueError("noise must be non-negative")
+    if any(z < 0 for z in assumed_output_impedances_ohm):
+        raise ValueError("output impedance must be non-negative")
+    if assumed_load_step_a < 0:
+        raise ValueError("load step must be non-negative")
+    if any(q < 0 for q in assumed_kickback_charges_pc):
+        raise ValueError("kickback charge must be non-negative")
+    if any(c <= 0 for c in assumed_decoupling_uf):
+        raise ValueError("decoupling must be positive")
+    if any(r < 0 for r in assumed_long_term_ppm_per_1000h):
+        raise ValueError("long-term drift must be non-negative")
+    if any(y <= 0 for y in assumed_years):
+        raise ValueError("years must be positive")
+    if assumed_envelope_time_constant_s <= 0:
+        raise ValueError("envelope time constant must be positive")
+    if assumed_timing_budget_ns <= 0:
+        raise ValueError("timing budget must be positive")
+
+    ref_codes = 2 ** assumed_reference_bit_depth
+
+    def lsb_at_full_scale(ppm: float, bits: int) -> float:
+        return ppm * 1e-6 * (2 ** bits)
+
+    scale_rows = [{
+        "assumed_bit_depth": bits,
+        "half_lsb_at_full_scale_ppm": round(
+            0.5 / (2 ** bits) * 1e6, 6),
+        "max_drift_ppm_per_k_for_half_lsb_over_excursion": round(
+            0.5 / (2 ** bits) * 1e6
+            / assumed_temperature_excursion_k, 6),
+        "max_noise_uv_rms_for_half_lsb_at_full_scale": round(
+            0.5 * assumed_full_scale_v / (2 ** bits) * 1e6, 6),
+    } for bits in assumed_bit_depths]
+
+    drift_rows = []
+    for drift in assumed_drift_ppm_per_k:
+        ppm = drift * assumed_temperature_excursion_k
+        drift_rows.append({
+            "assumed_drift_ppm_per_k": drift,
+            "total_ppm_over_excursion": round(ppm, 6),
+            "full_scale_error_lsb": round(
+                lsb_at_full_scale(ppm, assumed_reference_bit_depth), 6),
+            "error_lsb_by_level_dbfs": {
+                str(level): round(
+                    lsb_at_full_scale(
+                        ppm, assumed_reference_bit_depth)
+                    * 10 ** (level / 20.0), 6)
+                for level in assumed_signal_levels_dbfs},
+            "envelope_timing_shift_ns": round(
+                ppm * 1e-6 * assumed_envelope_time_constant_s * 1e9, 6),
+        })
+
+    noise_rows = []
+    for noise_uv in assumed_noise_uv_rms:
+        ppm = noise_uv * 1e-6 / assumed_full_scale_v * 1e6
+        noise_rows.append({
+            "assumed_noise_uv_rms": noise_uv,
+            "noise_ppm_rms": round(ppm, 6),
+            "full_scale_error_lsb_rms": round(
+                lsb_at_full_scale(ppm, assumed_reference_bit_depth), 6),
+        })
+
+    load_rows = []
+    for impedance in assumed_output_impedances_ohm:
+        dip_v = impedance * assumed_load_step_a
+        ppm = dip_v / assumed_full_scale_v * 1e6
+        load_rows.append({
+            "assumed_output_impedance_ohm": impedance,
+            "dip_uv_for_load_step": round(dip_v * 1e6, 6),
+            "dip_ppm": round(ppm, 6),
+            "full_scale_error_lsb": round(
+                lsb_at_full_scale(ppm, assumed_reference_bit_depth), 6),
+        })
+
+    kickback_rows = []
+    for charge_pc in assumed_kickback_charges_pc:
+        row = {"assumed_kickback_charge_pc": charge_pc,
+               "dip_uv_by_decoupling_uf": {},
+               "full_scale_error_lsb_by_decoupling_uf": {}}
+        for cap_uf in assumed_decoupling_uf:
+            dip_v = charge_pc * 1e-12 / (cap_uf * 1e-6)
+            ppm = dip_v / assumed_full_scale_v * 1e6
+            row["dip_uv_by_decoupling_uf"][str(cap_uf)] = round(
+                dip_v * 1e6, 6)
+            row["full_scale_error_lsb_by_decoupling_uf"][
+                str(cap_uf)] = round(
+                    lsb_at_full_scale(
+                        ppm, assumed_reference_bit_depth), 6)
+        kickback_rows.append(row)
+
+    long_term_rows = []
+    for rate in assumed_long_term_ppm_per_1000h:
+        row = {"assumed_long_term_ppm_per_1000h": rate,
+               "total_ppm_by_years": {},
+               "full_scale_error_lsb_by_years": {}}
+        for years in assumed_years:
+            ppm = rate * 8.76 * years
+            row["total_ppm_by_years"][str(years)] = round(ppm, 6)
+            row["full_scale_error_lsb_by_years"][str(years)] = round(
+                lsb_at_full_scale(ppm, assumed_reference_bit_depth), 6)
+        long_term_rows.append(row)
+
+    requirements = {
+        "max_ppm_for_timing_budget": round(
+            assumed_timing_budget_ns * 1e-9
+            / assumed_envelope_time_constant_s * 1e6, 6),
+        "reference_codes_at_reference_bit_depth": ref_codes,
+    }
+
+    return {
+        "scale_rows": scale_rows,
+        "drift_rows": drift_rows,
+        "noise_rows": noise_rows,
+        "load_rows": load_rows,
+        "kickback_rows": kickback_rows,
+        "long_term_rows": long_term_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -30766,6 +30964,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_static_linearity_sensitivity(),
         "eloran_receiver_settling_memory_sensitivity":
             eloran_receiver_settling_memory_sensitivity(),
+        "eloran_receiver_reference_sensitivity":
+            eloran_receiver_reference_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

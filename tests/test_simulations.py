@@ -99,6 +99,7 @@ from farol_sim import (
     eloran_receiver_quantization_dither_sensitivity,
     eloran_receiver_static_linearity_sensitivity,
     eloran_receiver_settling_memory_sensitivity,
+    eloran_receiver_reference_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5834,6 +5835,93 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_settling_memory_sensitivity(
                 assumed_slew_rates_v_per_us=(0.0,))
+
+
+    def test_receiver_reference_ruler_breathes(self):
+        result = eloran_receiver_reference_sensitivity()
+        scale = {r["assumed_bit_depth"]: r
+                 for r in result["scale_rows"]}
+        # Multiplicative error: half an LSB at full scale is
+        # about 122.070312 ppm at assumed 12 bits, only about
+        # 7.629395 ppm at assumed 16.
+        self.assertAlmostEqual(
+            scale[12]["half_lsb_at_full_scale_ppm"],
+            122.070312, places=6)
+        self.assertAlmostEqual(
+            scale[16]["half_lsb_at_full_scale_ppm"],
+            7.629395, places=6)
+        self.assertAlmostEqual(
+            scale[12][
+                "max_drift_ppm_per_k_for_half_lsb_over_excursion"],
+            3.051758, places=6)
+        drift = {r["assumed_drift_ppm_per_k"]: r
+                 for r in result["drift_rows"]}
+        # Assumed 25 ppm/K over assumed 40 K is 1,000 ppm:
+        # about 4.096 LSB at full scale, about 0.04096 LSB at
+        # assumed -40 dBFS, and about 30 ns of envelope timing
+        # under the declared assumed 30 us reading.
+        self.assertAlmostEqual(
+            drift[25.0]["total_ppm_over_excursion"], 1000.0,
+            places=6)
+        self.assertAlmostEqual(
+            drift[25.0]["full_scale_error_lsb"], 4.096, places=6)
+        self.assertAlmostEqual(
+            drift[25.0]["error_lsb_by_level_dbfs"]["-40.0"],
+            0.04096, places=6)
+        self.assertAlmostEqual(
+            drift[25.0]["envelope_timing_shift_ns"], 30.0,
+            places=6)
+        self.assertAlmostEqual(
+            result["requirements"]["max_ppm_for_timing_budget"],
+            333.333333, places=6)
+        noise = {r["assumed_noise_uv_rms"]: r
+                 for r in result["noise_rows"]}
+        # Assumed 50 uV rms on assumed 2 V is 25 ppm rms,
+        # about 0.1024 LSB rms at full scale -- common gain
+        # noise, not divided by averaging samples.
+        self.assertAlmostEqual(
+            noise[50.0]["full_scale_error_lsb_rms"], 0.1024,
+            places=6)
+        load = {r["assumed_output_impedance_ohm"]: r
+                for r in result["load_rows"]}
+        # Assumed 1 mA behind assumed 0.1 ohm dips about
+        # 100 uV, about 0.2048 LSB at full scale.
+        self.assertAlmostEqual(
+            load[0.1]["dip_uv_for_load_step"], 100.0, places=6)
+        self.assertAlmostEqual(
+            load[0.1]["full_scale_error_lsb"], 0.2048, places=6)
+        kick = {r["assumed_kickback_charge_pc"]: r
+                for r in result["kickback_rows"]}
+        # Assumed 100 pC on assumed 0.1 uF dips about 2.048
+        # LSB at full scale; assumed 10 uF leaves 0.02048.
+        self.assertAlmostEqual(
+            kick[100.0][
+                "full_scale_error_lsb_by_decoupling_uf"]["0.1"],
+            2.048, places=6)
+        self.assertAlmostEqual(
+            kick[100.0][
+                "full_scale_error_lsb_by_decoupling_uf"]["10.0"],
+            0.02048, places=6)
+        long_term = {r["assumed_long_term_ppm_per_1000h"]: r
+                     for r in result["long_term_rows"]}
+        # Assumed 50 ppm per 1,000 h is about 438 ppm in an
+        # assumed year, about 1.794048 LSB at full scale.
+        self.assertAlmostEqual(
+            long_term[50.0]["total_ppm_by_years"]["1.0"], 438.0,
+            places=6)
+        self.assertAlmostEqual(
+            long_term[50.0][
+                "full_scale_error_lsb_by_years"]["10.0"],
+            17.94048, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_reference_sensitivity(
+                assumed_decoupling_uf=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_reference_sensitivity(
+                assumed_temperature_excursion_k=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_reference_sensitivity(
+                assumed_noise_uv_rms=(-1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
