@@ -3876,6 +3876,45 @@ Reading: crystal startup specified by nominal frequency misses the terms that bi
 
 Leitura: partida de cristal especificada pela frequência nominal perde os termos que amarram, porque só o menor Q assumido cumpre o orçamento de partida assumido de 5 ms (invertendo, Q assumido de no máximo cerca de 11.369,802949), a margem exigida assumida de 5 já falha na resistência em série assumida de 50 ohms e a limita a 40 ohms, a partida assumida com Q assumido de 30.000 estica de cerca de 1,465871 ms na margem assumida de 10 para cerca de 131,928408 ms na margem assumida de 1,1, um picofarad parasita assumido na referência assumida de 18 pF lê cerca de -1,811594 ppm (orçamento assumido de 1 ppm permite cerca de 0,529 pF) valendo cerca de 543,102279 m sobre um segundo de sustentação assumido contra orçamento assumido de 30 m que permite cerca de 0,100069 ppm, o empurrão de alimentação assumido já lê 0,05 ppm ou cerca de 14,989623 m, e a maior corrente de excitação assumida dissipa 6,25 uW contra orçamento assumido de 1 uW que limita a corrente assumida a 200 uA. Consequências para o plano: Q contra partida e liberação de reset, margem de resistência negativa sobre a resistência em série de pior caso, capacitância de carga e parasita contra orçamento de frequência, corrente de excitação contra orçamento de excitação, empurrão de alimentação contra orçamento de distância, tudo declarado.
 
+## eLoran receiver phase-locked loop / Malha de fase travada do receptor eLoran
+
+Exact arithmetic under assumed premises, an emulation of the receiver-design space, not a claim about any real loop, oscillator or receiver, and no value states any real bandwidth, damping, noise or spur: under the declared second-order envelope exp(-zeta * 2 * pi * bandwidth * t), assumed settling to an assumed residual fraction sets a minimum assumed loop bandwidth, while an assumed reference spur attenuated by the declared single-pole reading 20 * log10(reference / bandwidth) sets a maximum; assumed damping below one rings past its target, assumed pull-in from an assumed initial offset is quadratic in that offset, and assumed multiplication raises assumed reference phase noise by 20 * log10(ratio) while ideal assumed time jitter is conserved.
+
+Aritmética exata sob premissas assumidas, emulação do espaço de desenho do receptor, sem afirmar nada sobre malha, oscilador ou receptor reais, e nenhum valor afirma largura, amortecimento, ruído ou espora reais: sob o envelope de segunda ordem declarado exp(-zeta * 2 * pi * largura * t), a acomodação assumida até fração residual assumida fixa largura de malha assumida mínima, enquanto espora de referência assumida atenuada pela leitura de polo único declarada 20 * log10(referência / largura) fixa máxima; amortecimento assumido abaixo de um oscila além do alvo, captura assumida desde deslocamento inicial assumido é quadrática nesse deslocamento, e multiplicação assumida eleva ruído de fase de referência assumido por 20 * log10(razão) enquanto jitter de tempo assumido ideal se conserva.
+
+| Assumed loop bandwidth (Hz) | Assumed settling to 0.001 (ms) | Within assumed 1 ms budget | Assumed residual spur (dBc) | Within assumed -90 dBc budget |
+| ---: | ---: | --- | ---: | --- |
+| 10 | about 155.47912 | no | -140 | yes |
+| 100 | about 15.547912 | no | -120 | yes |
+| 1,000 | about 1.554791 | no | -100 | yes |
+| 10,000 | about 0.155479 | yes | -80 | no |
+
+| Assumed damping | Assumed overshoot fraction | Assumed settling at assumed 1,000 Hz (ms) |
+| ---: | ---: | ---: |
+| 0.3 | about 0.372326 | about 3.664678 |
+| 0.5 | about 0.163034 | about 2.198807 |
+| about 0.707 | about 0.043214 | about 1.554791 |
+| 1 | 0 | about 1.099404 |
+| 1.5 | 0 | about 0.732936 |
+
+| Assumed initial offset (Hz) at assumed 1,000 Hz bandwidth | Assumed pull-in time (s) | Within assumed 0.1 s budget |
+| ---: | ---: | --- |
+| 1,000 | about 0.000113 | yes |
+| 10,000 | about 0.011254 | yes |
+| 100,000 | about 1.125395 | no |
+| 1,000,000 | about 112.53954 | no |
+
+| Assumed multiplication ratio from assumed 10 MHz | Assumed output phase noise (dBc/Hz) | Within assumed -120 dBc/Hz budget | Assumed phase jitter at assumed 1 ps time jitter (degrees) |
+| ---: | ---: | --- | ---: |
+| 10 | -130 | yes | 0.036 |
+| 25 | about -122.0412 | yes | 0.09 |
+| 50 | about -116.0206 | no | 0.18 |
+| 100 | -110 | no | 0.36 |
+
+Reading: phase-locked loop specified by output frequency misses the terms that bind, because no assumed bandwidth in the table meets both assumed budgets at once — assumed settling budget of 1 ms wants assumed bandwidth of at least about 1,554.791196 Hz while assumed spur budget of -90 dBc allows at most about 3,162.27766 Hz, a window only a factor of about 2.033892 wide — assumed damping of 0.3 rings about 0.372326 past its target while settling slowest, assumed pull-in from an assumed 100,000 Hz offset costs about 1.125395 s against an assumed 0.1 s budget allowing at most about 29,809.001789 Hz of assumed initial offset, and assumed multiplication of 50 already breaks the assumed phase-noise budget (assumed ratio at most about 31.622777) while assumed time jitter stays 1 ps at every assumed ratio. Consequences for the plan: bandwidth against settling and spur budgets from opposite sides, damping against overshoot, initial offset against quadratic pull-in, multiplication ratio against phase noise, all declared.
+
+Leitura: malha de fase travada especificada pela frequência de saída perde os termos que amarram, porque nenhuma largura assumida da tabela cumpre os dois orçamentos assumidos ao mesmo tempo — orçamento de acomodação assumido de 1 ms pede largura assumida de pelo menos cerca de 1.554,791196 Hz enquanto orçamento de espora assumido de -90 dBc permite no máximo cerca de 3.162,27766 Hz, janela com só fator de cerca de 2,033892 de largura — amortecimento assumido de 0,3 oscila cerca de 0,372326 além do alvo acomodando mais devagar, captura assumida desde deslocamento assumido de 100.000 Hz custa cerca de 1,125395 s contra orçamento assumido de 0,1 s que permite no máximo cerca de 29.809,001789 Hz de deslocamento inicial assumido, e multiplicação assumida de 50 já quebra o orçamento de ruído de fase assumido (razão assumida de no máximo cerca de 31,622777) enquanto jitter de tempo assumido fica 1 ps em toda razão assumida. Consequências para o plano: largura contra orçamentos de acomodação e de espora por lados opostos, amortecimento contra sobressinal, deslocamento inicial contra captura quadrática, razão de multiplicação contra ruído de fase, tudo declarado.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.

@@ -24893,6 +24893,174 @@ def eloran_receiver_crystal_startup_sensitivity(
         "requirements": requirements,
     }
 
+def eloran_receiver_pll_lock_sensitivity(
+    assumed_reference_hz: float = 10_000_000.0,
+    assumed_multiplication_ratios: tuple[float, ...] = (
+        10.0, 25.0, 50.0, 100.0),
+    assumed_reference_phase_noise_dbc_hz: float = -150.0,
+    assumed_phase_noise_budget_dbc_hz: float = -120.0,
+    assumed_reference_time_jitter_ps: float = 1.0,
+    assumed_loop_bandwidths_hz: tuple[float, ...] = (
+        10.0, 100.0, 1_000.0, 10_000.0),
+    assumed_reference_bandwidth_hz: float = 1_000.0,
+    assumed_reference_damping: float = 0.7071067811865476,
+    assumed_damping_values: tuple[float, ...] = (
+        0.3, 0.5, 0.7071067811865476, 1.0, 1.5),
+    assumed_settling_fraction: float = 0.001,
+    assumed_settling_budget_ms: float = 1.0,
+    assumed_frequency_offsets_hz: tuple[float, ...] = (
+        1_000.0, 10_000.0, 100_000.0, 1_000_000.0),
+    assumed_pull_in_budget_s: float = 0.1,
+    assumed_unfiltered_spur_dbc: float = -20.0,
+    assumed_spur_budget_dbc: float = -90.0,
+) -> dict[str, object]:
+    """eLoran receiver phase-locked loop: bandwidth is a window.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real loop,
+    oscillator or receiver, and no value states any real
+    bandwidth, damping, noise or spur: under the declared
+    second-order model the assumed settling envelope decays as
+    exp(-zeta * 2 * pi * bandwidth * t), so assumed settling to
+    an assumed residual fraction costs the logarithm of its
+    inverse over that rate and an assumed settling budget sets
+    a minimum assumed loop bandwidth; the same declared model
+    gives assumed frequency overshoot exp(-pi * zeta /
+    sqrt(1 - zeta^2)) below assumed critical damping, so a
+    faster-settling assumed loop can still ring past its target;
+    assumed pull-in from an assumed initial frequency offset
+    follows the declared reading (2 * pi * offset)^2 /
+    (2 * zeta * (2 * pi * bandwidth)^3), quadratic in the
+    offset, so an assumed cold-start offset an order above the
+    assumed bandwidth costs seconds, not milliseconds; assumed
+    multiplication by an assumed ratio raises assumed reference
+    phase noise by 20 * log10(ratio) decibels while ideal
+    assumed time jitter is conserved and only its assumed phase
+    reading grows with output frequency; and an assumed
+    reference spur attenuated by the declared single-pole
+    reading 20 * log10(reference / bandwidth) sets a maximum
+    assumed bandwidth, so the loop bandwidth that locks fast
+    enough and the bandwidth that stays quiet enough bound one
+    window from opposite sides (table in
+    docs/SIMULATION_RESULTS.md). A receiver specification that
+    names its output frequency without loop bandwidth against
+    settling and spur budgets, damping against overshoot,
+    initial offset against pull-in time, and multiplication
+    ratio against phase noise has not specified when its clock
+    is locked, or what locked costs.
+    """
+    positive = (
+        assumed_reference_hz, assumed_reference_time_jitter_ps,
+        assumed_reference_bandwidth_hz, assumed_reference_damping,
+        assumed_settling_budget_ms, assumed_pull_in_budget_s)
+    positive_tuples = (
+        assumed_multiplication_ratios, assumed_loop_bandwidths_hz,
+        assumed_damping_values, assumed_frequency_offsets_hz)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or not 0.0 < assumed_settling_fraction < 1.0
+            or assumed_phase_noise_budget_dbc_hz
+            <= assumed_reference_phase_noise_dbc_hz
+            or assumed_spur_budget_dbc >= assumed_unfiltered_spur_dbc):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    log_settle = math.log(1.0 / assumed_settling_fraction)
+
+    def settling_ms(bandwidth_hz: float, damping: float) -> float:
+        return (log_settle
+                / (damping * 2.0 * math.pi * bandwidth_hz) * 1000.0)
+
+    bandwidth_rows = []
+    for bandwidth in assumed_loop_bandwidths_hz:
+        settle = settling_ms(bandwidth, assumed_reference_damping)
+        spur_attenuation_db = 20.0 * math.log10(
+            assumed_reference_hz / bandwidth)
+        spur_dbc = assumed_unfiltered_spur_dbc - spur_attenuation_db
+        bandwidth_rows.append({
+            "loop_bandwidth_hz": bandwidth,
+            "settling_ms": settle,
+            "within_settling_budget":
+                settle <= assumed_settling_budget_ms,
+            "spur_attenuation_db": spur_attenuation_db,
+            "residual_spur_dbc": spur_dbc,
+            "within_spur_budget": spur_dbc <= assumed_spur_budget_dbc,
+        })
+
+    damping_rows = []
+    for damping in assumed_damping_values:
+        overshoot = (
+            math.exp(-math.pi * damping
+                     / math.sqrt(1.0 - damping ** 2))
+            if damping < 1.0 else 0.0)
+        damping_rows.append({
+            "damping": damping,
+            "overshoot_fraction": overshoot,
+            "settling_ms_at_reference_bandwidth": settling_ms(
+                assumed_reference_bandwidth_hz, damping),
+        })
+
+    reference_wn = 2.0 * math.pi * assumed_reference_bandwidth_hz
+    pull_in_rows = []
+    for offset in assumed_frequency_offsets_hz:
+        pull_in_s = ((2.0 * math.pi * offset) ** 2
+                     / (2.0 * assumed_reference_damping
+                        * reference_wn ** 3))
+        pull_in_rows.append({
+            "initial_offset_hz": offset,
+            "pull_in_s": pull_in_s,
+            "within_pull_in_budget":
+                pull_in_s <= assumed_pull_in_budget_s,
+        })
+
+    multiplication_rows = []
+    for ratio in assumed_multiplication_ratios:
+        output_hz = assumed_reference_hz * ratio
+        degradation_db = 20.0 * math.log10(ratio)
+        phase_noise = (assumed_reference_phase_noise_dbc_hz
+                       + degradation_db)
+        multiplication_rows.append({
+            "multiplication_ratio": ratio,
+            "output_hz": output_hz,
+            "phase_noise_degradation_db": degradation_db,
+            "output_phase_noise_dbc_hz": phase_noise,
+            "within_phase_noise_budget":
+                phase_noise <= assumed_phase_noise_budget_dbc_hz,
+            "time_jitter_ps": assumed_reference_time_jitter_ps,
+            "phase_jitter_deg": (
+                360.0 * output_hz
+                * assumed_reference_time_jitter_ps * 1e-12),
+        })
+
+    min_bandwidth = (log_settle
+                     / (assumed_reference_damping * 2.0 * math.pi
+                        * assumed_settling_budget_ms / 1000.0))
+    spur_attenuation_needed_db = (assumed_unfiltered_spur_dbc
+                                  - assumed_spur_budget_dbc)
+    max_bandwidth = (assumed_reference_hz
+                     / 10.0 ** (spur_attenuation_needed_db / 20.0))
+    requirements = {
+        "min_loop_bandwidth_hz_for_settling_budget": min_bandwidth,
+        "max_loop_bandwidth_hz_for_spur_budget": max_bandwidth,
+        "bandwidth_window_ratio": max_bandwidth / min_bandwidth,
+        "max_initial_offset_hz_for_pull_in_budget": (
+            math.sqrt(assumed_pull_in_budget_s
+                      * 2.0 * assumed_reference_damping
+                      * reference_wn ** 3) / (2.0 * math.pi)),
+        "max_multiplication_ratio_for_phase_noise_budget": (
+            10.0 ** ((assumed_phase_noise_budget_dbc_hz
+                      - assumed_reference_phase_noise_dbc_hz) / 20.0)),
+    }
+    return {
+        "assumed_reference_hz": assumed_reference_hz,
+        "bandwidth_rows": bandwidth_rows,
+        "damping_rows": damping_rows,
+        "pull_in_rows": pull_in_rows,
+        "multiplication_rows": multiplication_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -44562,6 +44730,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_power_sequencing_sensitivity(),
         "eloran_receiver_crystal_startup_sensitivity":
             eloran_receiver_crystal_startup_sensitivity(),
+        "eloran_receiver_pll_lock_sensitivity":
+            eloran_receiver_pll_lock_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

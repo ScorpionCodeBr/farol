@@ -156,6 +156,7 @@ from farol_sim import (
     eloran_receiver_soft_start_inrush_sensitivity,
     eloran_receiver_power_sequencing_sensitivity,
     eloran_receiver_crystal_startup_sensitivity,
+    eloran_receiver_pll_lock_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -10923,6 +10924,70 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_crystal_startup_sensitivity(
                 assumed_amplitude_growth_ratio=1.0)
+
+    def test_receiver_pll_lock_bandwidth_is_a_window(self):
+        r = eloran_receiver_pll_lock_sensitivity()
+        bw = {row["loop_bandwidth_hz"]: row
+              for row in r["bandwidth_rows"]}
+        # Declared envelope exp(-zeta * 2 pi BW t) to assumed
+        # residual 0.001 at assumed damping sqrt(2)/2.
+        self.assertAlmostEqual(bw[1000.0]["settling_ms"],
+                               1.554791196422, places=12)
+        self.assertFalse(bw[1000.0]["within_settling_budget"])
+        self.assertTrue(bw[10000.0]["within_settling_budget"])
+        # Declared single-pole spur reading 20 log10(f_ref / BW)
+        # from assumed unfiltered -20 dBc.
+        self.assertAlmostEqual(bw[1000.0]["residual_spur_dbc"],
+                               -100.0, places=12)
+        self.assertTrue(bw[1000.0]["within_spur_budget"])
+        self.assertFalse(bw[10000.0]["within_spur_budget"])
+        damping = {row["damping"]: row for row in r["damping_rows"]}
+        self.assertAlmostEqual(damping[0.3]["overshoot_fraction"],
+                               0.3723261049265864, places=12)
+        self.assertAlmostEqual(
+            damping[0.7071067811865476]["overshoot_fraction"],
+            0.04321391826377224, places=12)
+        self.assertEqual(damping[1.0]["overshoot_fraction"], 0.0)
+        pull = {row["initial_offset_hz"]: row
+                for row in r["pull_in_rows"]}
+        # Declared pull-in reading, quadratic in assumed offset.
+        self.assertAlmostEqual(pull[100000.0]["pull_in_s"],
+                               1.1253953951963827, places=12)
+        self.assertFalse(pull[100000.0]["within_pull_in_budget"])
+        self.assertTrue(pull[10000.0]["within_pull_in_budget"])
+        mult = {row["multiplication_ratio"]: row
+                for row in r["multiplication_rows"]}
+        self.assertAlmostEqual(
+            mult[100.0]["output_phase_noise_dbc_hz"], -110.0,
+            places=12)
+        self.assertFalse(mult[100.0]["within_phase_noise_budget"])
+        self.assertTrue(mult[25.0]["within_phase_noise_budget"])
+        # Ideal assumed time jitter is conserved; only its phase
+        # reading grows with assumed output frequency.
+        self.assertAlmostEqual(mult[100.0]["time_jitter_ps"], 1.0,
+                               places=12)
+        self.assertAlmostEqual(mult[100.0]["phase_jitter_deg"], 0.36,
+                               places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(
+            req["min_loop_bandwidth_hz_for_settling_budget"],
+            1554.791196422, places=9)
+        self.assertAlmostEqual(
+            req["max_loop_bandwidth_hz_for_spur_budget"],
+            3162.2776601683795, places=9)
+        self.assertGreater(req["bandwidth_window_ratio"], 1.0)
+        self.assertAlmostEqual(
+            req["max_initial_offset_hz_for_pull_in_budget"],
+            29809.001788581805, places=9)
+        self.assertAlmostEqual(
+            req["max_multiplication_ratio_for_phase_noise_budget"],
+            31.622776601683793, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_pll_lock_sensitivity(
+                assumed_settling_fraction=1.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_pll_lock_sensitivity(
+                assumed_spur_budget_dbc=-20.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
