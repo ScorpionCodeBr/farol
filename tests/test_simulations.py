@@ -122,6 +122,7 @@ from farol_sim import (
     eloran_receiver_ice_accretion_sensitivity,
     eloran_receiver_hail_impact_sensitivity,
     eloran_receiver_wind_loading_sensitivity,
+    eloran_receiver_seismic_shock_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7714,6 +7715,68 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_wind_loading_sensitivity(
                 assumed_frontal_area_m2=-0.1)
+
+
+    def test_receiver_seismic_friction_and_geometry_bind(self):
+        result = eloran_receiver_seismic_shock_sensitivity()
+        pga = {r["assumed_pga_g"]: r for r in result["pga_rows"]}
+        self.assertAlmostEqual(pga[0.2]["inertial_force_n"],
+                               19.6133, places=6)
+        self.assertAlmostEqual(pga[0.4]["moment_ratio"], 1.6,
+                               places=6)
+        self.assertAlmostEqual(pga[0.2]["friction_capacity_n"],
+                               25.477677, places=6)
+        self.assertAlmostEqual(pga[0.8]["demand_over_capacity"],
+                               5.747126, places=6)
+        self.assertAlmostEqual(
+            pga[0.8]["anchor_tension_per_anchor_n"], 98.0665,
+            places=6)
+        freq = {r["assumed_frequency_hz"]: r
+                for r in result["frequency_rows"]}
+        self.assertAlmostEqual(freq[1.0]["displacement_mm"],
+                               49.681069, places=6)
+        self.assertAlmostEqual(freq[20.0]["velocity_mm_per_s"],
+                               15.607768, places=6)
+        amp = {r["assumed_dynamic_amplification"]: r
+               for r in result["amplification_rows"]}
+        self.assertAlmostEqual(amp[2.5]["force_n"], 49.03325,
+                               places=6)
+        iso = result["isolator_rows"]
+        self.assertAlmostEqual(iso[1]["transmissibility"],
+                               5.09902, places=6)
+        self.assertAlmostEqual(iso[2]["transmissibility"], 1.0,
+                               places=6)
+        sliding = {r["assumed_pga_g"]: r
+                   for r in result["sliding_rows"]}
+        self.assertAlmostEqual(
+            sliding[0.2]["sliding_distance_mm"]["1"], 0.0,
+            places=6)
+        self.assertAlmostEqual(
+            sliding[0.4]["sliding_distance_mm"]["0.5"],
+            221.139958, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["max_pga_before_slip_g"],
+                               0.249792, places=6)
+        self.assertAlmostEqual(req["max_pga_before_overturn_g"],
+                               0.25, places=6)
+        self.assertAlmostEqual(
+            req["max_pga_for_anchor_tension_g"], 4.078865,
+            places=6)
+        self.assertAlmostEqual(req["max_pga_for_force_g"]["100"],
+                               1.019716, places=6)
+        self.assertAlmostEqual(req["required_total_mass_kg"]["0.4"],
+                               24.0, places=6)
+        self.assertAlmostEqual(req["min_anchor_spacing_m"]["0.4"],
+                               0.039227, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_seismic_shock_sensitivity(
+                assumed_peak_ground_accelerations_g=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_seismic_shock_sensitivity(
+                assumed_vertical_fraction=1.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_seismic_shock_sensitivity(
+                assumed_mass_kg=-10.0)
 
 
     def test_time_to_alert_latency_is_an_error_term(self):

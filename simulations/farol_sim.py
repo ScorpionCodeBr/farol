@@ -17143,6 +17143,242 @@ def eloran_receiver_wind_loading_sensitivity(
     }
 
 
+def eloran_receiver_seismic_shock_sensitivity(
+    assumed_peak_ground_accelerations_g: tuple[float, ...] = (
+        0.05, 0.1, 0.2, 0.4, 0.8),
+    assumed_mass_kg: float = 10.0,
+    assumed_centre_height_m: float = 1.0,
+    assumed_base_width_m: float = 0.5,
+    assumed_friction_coefficient: float = 0.3,
+    assumed_vertical_fraction: float = 0.67,
+    assumed_reference_pga_g: float = 0.2,
+    assumed_frequencies_hz: tuple[float, ...] = (
+        1.0, 2.0, 5.0, 10.0, 20.0),
+    assumed_dynamic_amplifications: tuple[float, ...] = (
+        1.0, 2.0, 2.5),
+    assumed_isolator_ratios: tuple[float, ...] = (
+        0.5, 1.0, 1.4142135623730951, 2.0, 5.0),
+    assumed_damping_ratio: float = 0.1,
+    assumed_shock_durations_s: tuple[float, ...] = (0.1, 0.5, 1.0),
+    assumed_anchor_spacing_m: float = 0.4,
+    assumed_tension_anchors: float = 2.0,
+    assumed_shear_anchors: float = 4.0,
+    assumed_safety_factor: float = 1.5,
+    assumed_anchor_tension_budget_n: float = 500.0,
+    assumed_force_budgets_n: tuple[float, ...] = (100.0, 1000.0),
+    assumed_gravity_m_per_s2: float = 9.80665,
+) -> dict[str, object]:
+    """eLoran receiver seismic shock: friction and geometry bind.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real earthquake,
+    site, floor, mount or receiver, and no value states any real
+    ground acceleration, friction or strength: inertial force is
+    mass*PGA*gravity, overturning moment is force*centre height
+    against restoring mass*gravity*base width/2, the vertical
+    component unloads the normal force to mass*(gravity -
+    vertical fraction*PGA*gravity) so friction capacity is the
+    friction coefficient times that normal force, anchor tension
+    is moment over spacing shared by the tension-side anchors,
+    harmonic displacement and velocity at the reference are
+    acceleration/(2*pi*frequency)^2 and /(2*pi*frequency),
+    isolator transmissibility is the damped single-degree formula
+    in the frequency ratio, sliding excess acceleration is PGA
+    acceleration minus friction acceleration with displacement
+    excess*duration^2/2, and inverting slip, overturn, anchor and
+    force budgets is algebra (table in
+    docs/SIMULATION_RESULTS.md). Friction and geometry bind
+    together: assumed peak ground accelerations of
+    0.05/0.1/0.2/0.4/0.8 g on an assumed mass of 10 kg read
+    inertial forces of about 4.903325/9.80665/19.6133/39.2266/
+    78.4532 N and, at an assumed centre height of 1 m, moments
+    numerically equal in newton-metres against an assumed
+    restoring moment of about 24.516625 Nm on an assumed base
+    width of 0.5 m -- ratios of about 0.2/0.4/0.8/1.6/3.2, so
+    the assumed box rocks from the assumed 0.4 g row. The
+    vertical component steals the friction that was supposed to
+    hold it: at an assumed vertical fraction of 0.67 and assumed
+    friction coefficient of 0.3, capacity falls from about
+    28.434382 N at the assumed 0.05 g to about 25.477677 N at
+    the assumed 0.2 g reference and only about 13.650857 N at
+    the assumed 0.8 g, while demand climbs -- demand over
+    capacity about 0.172444/0.35727/0.769823/1.821494/5.747126,
+    so it slides in the same assumed row where it rocks.
+    Anchors are almost decoration at this mass: tension per
+    anchor at assumed spacing 0.4 m over an assumed 2
+    tension-side anchors reads only about 6.129156/12.258312/
+    24.516625/49.03325/98.0665 N and shear over an assumed 4
+    anchors about 1.225831/2.451662/4.903325/9.80665/19.6133 N.
+    Acceleration is not displacement: the assumed 0.2 g
+    reference at assumed frequencies of 1/2/5/10/20 Hz moves
+    about 49.681069/12.420267/1.987243/0.496811/0.124203 mm at
+    about 312.155365/156.077682/62.431073/31.215536/15.607768
+    mm/s, so the same assumed g is a cable-swing at low
+    frequency and a buzz at high. Resonance multiplies, an
+    isolator only helps above sqrt(2): assumed dynamic
+    amplifications of 1/2/2.5 at the reference read about
+    19.6133/39.2266/49.03325 N, and at assumed damping ratio
+    0.1 assumed frequency ratios of 0.5/1/sqrt(2)/2/5 transmit
+    about 1.328229/5.09902/1/0.355862/0.058874 -- below sqrt(2)
+    the assumed isolator is an amplifier. Once sliding, time
+    is distance: excess acceleration is zero at the reference,
+    about 1.76912 m/s2 at the assumed 0.4 g and about
+    6.480234 m/s2 at the assumed 0.8 g, reading about
+    8.845598/221.139958/884.55983 mm and about 32.401172/
+    810.02929/3,240.11716 mm over assumed durations of
+    0.1/0.5/1 s. Inverted, slip begins at about 0.249792 g and
+    overturn at exactly 0.25 g under the assumed premises --
+    two independent failures arriving together -- while an
+    assumed anchor tension budget of 500 N per anchor allows
+    about 4.078865 g and assumed force budgets of 100/1,000 N
+    allow about 1.019716/10.197162 g; holding the assumed
+    0.4 g moment with assumed safety factor 1.5 needs about
+    24 kg total on the assumed base, and the assumed anchor
+    budget needs spacing of only about 0.039227 m at the
+    assumed 0.4 g. Every receiver specification therefore
+    declares its shock path in g, newtons, newton-metres and
+    millimetres at once -- PGA against force and moment, vertical
+    fraction against friction capacity, frequency against
+    displacement, ratio against transmissibility, excess
+    acceleration and duration against sliding distance, base and
+    friction against the slip and overturn thresholds -- because
+    the receiver does not fail when the anchor snaps; it slides
+    and rocks at a quarter of an assumed g while the anchors are
+    still nearly unloaded, and nobody declared that threshold.
+    """
+    positive = (
+        assumed_mass_kg, assumed_centre_height_m,
+        assumed_base_width_m, assumed_friction_coefficient,
+        assumed_reference_pga_g, assumed_anchor_spacing_m,
+        assumed_tension_anchors, assumed_shear_anchors,
+        assumed_safety_factor, assumed_anchor_tension_budget_n,
+        assumed_gravity_m_per_s2)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed seismic premises must be positive")
+    for name, values in (
+            ("peak ground accelerations",
+             assumed_peak_ground_accelerations_g),
+            ("frequencies", assumed_frequencies_hz),
+            ("dynamic amplifications",
+             assumed_dynamic_amplifications),
+            ("isolator ratios", assumed_isolator_ratios),
+            ("shock durations", assumed_shock_durations_s),
+            ("force budgets", assumed_force_budgets_n)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if not 0 <= assumed_vertical_fraction < 1:
+        raise ValueError(
+            "assumed vertical fraction must lie in [0, 1)")
+    if not 0 < assumed_damping_ratio < 1:
+        raise ValueError("assumed damping ratio must lie in (0, 1)")
+
+    gravity = assumed_gravity_m_per_s2
+    restoring = (assumed_mass_kg * gravity
+                 * assumed_base_width_m / 2.0)
+
+    def shock(pga_g: float) -> dict:
+        acceleration = pga_g * gravity
+        force = assumed_mass_kg * acceleration
+        moment = force * assumed_centre_height_m
+        normal = assumed_mass_kg * (
+            gravity - assumed_vertical_fraction * acceleration)
+        capacity = assumed_friction_coefficient * normal
+        excess = max(0.0, acceleration
+                     - assumed_friction_coefficient
+                     * (gravity - assumed_vertical_fraction
+                        * acceleration))
+        return {
+            "acceleration_m_per_s2": acceleration,
+            "inertial_force_n": force,
+            "overturning_moment_nm": moment,
+            "moment_ratio": moment / restoring,
+            "normal_force_n": normal,
+            "friction_capacity_n": capacity,
+            "demand_over_capacity": force / capacity,
+            "anchor_tension_per_anchor_n": moment
+                / assumed_anchor_spacing_m
+                / assumed_tension_anchors,
+            "anchor_shear_per_anchor_n": force
+                / assumed_shear_anchors,
+            "sliding_excess_acceleration_m_per_s2": excess,
+        }
+
+    pga_rows = [{
+        "assumed_pga_g": pga, **shock(pga),
+    } for pga in assumed_peak_ground_accelerations_g]
+    reference = shock(assumed_reference_pga_g)
+    frequency_rows = []
+    for frequency in assumed_frequencies_hz:
+        omega = 2.0 * math.pi * frequency
+        frequency_rows.append({
+            "assumed_frequency_hz": frequency,
+            "displacement_mm": reference["acceleration_m_per_s2"]
+                / omega ** 2 * 1000.0,
+            "velocity_mm_per_s":
+                reference["acceleration_m_per_s2"] / omega * 1000.0,
+        })
+    amplification_rows = [{
+        "assumed_dynamic_amplification": amplification,
+        "force_n": reference["inertial_force_n"] * amplification,
+    } for amplification in assumed_dynamic_amplifications]
+    isolator_rows = []
+    for ratio in assumed_isolator_ratios:
+        zeta = assumed_damping_ratio
+        isolator_rows.append({
+            "assumed_frequency_ratio": ratio,
+            "transmissibility": math.sqrt(
+                (1.0 + (2.0 * zeta * ratio) ** 2)
+                / ((1.0 - ratio ** 2) ** 2
+                   + (2.0 * zeta * ratio) ** 2)),
+        })
+    sliding_rows = []
+    for pga in assumed_peak_ground_accelerations_g:
+        excess = shock(pga)[
+            "sliding_excess_acceleration_m_per_s2"]
+        sliding_rows.append({
+            "assumed_pga_g": pga,
+            "excess_acceleration_m_per_s2": excess,
+            "sliding_distance_mm": {
+                f"{duration:g}": excess * duration ** 2 / 2.0
+                    * 1000.0
+                for duration in assumed_shock_durations_s},
+        })
+    requirements = {
+        "restoring_moment_nm": restoring,
+        "max_pga_before_slip_g": assumed_friction_coefficient
+            / (1.0 + assumed_friction_coefficient
+               * assumed_vertical_fraction),
+        "max_pga_before_overturn_g": assumed_base_width_m
+            / (2.0 * assumed_centre_height_m),
+        "max_pga_for_anchor_tension_g":
+            assumed_anchor_tension_budget_n
+            * assumed_tension_anchors * assumed_anchor_spacing_m
+            / (assumed_mass_kg * assumed_centre_height_m * gravity),
+        "max_pga_for_force_g": {
+            f"{budget:g}": budget / (assumed_mass_kg * gravity)
+            for budget in assumed_force_budgets_n},
+        "required_total_mass_kg": {
+            f"{pga:g}": assumed_safety_factor
+                * shock(pga)["overturning_moment_nm"]
+                / (gravity * assumed_base_width_m / 2.0)
+            for pga in assumed_peak_ground_accelerations_g},
+        "min_anchor_spacing_m": {
+            f"{pga:g}": shock(pga)["overturning_moment_nm"]
+                / (assumed_anchor_tension_budget_n
+                   * assumed_tension_anchors)
+            for pga in assumed_peak_ground_accelerations_g},
+    }
+    return {
+        "pga_rows": pga_rows,
+        "frequency_rows": frequency_rows,
+        "amplification_rows": amplification_rows,
+        "isolator_rows": isolator_rows,
+        "sliding_rows": sliding_rows,
+        "requirements": requirements,
+    }
+
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -36744,6 +36980,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_hail_impact_sensitivity(),
         "eloran_receiver_wind_loading_sensitivity":
             eloran_receiver_wind_loading_sensitivity(),
+        "eloran_receiver_seismic_shock_sensitivity":
+            eloran_receiver_seismic_shock_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
