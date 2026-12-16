@@ -9563,6 +9563,92 @@ def eloran_receiver_noise_bandwidth_sensitivity(
     }
 
 
+
+def eloran_receiver_selectivity_sensitivity(
+    assumed_orders: tuple[int, ...] = (1, 2, 3, 4, 6, 8),
+    assumed_offset_ratios: tuple[float, ...] = (1.5, 2.0, 3.0, 5.0, 10.0),
+    assumed_neighbour_above_floor_db: float = 40.0,
+    assumed_rejection_targets_db: tuple[float, ...] = (40.0, 50.0, 60.0),
+) -> dict[str, object]:
+    """eLoran receiver selectivity: the -3 dB width hides the skirt.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real filter or
+    receiver: an assumed Butterworth shape of order n rejects a
+    neighbour at an assumed frequency ratio x over the -3 dB
+    point by 10*log10(1 + x**(2n)) dB, so the quoted -3 dB
+    width alone says almost nothing about a neighbour just
+    outside it -- an assumed single pole rejects an assumed
+    neighbour at twice the -3 dB point by under 7 dB. The shape
+    factor, the ratio of the assumed 60 dB width to the -3 dB
+    width, is (10**6 - 1)**(1/(2n)): near a thousand for an
+    assumed single pole, still above five at assumed order 4,
+    and only an assumed brick wall has shape factor one. A
+    neighbour assumed above the noise floor survives in
+    proportion: residual = assumed excess minus rejection, and
+    under the declared reading of the residue as added in-band
+    noise the timing sigma multiplies by
+    sqrt(1 + 10**(residual/10)). Inverted, an assumed rejection
+    target at an assumed offset ratio sets a minimum assumed
+    order, ceil(log(10**(R/10) - 1) / (2*log(x))). No value
+    states any real filter, neighbour or receiver.
+    """
+    if any(not isinstance(n, int) or n < 1 for n in assumed_orders):
+        raise ValueError("orders must be positive integers")
+    if any(x <= 1.0 for x in assumed_offset_ratios):
+        raise ValueError("offset ratios must exceed one")
+    if assumed_neighbour_above_floor_db < 0:
+        raise ValueError("neighbour excess must be non-negative")
+    if any(r <= 0 for r in assumed_rejection_targets_db):
+        raise ValueError("rejection targets must be positive")
+
+    def rejection_db(order: int, ratio: float) -> float:
+        return 10.0 * math.log10(1.0 + ratio ** (2 * order))
+
+    order_rows = []
+    for order in assumed_orders:
+        order_rows.append({
+            "assumed_butterworth_order": order,
+            "shape_factor_40db": round(
+                (10.0 ** 4 - 1.0) ** (1.0 / (2 * order)), 6),
+            "shape_factor_60db": round(
+                (10.0 ** 6 - 1.0) ** (1.0 / (2 * order)), 6),
+            "rejection_db_by_offset_ratio": {
+                str(x): round(rejection_db(order, x), 4)
+                for x in assumed_offset_ratios
+            },
+        })
+    residual_rows = []
+    for order in assumed_orders:
+        for ratio in assumed_offset_ratios:
+            residual = (assumed_neighbour_above_floor_db
+                        - rejection_db(order, ratio))
+            residual_rows.append({
+                "assumed_butterworth_order": order,
+                "assumed_offset_ratio": ratio,
+                "residual_above_floor_db": round(residual, 4),
+                "sigma_multiplier": round(
+                    math.sqrt(1.0 + 10.0 ** (residual / 10.0)), 6),
+            })
+    target_rows = []
+    for target in assumed_rejection_targets_db:
+        for ratio in assumed_offset_ratios:
+            exact = (math.log(10.0 ** (target / 10.0) - 1.0)
+                     / (2.0 * math.log(ratio)))
+            target_rows.append({
+                "assumed_rejection_target_db": target,
+                "assumed_offset_ratio": ratio,
+                "exact_order_required": round(exact, 6),
+                "min_assumed_butterworth_order": math.ceil(exact),
+            })
+    return {
+        "order_rows": order_rows,
+        "residual_rows": residual_rows,
+        "target_rows": target_rows,
+        "brick_wall_shape_factor": 1.0,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -29094,6 +29180,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_flicker_noise_sensitivity(),
         "eloran_receiver_noise_bandwidth_sensitivity":
             eloran_receiver_noise_bandwidth_sensitivity(),
+        "eloran_receiver_selectivity_sensitivity":
+            eloran_receiver_selectivity_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

@@ -87,6 +87,7 @@ from farol_sim import (
     eloran_receiver_cross_modulation_sensitivity,
     eloran_receiver_flicker_noise_sensitivity,
     eloran_receiver_noise_bandwidth_sensitivity,
+    eloran_receiver_selectivity_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4870,6 +4871,60 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_noise_bandwidth_sensitivity(
                 assumed_nominal_bandwidth_hz=0.0)
+
+
+    def test_receiver_selectivity_minus3db_hides_skirt(self):
+        result = eloran_receiver_selectivity_sensitivity()
+        orders = {r["assumed_butterworth_order"]: r
+                  for r in result["order_rows"]}
+        # Assumed single pole at assumed twice the -3 dB point:
+        # 10*log10(1 + 2**2) is under 7 dB of rejection, and the
+        # assumed 60 dB shape factor is near a thousand.
+        self.assertAlmostEqual(
+            orders[1]["rejection_db_by_offset_ratio"]["2.0"],
+            6.9897, places=4)
+        self.assertAlmostEqual(
+            orders[1]["shape_factor_60db"], 999.9995, places=4)
+        self.assertAlmostEqual(
+            orders[4]["shape_factor_60db"], 5.623413, places=6)
+        self.assertAlmostEqual(
+            orders[4]["rejection_db_by_offset_ratio"]["2.0"],
+            24.0993, places=4)
+        self.assertAlmostEqual(
+            orders[2]["rejection_db_by_offset_ratio"]["3.0"],
+            19.1381, places=4)
+        # Neighbour assumed 40 dB above the floor: assumed
+        # order 4 at assumed ratio 2 still leaves it about
+        # 15.9007 dB above the floor, sigma about 6.317476x.
+        residuals = {(r["assumed_butterworth_order"],
+                      r["assumed_offset_ratio"]): r
+                     for r in result["residual_rows"]}
+        self.assertAlmostEqual(
+            residuals[(4, 2.0)]["residual_above_floor_db"],
+            15.9007, places=4)
+        self.assertAlmostEqual(
+            residuals[(4, 2.0)]["sigma_multiplier"],
+            6.317476, places=6)
+        self.assertAlmostEqual(
+            residuals[(2, 3.0)]["sigma_multiplier"],
+            11.088337, places=6)
+        # Inverted: assumed 40 dB at assumed ratio 2 needs
+        # assumed order 7; assumed 60 dB there needs 10.
+        targets = {(r["assumed_rejection_target_db"],
+                    r["assumed_offset_ratio"]): r
+                   for r in result["target_rows"]}
+        self.assertEqual(
+            targets[(40.0, 2.0)]["min_assumed_butterworth_order"], 7)
+        self.assertEqual(
+            targets[(60.0, 2.0)]["min_assumed_butterworth_order"], 10)
+        self.assertEqual(
+            targets[(60.0, 3.0)]["min_assumed_butterworth_order"], 7)
+        with self.assertRaises(ValueError):
+            eloran_receiver_selectivity_sensitivity(
+                assumed_orders=(0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_selectivity_sensitivity(
+                assumed_offset_ratios=(1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

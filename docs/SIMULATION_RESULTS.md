@@ -2450,6 +2450,24 @@ Reading: the -3 dB width undercounts integrated white noise by the ENBW ratio of
 
 Leitura: a largura de -3 dB subconta o ruído branco integrado pela razão ENBW da forma assumida, logo o receptor se especifica por forma e ordem assumidas do filtro, ENBW ao lado da largura de -3 dB, convenção de densidade unilateral ou bilateral, e piso e sigma calculados sobre a ENBW — nunca pela largura cotada sozinha; nenhum valor afirma filtro ou receptor reais.
 
+## eLoran receiver selectivity / Seletividade do receptor eLoran
+
+Exact arithmetic under stated premises, an emulation of the receiver-design space, not a claim about any real filter, neighbour or receiver: an assumed Butterworth shape of order n rejects a neighbour at an assumed frequency ratio x over the -3 dB point by 10*log10(1 + x**(2n)) dB, and its assumed 60 dB shape factor is (10**6 - 1)**(1/(2n)).
+
+Aritmética exata sob premissas declaradas, emulação do espaço de desenho do receptor, não afirmação sobre filtro, vizinho ou receptor reais: forma Butterworth assumida de ordem n rejeita vizinho em razão de frequência assumida x sobre o ponto de -3 dB por 10*log10(1 + x**(2n)) dB, e seu fator de forma assumido de 60 dB é (10**6 - 1)**(1/(2n)).
+
+| Assumed shape / Forma assumida | 60 dB shape factor / Fator de forma de 60 dB | Rejection at assumed ratio 2 / Rejeição em razão assumida 2 | Rejection at assumed ratio 3 / Rejeição em razão assumida 3 |
+|---|---:|---:|---:|
+| Butterworth order 1 / Butterworth de ordem 1 | about 999.9995 / cerca de 999,9995 | about 6.9897 dB / cerca de 6,9897 dB | about 10 dB / cerca de 10 dB |
+| Butterworth order 2 / Butterworth de ordem 2 | about 31.622769 / cerca de 31,622769 | about 12.3045 dB / cerca de 12,3045 dB | about 19.1381 dB / cerca de 19,1381 dB |
+| Butterworth order 4 / Butterworth de ordem 4 | about 5.623413 / cerca de 5,623413 | about 24.0993 dB / cerca de 24,0993 dB | about 38.1704 dB / cerca de 38,1704 dB |
+| Butterworth order 8 / Butterworth de ordem 8 | about 2.371374 / cerca de 2,371374 | about 48.1649 dB / cerca de 48,1649 dB | about 76.3394 dB / cerca de 76,3394 dB |
+| Neighbour assumed 40 dB above floor, order 4, ratio 2 / Vizinho assumido 40 dB acima do piso, ordem 4, razão 2 | residue about 15.9007 dB above floor / resíduo cerca de 15,9007 dB acima do piso | sigma about 6.317476 times / sigma cerca de 6,317476 vezes | assumed 60 dB at ratio 2 needs order 10 / 60 dB assumidos em razão 2 pedem ordem 10 |
+
+Reading: the -3 dB width hides the skirt, so the receiver is specified by assumed shape and order, shape factor, rejection at the strongest assumed neighbour's offset and residue against the floor — never by the quoted width alone; no value states any real filter, neighbour or receiver.
+
+Leitura: a largura de -3 dB esconde a saia, logo o receptor se especifica por forma e ordem assumidas, fator de forma, rejeição no deslocamento do vizinho assumido mais forte e resíduo contra o piso — nunca pela largura cotada sozinha; nenhum valor afirma filtro, vizinho ou receptor reais.
+
 ## Integrity time-to-alert / Tempo até o alerta de integridade
 
 Exact linear-ramp arithmetic under stated premises, not a claim about any real fault, receiver or service: a fault whose position error grows at an assumed constant rate crosses an assumed detection threshold of 15 m, and only after an assumed end-to-end latency (monitor decision, wait for the next alert broadcast, receiver application) does the user stop trusting the output. The error at alert is threshold + rate x latency, and the latency that still respects an assumed alert limit of 30 m is (30 - 15) / rate. No value states any real fault rate, threshold, limit or latency; the pilot must measure the latency chain end to end with injected faults and declare which ramp rates the alert promise covers.
