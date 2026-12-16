@@ -108,6 +108,7 @@ from farol_sim import (
     eloran_receiver_cable_sensitivity,
     eloran_receiver_lightning_sensitivity,
     eloran_receiver_humidity_sensitivity,
+    eloran_receiver_vibration_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6601,6 +6602,108 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_humidity_sensitivity(
                 assumed_guard_residual_fractions=(0.0,))
+
+    def test_receiver_vibration_shake_detunes_before_it_displaces(self):
+        result = eloran_receiver_vibration_sensitivity()
+        oscillator = {(r["assumed_gamma_ppb_per_g"],
+                       r["assumed_vibration_hz"]): r
+                      for r in result["oscillator_rows"]}
+        self.assertAlmostEqual(
+            oscillator[(10.0, 1.0)]["time_amplitude_ns"],
+            1.591549, places=6)
+        self.assertAlmostEqual(
+            oscillator[(10.0, 10.0)]["time_amplitude_ns"],
+            0.159155, places=6)
+        self.assertAlmostEqual(
+            oscillator[(1.0, 10.0)]["sideband_dbc"],
+            -66.0206, places=6)
+        self.assertAlmostEqual(
+            oscillator[(0.1, 10.0)]["lo_deviation_hz"],
+            0.001, places=6)
+        displacement = {r["assumed_displacement_mm"]: r
+                        for r in result["displacement_rows"]}
+        self.assertAlmostEqual(displacement[10.0]["time_ns"],
+                               0.033356, places=6)
+        self.assertAlmostEqual(
+            displacement[10.0]["velocity_m_per_s_at_reference"],
+            0.628319, places=6)
+        detuning = {(r["assumed_tuned_q"],
+                     r["assumed_capacitance_fraction"]): r
+                    for r in result["detuning_rows"]}
+        self.assertAlmostEqual(
+            detuning[(50.0, 0.001)]["resonance_shift_ppm"],
+            -499.625312, places=6)
+        self.assertAlmostEqual(detuning[(50.0, 0.001)]["time_ns"],
+                               79.451771, places=6)
+        self.assertAlmostEqual(detuning[(50.0, 0.01)]["time_ns"],
+                               733.175843, places=6)
+        self.assertAlmostEqual(detuning[(100.0, 0.01)]["time_ns"],
+                               1244.058927, places=6)
+        self.assertAlmostEqual(detuning[(10.0, 0.0001)]["time_ns"],
+                               1.59143, places=6)
+        resonance = {r["assumed_damping_ratio"]: r
+                     for r in result["resonance_rows"]}
+        self.assertAlmostEqual(
+            resonance[0.01]["transmissibility_at_resonance"],
+            50.009999, places=6)
+        self.assertAlmostEqual(
+            resonance[0.2]["transmissibility_at_sqrt2"],
+            1.0, places=6)
+        self.assertAlmostEqual(
+            resonance[0.1]["transmissibility_at_ratio_3"],
+            0.145366, places=6)
+        mount = {r["assumed_natural_hz"]: r
+                 for r in result["mount_rows"]}
+        self.assertAlmostEqual(mount[5.0]["static_deflection_mm"],
+                               9.936214, places=6)
+        self.assertAlmostEqual(
+            mount[50.0]["transmissibility_at_excitation"],
+            5.09902, places=6)
+        self.assertAlmostEqual(
+            mount[10.0]["transmissibility_at_excitation"],
+            0.058874, places=6)
+        shock = {r["assumed_shock_peak_g"]: r
+                 for r in result["shock_rows"]}
+        self.assertAlmostEqual(shock[10.0]["velocity_change_m_per_s"],
+                               0.624311, places=6)
+        self.assertAlmostEqual(
+            shock[50.0]["oscillator_time_hit_ns_at_10_ppb_per_g"],
+            3.183099, places=6)
+        psd = {r["assumed_psd_g2_per_hz"]: r
+               for r in result["psd_rows"]}
+        self.assertAlmostEqual(psd[0.01]["rms_g"], 1.0, places=6)
+        self.assertAlmostEqual(psd[0.1]["peak_3_sigma_g"],
+                               9.486833, places=6)
+        fatigue = {r["assumed_frequency_hz"]: r
+                   for r in result["fatigue_rows"]}
+        self.assertAlmostEqual(fatigue[50.0]["cycles_per_day"],
+                               4320000.0, places=6)
+        damage = {r["assumed_sn_exponent"]: r
+                  for r in result["damage_rows"]}
+        self.assertAlmostEqual(
+            damage[8.0]["damage_multiplier_doubling_stress"],
+            256.0, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(
+            requirements["max_gamma_ppb_per_g_at_10_hz"],
+            628.318531, places=6)
+        self.assertAlmostEqual(requirements["max_displacement_m"],
+                               2.997925, places=6)
+        self.assertAlmostEqual(
+            requirements["max_capacitance_fraction_by_q"]["q_50"],
+            0.00012568, places=8)
+        self.assertAlmostEqual(
+            requirements["max_natural_hz_to_isolate_excitation"],
+            35.355339, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_vibration_sensitivity(
+                assumed_gamma_ppb_per_g=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_vibration_sensitivity(
+                assumed_damping_ratios=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_vibration_sensitivity(
+                assumed_capacitance_fractions=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

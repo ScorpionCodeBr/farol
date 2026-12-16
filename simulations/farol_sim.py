@@ -13471,6 +13471,284 @@ def eloran_receiver_humidity_sensitivity(
     }
 
 
+def eloran_receiver_vibration_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_lo_hz: float = 10_000_000.0,
+    assumed_gamma_ppb_per_g: tuple[float, ...] = (0.1, 1.0, 10.0),
+    assumed_acceleration_g: float = 1.0,
+    assumed_vibration_hz: tuple[float, ...] = (1.0, 10.0, 100.0),
+    assumed_displacements_mm: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_displacement_reference_hz: float = 10.0,
+    assumed_capacitance_fractions: tuple[float, ...] = (
+        0.0001, 0.001, 0.01),
+    assumed_tuned_q: tuple[float, ...] = (10.0, 50.0, 100.0),
+    assumed_damping_ratios: tuple[float, ...] = (
+        0.01, 0.05, 0.1, 0.2),
+    assumed_mount_natural_hz: tuple[float, ...] = (
+        5.0, 10.0, 20.0, 50.0),
+    assumed_excitation_hz: float = 50.0,
+    assumed_mount_damping_ratio: float = 0.1,
+    assumed_shock_peaks_g: tuple[float, ...] = (5.0, 10.0, 50.0),
+    assumed_shock_duration_s: float = 0.01,
+    assumed_psd_g2_per_hz: tuple[float, ...] = (0.001, 0.01, 0.1),
+    assumed_psd_bandwidth_hz: float = 100.0,
+    assumed_fatigue_hz: tuple[float, ...] = (10.0, 50.0, 100.0),
+    assumed_sn_exponents: tuple[float, ...] = (3.0, 5.0, 8.0),
+    assumed_time_budget_ns: float = 10.0,
+    assumed_gravity_m_per_s2: float = 9.80665,
+    assumed_light_speed_m_per_s: float = 299_792_458.0,
+) -> dict[str, object]:
+    """eLoran receiver vibration: shake detunes before it displaces.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real vehicle,
+    mount, antenna, oscillator or receiver, and no value states
+    any real vibration environment: the declared readings are
+    sinusoidal vibration, a single-degree-of-freedom mount, a
+    half-sine shock, flat random PSD over the assumed bandwidth
+    and exact tuned-circuit phase arctan(2Q|delta|) with
+    delta = (1 + dC/C)^-0.5 - 1 (table in
+    docs/SIMULATION_RESULTS.md). Direct geometry is negligible:
+    assumed displacements of 0.1/1/10/100 mm read about
+    0.000334/0.003336/0.033356/0.333564 ns, the range error is
+    the displacement itself, and assumed 10 mm at assumed
+    10 Hz already moves at about 0.628319 m/s. The oscillator
+    path is small in time and visible in sidebands: assumed
+    acceleration sensitivities of 0.1/1/10 ppb/g at an assumed
+    1 g peak give, at the assumed 10 ppb/g row, time amplitudes
+    of about 1.591549/0.159155/0.015915 ns at assumed vibration
+    of 1/10/100 Hz, while on an assumed 10 MHz local oscillator
+    the same rows deviate about 0.001/0.01/0.1 Hz and put
+    sidebands of about -86.0206/-66.0206/-46.0206 dBc at
+    assumed 10 Hz under the declared small-index reading.
+    Detuning dominates everything: assumed capacitance
+    fractions of 0.0001/0.001/0.01 shift resonance by about
+    -49.99625/-499.625312/-4,962.80979 ppm, and at the assumed
+    100,000 Hz carrier an assumed Q of 50 reads phase as about
+    7.957084/79.451771/733.175843 ns (assumed Q 10: about
+    1.59143/15.903038/157.455421 ns; assumed Q 100: about
+    15.91377/158.5095/1,244.058927 ns) -- shake writes timing
+    through the tuned circuit, not through the tape measure.
+    The mount decides what arrives: assumed damping ratios of
+    0.01/0.05/0.1/0.2 transmit about 50.009999/10.049876/
+    5.09902/2.692582 at resonance, exactly 1 at frequency
+    ratio sqrt(2) whatever the damping, and about 0.125221/
+    0.130412/0.145366/0.193096 at ratio 3, so isolation only
+    exists above sqrt(2) and damping that tames resonance
+    taxes isolation. Softness is sag: assumed natural
+    frequencies of 5/10/20/50 Hz deflect statically by about
+    9.936214/2.484053/0.621013/0.099362 mm, and against an
+    assumed 50 Hz excitation at assumed damping 0.1 they
+    transmit about 0.022582/0.058874/0.212/5.09902 -- the
+    mount resonant at the excitation amplifies fivefold.
+    Shock is an integral: assumed half-sine peaks of 5/10/50 g
+    over an assumed 0.01 s change velocity by about 0.312155/
+    0.624311/3.121554 m/s and hit the assumed 10 ppb/g
+    oscillator by about 0.31831/0.63662/3.183099 ns. Random
+    vibration is a bandwidth product: assumed flat densities
+    of 0.001/0.01/0.1 g2/Hz over an assumed 100 Hz read about
+    0.316228/1/3.162278 g rms, about 0.948683/3/9.486833 g at
+    an assumed 3-sigma peak. Fatigue is a calendar: assumed
+    10/50/100 Hz accumulate about 864,000/4,320,000/8,640,000
+    cycles per day, and doubling stress multiplies damage by
+    8/32/256 at assumed S-N exponents of 3/5/8. Inverted, an
+    assumed 10 ns budget allows acceleration sensitivity up to
+    about 628.318531 ppb/g at assumed 10 Hz and 1 g and
+    displacement up to about 2.997925 m -- neither binds --
+    but allows capacitance fraction of at most about
+    0.00062862/0.00012568/0.00006284 at assumed Q of
+    10/50/100, and isolating the assumed 50 Hz excitation
+    wants natural frequency below about 35.355339 Hz. Every
+    receiver specification therefore declares its vibration
+    path in picofarad fractions, Q, hertz and cycles at once
+    -- capacitance modulation against tuned Q, mount natural
+    frequency and damping against the excitation, oscillator
+    sidebands, shock integral and fatigue calendar -- because
+    the shake that barely moves the fix detunes and frets it.
+    """
+    import math
+
+    if assumed_carrier_hz <= 0 or assumed_lo_hz <= 0:
+        raise ValueError("assumed carrier and LO positive")
+    if assumed_acceleration_g <= 0:
+        raise ValueError("assumed acceleration positive")
+    if assumed_time_budget_ns <= 0 or assumed_excitation_hz <= 0:
+        raise ValueError("assumed budget and excitation positive")
+    if assumed_shock_duration_s <= 0 or assumed_psd_bandwidth_hz <= 0:
+        raise ValueError("assumed shock and PSD bandwidth positive")
+    if not 0 < assumed_mount_damping_ratio < 1:
+        raise ValueError("assumed mount damping in (0, 1)")
+
+    oscillator_rows = []
+    for gamma in assumed_gamma_ppb_per_g:
+        if gamma <= 0:
+            raise ValueError("assumed gamma positive")
+        for vibration_hz in assumed_vibration_hz:
+            if vibration_hz <= 0:
+                raise ValueError("assumed vibration frequency positive")
+            deviation_hz = (assumed_lo_hz * gamma * 1e-9
+                            * assumed_acceleration_g)
+            index = deviation_hz / vibration_hz
+            oscillator_rows.append({
+                "assumed_gamma_ppb_per_g": gamma,
+                "assumed_vibration_hz": vibration_hz,
+                "time_amplitude_ns": round(
+                    gamma * 1e-9 * assumed_acceleration_g
+                    / (2.0 * math.pi * vibration_hz) * 1e9, 6),
+                "lo_deviation_hz": round(deviation_hz, 6),
+                "modulation_index": round(index, 6),
+                "sideband_dbc": round(
+                    20.0 * math.log10(index / 2.0), 6),
+            })
+
+    displacement_rows = []
+    for displacement_mm in assumed_displacements_mm:
+        if displacement_mm <= 0:
+            raise ValueError("assumed displacements positive")
+        displacement_m = displacement_mm / 1000.0
+        displacement_rows.append({
+            "assumed_displacement_mm": displacement_mm,
+            "time_ns": round(
+                displacement_m / assumed_light_speed_m_per_s * 1e9, 6),
+            "velocity_m_per_s_at_reference": round(
+                2.0 * math.pi * assumed_displacement_reference_hz
+                * displacement_m, 6),
+        })
+
+    detuning_rows = []
+    for q in assumed_tuned_q:
+        if q <= 0:
+            raise ValueError("assumed tuned Q positive")
+        for fraction in assumed_capacitance_fractions:
+            if fraction <= 0:
+                raise ValueError("assumed capacitance fractions positive")
+            delta = (1.0 + fraction) ** -0.5 - 1.0
+            phase_rad = math.atan(abs(2.0 * q * delta))
+            detuning_rows.append({
+                "assumed_tuned_q": q,
+                "assumed_capacitance_fraction": fraction,
+                "resonance_shift_ppm": round(delta * 1e6, 6),
+                "phase_degrees": round(math.degrees(phase_rad), 6),
+                "time_ns": round(
+                    phase_rad / (2.0 * math.pi * assumed_carrier_hz)
+                    * 1e9, 6),
+            })
+
+    def transmissibility(ratio: float, damping: float) -> float:
+        return math.sqrt(
+            (1.0 + (2.0 * damping * ratio) ** 2)
+            / ((1.0 - ratio * ratio) ** 2
+               + (2.0 * damping * ratio) ** 2))
+
+    resonance_rows = []
+    for damping in assumed_damping_ratios:
+        if not 0 < damping < 1:
+            raise ValueError("assumed damping ratios in (0, 1)")
+        resonance_rows.append({
+            "assumed_damping_ratio": damping,
+            "transmissibility_at_resonance": round(
+                transmissibility(1.0, damping), 6),
+            "transmissibility_at_sqrt2": round(
+                transmissibility(math.sqrt(2.0), damping), 6),
+            "transmissibility_at_ratio_3": round(
+                transmissibility(3.0, damping), 6),
+        })
+
+    mount_rows = []
+    for natural_hz in assumed_mount_natural_hz:
+        if natural_hz <= 0:
+            raise ValueError("assumed natural frequencies positive")
+        mount_rows.append({
+            "assumed_natural_hz": natural_hz,
+            "static_deflection_mm": round(
+                assumed_gravity_m_per_s2
+                / (2.0 * math.pi * natural_hz) ** 2 * 1000.0, 6),
+            "isolation_onset_hz": round(
+                math.sqrt(2.0) * natural_hz, 6),
+            "transmissibility_at_excitation": round(
+                transmissibility(assumed_excitation_hz / natural_hz,
+                                 assumed_mount_damping_ratio), 6),
+        })
+
+    shock_rows = []
+    for peak_g in assumed_shock_peaks_g:
+        if peak_g <= 0:
+            raise ValueError("assumed shock peaks positive")
+        integral_g_s = (2.0 / math.pi * peak_g
+                        * assumed_shock_duration_s)
+        shock_rows.append({
+            "assumed_shock_peak_g": peak_g,
+            "velocity_change_m_per_s": round(
+                integral_g_s * assumed_gravity_m_per_s2, 6),
+            "oscillator_time_hit_ns_at_10_ppb_per_g": round(
+                10e-9 * integral_g_s * 1e9, 6),
+        })
+
+    psd_rows = []
+    for psd in assumed_psd_g2_per_hz:
+        if psd <= 0:
+            raise ValueError("assumed PSD positive")
+        rms_g = math.sqrt(psd * assumed_psd_bandwidth_hz)
+        psd_rows.append({
+            "assumed_psd_g2_per_hz": psd,
+            "rms_g": round(rms_g, 6),
+            "peak_3_sigma_g": round(3.0 * rms_g, 6),
+        })
+
+    fatigue_rows = []
+    for frequency_hz in assumed_fatigue_hz:
+        if frequency_hz <= 0:
+            raise ValueError("assumed fatigue frequencies positive")
+        fatigue_rows.append({
+            "assumed_frequency_hz": frequency_hz,
+            "cycles_per_day": round(frequency_hz * 86_400.0, 6),
+            "cycles_per_year": round(
+                frequency_hz * 86_400.0 * 365.25, 6),
+        })
+
+    damage_rows = []
+    for exponent in assumed_sn_exponents:
+        if exponent <= 0:
+            raise ValueError("assumed S-N exponents positive")
+        damage_rows.append({
+            "assumed_sn_exponent": exponent,
+            "damage_multiplier_doubling_stress": round(
+                2.0 ** exponent, 6),
+        })
+
+    budget_s = assumed_time_budget_ns * 1e-9
+    phase_budget_rad = 2.0 * math.pi * assumed_carrier_hz * budget_s
+    max_capacitance = {}
+    for q in assumed_tuned_q:
+        delta_max = math.tan(phase_budget_rad) / (2.0 * q)
+        max_capacitance[f"q_{q:g}"] = round(
+            (1.0 - delta_max) ** -2 - 1.0, 8)
+    requirements = {
+        "max_gamma_ppb_per_g_at_10_hz": round(
+            budget_s * 2.0 * math.pi * 10.0
+            / assumed_acceleration_g * 1e9, 6),
+        "max_displacement_m": round(
+            assumed_light_speed_m_per_s * budget_s, 6),
+        "max_capacitance_fraction_by_q": max_capacitance,
+        "max_natural_hz_to_isolate_excitation": round(
+            assumed_excitation_hz / math.sqrt(2.0), 6),
+    }
+
+    return {
+        "oscillator_rows": oscillator_rows,
+        "displacement_rows": displacement_rows,
+        "detuning_rows": detuning_rows,
+        "resonance_rows": resonance_rows,
+        "mount_rows": mount_rows,
+        "shock_rows": shock_rows,
+        "psd_rows": psd_rows,
+        "fatigue_rows": fatigue_rows,
+        "damage_rows": damage_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -33044,6 +33322,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_lightning_sensitivity(),
         "eloran_receiver_humidity_sensitivity":
             eloran_receiver_humidity_sensitivity(),
+        "eloran_receiver_vibration_sensitivity":
+            eloran_receiver_vibration_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
