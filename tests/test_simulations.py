@@ -148,6 +148,7 @@ from farol_sim import (
     eloran_receiver_battery_backup_sensitivity,
     eloran_receiver_supercapacitor_holdup_sensitivity,
     eloran_receiver_solar_charging_sensitivity,
+    eloran_receiver_dc_dc_converter_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9981,6 +9982,121 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_solar_charging_sensitivity(
                 assumed_cloudy_fractions=(0.0,))
+
+    def test_receiver_dc_dc_efficiency_is_a_curve(self):
+        r = eloran_receiver_dc_dc_converter_sensitivity()
+        # Assumed loss model (quiescent 5 mA at assumed 12 V,
+        # fixed 0.05 W, proportional 0.05, series 0.1 ohms at
+        # assumed 9 V out): efficiency collapses at assumed
+        # sleep load and peaks near assumed full load.
+        for row, expected in zip(
+                r["load_rows"],
+                [0.08298746684343339, 0.46508957280661467,
+                 0.8611524558792261, 0.9274950762607063,
+                 0.9316663024349846]):
+            self.assertAlmostEqual(row["efficiency"], expected,
+                                   places=12)
+        self.assertAlmostEqual(r["load_rows"][3]["loss_w"],
+                               0.3908641975308642, places=12)
+        self.assertAlmostEqual(
+            r["requirements"]["peak_efficiency_output_power_w"],
+            9.439279633531365, places=12)
+        self.assertAlmostEqual(
+            r["requirements"]["peak_efficiency"],
+            0.9316999957796033, places=12)
+        # Assumed quiescent current drains the assumed usable
+        # battery in sleep, but the assumed fixed loss floors
+        # even the smallest assumed quiescent current.
+        for row, expected in zip(
+                r["sleep_rows"],
+                [343.78437843784377, 315.65656565656565,
+                 173.61111111111111, 31.565656565656557]):
+            self.assertAlmostEqual(
+                row["days_to_empty_usable_battery"], expected,
+                places=9)
+        self.assertAlmostEqual(
+            r["sleep_rows"][-1]["sleep_efficiency"],
+            0.015151515151515148, places=12)
+        # Assumed dropout strands assumed battery charge below
+        # regulation: only the largest assumed dropout falls
+        # out before the assumed empty battery.
+        self.assertAlmostEqual(
+            r["dropout_rows"][-1]["stranded_battery_fraction"],
+            0.1515151515151515, places=12)
+        self.assertAlmostEqual(
+            r["dropout_rows"][-1]["usable_battery_wh"],
+            424.24242424242425, places=9)
+        self.assertAlmostEqual(
+            r["dropout_rows"][2]["margin_at_empty_battery_v"],
+            0.5, places=12)
+        # Assumed ripple is set by assumed series resistance,
+        # not assumed capacitance: 47x assumed capacitance
+        # barely moves the total.
+        for row, expected in zip(
+                r["ripple_rows"],
+                [0.0375, 0.027659574468085108, 0.02625,
+                 0.025265957446808512]):
+            self.assertAlmostEqual(row["total_ripple_v"], expected,
+                                   places=12)
+        self.assertAlmostEqual(r["ripple_rows"][0]["esr_ripple_v"],
+                               0.025, places=12)
+        # Assumed load step droops by assumed response charge
+        # over assumed capacitance plus assumed series
+        # resistance.
+        for row, expected in zip(
+                r["transient_rows"],
+                [1.05, 0.26276595744680853, 0.15,
+                 0.07127659574468086]):
+            self.assertAlmostEqual(row["total_droop_v"], expected,
+                                   places=12)
+        # Assumed dissipation heats through assumed thermal
+        # resistance: assumed full load breaks the assumed
+        # junction limit at the reference assumed resistance
+        # while the assumed reference load does not.
+        self.assertAlmostEqual(
+            r["thermal_rows"][2]["reference_junction_temperature_c"],
+            104.08641975308642, places=9)
+        self.assertAlmostEqual(
+            r["thermal_rows"][2]["full_load_junction_temperature_c"],
+            138.34567901234567, places=9)
+        self.assertGreater(
+            r["thermal_rows"][2]["full_load_junction_temperature_c"],
+            125.0)
+        # Assumed startup charges assumed output capacitance
+        # far above the assumed running current.
+        self.assertAlmostEqual(r["startup"]["charge_energy_j"],
+                               0.019035, places=12)
+        self.assertAlmostEqual(
+            r["startup"]["peak_charging_current_a"], 4.23,
+            places=12)
+        self.assertAlmostEqual(r["startup"]["running_current_a"],
+                               0.5555555555555556, places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(
+            req["max_quiescent_current_for_sleep_budget_a"],
+            0.003333333333333334, places=15)
+        self.assertAlmostEqual(
+            req["min_efficiency_for_heat_budget"],
+            0.9090909090909091, places=12)
+        self.assertAlmostEqual(
+            req["max_esr_for_ripple_budget_ohms"], 0.02,
+            places=12)
+        self.assertAlmostEqual(
+            req["min_capacitance_for_droop_budget_f"], 0.00025,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_dropout_at_empty_battery_v"], 1.5, places=12)
+        self.assertAlmostEqual(
+            req["max_thermal_resistance_at_full_load_k_per_w"],
+            81.80441003198115, places=9)
+        self.assertAlmostEqual(req["max_output_power_thermal_w"],
+                               8.157085383755934, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_dc_dc_converter_sensitivity(
+                assumed_output_voltage_v=12.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_dc_dc_converter_sensitivity(
+                assumed_droop_budget_v=0.05)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
