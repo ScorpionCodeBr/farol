@@ -10071,6 +10071,175 @@ def eloran_receiver_supply_ripple_sensitivity(
         "required_total_suppression_db": round(required_total, 4),
     }
 
+
+def eloran_receiver_common_mode_rejection_sensitivity(
+    assumed_cmrr_db_cases: tuple[float, ...] = (
+        20.0, 40.0, 60.0, 80.0, 100.0),
+    assumed_amplitude_imbalances: tuple[float, ...] = (
+        0.001, 0.01, 0.1),
+    assumed_phase_imbalances_deg: tuple[float, ...] = (
+        0.1, 1.0, 5.0),
+    assumed_delay_mismatches_ns: tuple[float, ...] = (
+        1.0, 10.0, 100.0),
+    assumed_frequencies_hz: tuple[float, ...] = (
+        10_000.0, 100_000.0, 1_000_000.0),
+    assumed_common_mode_dbm: float = -40.0,
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_pre_attenuations_db: tuple[float, ...] = (
+        0.0, 20.0, 40.0, 60.0),
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_residue_margin_below_floor_db: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver common-mode rejection: balance is a budget.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real antenna,
+    cable, ground, interferer or receiver: a balanced input is
+    two legs with gains (1 + eps/2) at phase +phi/2 and
+    (1 - eps/2) at phase -phi/2, where eps is the assumed
+    fractional amplitude imbalance between the legs and phi the
+    assumed phase imbalance. A common-mode signal, the same on
+    both legs, converts to a differential residue with exact
+    amplitude ratio 2*|g1 - g2|/|g1 + g2| against the
+    differential gain, which is eps alone when phi is zero and
+    2*tan(phi/2) alone when eps is zero, and about
+    sqrt(eps^2 + phi^2) when both are small: the weaker leg
+    balance, not the better one, sets the conversion. The
+    common-mode rejection ratio is -20*log10 of that ratio.
+    Under the declared in-band reading the assumed common-mode
+    interferer sits in band, so no preselection credit is
+    taken: the residue is its assumed power minus the
+    rejection, against the assumed floor. A rejection figure
+    therefore means nothing without the common-mode level it
+    must reject. A delay mismatch between the legs is a phase
+    imbalance phi = 2*pi*f*delta_tau that grows with frequency,
+    so a rejection quoted at a low frequency evaporates at a
+    higher one for the same physical mismatch. Inverted,
+    holding the residue an assumed margin below the assumed
+    floor sets a required rejection, and with it the largest
+    amplitude imbalance, phase imbalance and delay mismatch at
+    the assumed carrier that still pay it; assumed attenuation
+    of the common-mode level before conversion, by whatever
+    generic means, buys the same decibels against that
+    requirement, which is where a budget that balance alone
+    cannot pay has to be found. No value states any real
+    balance, common-mode level or receiver.
+    """
+    if any(c < 0 for c in assumed_cmrr_db_cases):
+        raise ValueError("CMRR cases must be non-negative")
+    if any(e <= 0 or e >= 2 for e in assumed_amplitude_imbalances):
+        raise ValueError("amplitude imbalances must lie in (0, 2)")
+    if any(p <= 0 or p >= 180 for p in assumed_phase_imbalances_deg):
+        raise ValueError("phase imbalances must lie in (0, 180) degrees")
+    if any(d <= 0 for d in assumed_delay_mismatches_ns):
+        raise ValueError("delay mismatches must be positive")
+    if any(f <= 0 for f in assumed_frequencies_hz):
+        raise ValueError("frequencies must be positive")
+    if assumed_carrier_hz <= 0:
+        raise ValueError("carrier must be positive")
+    if any(a < 0 for a in assumed_pre_attenuations_db):
+        raise ValueError("pre-attenuations must be non-negative")
+    if assumed_residue_margin_below_floor_db < 0:
+        raise ValueError("residue margin must be non-negative")
+
+    def conversion_ratio(eps: float, phi_rad: float) -> float:
+        half = phi_rad / 2.0
+        diff = math.hypot(eps * math.cos(half),
+                          2.0 * math.sin(half))
+        total = math.hypot(2.0 * math.cos(half),
+                           eps * math.sin(half))
+        return 2.0 * diff / total
+
+    def sigma_multiplier(residue: float) -> float:
+        return math.sqrt(1.0 + 10.0 ** (
+            (residue - assumed_noise_floor_dbm) / 10.0))
+
+    def residue_row(rejection_db: float) -> dict[str, float]:
+        residue = assumed_common_mode_dbm - rejection_db
+        return {
+            "residue_dbm": round(residue, 4),
+            "residue_above_floor_db": round(
+                residue - assumed_noise_floor_dbm, 4),
+            "sigma_multiplier": round(sigma_multiplier(residue), 6),
+        }
+
+    cmrr_rows = [{
+        "assumed_cmrr_db": cmrr,
+        **residue_row(cmrr),
+    } for cmrr in assumed_cmrr_db_cases]
+    imbalance_rows = []
+    for eps in assumed_amplitude_imbalances:
+        rejection = -20.0 * math.log10(conversion_ratio(eps, 0.0))
+        imbalance_rows.append({
+            "assumed_amplitude_imbalance": eps,
+            "assumed_phase_imbalance_deg": 0.0,
+            "conversion_ratio": round(conversion_ratio(eps, 0.0), 6),
+            "cmrr_db": round(rejection, 4),
+            **residue_row(rejection),
+        })
+    for phi_deg in assumed_phase_imbalances_deg:
+        phi = math.radians(phi_deg)
+        rejection = -20.0 * math.log10(conversion_ratio(0.0, phi))
+        imbalance_rows.append({
+            "assumed_amplitude_imbalance": 0.0,
+            "assumed_phase_imbalance_deg": phi_deg,
+            "conversion_ratio": round(conversion_ratio(0.0, phi), 6),
+            "cmrr_db": round(rejection, 4),
+            **residue_row(rejection),
+        })
+    combined_eps = assumed_amplitude_imbalances[1]
+    combined_phi_deg = assumed_phase_imbalances_deg[1]
+    combined_ratio = conversion_ratio(
+        combined_eps, math.radians(combined_phi_deg))
+    combined_rejection = -20.0 * math.log10(combined_ratio)
+    imbalance_rows.append({
+        "assumed_amplitude_imbalance": combined_eps,
+        "assumed_phase_imbalance_deg": combined_phi_deg,
+        "conversion_ratio": round(combined_ratio, 6),
+        "cmrr_db": round(combined_rejection, 4),
+        **residue_row(combined_rejection),
+    })
+    delay_rows = []
+    for mismatch_ns in assumed_delay_mismatches_ns:
+        for frequency in assumed_frequencies_hz:
+            phi = (2.0 * math.pi * frequency
+                   * mismatch_ns * 1e-9)
+            rejection = -20.0 * math.log10(
+                conversion_ratio(0.0, phi))
+            delay_rows.append({
+                "assumed_delay_mismatch_ns": mismatch_ns,
+                "assumed_frequency_hz": frequency,
+                "phase_imbalance_deg": round(math.degrees(phi), 4),
+                "cmrr_db": round(rejection, 4),
+                **residue_row(rejection),
+            })
+    required = (assumed_common_mode_dbm
+                - (assumed_noise_floor_dbm
+                   - assumed_residue_margin_below_floor_db))
+    max_ratio = 10.0 ** (-required / 20.0)
+    budget_rows = []
+    for attenuation in assumed_pre_attenuations_db:
+        owed = required - attenuation
+        budget_rows.append({
+            "assumed_pre_attenuation_db": attenuation,
+            "required_cmrr_db": round(owed, 4),
+            "max_amplitude_imbalance": round(
+                10.0 ** (-owed / 20.0), 8),
+            "max_phase_imbalance_deg": round(
+                math.degrees(10.0 ** (-owed / 20.0)), 6),
+            "max_delay_mismatch_ns_at_carrier": round(
+                10.0 ** (-owed / 20.0)
+                / (2.0 * math.pi * assumed_carrier_hz) * 1e9, 6),
+        })
+    return {
+        "cmrr_rows": cmrr_rows,
+        "imbalance_rows": imbalance_rows,
+        "delay_rows": delay_rows,
+        "budget_rows": budget_rows,
+        "required_cmrr_db": round(required, 4),
+        "max_conversion_ratio": round(max_ratio, 8),
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -29610,6 +29779,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_lo_harmonic_sensitivity(),
         "eloran_receiver_supply_ripple_sensitivity":
             eloran_receiver_supply_ripple_sensitivity(),
+        "eloran_receiver_common_mode_rejection_sensitivity":
+            eloran_receiver_common_mode_rejection_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

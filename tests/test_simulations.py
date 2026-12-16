@@ -91,6 +91,7 @@ from farol_sim import (
     eloran_receiver_half_if_sensitivity,
     eloran_receiver_lo_harmonic_sensitivity,
     eloran_receiver_supply_ripple_sensitivity,
+    eloran_receiver_common_mode_rejection_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5162,6 +5163,105 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_supply_ripple_sensitivity(
                 assumed_gain_sensitivities_db_per_volt=(-1.0,))
+
+
+    def test_receiver_common_mode_balance_is_a_budget(self):
+        result = (
+            eloran_receiver_common_mode_rejection_sensitivity())
+        rows = {r["assumed_cmrr_db"]: r
+                for r in result["cmrr_rows"]}
+        # Assumed in-band common-mode interferer at -40 dBm, no
+        # preselection credit, assumed floor -124.9649 dBm: a
+        # rejection figure means nothing without the level it
+        # must reject -- even an assumed 80 dB leaves the
+        # residue above the floor.
+        self.assertAlmostEqual(
+            rows[60.0]["residue_above_floor_db"], 24.9649,
+            places=4)
+        self.assertAlmostEqual(
+            rows[60.0]["sigma_multiplier"], 17.739287, places=6)
+        self.assertAlmostEqual(
+            rows[80.0]["residue_above_floor_db"], 4.9649,
+            places=4)
+        self.assertAlmostEqual(
+            rows[100.0]["residue_above_floor_db"], -15.0351,
+            places=4)
+        self.assertAlmostEqual(
+            rows[100.0]["sigma_multiplier"], 1.015563, places=6)
+        # Exact leg-balance conversion 2*|g1-g2|/|g1+g2|:
+        # amplitude imbalance alone converts at exactly eps,
+        # phase imbalance alone at 2*tan(phi/2), and together
+        # the weaker balance sets the conversion.
+        imb = {(r["assumed_amplitude_imbalance"],
+                r["assumed_phase_imbalance_deg"]): r
+               for r in result["imbalance_rows"]}
+        self.assertAlmostEqual(
+            imb[(0.01, 0.0)]["cmrr_db"], 40.0, places=4)
+        self.assertAlmostEqual(
+            imb[(0.0, 1.0)]["cmrr_db"], 35.1622, places=4)
+        self.assertAlmostEqual(
+            imb[(0.01, 1.0)]["conversion_ratio"], 0.020115,
+            places=6)
+        self.assertAlmostEqual(
+            imb[(0.01, 1.0)]["cmrr_db"], 33.9294, places=4)
+        self.assertAlmostEqual(
+            imb[(0.01, 1.0)]["residue_above_floor_db"], 51.0355,
+            places=4)
+        self.assertAlmostEqual(
+            imb[(0.01, 1.0)]["sigma_multiplier"], 356.268396,
+            places=6)
+        # A delay mismatch is a phase imbalance growing with
+        # frequency: an assumed 10 ns mismatch rejects
+        # 64.0364 dB at an assumed 10,000 Hz but only
+        # 24.0335 dB at an assumed 1,000,000 Hz.
+        delay = {(r["assumed_delay_mismatch_ns"],
+                  r["assumed_frequency_hz"]): r
+                 for r in result["delay_rows"]}
+        self.assertAlmostEqual(
+            delay[(10.0, 10000.0)]["cmrr_db"], 64.0364,
+            places=4)
+        self.assertAlmostEqual(
+            delay[(10.0, 100000.0)]["cmrr_db"], 44.0364,
+            places=4)
+        self.assertAlmostEqual(
+            delay[(10.0, 1000000.0)]["cmrr_db"], 24.0335,
+            places=4)
+        self.assertAlmostEqual(
+            delay[(100.0, 100000.0)]["residue_above_floor_db"],
+            60.9314, places=4)
+        # Inverted: residue an assumed 10 dB below the floor
+        # needs 94.9649 dB of rejection, an amplitude balance
+        # of about 0.0018 percent or a delay match of about
+        # 0.028417 ns at the assumed 100,000 Hz carrier;
+        # assumed attenuation of the common-mode level before
+        # conversion buys the same decibels.
+        self.assertAlmostEqual(
+            result["required_cmrr_db"], 94.9649, places=4)
+        budget = {r["assumed_pre_attenuation_db"]: r
+                  for r in result["budget_rows"]}
+        self.assertAlmostEqual(
+            budget[0.0]["max_delay_mismatch_ns_at_carrier"],
+            0.028417, places=6)
+        self.assertAlmostEqual(
+            budget[40.0]["required_cmrr_db"], 54.9649, places=4)
+        self.assertAlmostEqual(
+            budget[40.0]["max_amplitude_imbalance"], 0.00178548,
+            places=8)
+        self.assertAlmostEqual(
+            budget[40.0]["max_phase_imbalance_deg"], 0.1023,
+            places=4)
+        self.assertAlmostEqual(
+            budget[60.0]["max_delay_mismatch_ns_at_carrier"],
+            28.416797, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_common_mode_rejection_sensitivity(
+                assumed_amplitude_imbalances=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_common_mode_rejection_sensitivity(
+                assumed_phase_imbalances_deg=(180.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_common_mode_rejection_sensitivity(
+                assumed_pre_attenuations_db=(-1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
