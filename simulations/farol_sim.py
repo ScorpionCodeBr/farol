@@ -19053,6 +19053,211 @@ def eloran_receiver_solder_joint_sensitivity(
     }
 
 
+def eloran_receiver_tin_whisker_sensitivity(
+    assumed_growth_rates_um_per_year: tuple[float, ...] = (
+        1.0, 3.0, 10.0, 30.0),
+    assumed_reference_growth_rate_um_per_year: float = 10.0,
+    assumed_gaps_mm: tuple[float, ...] = (0.1, 0.2, 0.5, 1.0),
+    assumed_reference_gap_mm: float = 0.5,
+    assumed_service_years: tuple[float, ...] = (1.0, 3.0, 10.0, 20.0),
+    assumed_reference_service_years: float = 10.0,
+    assumed_whisker_counts: tuple[float, ...] = (
+        1.0, 10.0, 100.0, 1000.0),
+    assumed_reference_whisker_count: float = 100.0,
+    assumed_coating_thicknesses_um: tuple[float, ...] = (
+        10.0, 25.0, 50.0, 100.0),
+    assumed_reference_coating_thickness_um: float = 25.0,
+    assumed_coating_scale_um: float = 25.0,
+    assumed_diameters_um: tuple[float, ...] = (1.0, 2.0, 5.0, 10.0),
+    assumed_reference_diameter_um: float = 2.0,
+    assumed_resistivity_ohm_m: float = 1.1e-7,
+    assumed_voltage_v: float = 3.3,
+    assumed_current_budget_a: float = 0.01,
+    assumed_probability_budget: float = 0.01,
+) -> dict[str, object]:
+    """eLoran receiver tin whisker: the gap is a calendar.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real finish,
+    board, coating or receiver, and no value states any real
+    growth rate, whisker count or failure rate: assumed mean
+    whisker length is assumed growth rate times assumed service
+    years, one whisker bridges an assumed gap with exponential
+    tail probability exp(-gap/mean length), any of an assumed
+    count bridges with one minus the complement to that count,
+    an assumed coating passes only an assumed exponential
+    penetration fraction of those, a bridging whisker is a
+    resistor of assumed resistivity over its assumed diameter,
+    and inverted rate, gap, count, coating and series-resistance
+    budgets are algebra (table in docs/SIMULATION_RESULTS.md).
+    Spacing buys time only logarithmically against the tail
+    while the count multiplies the chances, so finish, gap,
+    coating and current limiting are declared together, never
+    a finish name alone.
+    """
+    positive = (
+        assumed_reference_growth_rate_um_per_year,
+        assumed_reference_gap_mm,
+        assumed_reference_service_years,
+        assumed_reference_whisker_count,
+        assumed_reference_coating_thickness_um,
+        assumed_coating_scale_um,
+        assumed_reference_diameter_um,
+        assumed_resistivity_ohm_m, assumed_voltage_v,
+        assumed_current_budget_a)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed whisker premises must be positive")
+    if not 0.0 < assumed_probability_budget < 1.0:
+        raise ValueError(
+            "assumed probability budget must lie between 0 and 1")
+    for name, values in (
+            ("growth rates", assumed_growth_rates_um_per_year),
+            ("gaps", assumed_gaps_mm),
+            ("service years", assumed_service_years),
+            ("whisker counts", assumed_whisker_counts),
+            ("coating thicknesses",
+             assumed_coating_thicknesses_um),
+            ("diameters", assumed_diameters_um)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+
+    def bridge_probability(rate: float, gap_mm: float,
+                           years: float, count: float,
+                           coating_um: float = 0.0) -> float:
+        mean_length_um = rate * years
+        one = math.exp(-(gap_mm * 1000.0) / mean_length_um)
+        if coating_um > 0:
+            one *= math.exp(
+                -coating_um / assumed_coating_scale_um)
+        return 1.0 - (1.0 - one) ** count
+
+    def one_probability(rate: float, gap_mm: float,
+                        years: float) -> float:
+        return math.exp(-(gap_mm * 1000.0) / (rate * years))
+
+    reference_one = one_probability(
+        assumed_reference_growth_rate_um_per_year,
+        assumed_reference_gap_mm,
+        assumed_reference_service_years)
+    rate_rows = [{
+        "assumed_growth_rate_um_per_year": rate,
+        "mean_length_um": rate * assumed_reference_service_years,
+        "years_for_mean_to_span_gap": (
+            assumed_reference_gap_mm * 1000.0 / rate),
+        "any_bridge_probability": bridge_probability(
+            rate, assumed_reference_gap_mm,
+            assumed_reference_service_years,
+            assumed_reference_whisker_count),
+    } for rate in assumed_growth_rates_um_per_year]
+    gap_rows = [{
+        "assumed_gap_mm": gap,
+        "one_bridge_probability": one_probability(
+            assumed_reference_growth_rate_um_per_year, gap,
+            assumed_reference_service_years),
+        "any_bridge_probability": bridge_probability(
+            assumed_reference_growth_rate_um_per_year, gap,
+            assumed_reference_service_years,
+            assumed_reference_whisker_count),
+    } for gap in assumed_gaps_mm]
+    year_rows = [{
+        "assumed_service_years": years,
+        "mean_length_um": (
+            assumed_reference_growth_rate_um_per_year * years),
+        "any_bridge_probability": bridge_probability(
+            assumed_reference_growth_rate_um_per_year,
+            assumed_reference_gap_mm, years,
+            assumed_reference_whisker_count),
+    } for years in assumed_service_years]
+    count_rows = [{
+        "assumed_whisker_count": count,
+        "any_bridge_probability": bridge_probability(
+            assumed_reference_growth_rate_um_per_year,
+            assumed_reference_gap_mm,
+            assumed_reference_service_years, count),
+    } for count in assumed_whisker_counts]
+    coating_rows = [{
+        "assumed_coating_thickness_um": coating,
+        "penetration_fraction": math.exp(
+            -coating / assumed_coating_scale_um),
+        "any_bridge_probability": bridge_probability(
+            assumed_reference_growth_rate_um_per_year,
+            assumed_reference_gap_mm,
+            assumed_reference_service_years,
+            assumed_reference_whisker_count, coating),
+    } for coating in assumed_coating_thicknesses_um]
+
+    def bridge_resistance_ohm(diameter_um: float) -> float:
+        area_m2 = math.pi * (diameter_um * 1e-6 / 2.0) ** 2
+        return (assumed_resistivity_ohm_m
+                * assumed_reference_gap_mm * 1e-3 / area_m2)
+
+    diameter_rows = []
+    for diameter in assumed_diameters_um:
+        resistance = bridge_resistance_ohm(diameter)
+        current = assumed_voltage_v / resistance
+        area_m2 = math.pi * (diameter * 1e-6 / 2.0) ** 2
+        diameter_rows.append({
+            "assumed_diameter_um": diameter,
+            "bridge_resistance_ohm": resistance,
+            "bridge_current_a": current,
+            "current_density_a_per_m2": current / area_m2,
+        })
+    reference_resistance = bridge_resistance_ohm(
+        assumed_reference_diameter_um)
+    max_one = 1.0 - (1.0 - assumed_probability_budget) ** (
+        1.0 / assumed_reference_whisker_count)
+    coating_fraction_needed = max_one / reference_one
+    requirements = {
+        "reference_mean_length_um": (
+            assumed_reference_growth_rate_um_per_year
+            * assumed_reference_service_years),
+        "reference_one_bridge_probability": reference_one,
+        "reference_any_bridge_probability": bridge_probability(
+            assumed_reference_growth_rate_um_per_year,
+            assumed_reference_gap_mm,
+            assumed_reference_service_years,
+            assumed_reference_whisker_count),
+        "reference_coated_any_bridge_probability":
+            bridge_probability(
+                assumed_reference_growth_rate_um_per_year,
+                assumed_reference_gap_mm,
+                assumed_reference_service_years,
+                assumed_reference_whisker_count,
+                assumed_reference_coating_thickness_um),
+        "reference_bridge_resistance_ohm": reference_resistance,
+        "reference_bridge_current_a": (
+            assumed_voltage_v / reference_resistance),
+        "max_one_probability_for_budget": max_one,
+        "max_growth_rate_for_budget_um_per_year": (
+            assumed_reference_gap_mm * 1000.0 / (
+                assumed_reference_service_years
+                * -math.log(max_one))),
+        "min_gap_for_budget_mm": (
+            -math.log(max_one)
+            * assumed_reference_growth_rate_um_per_year
+            * assumed_reference_service_years / 1000.0),
+        "max_whisker_count_for_budget": (
+            math.log(1.0 - assumed_probability_budget)
+            / math.log(1.0 - reference_one)),
+        "min_coating_for_budget_um": (
+            -assumed_coating_scale_um
+            * math.log(coating_fraction_needed)
+            if coating_fraction_needed < 1.0 else 0.0),
+        "min_series_resistance_for_current_budget_ohm": max(
+            0.0, assumed_voltage_v / assumed_current_budget_a
+            - reference_resistance),
+    }
+    return {
+        "rate_rows": rate_rows,
+        "gap_rows": gap_rows,
+        "year_rows": year_rows,
+        "count_rows": count_rows,
+        "coating_rows": coating_rows,
+        "diameter_rows": diameter_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -38672,6 +38877,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_thermal_expansion_sensitivity(),
         "eloran_receiver_solder_joint_sensitivity":
             eloran_receiver_solder_joint_sensitivity(),
+        "eloran_receiver_tin_whisker_sensitivity":
+            eloran_receiver_tin_whisker_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

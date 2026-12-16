@@ -131,6 +131,7 @@ from farol_sim import (
     eloran_receiver_pressure_vent_sensitivity,
     eloran_receiver_thermal_expansion_sensitivity,
     eloran_receiver_solder_joint_sensitivity,
+    eloran_receiver_tin_whisker_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8341,6 +8342,94 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_solder_joint_sensitivity(
                 assumed_distances_m=(-0.02,))
+
+    def test_receiver_tin_whisker_gap_is_a_calendar(self):
+        result = eloran_receiver_tin_whisker_sensitivity()
+        rates = {r["assumed_growth_rate_um_per_year"]: r
+                 for r in result["rate_rows"]}
+        self.assertAlmostEqual(
+            rates[10.0]["mean_length_um"], 100.0, places=6)
+        self.assertAlmostEqual(
+            rates[10.0]["years_for_mean_to_span_gap"], 50.0,
+            places=6)
+        self.assertAlmostEqual(
+            rates[3.0]["any_bridge_probability"], 0.000006,
+            places=6)
+        self.assertAlmostEqual(
+            rates[30.0]["any_bridge_probability"], 1.0, places=6)
+        gaps = {r["assumed_gap_mm"]: r
+                for r in result["gap_rows"]}
+        self.assertAlmostEqual(
+            gaps[0.1]["one_bridge_probability"], 0.367879,
+            places=6)
+        self.assertAlmostEqual(
+            gaps[0.5]["any_bridge_probability"], 0.491391,
+            places=6)
+        self.assertAlmostEqual(
+            gaps[1.0]["any_bridge_probability"], 0.004530,
+            places=6)
+        years = {r["assumed_service_years"]: r
+                 for r in result["year_rows"]}
+        self.assertAlmostEqual(
+            years[20.0]["any_bridge_probability"], 0.999809,
+            places=6)
+        counts = {r["assumed_whisker_count"]: r
+                  for r in result["count_rows"]}
+        self.assertAlmostEqual(
+            counts[1.0]["any_bridge_probability"], 0.006738,
+            places=6)
+        self.assertAlmostEqual(
+            counts[1000.0]["any_bridge_probability"], 0.998842,
+            places=6)
+        coats = {r["assumed_coating_thickness_um"]: r
+                 for r in result["coating_rows"]}
+        self.assertAlmostEqual(
+            coats[25.0]["penetration_fraction"], 0.367879,
+            places=6)
+        self.assertAlmostEqual(
+            coats[100.0]["any_bridge_probability"], 0.012266,
+            places=6)
+        diams = {r["assumed_diameter_um"]: r
+                 for r in result["diameter_rows"]}
+        self.assertAlmostEqual(
+            diams[2.0]["bridge_resistance_ohm"], 17.507044,
+            places=6)
+        self.assertAlmostEqual(
+            diams[10.0]["bridge_current_a"], 4.712389, places=6)
+        self.assertAlmostEqual(
+            diams[1.0]["current_density_a_per_m2"]
+            / diams[10.0]["current_density_a_per_m2"], 1.0,
+            places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["reference_one_bridge_probability"], 0.006738,
+            places=6)
+        self.assertAlmostEqual(
+            req["reference_coated_any_bridge_probability"],
+            0.219783, places=6)
+        self.assertAlmostEqual(
+            req["max_growth_rate_for_budget_um_per_year"],
+            5.431612, places=6)
+        self.assertAlmostEqual(
+            req["min_gap_for_budget_mm"], 0.920537, places=6)
+        self.assertAlmostEqual(
+            req["max_whisker_count_for_budget"], 1.486571,
+            places=6)
+        self.assertAlmostEqual(
+            req["min_coating_for_budget_um"], 105.134242,
+            places=6)
+        self.assertAlmostEqual(
+            req["min_series_resistance_for_current_budget_ohm"],
+            312.492956, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_tin_whisker_sensitivity(
+                assumed_gaps_mm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_tin_whisker_sensitivity(
+                assumed_probability_budget=1.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_tin_whisker_sensitivity(
+                assumed_whisker_counts=(-100.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
