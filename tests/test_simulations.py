@@ -89,6 +89,7 @@ from farol_sim import (
     eloran_receiver_noise_bandwidth_sensitivity,
     eloran_receiver_selectivity_sensitivity,
     eloran_receiver_half_if_sensitivity,
+    eloran_receiver_lo_harmonic_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -4980,6 +4981,85 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_half_if_sensitivity(
                 assumed_intermediate_frequencies_hz=(0.0,))
+
+    def test_receiver_lo_harmonics_are_doors(self):
+        result = eloran_receiver_lo_harmonic_sensitivity()
+        rows = {r["assumed_harmonic"]: r
+                for r in result["harmonic_rows"]}
+        # Odd harmonics convert at about 1/n even at perfect duty
+        # cycle; the assumed duty error 0.01 reopens the even ones.
+        # Assumed neighbour -40 dBm at the harmonic, assumed
+        # fundamental 100,000 Hz, assumed preselector order 4 with
+        # half-width 50,000 Hz, assumed floor -124.9649 dBm.
+        self.assertAlmostEqual(
+            rows[2]["conversion_rejection_db"], 30.0584, places=4)
+        self.assertAlmostEqual(
+            rows[2]["total_rejection_db"], 54.1578, places=4)
+        self.assertAlmostEqual(
+            rows[2]["residue_dbm"], -94.1578, places=4)
+        self.assertAlmostEqual(
+            rows[2]["sigma_multiplier"], 34.716594, places=6)
+        self.assertAlmostEqual(
+            rows[3]["conversion_rejection_db"], 9.5768, places=4)
+        self.assertAlmostEqual(
+            rows[3]["residue_above_floor_db"], 27.2233, places=4)
+        self.assertAlmostEqual(
+            rows[3]["sigma_multiplier"], 22.991869, places=6)
+        # Non-monotonic: harmonic 4 sits below the assumed floor
+        # while the odd harmonic 5, farther away, sits closer to
+        # it; harmonics 6 and 7 owe nothing more.
+        self.assertAlmostEqual(
+            rows[4]["residue_above_floor_db"], -7.3628, places=4)
+        self.assertAlmostEqual(
+            rows[5]["residue_above_floor_db"], -1.365, places=4)
+        self.assertGreater(rows[5]["sigma_multiplier"],
+                           rows[4]["sigma_multiplier"])
+        self.assertAlmostEqual(
+            rows[6]["extra_rejection_still_owed_db"], 0.0, places=4)
+        self.assertAlmostEqual(
+            rows[7]["extra_rejection_still_owed_db"], 0.0, places=4)
+        # Second-harmonic relative amplitude is exactly
+        # sin(pi*delta): assumed delta 0.001/0.01/0.05.
+        duty = {r["assumed_duty_cycle_error"]: r
+                for r in result["duty_cycle_rows"]}
+        self.assertAlmostEqual(
+            duty[0.001]["second_harmonic_relative_amplitude"],
+            0.003142, places=6)
+        self.assertAlmostEqual(
+            duty[0.01]["second_harmonic_relative_amplitude"],
+            0.031411, places=6)
+        self.assertAlmostEqual(
+            duty[0.05]["conversion_rejection_db"], 16.1134, places=4)
+        self.assertAlmostEqual(
+            duty[0.05]["residue_above_floor_db"], 44.7522, places=4)
+        # Inverted: residue an assumed 10 dB below the assumed
+        # floor needs about 94.9649 dB total; assumed extra
+        # harmonic rejection of 20 dB still leaves the third
+        # harmonic over the floor, 40 dB puts it below.
+        self.assertAlmostEqual(
+            result["required_total_rejection_db"], 94.9649, places=4)
+        self.assertAlmostEqual(
+            rows[2]["extra_rejection_still_owed_db"], 40.8071,
+            places=4)
+        self.assertAlmostEqual(
+            rows[3]["extra_rejection_still_owed_db"], 37.2233,
+            places=4)
+        extra = {r["assumed_extra_harmonic_rejection_db"]: r
+                 for r in result["extra_rejection_rows"]}
+        self.assertAlmostEqual(
+            extra[20.0]["residue_above_floor_db"], 7.2233, places=4)
+        self.assertAlmostEqual(
+            extra[40.0]["sigma_multiplier"], 1.026042, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_lo_harmonic_sensitivity(
+                assumed_harmonics=(1,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_lo_harmonic_sensitivity(
+                assumed_duty_cycle_error=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_lo_harmonic_sensitivity(
+                assumed_extra_harmonic_rejections_db=(-1.0,))
+
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

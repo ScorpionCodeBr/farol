@@ -9758,6 +9758,140 @@ def eloran_receiver_half_if_sensitivity(
         "spur_fall_per_preselect_db_per_db": 2.0,
     }
 
+
+def eloran_receiver_lo_harmonic_sensitivity(
+    assumed_harmonics: tuple[int, ...] = (2, 3, 4, 5, 6, 7),
+    assumed_neighbour_dbm: float = -40.0,
+    assumed_fundamental_hz: float = 100_000.0,
+    assumed_duty_cycle_error: float = 0.01,
+    assumed_duty_cycle_errors: tuple[float, ...] = (0.001, 0.01, 0.05),
+    assumed_preselect_half_width_hz: float = 50_000.0,
+    assumed_preselect_order: int = 4,
+    assumed_extra_harmonic_rejections_db: tuple[float, ...] = (
+        0.0, 20.0, 40.0),
+    assumed_noise_floor_dbm: float = -124.9649,
+    assumed_residue_margin_below_floor_db: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver LO-harmonic mixing: the oscillator has doors.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real oscillator,
+    mixer, neighbour, filter or receiver: a switching local
+    oscillator assumed to be a square wave of assumed duty cycle
+    0.5 + delta mixes not only at its assumed fundamental but at
+    every harmonic, with relative conversion amplitude
+    |sin(n*pi*D)| / (n*|sin(pi*D)|) for D = 0.5 + delta. Odd
+    harmonics therefore convert at about 1/n even with a perfect
+    duty cycle, while even harmonics cancel only at exactly
+    delta = 0: for n = 2 the relative amplitude is exactly
+    sin(pi*delta), so an assumed duty-cycle error of 0.01 already
+    reopens the second harmonic at only about 30 dB of conversion
+    rejection. A neighbour assumed to sit at the harmonic
+    frequency (the low-intermediate-frequency reading, offset
+    (n-1) fundamentals from the wanted signal) is attenuated by
+    an assumed Butterworth preselector shape before that
+    conversion, and the residue is neighbour power minus
+    preselection attenuation minus conversion rejection minus any
+    assumed extra harmonic rejection (a sinusoidal oscillator or
+    harmonic-rejection mixer, declared, never assumed free).
+    Inverted, holding the residue an assumed margin below the
+    assumed floor sets a required total rejection, and each
+    harmonic row states how much of it the assumed preselector
+    and conversion already pay and how much is still owed. No
+    value states any real oscillator waveform, duty cycle,
+    neighbour, filter or receiver.
+    """
+    if any(not isinstance(n, int) or n < 2
+           for n in assumed_harmonics):
+        raise ValueError("harmonics must be integers of at least 2")
+    if assumed_fundamental_hz <= 0:
+        raise ValueError("fundamental must be positive")
+    if not 0 < assumed_duty_cycle_error < 0.5:
+        raise ValueError("duty-cycle error must lie in (0, 0.5)")
+    if any(not 0 < d < 0.5 for d in assumed_duty_cycle_errors):
+        raise ValueError("duty-cycle errors must lie in (0, 0.5)")
+    if assumed_preselect_half_width_hz <= 0:
+        raise ValueError("preselect half-width must be positive")
+    if (not isinstance(assumed_preselect_order, int)
+            or assumed_preselect_order < 1):
+        raise ValueError("preselect order must be a positive integer")
+    if any(e < 0 for e in assumed_extra_harmonic_rejections_db):
+        raise ValueError("extra harmonic rejection must be non-negative")
+    if assumed_residue_margin_below_floor_db < 0:
+        raise ValueError("residue margin must be non-negative")
+
+    target = (assumed_noise_floor_dbm
+              - assumed_residue_margin_below_floor_db)
+    required_total = assumed_neighbour_dbm - target
+
+    def conversion_rejection_db(harmonic: int, error: float) -> float:
+        duty = 0.5 + error
+        relative = abs(math.sin(harmonic * math.pi * duty)) / (
+            harmonic * abs(math.sin(math.pi * duty)))
+        return -20.0 * math.log10(relative)
+
+    def preselect_attenuation_db(harmonic: int) -> float:
+        ratio = ((harmonic - 1) * assumed_fundamental_hz
+                 / assumed_preselect_half_width_hz)
+        return 10.0 * math.log10(
+            1.0 + ratio ** (2 * assumed_preselect_order))
+
+    def sigma_multiplier(residue: float) -> float:
+        return math.sqrt(1.0 + 10.0 ** (
+            (residue - assumed_noise_floor_dbm) / 10.0))
+
+    harmonic_rows = []
+    for harmonic in assumed_harmonics:
+        conversion = conversion_rejection_db(
+            harmonic, assumed_duty_cycle_error)
+        attenuation = preselect_attenuation_db(harmonic)
+        total = conversion + attenuation
+        residue = assumed_neighbour_dbm - total
+        harmonic_rows.append({
+            "assumed_harmonic": harmonic,
+            "conversion_rejection_db": round(conversion, 4),
+            "preselect_attenuation_db": round(attenuation, 4),
+            "total_rejection_db": round(total, 4),
+            "residue_dbm": round(residue, 4),
+            "residue_above_floor_db": round(
+                residue - assumed_noise_floor_dbm, 4),
+            "sigma_multiplier": round(sigma_multiplier(residue), 6),
+            "extra_rejection_still_owed_db": round(
+                max(0.0, required_total - total), 4),
+        })
+    duty_rows = []
+    for error in assumed_duty_cycle_errors:
+        conversion = conversion_rejection_db(2, error)
+        residue = (assumed_neighbour_dbm - conversion
+                   - preselect_attenuation_db(2))
+        duty_rows.append({
+            "assumed_duty_cycle_error": error,
+            "second_harmonic_relative_amplitude": round(
+                math.sin(math.pi * error), 6),
+            "conversion_rejection_db": round(conversion, 4),
+            "residue_dbm": round(residue, 4),
+            "residue_above_floor_db": round(
+                residue - assumed_noise_floor_dbm, 4),
+        })
+    extra_rows = []
+    third_total = (conversion_rejection_db(3, assumed_duty_cycle_error)
+                   + preselect_attenuation_db(3))
+    for extra in assumed_extra_harmonic_rejections_db:
+        residue = assumed_neighbour_dbm - third_total - extra
+        extra_rows.append({
+            "assumed_extra_harmonic_rejection_db": extra,
+            "third_harmonic_residue_dbm": round(residue, 4),
+            "residue_above_floor_db": round(
+                residue - assumed_noise_floor_dbm, 4),
+            "sigma_multiplier": round(sigma_multiplier(residue), 6),
+        })
+    return {
+        "harmonic_rows": harmonic_rows,
+        "duty_cycle_rows": duty_rows,
+        "extra_rejection_rows": extra_rows,
+        "required_total_rejection_db": round(required_total, 4),
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -29293,6 +29427,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_selectivity_sensitivity(),
         "eloran_receiver_half_if_sensitivity":
             eloran_receiver_half_if_sensitivity(),
+        "eloran_receiver_lo_harmonic_sensitivity":
+            eloran_receiver_lo_harmonic_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
