@@ -24173,6 +24173,281 @@ def eloran_receiver_brownout_supervisor_sensitivity(
             "quiescent_rows": quiescent_rows,
             "requirements": requirements}
 
+def eloran_receiver_soft_start_inrush_sensitivity(
+    assumed_input_v: float = 12.0,
+    assumed_capacitances_f: tuple[float, ...] = (
+        0.0001, 0.001, 0.01, 0.047),
+    assumed_reference_capacitance_f: float = 0.01,
+    assumed_source_resistances_ohm: tuple[float, ...] = (
+        0.01, 0.1, 0.5, 1.0),
+    assumed_reference_source_resistance_ohm: float = 0.1,
+    assumed_ramp_times_s: tuple[float, ...] = (
+        0.001, 0.01, 0.1, 1.0),
+    assumed_reference_ramp_time_s: float = 0.1,
+    assumed_limit_resistances_ohm: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_fuse_melting_i2t_a2s: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_residual_fractions: tuple[float, ...] = (
+        0.5, 0.1, 0.01, 0.001),
+    assumed_precharge_fractions: tuple[float, ...] = (
+        0.0, 0.5, 0.9, 0.99),
+    assumed_ntc_resistances_ohm: tuple[float, ...] = (
+        10.0, 5.0, 1.0, 0.5),
+    assumed_current_limits_a: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0),
+    assumed_reference_load_current_a: float = 1.0,
+    assumed_starts_per_day: tuple[float, ...] = (
+        1.0, 10.0, 100.0, 1000.0),
+    assumed_transient_thermal_impedances_k_per_w: tuple[
+        float, ...] = (0.5, 2.0, 10.0, 50.0),
+    assumed_boot_time_s: float = 2.0,
+    assumed_reacquisition_time_s: float = 5.0,
+    assumed_reference_speed_m_per_s: float = 50.0 / 3.6,
+    assumed_peak_current_budget_a: float = 2.0,
+    assumed_charge_time_budget_s: float = 1.0,
+    assumed_average_dissipation_budget_w: float = 5.0,
+    assumed_fuse_safety_factor: float = 2.0,
+    assumed_average_power_budget_w: float = 0.01,
+) -> dict[str, object]:
+    """eLoran receiver soft-start inrush: the capacitor bills the supply.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real limiter,
+    capacitor, fuse, switch or receiver, and no value states any
+    real peak, energy or life: an assumed discharged bulk
+    capacitor is an assumed short circuit whose assumed peak is
+    set by assumed source resistance alone; an assumed linear
+    ramp trades assumed peak current for assumed time at assumed
+    charge over assumed time; assumed resistive charging
+    dissipates as much assumed energy in the assumed limiter as
+    it stores in the assumed capacitor whatever the assumed
+    resistance, so a larger assumed resistance lowers assumed
+    peak and assumed fuse stress but not assumed heat; an
+    assumed bypass switch closed on an assumed residual voltage
+    starts a second assumed inrush; an assumed hot restart
+    limiter has already spent its assumed cold resistance; an
+    assumed current limit at or below the assumed load never
+    finishes charging; and assumed ramp time is assumed
+    downtime beside assumed boot and reacquisition (table in
+    docs/SIMULATION_RESULTS.md). A receiver specification that
+    names a bulk capacitance without its charging path has not
+    specified what happens when power returns.
+    """
+    positive = (
+        assumed_input_v, assumed_reference_capacitance_f,
+        assumed_reference_source_resistance_ohm,
+        assumed_reference_ramp_time_s,
+        assumed_reference_load_current_a, assumed_boot_time_s,
+        assumed_reacquisition_time_s,
+        assumed_reference_speed_m_per_s,
+        assumed_peak_current_budget_a,
+        assumed_charge_time_budget_s,
+        assumed_average_dissipation_budget_w,
+        assumed_fuse_safety_factor,
+        assumed_average_power_budget_w)
+    positive_tuples = (
+        assumed_capacitances_f, assumed_source_resistances_ohm,
+        assumed_ramp_times_s, assumed_limit_resistances_ohm,
+        assumed_fuse_melting_i2t_a2s,
+        assumed_ntc_resistances_ohm, assumed_current_limits_a,
+        assumed_starts_per_day,
+        assumed_transient_thermal_impedances_k_per_w)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or not assumed_residual_fractions
+            or any(not 0.0 < v < 1.0
+                   for v in assumed_residual_fractions)
+            or not assumed_precharge_fractions
+            or any(not 0.0 <= v < 1.0
+                   for v in assumed_precharge_fractions)
+            or assumed_fuse_safety_factor < 1.0):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    seconds_per_day = 86400.0
+    charge_c = assumed_reference_capacitance_f * assumed_input_v
+    stored_energy_j = (0.5 * assumed_reference_capacitance_f
+                       * assumed_input_v ** 2)
+    capacitance_rows = []
+    for capacitance in assumed_capacitances_f:
+        capacitance_rows.append({
+            "capacitance_f": capacitance,
+            "charge_c": capacitance * assumed_input_v,
+            "stored_energy_j": (
+                0.5 * capacitance * assumed_input_v ** 2),
+            "ramp_current_at_reference_a": (
+                capacitance * assumed_input_v
+                / assumed_reference_ramp_time_s),
+        })
+    source_rows = []
+    for resistance in assumed_source_resistances_ohm:
+        source_rows.append({
+            "source_resistance_ohm": resistance,
+            "uncontrolled_peak_a": assumed_input_v / resistance,
+            "time_constant_s": (
+                resistance * assumed_reference_capacitance_f),
+            "peak_power_w": assumed_input_v ** 2 / resistance,
+        })
+    ramp_rows = []
+    for ramp in assumed_ramp_times_s:
+        current = charge_c / ramp
+        ramp_rows.append({
+            "ramp_time_s": ramp,
+            "ramp_current_a": current,
+            "peak_pass_power_w": assumed_input_v * current,
+            "average_dissipation_w": stored_energy_j / ramp,
+            "downtime_s": (ramp + assumed_boot_time_s
+                           + assumed_reacquisition_time_s),
+            "stale_distance_m": (
+                (ramp + assumed_boot_time_s
+                 + assumed_reacquisition_time_s)
+                * assumed_reference_speed_m_per_s),
+        })
+    limit_rows = []
+    for resistance in assumed_limit_resistances_ohm:
+        tau = resistance * assumed_reference_capacitance_f
+        limit_rows.append({
+            "limit_resistance_ohm": resistance,
+            "peak_current_a": assumed_input_v / resistance,
+            "peak_power_w": assumed_input_v ** 2 / resistance,
+            "time_constant_s": tau,
+            "seconds_to_99_percent": -math.log(0.01) * tau,
+            "dissipated_energy_j": stored_energy_j,
+            "i2t_a2s": stored_energy_j / resistance,
+        })
+    fuse_rows = []
+    reference_i2t = stored_energy_j / assumed_limit_resistances_ohm[2]
+    for melting in assumed_fuse_melting_i2t_a2s:
+        fuse_rows.append({
+            "melting_i2t_a2s": melting,
+            "margin_over_reference_i2t": melting / reference_i2t,
+            "survives_reference_charge": melting > reference_i2t,
+        })
+    droop_rows = []
+    for ramp in assumed_ramp_times_s:
+        current = charge_c / ramp
+        droop = current * assumed_reference_source_resistance_ohm
+        droop_rows.append({
+            "ramp_time_s": ramp,
+            "ramp_current_a": current,
+            "source_droop_v": droop,
+            "droop_fraction_of_input": droop / assumed_input_v,
+        })
+    thermal_rows = []
+    reference_average_w = stored_energy_j / assumed_reference_ramp_time_s
+    for impedance in assumed_transient_thermal_impedances_k_per_w:
+        thermal_rows.append({
+            "thermal_impedance_k_per_w": impedance,
+            "temperature_rise_k": reference_average_w * impedance,
+        })
+    bypass_rows = []
+    for fraction in assumed_residual_fractions:
+        residual_v = fraction * assumed_input_v
+        bypass_rows.append({
+            "residual_fraction": fraction,
+            "residual_v": residual_v,
+            "second_peak_a": (
+                residual_v
+                / assumed_reference_source_resistance_ohm),
+            "remaining_energy_j": (
+                0.5 * assumed_reference_capacitance_f
+                * residual_v ** 2),
+        })
+    precharge_rows = []
+    for fraction in assumed_precharge_fractions:
+        delta_v = (1.0 - fraction) * assumed_input_v
+        precharge_rows.append({
+            "precharge_fraction": fraction,
+            "delta_v": delta_v,
+            "uncontrolled_peak_a": (
+                delta_v
+                / assumed_reference_source_resistance_ohm),
+            "dissipated_energy_j": (
+                0.5 * assumed_reference_capacitance_f
+                * delta_v ** 2),
+        })
+    ntc_rows = []
+    for resistance in assumed_ntc_resistances_ohm:
+        ntc_rows.append({
+            "ntc_resistance_ohm": resistance,
+            "peak_current_a": assumed_input_v / resistance,
+            "time_constant_s": (
+                resistance * assumed_reference_capacitance_f),
+        })
+    stall_rows = []
+    for limit in assumed_current_limits_a:
+        net = limit - assumed_reference_load_current_a
+        stall_rows.append({
+            "current_limit_a": limit,
+            "net_charging_current_a": net,
+            "ever_finishes": net > 0,
+            "charge_time_s": (charge_c / net if net > 0 else None),
+        })
+    repetition_rows = []
+    for starts in assumed_starts_per_day:
+        repetition_rows.append({
+            "starts_per_day": starts,
+            "dissipated_energy_per_day_j": (
+                starts * stored_energy_j),
+            "average_power_w": (
+                starts * stored_energy_j / seconds_per_day),
+        })
+    requirements = {
+        "charge_c": charge_c,
+        "stored_energy_j": stored_energy_j,
+        "dissipated_energy_j": stored_energy_j,
+        "reference_ramp_current_a": (
+            charge_c / assumed_reference_ramp_time_s),
+        "reference_i2t_a2s": reference_i2t,
+        "min_ramp_time_s_for_peak_budget": (
+            charge_c / assumed_peak_current_budget_a),
+        "max_capacitance_f_for_peak_budget_at_reference_ramp": (
+            assumed_peak_current_budget_a
+            * assumed_reference_ramp_time_s / assumed_input_v),
+        "min_limit_resistance_ohm_for_peak_budget": (
+            assumed_input_v / assumed_peak_current_budget_a),
+        "max_limit_resistance_ohm_for_charge_time_budget": (
+            assumed_charge_time_budget_s
+            / (-math.log(0.01)
+               * assumed_reference_capacitance_f)),
+        "min_fuse_melting_i2t_a2s_with_safety_factor": (
+            assumed_fuse_safety_factor * reference_i2t),
+        "max_residual_fraction_for_peak_budget": (
+            assumed_peak_current_budget_a
+            * assumed_reference_source_resistance_ohm
+            / assumed_input_v),
+        "min_precharge_fraction_for_peak_budget": (
+            1.0 - assumed_peak_current_budget_a
+            * assumed_reference_source_resistance_ohm
+            / assumed_input_v),
+        "min_ramp_time_s_for_dissipation_budget": (
+            stored_energy_j
+            / assumed_average_dissipation_budget_w),
+        "max_starts_per_day_for_average_power_budget": (
+            assumed_average_power_budget_w * seconds_per_day
+            / stored_energy_j),
+        "min_current_limit_a_for_charge_time_budget": (
+            assumed_reference_load_current_a
+            + charge_c / assumed_charge_time_budget_s),
+        "reference_downtime_s": (
+            assumed_reference_ramp_time_s + assumed_boot_time_s
+            + assumed_reacquisition_time_s),
+    }
+    return {"capacitance_rows": capacitance_rows,
+            "source_rows": source_rows,
+            "ramp_rows": ramp_rows,
+            "limit_rows": limit_rows,
+            "fuse_rows": fuse_rows,
+            "droop_rows": droop_rows,
+            "thermal_rows": thermal_rows,
+            "bypass_rows": bypass_rows,
+            "precharge_rows": precharge_rows,
+            "ntc_rows": ntc_rows,
+            "stall_rows": stall_rows,
+            "repetition_rows": repetition_rows,
+            "requirements": requirements}
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -43836,6 +44111,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_rtc_backup_sensitivity(),
         "eloran_receiver_brownout_supervisor_sensitivity":
             eloran_receiver_brownout_supervisor_sensitivity(),
+        "eloran_receiver_soft_start_inrush_sensitivity":
+            eloran_receiver_soft_start_inrush_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

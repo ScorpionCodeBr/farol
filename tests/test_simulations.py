@@ -153,6 +153,7 @@ from farol_sim import (
     eloran_receiver_watchdog_sensitivity,
     eloran_receiver_rtc_backup_sensitivity,
     eloran_receiver_brownout_supervisor_sensitivity,
+    eloran_receiver_soft_start_inrush_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -10624,6 +10625,149 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_brownout_supervisor_sensitivity(
                 assumed_reference_threshold_v=3.3)
+
+    def test_receiver_soft_start_inrush_capacitor_bills_supply(self):
+        r = eloran_receiver_soft_start_inrush_sensitivity()
+        # Assumed discharged bulk capacitance stores assumed
+        # charge and energy quadratic in assumed input.
+        for row, expected in zip(
+                r["capacitance_rows"],
+                [0.0072, 0.072, 0.72, 3.384]):
+            self.assertAlmostEqual(
+                row["stored_energy_j"], expected, places=12)
+        for row, expected in zip(
+                r["capacitance_rows"],
+                [0.012, 0.12, 1.2, 5.64]):
+            self.assertAlmostEqual(
+                row["ramp_current_at_reference_a"], expected,
+                places=12)
+        # Assumed uncontrolled peak is assumed input over
+        # assumed source resistance alone.
+        for row, expected in zip(
+                r["source_rows"], [1200.0, 120.0, 24.0, 12.0]):
+            self.assertAlmostEqual(
+                row["uncontrolled_peak_a"], expected, places=12)
+        # Assumed linear ramp trades assumed peak for assumed
+        # time; assumed average dissipation follows energy.
+        for row, expected in zip(
+                r["ramp_rows"], [120.0, 12.0, 1.2, 0.12]):
+            self.assertAlmostEqual(
+                row["ramp_current_a"], expected, places=12)
+        for row, expected in zip(
+                r["ramp_rows"], [720.0, 72.0, 7.2, 0.72]):
+            self.assertAlmostEqual(
+                row["average_dissipation_w"], expected, places=12)
+        for row, expected in zip(
+                r["ramp_rows"], [7.001, 7.01, 7.1, 8.0]):
+            self.assertAlmostEqual(
+                row["downtime_s"], expected, places=12)
+        # Assumed resistive charging dissipates the stored
+        # energy whatever the assumed limit resistance, while
+        # assumed peak and assumed fuse stress fall with it.
+        for row in r["limit_rows"]:
+            self.assertAlmostEqual(
+                row["dissipated_energy_j"], 0.72, places=12)
+        for row, expected in zip(
+                r["limit_rows"], [120.0, 12.0, 1.2, 0.12]):
+            self.assertAlmostEqual(
+                row["peak_current_a"], expected, places=12)
+        for row, expected in zip(
+                r["limit_rows"], [7.2, 0.72, 0.072, 0.0072]):
+            self.assertAlmostEqual(
+                row["i2t_a2s"], expected, places=12)
+        self.assertAlmostEqual(
+            r["limit_rows"][2]["seconds_to_99_percent"],
+            0.4605170185988091, places=15)
+        # Assumed smallest fuse melting integral does not
+        # survive the assumed reference charge.
+        self.assertFalse(r["fuse_rows"][0]["survives_reference_charge"])
+        self.assertTrue(r["fuse_rows"][1]["survives_reference_charge"])
+        self.assertAlmostEqual(
+            r["fuse_rows"][1]["margin_over_reference_i2t"],
+            1.388888888888889, places=12)
+        # Assumed fastest ramp droops the assumed source by
+        # the whole assumed input; assumed reference by 0.12 V.
+        for row, expected in zip(
+                r["droop_rows"], [12.0, 1.2, 0.12, 0.012]):
+            self.assertAlmostEqual(
+                row["source_droop_v"], expected, places=12)
+        # Assumed pass-element heating is assumed average
+        # dissipation times assumed transient impedance.
+        for row, expected in zip(
+                r["thermal_rows"], [3.6, 14.4, 72.0, 360.0]):
+            self.assertAlmostEqual(
+                row["temperature_rise_k"], expected, places=12)
+        # Assumed bypass closed on assumed residual voltage
+        # starts a second assumed inrush.
+        for row, expected in zip(
+                r["bypass_rows"], [60.0, 12.0, 1.2, 0.12]):
+            self.assertAlmostEqual(
+                row["second_peak_a"], expected, places=12)
+        # Assumed precharge near the assumed input still
+        # leaves an assumed double-digit peak at 0.9.
+        for row, expected in zip(
+                r["precharge_rows"], [120.0, 60.0, 12.0, 1.2]):
+            self.assertAlmostEqual(
+                row["uncontrolled_peak_a"], expected, places=12)
+        # Assumed hot limiter resistance has spent the assumed
+        # cold protection: peak rises twentyfold.
+        for row, expected in zip(
+                r["ntc_rows"], [1.2, 2.4, 12.0, 24.0]):
+            self.assertAlmostEqual(
+                row["peak_current_a"], expected, places=12)
+        # Assumed current limit at or below assumed load
+        # never finishes charging.
+        self.assertFalse(r["stall_rows"][0]["ever_finishes"])
+        self.assertFalse(r["stall_rows"][1]["ever_finishes"])
+        self.assertIsNone(r["stall_rows"][1]["charge_time_s"])
+        self.assertAlmostEqual(
+            r["stall_rows"][2]["charge_time_s"], 0.12, places=12)
+        self.assertAlmostEqual(
+            r["stall_rows"][3]["charge_time_s"], 0.03, places=12)
+        # Assumed repetition averages the assumed per-start
+        # energy over the assumed day.
+        for row, expected in zip(
+                r["repetition_rows"], [0.72, 7.2, 72.0, 720.0]):
+            self.assertAlmostEqual(
+                row["dissipated_energy_per_day_j"], expected,
+                places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(req["charge_c"], 0.12, places=12)
+        self.assertAlmostEqual(
+            req["min_ramp_time_s_for_peak_budget"], 0.06, places=12)
+        self.assertAlmostEqual(
+            req["max_capacitance_f_for_peak_budget_at_reference_ramp"],
+            0.016666666666666666, places=15)
+        self.assertAlmostEqual(
+            req["min_limit_resistance_ohm_for_peak_budget"], 6.0,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_limit_resistance_ohm_for_charge_time_budget"],
+            21.714724095162595, places=12)
+        self.assertAlmostEqual(
+            req["min_fuse_melting_i2t_a2s_with_safety_factor"],
+            0.144, places=12)
+        self.assertAlmostEqual(
+            req["max_residual_fraction_for_peak_budget"],
+            0.016666666666666666, places=15)
+        self.assertAlmostEqual(
+            req["min_precharge_fraction_for_peak_budget"],
+            0.9833333333333333, places=15)
+        self.assertAlmostEqual(
+            req["min_ramp_time_s_for_dissipation_budget"], 0.144,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_starts_per_day_for_average_power_budget"],
+            1200.0, places=12)
+        self.assertAlmostEqual(
+            req["min_current_limit_a_for_charge_time_budget"], 1.12,
+            places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_soft_start_inrush_sensitivity(
+                assumed_input_v=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_soft_start_inrush_sensitivity(
+                assumed_residual_fractions=(1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
