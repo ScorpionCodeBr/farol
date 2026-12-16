@@ -128,6 +128,7 @@ from farol_sim import (
     eloran_receiver_mounting_fastener_sensitivity,
     eloran_receiver_cable_strain_relief_sensitivity,
     eloran_receiver_gasket_compression_sensitivity,
+    eloran_receiver_pressure_vent_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8136,6 +8137,75 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_gasket_compression_sensitivity(
                 assumed_thickness_m=-0.003)
+
+    def test_receiver_pressure_vent_sealed_is_pressure_vessel(self):
+        result = eloran_receiver_pressure_vent_sensitivity()
+        swings = {r["assumed_temperature_swing_k"]: r
+                  for r in result["swing_rows"]}
+        self.assertAlmostEqual(swings[10.0]["sealed_differential_pa"],
+                               3377.5, places=6)
+        self.assertAlmostEqual(swings[40.0]["lid_force_n"],
+                               270.2, places=6)
+        self.assertAlmostEqual(swings[60.0]["exchanged_air_l"],
+                               0.4, places=6)
+        self.assertAlmostEqual(swings[40.0]["moisture_per_cycle_mg"],
+                               5.333333, places=6)
+        cond = {r["assumed_conductance_m3_per_s_pa"]: r
+                for r in result["conductance_rows"]}
+        self.assertAlmostEqual(cond[1e-9]["time_constant_s"],
+                               19.738465, places=6)
+        self.assertAlmostEqual(cond[1e-8]["lag_at_reference_ramp_pa"],
+                               197.384653, places=6)
+        self.assertAlmostEqual(cond[1e-6]["lag_at_reference_ramp_pa"],
+                               1.973847, places=6)
+        ramps = {r["assumed_pressure_ramp_pa_per_s"]: r
+                 for r in result["ramp_rows"]}
+        self.assertAlmostEqual(ramps[500.0]["lag_pa"],
+                               986.923267, places=6)
+        self.assertAlmostEqual(ramps[100.0]["required_flow_ml_per_s"],
+                               1.973847, places=6)
+        tramp = {r["assumed_temperature_ramp_k_per_min"]: r
+                 for r in result["temperature_ramp_rows"]}
+        self.assertAlmostEqual(tramp[5.0]["lag_pa"],
+                               55.555556, places=6)
+        pores = {r["assumed_pore_radius_um"]: r
+                 for r in result["pore_rows"]}
+        self.assertAlmostEqual(pores[1.0]["water_entry_pressure_pa"],
+                               72000.0, places=6)
+        self.assertAlmostEqual(pores[5.0]["water_head_m"],
+                               1.468391, places=6)
+        clog = {r["assumed_remaining_conductance_fraction"]: r
+                for r in result["clogging_rows"]}
+        self.assertAlmostEqual(clog[0.01]["lag_at_reference_ramp_pa"],
+                               19738.465334, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["reference_sealed_differential_pa"],
+                               13510.0, places=6)
+        self.assertAlmostEqual(req["reference_time_constant_s"],
+                               1.973847, places=6)
+        self.assertAlmostEqual(
+            req["max_time_constant_for_lag_budget_s"], 5.0, places=6)
+        self.assertAlmostEqual(
+            req["min_conductance_for_lag_budget_m3_per_s_pa"],
+            3.947693e-9, places=12)
+        self.assertAlmostEqual(
+            req["min_remaining_fraction_for_lag_budget"],
+            0.394769, places=6)
+        self.assertAlmostEqual(
+            req["max_pore_radius_for_entry_budget_um"]["10000"],
+            7.2, places=6)
+        self.assertAlmostEqual(
+            req["max_pore_radius_for_entry_budget_um"]["50000"],
+            1.44, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_pressure_vent_sensitivity(
+                assumed_remaining_conductance_fractions=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_pressure_vent_sensitivity(
+                assumed_contact_angle_deg=80.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_pressure_vent_sensitivity(
+                assumed_volume_m3=-0.002)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

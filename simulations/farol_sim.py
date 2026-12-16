@@ -18339,6 +18339,188 @@ def eloran_receiver_gasket_compression_sensitivity(
     }
 
 
+
+def eloran_receiver_pressure_vent_sensitivity(
+    assumed_temperature_swings_k: tuple[float, ...] = (
+        10.0, 20.0, 40.0, 60.0),
+    assumed_reference_temperature_swing_k: float = 40.0,
+    assumed_volume_m3: float = 0.002,
+    assumed_reference_temperature_k: float = 300.0,
+    assumed_ambient_pressure_pa: float = 101325.0,
+    assumed_lid_area_m2: float = 0.02,
+    assumed_conductances_m3_per_s_pa: tuple[float, ...] = (
+        1e-9, 1e-8, 1e-7, 1e-6),
+    assumed_reference_conductance_m3_per_s_pa: float = 1e-8,
+    assumed_pressure_ramps_pa_per_s: tuple[float, ...] = (
+        10.0, 50.0, 100.0, 500.0),
+    assumed_reference_pressure_ramp_pa_per_s: float = 100.0,
+    assumed_temperature_ramps_k_per_min: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 5.0),
+    assumed_pore_radii_um: tuple[float, ...] = (0.1, 0.5, 1.0, 5.0),
+    assumed_surface_tension_n_per_m: float = 0.072,
+    assumed_contact_angle_deg: float = 120.0,
+    assumed_remaining_conductance_fractions: tuple[float, ...] = (
+        1.0, 0.5, 0.1, 0.01),
+    assumed_humidity_density_g_per_m3: float = 20.0,
+    assumed_lag_budget_pa: float = 500.0,
+    assumed_entry_pressure_budgets_pa: tuple[float, ...] = (
+        10000.0, 50000.0),
+) -> dict[str, object]:
+    """eLoran receiver pressure vent: sealed is a pressure vessel.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real vent,
+    membrane, enclosure or receiver, and no value states any
+    real flow, leak or life rate: a sealed ideal-gas volume
+    swung by an assumed temperature change reads a differential
+    of ambient pressure times swing over reference temperature,
+    lid force is that differential times lid area, a vent of
+    assumed linear conductance (flow = conductance times
+    differential) relaxes the differential with time constant
+    volume/(ambient pressure*conductance), a steady assumed
+    pressure or temperature ramp leaves a lag of ramp times
+    time constant, membrane water-entry pressure is
+    2*surface tension*|cos(contact angle)|/pore radius read
+    also as a water head, clogging scales conductance by the
+    remaining fraction, each thermal cycle exchanges
+    volume*swing/reference temperature of air carrying the
+    assumed humidity density, and inverted conductance and
+    pore budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). The vent is sized by the lag
+    it leaves while the world ramps, not by the differential
+    it eventually erases.
+    """
+    positive = (
+        assumed_reference_temperature_swing_k, assumed_volume_m3,
+        assumed_reference_temperature_k, assumed_ambient_pressure_pa,
+        assumed_lid_area_m2,
+        assumed_reference_conductance_m3_per_s_pa,
+        assumed_reference_pressure_ramp_pa_per_s,
+        assumed_surface_tension_n_per_m,
+        assumed_humidity_density_g_per_m3, assumed_lag_budget_pa)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed vent premises must be positive")
+    for name, values in (
+            ("temperature swings", assumed_temperature_swings_k),
+            ("conductances", assumed_conductances_m3_per_s_pa),
+            ("pressure ramps", assumed_pressure_ramps_pa_per_s),
+            ("temperature ramps",
+             assumed_temperature_ramps_k_per_min),
+            ("pore radii", assumed_pore_radii_um),
+            ("entry pressure budgets",
+             assumed_entry_pressure_budgets_pa)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(not 0 < value <= 1
+           for value in assumed_remaining_conductance_fractions):
+        raise ValueError(
+            "assumed remaining conductance fractions must lie "
+            "in (0, 1]")
+    if not 90.0 < assumed_contact_angle_deg < 180.0:
+        raise ValueError(
+            "assumed contact angle must lie in (90, 180) degrees")
+
+    def sealed_differential_pa(swing_k: float) -> float:
+        return (assumed_ambient_pressure_pa * swing_k
+                / assumed_reference_temperature_k)
+
+    def time_constant_s(conductance: float) -> float:
+        return assumed_volume_m3 / (
+            assumed_ambient_pressure_pa * conductance)
+
+    reference_tau = time_constant_s(
+        assumed_reference_conductance_m3_per_s_pa)
+    entry_numerator = (
+        2.0 * assumed_surface_tension_n_per_m
+        * abs(math.cos(math.radians(assumed_contact_angle_deg))))
+
+    swing_rows = [{
+        "assumed_temperature_swing_k": swing,
+        "sealed_differential_pa": sealed_differential_pa(swing),
+        "lid_force_n": (sealed_differential_pa(swing)
+                        * assumed_lid_area_m2),
+        "exchanged_air_l": (
+            assumed_volume_m3 * swing
+            / assumed_reference_temperature_k * 1000.0),
+        "moisture_per_cycle_mg": (
+            assumed_volume_m3 * swing
+            / assumed_reference_temperature_k
+            * assumed_humidity_density_g_per_m3 * 1000.0),
+    } for swing in assumed_temperature_swings_k]
+    conductance_rows = [{
+        "assumed_conductance_m3_per_s_pa": conductance,
+        "time_constant_s": time_constant_s(conductance),
+        "lag_at_reference_ramp_pa": (
+            assumed_reference_pressure_ramp_pa_per_s
+            * time_constant_s(conductance)),
+    } for conductance in assumed_conductances_m3_per_s_pa]
+    ramp_rows = [{
+        "assumed_pressure_ramp_pa_per_s": ramp,
+        "lag_pa": ramp * reference_tau,
+        "required_flow_ml_per_s": (
+            assumed_volume_m3 / assumed_ambient_pressure_pa
+            * ramp * 1000000.0),
+    } for ramp in assumed_pressure_ramps_pa_per_s]
+    temperature_ramp_rows = [{
+        "assumed_temperature_ramp_k_per_min": ramp,
+        "equivalent_pressure_ramp_pa_per_s": (
+            assumed_ambient_pressure_pa
+            / assumed_reference_temperature_k * ramp / 60.0),
+        "lag_pa": (
+            assumed_ambient_pressure_pa
+            / assumed_reference_temperature_k * ramp / 60.0
+            * reference_tau),
+    } for ramp in assumed_temperature_ramps_k_per_min]
+    pore_rows = [{
+        "assumed_pore_radius_um": radius,
+        "water_entry_pressure_pa": (
+            entry_numerator / (radius * 1e-6)),
+        "water_head_m": (
+            entry_numerator / (radius * 1e-6) / 9806.65),
+    } for radius in assumed_pore_radii_um]
+    clogging_rows = [{
+        "assumed_remaining_conductance_fraction": fraction,
+        "time_constant_s": reference_tau / fraction,
+        "lag_at_reference_ramp_pa": (
+            assumed_reference_pressure_ramp_pa_per_s
+            * reference_tau / fraction),
+    } for fraction in assumed_remaining_conductance_fractions]
+    max_tau = (assumed_lag_budget_pa
+               / assumed_reference_pressure_ramp_pa_per_s)
+    requirements = {
+        "reference_sealed_differential_pa":
+            sealed_differential_pa(
+                assumed_reference_temperature_swing_k),
+        "reference_lid_force_n": (
+            sealed_differential_pa(
+                assumed_reference_temperature_swing_k)
+            * assumed_lid_area_m2),
+        "reference_time_constant_s": reference_tau,
+        "reference_lag_pa": (
+            assumed_reference_pressure_ramp_pa_per_s
+            * reference_tau),
+        "max_time_constant_for_lag_budget_s": max_tau,
+        "min_conductance_for_lag_budget_m3_per_s_pa": (
+            assumed_volume_m3
+            / (assumed_ambient_pressure_pa * max_tau)),
+        "min_remaining_fraction_for_lag_budget": (
+            assumed_reference_pressure_ramp_pa_per_s
+            * reference_tau / assumed_lag_budget_pa),
+        "max_pore_radius_for_entry_budget_um": {
+            f"{budget:g}": entry_numerator / budget * 1e6
+            for budget in assumed_entry_pressure_budgets_pa},
+    }
+    return {
+        "swing_rows": swing_rows,
+        "conductance_rows": conductance_rows,
+        "ramp_rows": ramp_rows,
+        "temperature_ramp_rows": temperature_ramp_rows,
+        "pore_rows": pore_rows,
+        "clogging_rows": clogging_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -37952,6 +38134,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_cable_strain_relief_sensitivity(),
         "eloran_receiver_gasket_compression_sensitivity":
             eloran_receiver_gasket_compression_sensitivity(),
+        "eloran_receiver_pressure_vent_sensitivity":
+            eloran_receiver_pressure_vent_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
