@@ -18886,6 +18886,173 @@ def eloran_receiver_thermal_expansion_sensitivity(
     }
 
 
+
+def eloran_receiver_solder_joint_sensitivity(
+    assumed_distances_m: tuple[float, ...] = (
+        0.005, 0.01, 0.02, 0.04),
+    assumed_reference_distance_m: float = 0.02,
+    assumed_cte_mismatches_ppm_per_k: tuple[float, ...] = (
+        2.0, 5.0, 10.0, 20.0),
+    assumed_reference_cte_mismatch_ppm_per_k: float = 10.0,
+    assumed_temperature_swings_k: tuple[float, ...] = (
+        10.0, 20.0, 40.0, 60.0),
+    assumed_reference_temperature_swing_k: float = 40.0,
+    assumed_joint_heights_mm: tuple[float, ...] = (
+        0.05, 0.1, 0.2, 0.4),
+    assumed_reference_joint_height_mm: float = 0.1,
+    assumed_fatigue_coefficient: float = 10.0,
+    assumed_fatigue_exponent: float = 2.0,
+    assumed_cycles_per_day: tuple[float, ...] = (
+        0.25, 1.0, 4.0, 24.0),
+    assumed_reference_cycles_per_day: float = 1.0,
+    assumed_life_budget_cycles: float = 10000.0,
+) -> dict[str, object]:
+    """eLoran receiver solder joint: the joint height is the lever.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real board,
+    component, alloy, joint or receiver, and no value states
+    any real strain, fatigue life or failure rate: cyclic shear
+    strain range is CTE mismatch times temperature swing times
+    distance from the neutral point divided by joint height,
+    assumed fatigue life is an assumed coefficient divided by
+    strain range to an assumed exponent, years to failure is
+    life divided by assumed cycles per day over a 365-day year,
+    damage per year is its reciprocal share, and inverted
+    height, distance, swing and mismatch budgets for an assumed
+    life budget are algebra (table in
+    docs/SIMULATION_RESULTS.md). Distance, mismatch and swing
+    spend the same product, but height divides it: doubling the
+    assumed joint height quarters the strain-squared damage,
+    so standoff, not alloy rhetoric, sizes the joint.
+    """
+    positive = (
+        assumed_reference_distance_m,
+        assumed_reference_cte_mismatch_ppm_per_k,
+        assumed_reference_temperature_swing_k,
+        assumed_reference_joint_height_mm,
+        assumed_fatigue_coefficient, assumed_fatigue_exponent,
+        assumed_reference_cycles_per_day,
+        assumed_life_budget_cycles)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed solder premises must be positive")
+    for name, values in (
+            ("distances", assumed_distances_m),
+            ("CTE mismatches", assumed_cte_mismatches_ppm_per_k),
+            ("temperature swings", assumed_temperature_swings_k),
+            ("joint heights", assumed_joint_heights_mm),
+            ("cycles per day", assumed_cycles_per_day)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+
+    def strain(mismatch_ppm: float, swing_k: float,
+               distance_m: float, height_mm: float) -> float:
+        return (mismatch_ppm * 1e-6 * swing_k * distance_m
+                / (height_mm * 1e-3))
+
+    def life_cycles(strain_range: float) -> float:
+        return (assumed_fatigue_coefficient
+                / strain_range ** assumed_fatigue_exponent)
+
+    reference_strain = strain(
+        assumed_reference_cte_mismatch_ppm_per_k,
+        assumed_reference_temperature_swing_k,
+        assumed_reference_distance_m,
+        assumed_reference_joint_height_mm)
+    reference_life = life_cycles(reference_strain)
+    distance_rows = [{
+        "assumed_distance_m": distance,
+        "shear_strain_range": strain(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_temperature_swing_k, distance,
+            assumed_reference_joint_height_mm),
+        "fatigue_life_cycles": life_cycles(strain(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_temperature_swing_k, distance,
+            assumed_reference_joint_height_mm)),
+    } for distance in assumed_distances_m]
+    mismatch_rows = [{
+        "assumed_cte_mismatch_ppm_per_k": mismatch,
+        "shear_strain_range": strain(
+            mismatch, assumed_reference_temperature_swing_k,
+            assumed_reference_distance_m,
+            assumed_reference_joint_height_mm),
+        "fatigue_life_cycles": life_cycles(strain(
+            mismatch, assumed_reference_temperature_swing_k,
+            assumed_reference_distance_m,
+            assumed_reference_joint_height_mm)),
+    } for mismatch in assumed_cte_mismatches_ppm_per_k]
+    swing_rows = [{
+        "assumed_temperature_swing_k": swing,
+        "shear_strain_range": strain(
+            assumed_reference_cte_mismatch_ppm_per_k, swing,
+            assumed_reference_distance_m,
+            assumed_reference_joint_height_mm),
+        "fatigue_life_cycles": life_cycles(strain(
+            assumed_reference_cte_mismatch_ppm_per_k, swing,
+            assumed_reference_distance_m,
+            assumed_reference_joint_height_mm)),
+    } for swing in assumed_temperature_swings_k]
+    height_rows = [{
+        "assumed_joint_height_mm": height,
+        "shear_strain_range": strain(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_temperature_swing_k,
+            assumed_reference_distance_m, height),
+        "fatigue_life_cycles": life_cycles(strain(
+            assumed_reference_cte_mismatch_ppm_per_k,
+            assumed_reference_temperature_swing_k,
+            assumed_reference_distance_m, height)),
+    } for height in assumed_joint_heights_mm]
+    cycle_rows = [{
+        "assumed_cycles_per_day": cycles,
+        "years_to_failure": reference_life / (365.0 * cycles),
+        "damage_per_year": 365.0 * cycles / reference_life,
+    } for cycles in assumed_cycles_per_day]
+    max_strain = (
+        assumed_fatigue_coefficient
+        / assumed_life_budget_cycles) ** (
+            1.0 / assumed_fatigue_exponent)
+    requirements = {
+        "reference_shear_strain_range": reference_strain,
+        "reference_fatigue_life_cycles": reference_life,
+        "reference_years_to_failure": (
+            reference_life
+            / (365.0 * assumed_reference_cycles_per_day)),
+        "reference_damage_per_year": (
+            365.0 * assumed_reference_cycles_per_day
+            / reference_life),
+        "max_strain_for_life_budget": max_strain,
+        "min_joint_height_for_life_budget_mm": (
+            assumed_reference_cte_mismatch_ppm_per_k * 1e-6
+            * assumed_reference_temperature_swing_k
+            * assumed_reference_distance_m / max_strain * 1000.0),
+        "max_distance_for_life_budget_m": (
+            max_strain
+            * assumed_reference_joint_height_mm * 1e-3 / (
+                assumed_reference_cte_mismatch_ppm_per_k * 1e-6
+                * assumed_reference_temperature_swing_k)),
+        "max_swing_for_life_budget_k": (
+            max_strain
+            * assumed_reference_joint_height_mm * 1e-3 / (
+                assumed_reference_cte_mismatch_ppm_per_k * 1e-6
+                * assumed_reference_distance_m)),
+        "max_mismatch_for_life_budget_ppm_per_k": (
+            max_strain
+            * assumed_reference_joint_height_mm * 1e-3 / (
+                assumed_reference_temperature_swing_k
+                * assumed_reference_distance_m) * 1e6),
+    }
+    return {
+        "distance_rows": distance_rows,
+        "mismatch_rows": mismatch_rows,
+        "swing_rows": swing_rows,
+        "height_rows": height_rows,
+        "cycle_rows": cycle_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -38503,6 +38670,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_pressure_vent_sensitivity(),
         "eloran_receiver_thermal_expansion_sensitivity":
             eloran_receiver_thermal_expansion_sensitivity(),
+        "eloran_receiver_solder_joint_sensitivity":
+            eloran_receiver_solder_joint_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

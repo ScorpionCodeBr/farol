@@ -130,6 +130,7 @@ from farol_sim import (
     eloran_receiver_gasket_compression_sensitivity,
     eloran_receiver_pressure_vent_sensitivity,
     eloran_receiver_thermal_expansion_sensitivity,
+    eloran_receiver_solder_joint_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8271,6 +8272,75 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_thermal_expansion_sensitivity(
                 assumed_slot_clearances_mm=(-0.1,))
+
+
+    def test_receiver_solder_joint_height_is_the_lever(self):
+        result = eloran_receiver_solder_joint_sensitivity()
+        dist = {r["assumed_distance_m"]: r
+                for r in result["distance_rows"]}
+        self.assertAlmostEqual(
+            dist[0.005]["shear_strain_range"], 0.02, places=6)
+        self.assertAlmostEqual(
+            dist[0.005]["fatigue_life_cycles"], 25000.0, places=4)
+        self.assertAlmostEqual(
+            dist[0.04]["fatigue_life_cycles"], 390.625, places=6)
+        mism = {r["assumed_cte_mismatch_ppm_per_k"]: r
+                for r in result["mismatch_rows"]}
+        self.assertAlmostEqual(
+            mism[2.0]["fatigue_life_cycles"], 39062.5, places=4)
+        self.assertAlmostEqual(
+            mism[20.0]["shear_strain_range"], 0.16, places=6)
+        swings = {r["assumed_temperature_swing_k"]: r
+                  for r in result["swing_rows"]}
+        self.assertAlmostEqual(
+            swings[60.0]["fatigue_life_cycles"],
+            694.444444, places=6)
+        heights = {r["assumed_joint_height_mm"]: r
+                   for r in result["height_rows"]}
+        self.assertAlmostEqual(
+            heights[0.05]["fatigue_life_cycles"], 390.625,
+            places=6)
+        self.assertAlmostEqual(
+            heights[0.4]["fatigue_life_cycles"], 25000.0,
+            places=4)
+        cycles = {r["assumed_cycles_per_day"]: r
+                  for r in result["cycle_rows"]}
+        self.assertAlmostEqual(
+            cycles[1.0]["years_to_failure"], 4.280822, places=6)
+        self.assertAlmostEqual(
+            cycles[24.0]["damage_per_year"], 5.6064, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["reference_shear_strain_range"], 0.08, places=6)
+        self.assertAlmostEqual(
+            req["reference_fatigue_life_cycles"], 1562.5,
+            places=6)
+        self.assertAlmostEqual(
+            req["reference_damage_per_year"], 0.2336, places=6)
+        self.assertAlmostEqual(
+            req["max_strain_for_life_budget"], 0.031623,
+            places=6)
+        self.assertAlmostEqual(
+            req["min_joint_height_for_life_budget_mm"],
+            0.252982, places=6)
+        self.assertAlmostEqual(
+            req["max_distance_for_life_budget_m"], 0.007906,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_swing_for_life_budget_k"], 15.811388,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_mismatch_for_life_budget_ppm_per_k"],
+            3.952847, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_solder_joint_sensitivity(
+                assumed_joint_heights_mm=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_solder_joint_sensitivity(
+                assumed_fatigue_exponent=-2.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_solder_joint_sensitivity(
+                assumed_distances_m=(-0.02,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
