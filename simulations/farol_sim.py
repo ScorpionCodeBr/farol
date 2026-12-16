@@ -10666,6 +10666,124 @@ def eloran_receiver_mismatch_sensitivity(
     }
 
 
+def eloran_receiver_self_desense_sensitivity(
+    assumed_tx_power_dbm: float = 23.0,
+    assumed_isolation_db: tuple[float, ...] = (
+        40.0, 60.0, 80.0, 100.0, 120.0),
+    assumed_preselection_db: tuple[float, ...] = (0.0, 40.0, 80.0),
+    assumed_floor_dbm: float = -124.9649,
+    assumed_residue_below_floor_db: float = 10.0,
+    assumed_tx_duty_fractions: tuple[float, ...] = (
+        0.01, 0.10, 0.50, 0.90),
+    assumed_burst_cases: tuple[tuple[float, float, float], ...] = (
+        (10.0, 0.001, 0.001), (100.0, 0.001, 0.001),
+        (100.0, 0.001, 0.004)),
+    assumed_sigma_budget: float = 1.1,
+) -> dict[str, object]:
+    """eLoran receiver self-desense: the neighbour is inside.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real device,
+    transmitter or receiver. A transmitter sharing the assumed
+    enclosure leaks into the assumed receiver input: the in-band
+    residue after all declared isolation and preselection is
+    the assumed transmit power minus that total, priced against
+    an assumed floor under the declared reading of the residue
+    as added in-band noise, sigma multiplier
+    sqrt(1 + 10^(over/10)). Even an assumed 120 dB of total
+    isolation leaves residue about 27.9649 dB over the assumed
+    floor; inverting, residue an assumed 10 dB below the floor
+    needs about 157.9649 dB of total isolation plus
+    preselection against the assumed transmit power -- a budget
+    passive separation inside one enclosure does not pay under
+    the assumed level, which is the point. The payable route is
+    time, not decibels: blanking the receiver while the assumed
+    transmitter is on costs only the assumed duty fraction,
+    sigma 1/sqrt(1-duty) and averaging time 1/(1-duty), while
+    leaving the leakage unblanked merely averages it down by
+    10*log10(duty), nowhere near the floor. Recovery after each
+    assumed burst extends the blanked fraction to
+    rate*(burst + recovery), so a recovery tail several assumed
+    burst lengths long, not the duty cycle alone, sets the
+    price. No value states any real device or transmitter.
+    """
+    if any(iso < 0 for iso in assumed_isolation_db):
+        raise ValueError("isolation values must be non-negative")
+    if any(pre < 0 for pre in assumed_preselection_db):
+        raise ValueError("preselection values must be non-negative")
+    if assumed_residue_below_floor_db < 0:
+        raise ValueError("residue margin must be non-negative")
+    if any(not 0 <= d < 1 for d in assumed_tx_duty_fractions):
+        raise ValueError("duty fractions must be in [0, 1)")
+    if any(rate <= 0 or burst <= 0 or recovery < 0
+           or rate * (burst + recovery) >= 1
+           for rate, burst, recovery in assumed_burst_cases):
+        raise ValueError(
+            "burst cases need positive rate and burst, "
+            "non-negative recovery, blanked fraction below 1")
+    if assumed_sigma_budget <= 1:
+        raise ValueError("sigma budget must exceed 1")
+
+    isolation_rows = []
+    for isolation in assumed_isolation_db:
+        leakage = assumed_tx_power_dbm - isolation
+        over = leakage - assumed_floor_dbm
+        isolation_rows.append({
+            "assumed_total_isolation_db": isolation,
+            "leakage_dbm": round(leakage, 4),
+            "over_floor_db": round(over, 4),
+            "sigma_multiplier_if_continuous": round(
+                math.sqrt(1.0 + 10.0 ** (over / 10.0)), 6),
+        })
+
+    required_total = assumed_tx_power_dbm - (
+        assumed_floor_dbm - assumed_residue_below_floor_db)
+    preselection_rows = [{
+        "assumed_preselection_db": pre,
+        "required_remaining_isolation_db": round(
+            required_total - pre, 4),
+    } for pre in assumed_preselection_db]
+
+    duty_rows = []
+    for duty in assumed_tx_duty_fractions:
+        duty_rows.append({
+            "assumed_tx_duty_fraction": duty,
+            "blanking_sigma_multiplier": round(
+                1.0 / math.sqrt(1.0 - duty), 6),
+            "blanking_time_multiplier": round(
+                1.0 / (1.0 - duty), 6),
+            "blanking_loss_db": round(
+                -10.0 * math.log10(1.0 - duty), 4)
+            if duty > 0 else 0.0,
+            "unblanked_average_reduction_db": round(
+                -10.0 * math.log10(duty), 4) if duty > 0 else None,
+        })
+
+    burst_rows = []
+    for rate, burst, recovery in assumed_burst_cases:
+        effective = rate * (burst + recovery)
+        burst_rows.append({
+            "assumed_burst_rate_hz": rate,
+            "assumed_burst_s": burst,
+            "assumed_recovery_s": recovery,
+            "tx_duty_fraction": round(rate * burst, 6),
+            "effective_blanked_fraction": round(effective, 6),
+            "sigma_multiplier": round(
+                1.0 / math.sqrt(1.0 - effective), 6),
+            "time_multiplier": round(1.0 / (1.0 - effective), 6),
+        })
+
+    return {
+        "isolation_rows": isolation_rows,
+        "required_total_isolation_db": round(required_total, 4),
+        "preselection_rows": preselection_rows,
+        "duty_rows": duty_rows,
+        "burst_rows": burst_rows,
+        "max_blanked_fraction_for_sigma_budget": round(
+            1.0 - 1.0 / assumed_sigma_budget ** 2, 6),
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -30213,6 +30331,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_grounding_sensitivity(),
         "eloran_receiver_mismatch_sensitivity":
             eloran_receiver_mismatch_sensitivity(),
+        "eloran_receiver_self_desense_sensitivity":
+            eloran_receiver_self_desense_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

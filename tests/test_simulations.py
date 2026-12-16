@@ -95,6 +95,7 @@ from farol_sim import (
     eloran_receiver_shielding_sensitivity,
     eloran_receiver_grounding_sensitivity,
     eloran_receiver_mismatch_sensitivity,
+    eloran_receiver_self_desense_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5514,6 +5515,70 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_mismatch_sensitivity(
                 assumed_phase_budget_ns=0.0)
+
+    def test_receiver_self_desense_the_neighbour_is_inside(self):
+        result = eloran_receiver_self_desense_sensitivity()
+        iso = {r["assumed_total_isolation_db"]: r
+               for r in result["isolation_rows"]}
+        # Assumed 23 dBm transmitter, assumed floor
+        # -124.9649 dBm: even an assumed 120 dB of total
+        # isolation leaves residue about 27.9649 dB over.
+        self.assertAlmostEqual(iso[80.0]["leakage_dbm"], -57.0,
+                               places=4)
+        self.assertAlmostEqual(iso[80.0]["over_floor_db"], 67.9649,
+                               places=4)
+        self.assertAlmostEqual(
+            iso[120.0]["sigma_multiplier_if_continuous"],
+            25.037541, places=6)
+        # Inverted: residue an assumed 10 dB below the floor
+        # needs about 157.9649 dB total; assumed preselection
+        # buys its decibels one for one.
+        self.assertAlmostEqual(
+            result["required_total_isolation_db"], 157.9649,
+            places=4)
+        pre = {r["assumed_preselection_db"]: r
+               for r in result["preselection_rows"]}
+        self.assertAlmostEqual(
+            pre[80.0]["required_remaining_isolation_db"], 77.9649,
+            places=4)
+        # Time pays what decibels cannot: blanking at assumed
+        # duty 0.1 costs sigma about 1.054093, while unblanked
+        # averaging buys only 10 dB.
+        duty = {r["assumed_tx_duty_fraction"]: r
+                for r in result["duty_rows"]}
+        self.assertAlmostEqual(
+            duty[0.10]["blanking_sigma_multiplier"], 1.054093,
+            places=6)
+        self.assertAlmostEqual(
+            duty[0.50]["blanking_time_multiplier"], 2.0, places=6)
+        self.assertAlmostEqual(
+            duty[0.90]["blanking_loss_db"], 10.0, places=4)
+        self.assertAlmostEqual(
+            duty[0.10]["unblanked_average_reduction_db"], 10.0,
+            places=4)
+        # Recovery extends the blanked fraction:
+        # rate*(burst + recovery).
+        burst = {(r["assumed_burst_rate_hz"],
+                  r["assumed_recovery_s"]): r
+                 for r in result["burst_rows"]}
+        self.assertAlmostEqual(
+            burst[(100.0, 0.001)]["effective_blanked_fraction"],
+            0.2, places=6)
+        self.assertAlmostEqual(
+            burst[(100.0, 0.004)]["sigma_multiplier"], 1.414214,
+            places=6)
+        self.assertAlmostEqual(
+            result["max_blanked_fraction_for_sigma_budget"],
+            0.173554, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_self_desense_sensitivity(
+                assumed_isolation_db=(-1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_self_desense_sensitivity(
+                assumed_tx_duty_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_self_desense_sensitivity(
+                assumed_burst_cases=((1000.0, 0.001, 0.001),))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
