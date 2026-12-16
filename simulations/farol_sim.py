@@ -15359,6 +15359,243 @@ def eloran_receiver_uv_exposure_sensitivity(
         "requirements": requirements,
     }
 
+def eloran_receiver_dust_ingress_sensitivity(
+    assumed_concentrations_ug_per_m3: tuple[float, ...] = (
+        10.0, 50.0, 200.0, 1000.0),
+    assumed_reference_concentration_ug_per_m3: float = 200.0,
+    assumed_ventilation_flow_m3_per_s: float = 0.001,
+    assumed_filter_residuals: tuple[float, ...] = (
+        1.0, 0.1, 0.01, 0.001),
+    assumed_reference_filter_residual: float = 0.01,
+    assumed_enclosure_volume_m3: float = 0.002,
+    assumed_air_changes_per_day: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_thermal_swings_k: tuple[float, ...] = (
+        5.0, 10.0, 20.0, 40.0),
+    assumed_reference_temperature_k: float = 300.0,
+    assumed_particle_diameters_um: tuple[float, ...] = (
+        1.0, 2.5, 10.0, 50.0),
+    assumed_particle_density_kg_per_m3: float = 2000.0,
+    assumed_air_viscosity_pa_s: float = 1.85e-5,
+    assumed_fall_height_m: float = 0.1,
+    assumed_layer_masses_mg: tuple[float, ...] = (
+        1.0, 10.0, 100.0, 1000.0),
+    assumed_board_area_m2: float = 0.01,
+    assumed_layer_bulk_density_kg_per_m3: float = 1000.0,
+    assumed_layer_conductivity_w_per_m_k: float = 0.1,
+    assumed_dissipation_w: float = 5.0,
+    assumed_filter_area_m2: float = 0.01,
+    assumed_filter_areas_m2: tuple[float, ...] = (
+        0.005, 0.01, 0.02, 0.05),
+    assumed_clean_pressure_drop_pa: float = 10.0,
+    assumed_clogging_coefficient_pa_per_kg_m2: float = 2000.0,
+    assumed_fan_pressure_scale_pa: float = 50.0,
+    assumed_clogging_days: tuple[float, ...] = (
+        7.0, 30.0, 90.0, 365.0),
+    assumed_pressure_drop_budget_pa: float = 50.0,
+    assumed_shunt_resistances_ohm: tuple[float, ...] = (
+        1000000.0, 100000.0, 10000.0, 1000.0),
+    assumed_load_ohm: float = 50.0,
+    assumed_mass_budget_mg: float = 100.0,
+    assumed_requirement_years: tuple[float, ...] = (5.0, 10.0, 20.0),
+) -> dict[str, object]:
+    """eLoran receiver dust ingress: the airflow spends the filter.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real site, filter,
+    enclosure or receiver, and no value states any real dust
+    concentration, efficiency or life: ventilated ingress is
+    concentration*flow*seconds*filter residual, sealed ingress is
+    concentration*volume*air changes*days, thermal breathing
+    exchanges volume*swing/temperature per cycle, settling is
+    Stokes rho*d^2*g/(18*mu), layer thickness is
+    mass/(bulk density*area) with thermal resistance
+    thickness/(conductivity*area), filter pressure drop grows as
+    clean drop plus coefficient*captured mass/area against an
+    assumed fan scale, and a damp dust shunt loses
+    -20*log10(R/(R+load)) dB (table in
+    docs/SIMULATION_RESULTS.md). Ventilation is the dust
+    specification: at an assumed flow of 0.001 m3/s, assumed
+    concentrations of 10/50/200/1,000 ug/m3 carry about
+    315.36/1,576.8/6,307.2/31,536 mg per assumed year unfiltered,
+    and assumed filter residuals of 1/0.1/0.01/0.001 at the
+    assumed 200 ug/m3 reference admit about
+    6,307.2/630.72/63.072/6.3072 mg per year -- efficiency, not
+    the enclosure label, sets the interior calendar. A sealed box
+    barely breathes dust: the same reference at assumed air
+    changes of 0.1/1/10/100 per day in an assumed 0.002 m3
+    enclosure admits only about 0.0146/0.146/1.46/14.6 mg per
+    year, about 4,320 times less than the ventilated reference
+    at 10 changes per day, and thermal breathing at assumed
+    swings of 5/10/20/40 K exchanges only about
+    33.333333/66.666667/133.333333/266.666667 mL per cycle. Size
+    decides where dust lands: Stokes settling at assumed
+    diameters of 1/2.5/10/50 um falls an assumed 0.1 m in about
+    0.471458/0.075433/0.004715/0.000189 hours, so coarse dust
+    deposits near the inlet while fine dust stays airborne to
+    reach the board, and an assumed milligram holds about
+    954,929,659/954,930/7,639 particles at 1/10/50 um. The layer
+    insulates slowly: assumed masses of 1/10/100/1,000 mg over
+    an assumed 0.01 m2 read about 0.1/1/10/100 um thick and add
+    about 0.0005/0.005/0.05/0.5 K at an assumed 5 W, so heat
+    binds only after the mass budget is long spent, while a damp
+    shunt of an assumed 1,000,000/100,000/10,000/1,000 ohm across
+    an assumed 50 ohm load loses about
+    0.000434/0.004342/0.043321/0.423786 dB. The filter clogs on
+    captured mass, not on the calendar: at the reference the
+    assumed filter captures about 0.12096/0.5184/1.5552/6.3072 g
+    in an assumed 7/30/90/365 days, pressure drop rises from an
+    assumed clean 10 Pa to about
+    34.192/113.68/321.04/1,271.44 Pa, relative flow falls to
+    about 0.712657/0.366569/0.161708/0.045405 and temperature
+    rise multiplies by about 1.4032/2.728/6.184/22.024; an
+    assumed 50 Pa budget is reached in about 11.574074 days on
+    an assumed 0.01 m2 filter, and assumed areas of
+    0.005/0.01/0.02/0.05 m2 stretch that to about
+    5.787037/11.574074/23.148148/57.87037 days -- area buys
+    days linearly, concentration spends them inversely.
+    Inverted, an assumed interior mass budget of 100 mg over an
+    assumed 5/10/20 years allows at most about 20/10/5 mg per
+    year, a filter residual of at most about
+    0.003171/0.001585/0.000793 at the reference (efficiency at
+    least about 0.996829/0.998415/0.999207), or concentration of
+    at most about 63.419584/31.709792/15.854896 ug/m3 at the
+    assumed reference residual; the reference residual itself
+    spends the budget in about 1.58549 years and an assumed
+    0.001 residual in about 15.854896 years. Every receiver
+    specification therefore declares its dust path in ug/m3,
+    m3/s, residual and grams at once -- concentration against
+    ventilation flow, filter residual against interior mass
+    budget, sealed air changes and thermal breathing against the
+    ventilated alternative, particle size against settling,
+    layer mass against thermal and shunt readings, and filter
+    area and clogging coefficient against pressure-drop budget
+    and cleaning interval -- because the receiver that is sealed
+    against dust and the receiver that is cooled by air are
+    different receivers, and only one of them eats grams.
+    """
+    if any(c <= 0 for c in assumed_concentrations_ug_per_m3):
+        raise ValueError("concentrations must be positive")
+    if any(r <= 0 or r > 1 for r in assumed_filter_residuals):
+        raise ValueError("filter residuals must be in (0, 1]")
+    if assumed_ventilation_flow_m3_per_s <= 0:
+        raise ValueError("ventilation flow must be positive")
+    if any(d <= 0 for d in assumed_particle_diameters_um):
+        raise ValueError("particle diameters must be positive")
+    if assumed_mass_budget_mg <= 0:
+        raise ValueError("mass budget must be positive")
+    seconds_year = 365.0 * 86400.0
+    def ventilated_mg_per_year(conc, residual):
+        return conc * assumed_ventilation_flow_m3_per_s \
+            * seconds_year * residual / 1000.0
+    concentration_rows = [{
+        "assumed_concentration_ug_per_m3": conc,
+        "unfiltered_mg_per_year": ventilated_mg_per_year(conc, 1.0),
+    } for conc in assumed_concentrations_ug_per_m3]
+    residual_rows = [{
+        "assumed_filter_residual": residual,
+        "ingress_mg_per_year": ventilated_mg_per_year(
+            assumed_reference_concentration_ug_per_m3, residual),
+        "years_to_mass_budget": assumed_mass_budget_mg
+        / ventilated_mg_per_year(
+            assumed_reference_concentration_ug_per_m3, residual),
+    } for residual in assumed_filter_residuals]
+    sealed_rows = [{
+        "assumed_air_changes_per_day": ach,
+        "ingress_mg_per_year": assumed_reference_concentration_ug_per_m3
+        * assumed_enclosure_volume_m3 * ach * 365.0 / 1000.0,
+    } for ach in assumed_air_changes_per_day]
+    breathing_rows = [{
+        "assumed_thermal_swing_k": swing,
+        "exchanged_ml_per_cycle": assumed_enclosure_volume_m3
+        * swing / assumed_reference_temperature_k * 1e6,
+    } for swing in assumed_thermal_swings_k]
+    settling_rows = []
+    for diameter_um in assumed_particle_diameters_um:
+        diameter_m = diameter_um * 1e-6
+        velocity = assumed_particle_density_kg_per_m3 * diameter_m ** 2 \
+            * 9.81 / (18.0 * assumed_air_viscosity_pa_s)
+        particle_kg = assumed_particle_density_kg_per_m3 \
+            * 3.141592653589793 * diameter_m ** 3 / 6.0
+        settling_rows.append({
+            "assumed_diameter_um": diameter_um,
+            "settling_velocity_m_per_s": velocity,
+            "fall_hours": assumed_fall_height_m / velocity / 3600.0,
+            "particles_per_mg": 1e-6 / particle_kg,
+        })
+    layer_rows = []
+    for mass_mg in assumed_layer_masses_mg:
+        thickness_m = mass_mg * 1e-6 / (
+            assumed_layer_bulk_density_kg_per_m3 * assumed_board_area_m2)
+        layer_rows.append({
+            "assumed_mass_mg": mass_mg,
+            "thickness_um": thickness_m * 1e6,
+            "temperature_rise_k": assumed_dissipation_w * thickness_m
+            / (assumed_layer_conductivity_w_per_m_k
+               * assumed_board_area_m2),
+        })
+    shunt_rows = [{
+        "assumed_shunt_ohm": resistance,
+        "loss_db": -20.0 * math.log10(
+            resistance / (resistance + assumed_load_ohm)),
+    } for resistance in assumed_shunt_resistances_ohm]
+    captured_kg_per_day = assumed_reference_concentration_ug_per_m3 \
+        * 1e-9 * assumed_ventilation_flow_m3_per_s * 86400.0
+    clogging_rows = []
+    for days in assumed_clogging_days:
+        captured_kg = captured_kg_per_day * days
+        drop = assumed_clean_pressure_drop_pa \
+            + assumed_clogging_coefficient_pa_per_kg_m2 \
+            * captured_kg / assumed_filter_area_m2
+        relative_flow = (1.0 + assumed_clean_pressure_drop_pa
+                         / assumed_fan_pressure_scale_pa) / (
+                             1.0 + drop / assumed_fan_pressure_scale_pa)
+        clogging_rows.append({
+            "assumed_days": days,
+            "captured_g": captured_kg * 1000.0,
+            "pressure_drop_pa": drop,
+            "relative_flow": relative_flow,
+            "temperature_rise_factor": 1.0 / relative_flow,
+        })
+    def days_to_budget(area):
+        mass_kg = (assumed_pressure_drop_budget_pa
+                   - assumed_clean_pressure_drop_pa) \
+            / assumed_clogging_coefficient_pa_per_kg_m2 * area
+        return mass_kg / captured_kg_per_day
+    area_rows = [{
+        "assumed_filter_area_m2": area,
+        "days_to_pressure_budget": days_to_budget(area),
+    } for area in assumed_filter_areas_m2]
+    requirements = {}
+    for years in assumed_requirement_years:
+        max_mg = assumed_mass_budget_mg / years
+        max_residual = max_mg / ventilated_mg_per_year(
+            assumed_reference_concentration_ug_per_m3, 1.0)
+        requirements[f"years_{years:g}"] = {
+            "max_ingress_mg_per_year": max_mg,
+            "max_filter_residual": max_residual,
+            "min_filter_efficiency": 1.0 - max_residual,
+            "max_concentration_ug_per_m3": max_mg / (
+                assumed_ventilation_flow_m3_per_s * seconds_year
+                * assumed_reference_filter_residual / 1000.0),
+        }
+    return {
+        "reference_ingress_mg_per_year": ventilated_mg_per_year(
+            assumed_reference_concentration_ug_per_m3,
+            assumed_reference_filter_residual),
+        "concentration_rows": concentration_rows,
+        "residual_rows": residual_rows,
+        "sealed_rows": sealed_rows,
+        "breathing_rows": breathing_rows,
+        "settling_rows": settling_rows,
+        "layer_rows": layer_rows,
+        "shunt_rows": shunt_rows,
+        "clogging_rows": clogging_rows,
+        "area_rows": area_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -34944,6 +35181,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_corrosion_sensitivity(),
         "eloran_receiver_uv_exposure_sensitivity":
             eloran_receiver_uv_exposure_sensitivity(),
+        "eloran_receiver_dust_ingress_sensitivity":
+            eloran_receiver_dust_ingress_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

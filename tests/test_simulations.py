@@ -114,6 +114,7 @@ from farol_sim import (
     eloran_receiver_thermal_cycling_sensitivity,
     eloran_receiver_corrosion_sensitivity,
     eloran_receiver_uv_exposure_sensitivity,
+    eloran_receiver_dust_ingress_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7170,6 +7171,69 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_uv_exposure_sensitivity(
                 assumed_retained_budgets=(1.0,))
+
+    def test_receiver_dust_airflow_spends_the_filter(self):
+        result = eloran_receiver_dust_ingress_sensitivity()
+        self.assertAlmostEqual(
+            result["reference_ingress_mg_per_year"], 63.072, places=6)
+        conc = {r["assumed_concentration_ug_per_m3"]: r
+                for r in result["concentration_rows"]}
+        self.assertAlmostEqual(
+            conc[1000.0]["unfiltered_mg_per_year"], 31536.0, places=6)
+        resid = {r["assumed_filter_residual"]: r
+                 for r in result["residual_rows"]}
+        self.assertAlmostEqual(
+            resid[0.01]["years_to_mass_budget"], 1.58549, places=5)
+        self.assertAlmostEqual(
+            resid[0.001]["years_to_mass_budget"], 15.854896, places=6)
+        sealed = {r["assumed_air_changes_per_day"]: r
+                  for r in result["sealed_rows"]}
+        self.assertAlmostEqual(
+            sealed[10.0]["ingress_mg_per_year"], 1.46, places=6)
+        breathing = {r["assumed_thermal_swing_k"]: r
+                     for r in result["breathing_rows"]}
+        self.assertAlmostEqual(
+            breathing[40.0]["exchanged_ml_per_cycle"],
+            266.666667, places=6)
+        settling = {r["assumed_diameter_um"]: r
+                    for r in result["settling_rows"]}
+        self.assertAlmostEqual(
+            settling[1.0]["fall_hours"], 0.471458, places=6)
+        self.assertAlmostEqual(
+            settling[50.0]["fall_hours"], 0.000189, places=6)
+        layer = {r["assumed_mass_mg"]: r for r in result["layer_rows"]}
+        self.assertAlmostEqual(layer[1000.0]["thickness_um"], 100.0,
+                               places=6)
+        self.assertAlmostEqual(
+            layer[1000.0]["temperature_rise_k"], 0.5, places=6)
+        shunt = {r["assumed_shunt_ohm"]: r for r in result["shunt_rows"]}
+        self.assertAlmostEqual(shunt[1000.0]["loss_db"], 0.423786,
+                               places=6)
+        clog = {r["assumed_days"]: r for r in result["clogging_rows"]}
+        self.assertAlmostEqual(clog[30.0]["captured_g"], 0.5184, places=6)
+        self.assertAlmostEqual(
+            clog[30.0]["pressure_drop_pa"], 113.68, places=6)
+        self.assertAlmostEqual(
+            clog[365.0]["relative_flow"], 0.045405, places=6)
+        area = {r["assumed_filter_area_m2"]: r
+                for r in result["area_rows"]}
+        self.assertAlmostEqual(
+            area[0.01]["days_to_pressure_budget"], 11.574074, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["years_10"]["min_filter_efficiency"], 0.998415, places=6)
+        self.assertAlmostEqual(
+            req["years_20"]["max_concentration_ug_per_m3"],
+            15.854896, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_dust_ingress_sensitivity(
+                assumed_concentrations_ug_per_m3=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_dust_ingress_sensitivity(
+                assumed_filter_residuals=(1.5,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_dust_ingress_sensitivity(
+                assumed_mass_budget_mg=0.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
