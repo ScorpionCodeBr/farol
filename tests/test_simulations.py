@@ -141,6 +141,7 @@ from farol_sim import (
     eloran_receiver_tvs_clamp_sensitivity,
     eloran_receiver_series_limiting_resistor_sensitivity,
     eloran_receiver_ptc_resettable_fuse_sensitivity,
+    eloran_receiver_crowbar_thyristor_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9296,6 +9297,65 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_ptc_resettable_fuse_sensitivity(
                 assumed_trip_multiple=1.0)
+
+    def test_receiver_crowbar_protection_by_short_circuit(self):
+        r = eloran_receiver_crowbar_thyristor_sensitivity()
+        # Assumed trigger 6.2 V, assumed turn-on delay 0.5 us,
+        # assumed withstand 7 V: only the two slowest assumed
+        # slews stay inside the withstand before the short lands.
+        self.assertEqual(
+            [row["peak_voltage_v"] for row in r["slew_rows"]],
+            [6.25, 6.7, 11.2, 56.2])
+        self.assertEqual(
+            [row["within_withstand"] for row in r["slew_rows"]],
+            [True, True, False, False])
+        # Assumed tolerance and tempco move the trigger both ways:
+        # worst minimum at the assumed cold corner, worst maximum
+        # at the assumed hot corner.
+        self.assertAlmostEqual(
+            r["temperature_rows"][0]["worst_min_trigger_v"], 5.79,
+            places=12)
+        self.assertAlmostEqual(
+            r["temperature_rows"][2]["worst_max_trigger_v"], 6.63,
+            places=12)
+        # Assumed 12 V supply, assumed on-state 1.2 V, assumed
+        # holding current 0.5 A: the weakest assumed source cannot
+        # keep the device latched, and the thyristor energy grows
+        # as the crowbar current falls.
+        self.assertEqual(
+            [row["crowbar_current_a"] for row in r["source_rows"]],
+            [108.0, 10.8, 1.08, 0.10800000000000001])
+        self.assertEqual(
+            [row["stays_latched"] for row in r["source_rows"]],
+            [True, True, True, False])
+        for row, expected in zip(
+                r["source_rows"],
+                [0.1111111111111111, 1.111111111111111,
+                 11.11111111111111, 111.11111111111111]):
+            self.assertAlmostEqual(
+                row["thyristor_energy_j"], expected, places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(
+            req["max_turn_on_delay_us_at_budget_slew"], 0.08,
+            places=12)
+        self.assertAlmostEqual(req["max_slew_v_per_us_at_delay"], 1.6,
+                               places=12)
+        self.assertAlmostEqual(
+            req["max_source_resistance_ohm_to_latch"], 21.6,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_fuse_i2t_a2s_for_energy_budget"], 9.0, places=12)
+        self.assertAlmostEqual(req["critical_dvdt_v_per_us"], 500.0,
+                               places=9)
+        self.assertAlmostEqual(
+            req["max_coupling_capacitance_f_for_dvdt_budget"], 5e-11,
+            places=18)
+        with self.assertRaises(ValueError):
+            eloran_receiver_crowbar_thyristor_sensitivity(
+                assumed_trigger_voltage_v=7.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_crowbar_thyristor_sensitivity(
+                assumed_source_resistances_ohm=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

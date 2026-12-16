@@ -21297,6 +21297,163 @@ def eloran_receiver_ptc_resettable_fuse_sensitivity(
             "requirements": requirements}
 
 
+def eloran_receiver_crowbar_thyristor_sensitivity(
+    assumed_trigger_voltage_v: float = 6.2,
+    assumed_normal_max_voltage_v: float = 5.5,
+    assumed_withstand_voltage_v: float = 7.0,
+    assumed_trigger_tolerance_fraction: float = 0.05,
+    assumed_trigger_tempco_v_per_k: float = 0.002,
+    assumed_reference_temperature_c: float = 25.0,
+    assumed_temperatures_c: tuple[float, ...] = (-25.0, 25.0, 85.0),
+    assumed_turn_on_delay_us: float = 0.5,
+    assumed_slew_rates_v_per_us: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_budget_slew_v_per_us: float = 10.0,
+    assumed_on_state_voltage_v: float = 1.2,
+    assumed_supply_voltage_v: float = 12.0,
+    assumed_source_resistances_ohm: tuple[float, ...] = (
+        0.1, 1.0, 10.0, 100.0),
+    assumed_holding_current_a: float = 0.5,
+    assumed_fuse_melting_i2t_a2s: float = 10.0,
+    assumed_thyristor_i2t_rating_a2s: float = 50.0,
+    assumed_gate_trigger_current_a: float = 0.005,
+    assumed_coupling_capacitance_f: float = 10e-12,
+    assumed_dvdt_budget_v_per_us: float = 100.0,
+    assumed_thyristor_energy_budget_j: float = 1.0,
+    assumed_budget_source_resistance_ohm: float = 1.0,
+) -> dict[str, object]:
+    """eLoran receiver crowbar thyristor: protection by short circuit.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real thyristor,
+    fuse, supply or receiver, and no value states any real trigger
+    voltage, holding current, rating or life: the rail keeps rising
+    at the assumed slew for the assumed turn-on delay after the
+    assumed trigger voltage, trigger tolerance and the assumed
+    temperature coefficient move the trigger both ways against the
+    assumed normal maximum and downstream withstand, the fired
+    device reads the assumed supply minus the assumed on-state
+    voltage over the assumed source resistance and only stays
+    latched above the assumed holding current, the assumed fuse
+    melting integral sets the clearing time and the energy the
+    thyristor must swallow, a fast rail edge drives the assumed
+    gate trigger current through the assumed coupling capacitance,
+    and inverted delay, slew, source, fuse, tolerance and
+    capacitance budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). A crowbar chosen only by its
+    trigger voltage can fire too late on a fast edge, too early on
+    tolerance and temperature, fail to latch on a weak supply so
+    the fault returns, or latch so well on a stiff supply that
+    the fuse and the thyristor race to die first.
+    """
+    positive = (
+        assumed_trigger_voltage_v, assumed_normal_max_voltage_v,
+        assumed_withstand_voltage_v, assumed_trigger_tolerance_fraction,
+        assumed_trigger_tempco_v_per_k, assumed_turn_on_delay_us,
+        assumed_budget_slew_v_per_us, assumed_on_state_voltage_v,
+        assumed_supply_voltage_v, assumed_holding_current_a,
+        assumed_fuse_melting_i2t_a2s, assumed_thyristor_i2t_rating_a2s,
+        assumed_gate_trigger_current_a, assumed_coupling_capacitance_f,
+        assumed_dvdt_budget_v_per_us, assumed_thyristor_energy_budget_j,
+        assumed_budget_source_resistance_ohm,
+    )
+    tuples = (assumed_temperatures_c, assumed_slew_rates_v_per_us,
+              assumed_source_resistances_ohm)
+    if (any(v <= 0 for v in positive)
+            or any(not t or any(v <= 0 for v in t if t is not
+                                assumed_temperatures_c)
+                   for t in tuples)
+            or not (assumed_normal_max_voltage_v
+                    < assumed_trigger_voltage_v
+                    < assumed_withstand_voltage_v)
+            or assumed_trigger_tolerance_fraction >= 1.0
+            or assumed_on_state_voltage_v >= assumed_supply_voltage_v):
+        raise ValueError("assumed premises must be positive and ordered")
+    slew_rows = []
+    for slew in assumed_slew_rates_v_per_us:
+        peak_v = (assumed_trigger_voltage_v
+                  + slew * assumed_turn_on_delay_us)
+        slew_rows.append({
+            "slew_v_per_us": slew,
+            "peak_voltage_v": peak_v,
+            "within_withstand": peak_v <= assumed_withstand_voltage_v,
+            "gate_coupling_current_a":
+                assumed_coupling_capacitance_f * slew * 1e6,
+            "false_trigger_by_dvdt":
+                assumed_coupling_capacitance_f * slew * 1e6
+                >= assumed_gate_trigger_current_a,
+        })
+    trigger_min_v = assumed_trigger_voltage_v * (
+        1.0 - assumed_trigger_tolerance_fraction)
+    trigger_max_v = assumed_trigger_voltage_v * (
+        1.0 + assumed_trigger_tolerance_fraction)
+    temperature_rows = []
+    for t in assumed_temperatures_c:
+        drift_v = assumed_trigger_tempco_v_per_k * (
+            t - assumed_reference_temperature_c)
+        temperature_rows.append({
+            "temperature_c": t,
+            "trigger_voltage_v": assumed_trigger_voltage_v + drift_v,
+            "worst_min_trigger_v": trigger_min_v + drift_v,
+            "worst_max_trigger_v": trigger_max_v + drift_v,
+        })
+    source_rows = []
+    for r in assumed_source_resistances_ohm:
+        current_a = (assumed_supply_voltage_v
+                     - assumed_on_state_voltage_v) / r
+        clearing_time_s = assumed_fuse_melting_i2t_a2s / current_a ** 2
+        source_rows.append({
+            "source_resistance_ohm": r,
+            "crowbar_current_a": current_a,
+            "stays_latched": current_a >= assumed_holding_current_a,
+            "fuse_clearing_time_s": clearing_time_s,
+            "thyristor_energy_j": assumed_on_state_voltage_v
+            * current_a * clearing_time_s,
+            "fuse_over_thyristor_i2t": assumed_fuse_melting_i2t_a2s
+            / assumed_thyristor_i2t_rating_a2s,
+            "min_supply_to_latch_v": assumed_on_state_voltage_v
+            + assumed_holding_current_a * r,
+        })
+    budget_current_a = (assumed_supply_voltage_v
+                        - assumed_on_state_voltage_v) \
+        / assumed_budget_source_resistance_ohm
+    requirements = {
+        "trigger_min_v": trigger_min_v,
+        "trigger_max_v": trigger_max_v,
+        "margin_over_normal_max_v":
+            trigger_min_v - assumed_normal_max_voltage_v,
+        "margin_under_withstand_v":
+            assumed_withstand_voltage_v - trigger_max_v,
+        "max_turn_on_delay_us_at_budget_slew":
+            (assumed_withstand_voltage_v - assumed_trigger_voltage_v)
+            / assumed_budget_slew_v_per_us,
+        "max_slew_v_per_us_at_delay":
+            (assumed_withstand_voltage_v - assumed_trigger_voltage_v)
+            / assumed_turn_on_delay_us,
+        "max_source_resistance_ohm_to_latch":
+            (assumed_supply_voltage_v - assumed_on_state_voltage_v)
+            / assumed_holding_current_a,
+        "max_fuse_i2t_a2s_for_energy_budget":
+            assumed_thyristor_energy_budget_j * budget_current_a
+            / assumed_on_state_voltage_v,
+        "max_tolerance_fraction_over_normal":
+            1.0 - assumed_normal_max_voltage_v
+            / assumed_trigger_voltage_v,
+        "max_tolerance_fraction_under_withstand":
+            assumed_withstand_voltage_v / assumed_trigger_voltage_v
+            - 1.0,
+        "critical_dvdt_v_per_us": assumed_gate_trigger_current_a
+        / assumed_coupling_capacitance_f / 1e6,
+        "max_coupling_capacitance_f_for_dvdt_budget":
+            assumed_gate_trigger_current_a
+            / (assumed_dvdt_budget_v_per_us * 1e6),
+    }
+    return {"slew_rows": slew_rows,
+            "temperature_rows": temperature_rows,
+            "source_rows": source_rows,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -40936,6 +41093,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_series_limiting_resistor_sensitivity(),
         "eloran_receiver_ptc_resettable_fuse_sensitivity":
             eloran_receiver_ptc_resettable_fuse_sensitivity(),
+        "eloran_receiver_crowbar_thyristor_sensitivity":
+            eloran_receiver_crowbar_thyristor_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
