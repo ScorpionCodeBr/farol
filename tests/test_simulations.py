@@ -149,6 +149,7 @@ from farol_sim import (
     eloran_receiver_supercapacitor_holdup_sensitivity,
     eloran_receiver_solar_charging_sensitivity,
     eloran_receiver_dc_dc_converter_sensitivity,
+    eloran_receiver_linear_regulator_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -10097,6 +10098,138 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_dc_dc_converter_sensitivity(
                 assumed_droop_budget_v=0.05)
+
+    def test_receiver_linear_regulator_headroom_is_the_heater(self):
+        r = eloran_receiver_linear_regulator_sensitivity()
+        # Assumed output 3.3 V at assumed reference load 0.5 A:
+        # assumed efficiency is capped near assumed output over
+        # assumed input and every assumed headroom volt is heat.
+        for row, expected in zip(
+                r["headroom_rows"],
+                [0.6586826347305389, 0.3659347970725216,
+                 0.2744510978043912, 0.1372255489021956]):
+            self.assertAlmostEqual(row["efficiency"], expected,
+                                   places=12)
+        for row, expected in zip(
+                r["headroom_rows"],
+                [0.855, 2.859, 4.362, 10.374]):
+            self.assertAlmostEqual(row["dissipation_w"], expected,
+                                   places=9)
+        self.assertAlmostEqual(
+            r["headroom_rows"][2]["efficiency_ceiling"], 0.275,
+            places=12)
+        # Assumed load current barely moves assumed efficiency
+        # at the assumed reference input but scales assumed
+        # dissipation and assumed dropout through the assumed
+        # pass resistance.
+        for row, expected in zip(
+                r["load_rows"],
+                [0.25, 0.27227722772277224, 0.2744510978043912,
+                 0.27472527472527475]):
+            self.assertAlmostEqual(row["efficiency"], expected,
+                                   places=12)
+        self.assertAlmostEqual(r["load_rows"][-1]["dissipation_w"],
+                               8.712, places=9)
+        self.assertAlmostEqual(
+            r["load_rows"][-1]["dropout_voltage_v"], 0.5,
+            places=12)
+        # Assumed quiescent current drains the assumed usable
+        # battery in sleep, floored by the assumed sleep load.
+        for row, expected in zip(
+                r["sleep_rows"],
+                [1718.9218921892189, 1578.2828282828284,
+                 868.0555555555555, 157.82828282828282]):
+            self.assertAlmostEqual(
+                row["days_to_empty_usable_battery"], expected,
+                places=9)
+        # Assumed dropout grows with assumed load: only the
+        # largest assumed load falls out of regulation before
+        # the assumed empty source and strands assumed charge.
+        self.assertAlmostEqual(
+            r["dropout_rows"][-1]["stranded_source_fraction"],
+            0.10526315789473671, places=12)
+        self.assertAlmostEqual(
+            r["dropout_rows"][-1]["usable_battery_wh"],
+            447.3684210526316, places=9)
+        self.assertAlmostEqual(
+            r["dropout_rows"][2]["margin_at_empty_source_v"], 0.05,
+            places=12)
+        # Assumed supply rejection falls past the assumed
+        # corner: the assumed 60 dB grade is only about
+        # 25.848596 dB at the assumed switching ripple.
+        for row, expected in zip(
+                r["psrr_rows"],
+                [59.913572524347146, 59.1721462968355,
+                 53.979400086720375, 39.1721462968355,
+                 25.848596478041273]):
+            self.assertAlmostEqual(row["effective_psrr_db"],
+                                   expected, places=9)
+        self.assertAlmostEqual(r["psrr_rows"][-1]["output_ripple_v"],
+                               0.0051, places=12)
+        for row, expected in zip(
+                r["psrr_grade_rows"], [0.051, 0.0051, 0.00051]):
+            self.assertAlmostEqual(row["output_ripple_v"], expected,
+                                   places=12)
+        # Assumed load step droops by assumed response charge
+        # over assumed capacitance plus assumed series
+        # resistance; the smallest assumed capacitance droops
+        # past the whole assumed output.
+        for row, expected in zip(
+                r["transient_rows"],
+                [5.025, 0.525, 0.13138297872340426,
+                 0.03563829787234043]):
+            self.assertAlmostEqual(row["total_droop_v"], expected,
+                                   places=12)
+        self.assertGreater(
+            r["transient_rows"][0]["droop_fraction_of_output"], 1.0)
+        # Assumed dissipation heats through assumed thermal
+        # resistance: even the smallest assumed resistance
+        # breaks the assumed junction limit at the assumed
+        # reference load, and the assumed short circuit
+        # survives only by assumed thermal shutdown duty cycle.
+        self.assertAlmostEqual(
+            r["thermal_rows"][0]["reference_junction_temperature_c"],
+            152.24, places=9)
+        self.assertGreater(
+            r["thermal_rows"][0]["reference_junction_temperature_c"],
+            125.0)
+        self.assertAlmostEqual(
+            r["thermal_rows"][1]["short_circuit_duty_cycle"],
+            0.06666666666666667, places=12)
+        req = r["requirements"]
+        self.assertAlmostEqual(req["reference_dissipation_w"], 4.362,
+                               places=9)
+        self.assertAlmostEqual(
+            req["short_circuit_dissipation_w"], 18.0, places=12)
+        self.assertAlmostEqual(
+            req["max_input_voltage_for_heat_budget_v"],
+            4.291417165668663, places=12)
+        self.assertAlmostEqual(
+            req["max_input_voltage_for_efficiency_budget_v"],
+            6.586826347305389, places=12)
+        self.assertAlmostEqual(req["max_load_current_thermal_a"],
+                               0.13655172413793104, places=12)
+        self.assertAlmostEqual(
+            req["max_quiescent_current_for_sleep_budget_a"],
+            0.0031666666666666666, places=15)
+        self.assertAlmostEqual(
+            req["min_psrr_grade_for_ripple_budget_db"],
+            74.15140352195873, places=9)
+        self.assertAlmostEqual(
+            req["min_capacitance_for_droop_budget_f"],
+            6.666666666666666e-05, places=15)
+        self.assertAlmostEqual(
+            req["max_pass_resistance_at_empty_source_ohms"], 0.6,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_thermal_resistance_at_reference_k_per_w"],
+            13.755158184319122, places=9)
+        with self.assertRaises(ValueError):
+            eloran_receiver_linear_regulator_sensitivity(
+                assumed_reference_input_voltage_v=3.3)
+        with self.assertRaises(ValueError):
+            eloran_receiver_linear_regulator_sensitivity(
+                assumed_droop_budget_v=0.025)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

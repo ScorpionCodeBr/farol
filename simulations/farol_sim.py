@@ -23076,6 +23076,316 @@ def eloran_receiver_dc_dc_converter_sensitivity(
             "requirements": requirements}
 
 
+def eloran_receiver_linear_regulator_sensitivity(
+    assumed_output_voltage_v: float = 3.3,
+    assumed_input_voltages_v: tuple[float, ...] = (
+        5.0, 9.0, 12.0, 24.0),
+    assumed_reference_input_voltage_v: float = 12.0,
+    assumed_load_currents_a: tuple[float, ...] = (
+        0.01, 0.1, 0.5, 1.0),
+    assumed_reference_load_current_a: float = 0.5,
+    assumed_quiescent_current_a: float = 0.001,
+    assumed_quiescent_currents_a: tuple[float, ...] = (
+        0.00001, 0.0001, 0.001, 0.01),
+    assumed_sleep_load_current_a: float = 0.001,
+    assumed_usable_battery_wh: float = 500.0,
+    assumed_pass_resistance_ohms: float = 0.5,
+    assumed_source_full_voltage_v: float = 5.5,
+    assumed_source_empty_voltage_v: float = 3.6,
+    assumed_psrr_grades_db: tuple[float, ...] = (40.0, 60.0, 80.0),
+    assumed_reference_psrr_db: float = 60.0,
+    assumed_psrr_corner_frequency_hz: float = 10000.0,
+    assumed_input_ripple_v: float = 0.1,
+    assumed_ripple_frequencies_hz: tuple[float, ...] = (
+        100.0, 1000.0, 10000.0, 100000.0, 500000.0),
+    assumed_output_capacitances_f: tuple[float, ...] = (
+        0.000001, 0.00001, 0.000047, 0.00047),
+    assumed_load_step_a: float = 0.5,
+    assumed_response_time_s: float = 0.00001,
+    assumed_capacitor_esr_ohms: float = 0.05,
+    assumed_thermal_resistances_k_per_w: tuple[float, ...] = (
+        20.0, 50.0, 100.0, 200.0),
+    assumed_reference_thermal_resistance_k_per_w: float = 50.0,
+    assumed_ambient_temperature_c: float = 65.0,
+    assumed_max_junction_temperature_c: float = 125.0,
+    assumed_current_limit_a: float = 1.5,
+    assumed_heat_budget_w: float = 0.5,
+    assumed_sleep_input_budget_w: float = 0.05,
+    assumed_output_ripple_budget_v: float = 0.001,
+    assumed_droop_budget_v: float = 0.1,
+    assumed_efficiency_budget: float = 0.5,
+) -> dict[str, object]:
+    """eLoran receiver linear regulator: the headroom is the heater.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real regulator,
+    battery, capacitor or receiver, and no value states any real
+    efficiency, dropout, rejection or life: an assumed linear
+    pass element burns every assumed volt of headroom times the
+    assumed load current as heat, so assumed efficiency is
+    capped near assumed output over assumed input however good
+    the assumed part, assumed dropout grows with assumed load
+    through an assumed pass resistance and strands assumed
+    source charge below regulation, assumed supply rejection
+    falls with assumed ripple frequency past an assumed corner
+    so a rejection grade quoted at low frequency does not clean
+    an assumed switching ripple, an assumed load step droops
+    by assumed response charge over assumed capacitance plus
+    assumed series resistance, assumed dissipation heats through
+    assumed thermal resistance until an assumed junction limit
+    derates the assumed load, an assumed short circuit at the
+    assumed current limit dissipates the whole assumed input
+    times that limit and survives only by assumed thermal
+    shutdown duty cycle, and assumed quiescent current alone
+    can drain an assumed usable battery in sleep (table in
+    docs/SIMULATION_RESULTS.md). A regulator specification
+    written as one dropout number says neither what the
+    headroom costs, nor what rejection survives at switching
+    frequency, nor how the short circuit ends.
+    """
+    positive = (
+        assumed_output_voltage_v,
+        assumed_reference_input_voltage_v,
+        assumed_reference_load_current_a,
+        assumed_quiescent_current_a,
+        assumed_sleep_load_current_a,
+        assumed_usable_battery_wh,
+        assumed_pass_resistance_ohms,
+        assumed_source_full_voltage_v,
+        assumed_source_empty_voltage_v,
+        assumed_reference_psrr_db,
+        assumed_psrr_corner_frequency_hz,
+        assumed_input_ripple_v,
+        assumed_load_step_a,
+        assumed_response_time_s,
+        assumed_capacitor_esr_ohms,
+        assumed_reference_thermal_resistance_k_per_w,
+        assumed_current_limit_a,
+        assumed_heat_budget_w,
+        assumed_sleep_input_budget_w,
+        assumed_output_ripple_budget_v,
+        assumed_droop_budget_v,
+    )
+    positive_tuples = (
+        assumed_input_voltages_v, assumed_load_currents_a,
+        assumed_quiescent_currents_a, assumed_psrr_grades_db,
+        assumed_ripple_frequencies_hz,
+        assumed_output_capacitances_f,
+        assumed_thermal_resistances_k_per_w)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or min(assumed_input_voltages_v)
+            <= assumed_output_voltage_v
+            or assumed_reference_input_voltage_v
+            <= assumed_output_voltage_v
+            or assumed_source_empty_voltage_v
+            >= assumed_source_full_voltage_v
+            or assumed_source_empty_voltage_v
+            <= assumed_output_voltage_v
+            or assumed_max_junction_temperature_c
+            <= assumed_ambient_temperature_c
+            or assumed_current_limit_a
+            <= assumed_reference_load_current_a
+            or not 0.0 < assumed_efficiency_budget < 1.0
+            or assumed_sleep_input_budget_w
+            <= assumed_reference_input_voltage_v
+            * assumed_sleep_load_current_a
+            or assumed_droop_budget_v
+            <= assumed_load_step_a * assumed_capacitor_esr_ohms):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    def dissipation_w(input_voltage_v: float,
+                      load_current_a: float) -> float:
+        return ((input_voltage_v - assumed_output_voltage_v)
+                * load_current_a
+                + input_voltage_v * assumed_quiescent_current_a)
+
+    def efficiency(input_voltage_v: float,
+                   load_current_a: float) -> float:
+        return (assumed_output_voltage_v * load_current_a
+                / (input_voltage_v
+                   * (load_current_a
+                      + assumed_quiescent_current_a)))
+
+    headroom_rows = []
+    for voltage in assumed_input_voltages_v:
+        headroom_rows.append({
+            "input_voltage_v": voltage,
+            "headroom_v": voltage - assumed_output_voltage_v,
+            "efficiency_ceiling": assumed_output_voltage_v / voltage,
+            "efficiency": efficiency(
+                voltage, assumed_reference_load_current_a),
+            "dissipation_w": dissipation_w(
+                voltage, assumed_reference_load_current_a),
+            "output_power_w": assumed_output_voltage_v
+            * assumed_reference_load_current_a})
+    load_rows = []
+    for current in assumed_load_currents_a:
+        load_rows.append({
+            "load_current_a": current,
+            "efficiency": efficiency(
+                assumed_reference_input_voltage_v, current),
+            "dissipation_w": dissipation_w(
+                assumed_reference_input_voltage_v, current),
+            "dropout_voltage_v": current
+            * assumed_pass_resistance_ohms,
+            "minimum_input_voltage_v": assumed_output_voltage_v
+            + current * assumed_pass_resistance_ohms})
+    sleep_rows = []
+    for current in assumed_quiescent_currents_a:
+        input_power = (assumed_reference_input_voltage_v
+                       * (assumed_sleep_load_current_a + current))
+        sleep_rows.append({
+            "quiescent_current_a": current,
+            "sleep_input_power_w": input_power,
+            "days_to_empty_usable_battery":
+                assumed_usable_battery_wh / input_power / 24.0})
+    source_span_v = (assumed_source_full_voltage_v
+                     - assumed_source_empty_voltage_v)
+    dropout_rows = []
+    for current in assumed_load_currents_a:
+        minimum_input = (assumed_output_voltage_v
+                         + current * assumed_pass_resistance_ohms)
+        stranded = max(
+            0.0, (minimum_input - assumed_source_empty_voltage_v)
+            / source_span_v)
+        dropout_rows.append({
+            "load_current_a": current,
+            "dropout_voltage_v": current
+            * assumed_pass_resistance_ohms,
+            "minimum_input_voltage_v": minimum_input,
+            "margin_at_empty_source_v":
+                assumed_source_empty_voltage_v - minimum_input,
+            "stranded_source_fraction": stranded,
+            "usable_battery_wh": assumed_usable_battery_wh
+            * (1.0 - stranded)})
+    psrr_rows = []
+    for frequency in assumed_ripple_frequencies_hz:
+        effective = (assumed_reference_psrr_db
+                     - 20.0 * math.log10(
+                         1.0 + frequency
+                         / assumed_psrr_corner_frequency_hz))
+        psrr_rows.append({
+            "ripple_frequency_hz": frequency,
+            "effective_psrr_db": effective,
+            "output_ripple_v": assumed_input_ripple_v
+            / 10.0 ** (effective / 20.0)})
+    highest_frequency = max(assumed_ripple_frequencies_hz)
+    psrr_grade_rows = []
+    for grade in assumed_psrr_grades_db:
+        effective = (grade - 20.0 * math.log10(
+            1.0 + highest_frequency
+            / assumed_psrr_corner_frequency_hz))
+        psrr_grade_rows.append({
+            "psrr_grade_db": grade,
+            "effective_psrr_db": effective,
+            "output_ripple_v": assumed_input_ripple_v
+            / 10.0 ** (effective / 20.0)})
+    transient_rows = []
+    for capacitance in assumed_output_capacitances_f:
+        charge_droop = (assumed_load_step_a
+                        * assumed_response_time_s / capacitance)
+        esr_droop = assumed_load_step_a * assumed_capacitor_esr_ohms
+        transient_rows.append({
+            "capacitance_f": capacitance,
+            "charge_droop_v": charge_droop,
+            "esr_droop_v": esr_droop,
+            "total_droop_v": charge_droop + esr_droop,
+            "droop_fraction_of_output":
+                (charge_droop + esr_droop)
+                / assumed_output_voltage_v})
+    reference_dissipation_w = dissipation_w(
+        assumed_reference_input_voltage_v,
+        assumed_reference_load_current_a)
+    short_circuit_dissipation_w = (
+        assumed_reference_input_voltage_v
+        * assumed_current_limit_a)
+    thermal_rows = []
+    for resistance in assumed_thermal_resistances_k_per_w:
+        max_dissipation = (
+            assumed_max_junction_temperature_c
+            - assumed_ambient_temperature_c) / resistance
+        thermal_rows.append({
+            "thermal_resistance_k_per_w": resistance,
+            "reference_junction_temperature_c":
+                assumed_ambient_temperature_c
+                + reference_dissipation_w * resistance,
+            "short_circuit_junction_temperature_c":
+                assumed_ambient_temperature_c
+                + short_circuit_dissipation_w * resistance,
+            "max_dissipation_w": max_dissipation,
+            "short_circuit_duty_cycle": min(
+                1.0, max_dissipation
+                / short_circuit_dissipation_w)})
+    reference_max_dissipation_w = (
+        assumed_max_junction_temperature_c
+        - assumed_ambient_temperature_c) / (
+            assumed_reference_thermal_resistance_k_per_w)
+    requirements = {
+        "reference_dissipation_w": reference_dissipation_w,
+        "reference_efficiency": efficiency(
+            assumed_reference_input_voltage_v,
+            assumed_reference_load_current_a),
+        "short_circuit_dissipation_w":
+            short_circuit_dissipation_w,
+        "max_input_voltage_for_heat_budget_v": (
+            assumed_heat_budget_w
+            + assumed_output_voltage_v
+            * assumed_reference_load_current_a) / (
+                assumed_reference_load_current_a
+                + assumed_quiescent_current_a),
+        "max_input_voltage_for_efficiency_budget_v": (
+            assumed_output_voltage_v
+            * assumed_reference_load_current_a) / (
+                assumed_efficiency_budget
+                * (assumed_reference_load_current_a
+                   + assumed_quiescent_current_a)),
+        "max_load_current_thermal_a": (
+            reference_max_dissipation_w
+            - assumed_reference_input_voltage_v
+            * assumed_quiescent_current_a) / (
+                assumed_reference_input_voltage_v
+                - assumed_output_voltage_v),
+        "max_quiescent_current_for_sleep_budget_a": (
+            assumed_sleep_input_budget_w
+            / assumed_reference_input_voltage_v
+            - assumed_sleep_load_current_a),
+        "min_psrr_grade_for_ripple_budget_db": (
+            20.0 * math.log10(
+                assumed_input_ripple_v
+                / assumed_output_ripple_budget_v)
+            + 20.0 * math.log10(
+                1.0 + highest_frequency
+                / assumed_psrr_corner_frequency_hz)),
+        "min_capacitance_for_droop_budget_f": (
+            assumed_load_step_a * assumed_response_time_s
+            / (assumed_droop_budget_v
+               - assumed_load_step_a
+               * assumed_capacitor_esr_ohms)),
+        "max_pass_resistance_at_empty_source_ohms": (
+            assumed_source_empty_voltage_v
+            - assumed_output_voltage_v) / (
+                assumed_reference_load_current_a),
+        "max_thermal_resistance_at_reference_k_per_w": (
+            assumed_max_junction_temperature_c
+            - assumed_ambient_temperature_c)
+        / reference_dissipation_w,
+        "short_circuit_duty_cycle_at_reference": min(
+            1.0, reference_max_dissipation_w
+            / short_circuit_dissipation_w),
+    }
+    return {"headroom_rows": headroom_rows,
+            "load_rows": load_rows,
+            "sleep_rows": sleep_rows,
+            "dropout_rows": dropout_rows,
+            "psrr_rows": psrr_rows,
+            "psrr_grade_rows": psrr_grade_rows,
+            "transient_rows": transient_rows,
+            "thermal_rows": thermal_rows,
+            "requirements": requirements}
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -42731,6 +43041,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_solar_charging_sensitivity(),
         "eloran_receiver_dc_dc_converter_sensitivity":
             eloran_receiver_dc_dc_converter_sensitivity(),
+        "eloran_receiver_linear_regulator_sensitivity":
+            eloran_receiver_linear_regulator_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
