@@ -146,6 +146,7 @@ from farol_sim import (
     eloran_receiver_reverse_polarity_sensitivity,
     eloran_receiver_redundant_supply_or_sensitivity,
     eloran_receiver_battery_backup_sensitivity,
+    eloran_receiver_supercapacitor_holdup_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9748,6 +9749,119 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_battery_backup_sensitivity(
                 assumed_capacities_ah=(0.0,))
+
+    def test_receiver_supercapacitor_farads_are_not_joules(self):
+        r = eloran_receiver_supercapacitor_holdup_sensitivity()
+        # Assumed 10 W load, assumed 12 V to 6 V window, assumed
+        # converter efficiency 0.9: only 0.75 of stored energy is
+        # above the floor, so assumed 100 F bridges 486 s.
+        for row, expected in zip(
+                r["capacitance_rows"], [48.6, 243.0, 486.0, 2430.0]):
+            self.assertAlmostEqual(row["holdup_s"], expected,
+                                   places=12)
+        self.assertAlmostEqual(
+            r["capacitance_rows"][2]["usable_energy_j"], 5400.0,
+            places=12)
+        self.assertAlmostEqual(
+            r["capacitance_rows"][2]["stranded_energy_j"], 1800.0,
+            places=12)
+        # A higher assumed floor strands quadratically more and
+        # the assumed load current rises as the bank empties.
+        for row, expected in zip(
+                r["floor_rows"], [607.5, 486.0, 283.5, 123.12]):
+            self.assertAlmostEqual(row["holdup_s"], expected,
+                                   places=12)
+        self.assertAlmostEqual(
+            r["floor_rows"][0]["load_current_at_floor_a"],
+            3.7037037037037033, places=15)
+        self.assertAlmostEqual(
+            r["floor_rows"][-1]["usable_fraction"], 0.19, places=12)
+        # Assumed series cells divide capacitance while ratings
+        # add: four assumed cells are over rating at the assumed
+        # bus, five are the minimum, ten halve the bridge.
+        for row, expected in zip(
+                r["series_rows"], [607.5, 486.0, 405.0, 243.0]):
+            self.assertAlmostEqual(row["holdup_s"], expected,
+                                   places=12)
+        self.assertAlmostEqual(r["series_rows"][0]["rating_margin_v"],
+                               -1.2, places=12)
+        self.assertEqual(r["balancing"]["min_series_count"], 5)
+        self.assertAlmostEqual(
+            r["balancing"]["weak_cell_voltage_v"],
+            2.8571428571428568, places=15)
+        self.assertAlmostEqual(
+            r["balancing"]["weak_cell_over_rating_v"],
+            0.15714285714285658, places=15)
+        # Assumed series resistance sags and heats at the
+        # end-of-discharge current and caps deliverable power.
+        for row, expected in zip(
+                r["esr_rows"],
+                [0.018518518518518517, 0.09259259259259259,
+                 0.18518518518518517, 0.9259259259259258]):
+            self.assertAlmostEqual(row["sag_at_floor_v"], expected,
+                                   places=15)
+        self.assertAlmostEqual(
+            r["esr_rows"][-1]["max_power_at_floor_w"], 18.0,
+            places=12)
+        self.assertAlmostEqual(
+            r["esr_rows"][-1]["heat_at_floor_w"],
+            1.7146776406035662, places=15)
+        # Assumed leakage empties the bank in storage; the
+        # assumed float charge that replaces it is never zero.
+        for row, expected in zip(
+                r["leakage_rows"],
+                [166.66666666666666, 33.333333333333336,
+                 16.666666666666668, 3.3333333333333335]):
+            self.assertAlmostEqual(row["hours_to_floor"], expected,
+                                   places=12)
+        self.assertAlmostEqual(
+            r["leakage_rows"][-1]["float_energy_year_wh"], 5256.0,
+            places=9)
+        # Recovery is a charger budget, and direct reconnection
+        # inrush falls with assumed loop resistance while the
+        # dissipated energy does not.
+        for row, expected in zip(
+                r["charge_rows"], [1200.0, 300.0, 120.0, 60.0]):
+            self.assertAlmostEqual(row["recharge_time_s"], expected,
+                                   places=12)
+        for row, expected in zip(
+                r["inrush_rows"], [600.0, 120.0, 60.0, 12.0]):
+            self.assertAlmostEqual(row["peak_inrush_a"], expected,
+                                   places=12)
+            self.assertAlmostEqual(row["dissipated_energy_j"],
+                                   1800.0, places=12)
+        # Assumed fade shrinks the bridge, assumed resistance
+        # growth heats it.
+        for row, expected in zip(
+                r["aging_rows"], [486.0, 437.4, 388.8, 340.2]):
+            self.assertAlmostEqual(row["holdup_s"], expected,
+                                   places=12)
+        self.assertAlmostEqual(
+            r["esr_growth_rows"][-1]["heat_at_floor_w"],
+            0.6858710562414265, places=15)
+        req = r["requirements"]
+        self.assertAlmostEqual(
+            req["min_capacitance_for_holdup_budget_f"],
+            123.45679012345678, places=12)
+        self.assertAlmostEqual(
+            req["max_floor_for_holdup_budget_v"],
+            3.265986323710903, places=15)
+        self.assertAlmostEqual(req["max_load_for_holdup_budget_w"],
+                               8.1, places=12)
+        self.assertAlmostEqual(req["max_esr_for_sag_budget_ohm"],
+                               0.27, places=12)
+        self.assertAlmostEqual(
+            req["min_charge_current_for_recharge_budget_a"], 2.0,
+            places=12)
+        self.assertAlmostEqual(
+            req["max_leakage_for_storage_budget_a"],
+            0.003472222222222222, places=15)
+        with self.assertRaises(ValueError):
+            eloran_receiver_supercapacitor_holdup_sensitivity(
+                assumed_min_voltage_v=12.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_supercapacitor_holdup_sensitivity(
+                assumed_capacitances_f=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

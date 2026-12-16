@@ -22326,6 +22326,245 @@ def eloran_receiver_battery_backup_sensitivity(
             "requirements": requirements}
 
 
+def eloran_receiver_supercapacitor_holdup_sensitivity(
+    assumed_load_power_w: float = 10.0,
+    assumed_max_voltage_v: float = 12.0,
+    assumed_min_voltage_v: float = 6.0,
+    assumed_capacitances_f: tuple[float, ...] = (10.0, 50.0, 100.0, 500.0),
+    assumed_reference_capacitance_f: float = 100.0,
+    assumed_converter_efficiency: float = 0.9,
+    assumed_min_voltages_v: tuple[float, ...] = (3.0, 6.0, 9.0, 10.8),
+    assumed_cell_voltage_v: float = 2.7,
+    assumed_cell_capacitance_f: float = 500.0,
+    assumed_series_counts: tuple[float, ...] = (4.0, 5.0, 6.0, 10.0),
+    assumed_weak_cell_fraction: float = 0.8,
+    assumed_esrs_ohm: tuple[float, ...] = (0.01, 0.05, 0.1, 0.5),
+    assumed_leakage_currents_a: tuple[float, ...] = (
+        0.001, 0.005, 0.01, 0.05),
+    assumed_charge_currents_a: tuple[float, ...] = (0.5, 2.0, 5.0, 10.0),
+    assumed_loop_resistances_ohm: tuple[float, ...] = (
+        0.01, 0.05, 0.1, 0.5),
+    assumed_capacitance_fractions: tuple[float, ...] = (
+        1.0, 0.9, 0.8, 0.7),
+    assumed_esr_growth_factors: tuple[float, ...] = (1.0, 2.0, 4.0),
+    assumed_reference_esr_ohm: float = 0.05,
+    assumed_holdup_budget_s: float = 600.0,
+    assumed_sag_budget_v: float = 0.5,
+    assumed_recharge_budget_s: float = 300.0,
+    assumed_storage_hours: float = 24.0,
+    assumed_storage_floor_v: float = 9.0,
+) -> dict[str, object]:
+    """eLoran receiver supercapacitor holdup: farads are not joules.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real capacitor,
+    converter, charger, load or receiver, and no value states any
+    real capacitance, resistance, leakage or life: stored energy
+    grows with the square of voltage, so an assumed converter
+    floor strands the energy below it and the assumed load
+    current rises as the bank empties, assumed series cells
+    divide capacitance while their voltage ratings add and an
+    assumed weak cell takes more than its share, assumed series
+    resistance sags and heats at the end-of-discharge current
+    and caps the power the bank can deliver at all, assumed
+    leakage empties the bank in storage against an assumed float
+    charge, assumed charge currents set recovery while direct
+    reconnection inrush is set by assumed loop resistance with
+    dissipated energy independent of it, assumed capacitance
+    fade and resistance growth shrink the bridge with age, and
+    inverted holdup, floor, sag, recharge and storage budgets
+    are algebra (table in docs/SIMULATION_RESULTS.md). A
+    supercapacitor bridges seconds to minutes between the supply
+    switchover and the battery, or it is a large number of
+    farads holding a small number of joules at the voltage
+    where the receiver actually stops.
+    """
+    positive = (
+        assumed_load_power_w, assumed_max_voltage_v,
+        assumed_min_voltage_v, assumed_reference_capacitance_f,
+        assumed_cell_voltage_v, assumed_cell_capacitance_f,
+        assumed_reference_esr_ohm, assumed_holdup_budget_s,
+        assumed_sag_budget_v, assumed_recharge_budget_s,
+        assumed_storage_hours, assumed_storage_floor_v,
+    )
+    positive_tuples = (
+        assumed_capacitances_f, assumed_min_voltages_v,
+        assumed_series_counts, assumed_esrs_ohm,
+        assumed_leakage_currents_a, assumed_charge_currents_a,
+        assumed_loop_resistances_ohm, assumed_esr_growth_factors)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or not 0 < assumed_converter_efficiency <= 1
+            or not 0 < assumed_weak_cell_fraction <= 1
+            or any(not 0 < v <= 1
+                   for v in assumed_capacitance_fractions)
+            or not assumed_capacitance_fractions
+            or assumed_min_voltage_v >= assumed_max_voltage_v
+            or any(v >= assumed_max_voltage_v
+                   for v in assumed_min_voltages_v)
+            or not assumed_min_voltage_v < assumed_storage_floor_v
+            < assumed_max_voltage_v
+            or assumed_sag_budget_v >= assumed_min_voltage_v):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    def usable_energy_j(capacitance_f: float, floor_v: float) -> float:
+        return 0.5 * capacitance_f * (
+            assumed_max_voltage_v ** 2 - floor_v ** 2)
+
+    def holdup_s(capacitance_f: float, floor_v: float,
+                 fraction: float = 1.0) -> float:
+        return (usable_energy_j(capacitance_f, floor_v)
+                * fraction * assumed_converter_efficiency
+                / assumed_load_power_w)
+
+    def load_current_a(voltage_v: float) -> float:
+        return assumed_load_power_w / (
+            assumed_converter_efficiency * voltage_v)
+
+    capacitance_rows = [{
+        "capacitance_f": capacitance,
+        "stored_energy_j": 0.5 * capacitance
+        * assumed_max_voltage_v ** 2,
+        "usable_energy_j": usable_energy_j(
+            capacitance, assumed_min_voltage_v),
+        "stranded_energy_j": 0.5 * capacitance
+        * assumed_min_voltage_v ** 2,
+        "usable_fraction": 1.0 - (assumed_min_voltage_v
+                                  / assumed_max_voltage_v) ** 2,
+        "holdup_s": holdup_s(capacitance, assumed_min_voltage_v),
+    } for capacitance in assumed_capacitances_f]
+    floor_rows = [{
+        "min_voltage_v": floor,
+        "usable_fraction": 1.0 - (floor
+                                  / assumed_max_voltage_v) ** 2,
+        "usable_energy_j": usable_energy_j(
+            assumed_reference_capacitance_f, floor),
+        "holdup_s": holdup_s(assumed_reference_capacitance_f, floor),
+        "load_current_at_floor_a": load_current_a(floor),
+        "current_rise_factor": assumed_max_voltage_v / floor,
+    } for floor in assumed_min_voltages_v]
+    series_rows = [{
+        "series_count": count,
+        "bank_capacitance_f": assumed_cell_capacitance_f / count,
+        "voltage_rating_v": count * assumed_cell_voltage_v,
+        "rating_margin_v": count * assumed_cell_voltage_v
+        - assumed_max_voltage_v,
+        "operating_fraction_of_rating": assumed_max_voltage_v
+        / (count * assumed_cell_voltage_v),
+        "holdup_s": holdup_s(assumed_cell_capacitance_f / count,
+                             assumed_min_voltage_v),
+    } for count in assumed_series_counts]
+    min_series_count = math.ceil(
+        assumed_max_voltage_v / assumed_cell_voltage_v)
+    weak_share = (1.0 / assumed_weak_cell_fraction) / (
+        1.0 / assumed_weak_cell_fraction + (min_series_count - 1))
+    balancing = {
+        "min_series_count": min_series_count,
+        "equal_share_voltage_v": assumed_max_voltage_v
+        / min_series_count,
+        "weak_cell_share_fraction": weak_share,
+        "weak_cell_voltage_v": weak_share * assumed_max_voltage_v,
+        "weak_cell_over_rating_v": weak_share
+        * assumed_max_voltage_v - assumed_cell_voltage_v,
+    }
+    end_current = load_current_a(assumed_min_voltage_v)
+    esr_rows = [{
+        "esr_ohm": esr,
+        "sag_at_floor_v": end_current * esr,
+        "heat_at_floor_w": end_current ** 2 * esr,
+        "max_power_at_floor_w": assumed_min_voltage_v ** 2
+        / (4.0 * esr),
+        "max_power_margin_factor": assumed_min_voltage_v ** 2
+        / (4.0 * esr) / assumed_load_power_w,
+    } for esr in assumed_esrs_ohm]
+    leakage_rows = [{
+        "leakage_current_a": leakage,
+        "voltage_fall_v_per_h": leakage * 3600.0
+        / assumed_reference_capacitance_f,
+        "hours_to_floor": assumed_reference_capacitance_f
+        * (assumed_max_voltage_v - assumed_min_voltage_v)
+        / leakage / 3600.0,
+        "float_power_w": assumed_max_voltage_v * leakage,
+        "float_energy_year_wh": assumed_max_voltage_v * leakage
+        * 24.0 * 365.0,
+    } for leakage in assumed_leakage_currents_a]
+    recharge_charge_c = assumed_reference_capacitance_f * (
+        assumed_max_voltage_v - assumed_min_voltage_v)
+    charge_rows = [{
+        "charge_current_a": current,
+        "recharge_time_s": recharge_charge_c / current,
+        "average_charge_power_w": usable_energy_j(
+            assumed_reference_capacitance_f, assumed_min_voltage_v)
+        / (recharge_charge_c / current),
+    } for current in assumed_charge_currents_a]
+    inrush_rows = [{
+        "loop_resistance_ohm": resistance,
+        "peak_inrush_a": (assumed_max_voltage_v
+                          - assumed_min_voltage_v) / resistance,
+        "time_constant_s": resistance
+        * assumed_reference_capacitance_f,
+        "dissipated_energy_j": 0.5
+        * assumed_reference_capacitance_f
+        * (assumed_max_voltage_v - assumed_min_voltage_v) ** 2,
+    } for resistance in assumed_loop_resistances_ohm]
+    aging_rows = [{
+        "capacitance_fraction": fraction,
+        "holdup_s": holdup_s(assumed_reference_capacitance_f,
+                             assumed_min_voltage_v, fraction),
+    } for fraction in assumed_capacitance_fractions]
+    esr_growth_rows = [{
+        "esr_growth_factor": factor,
+        "esr_ohm": assumed_reference_esr_ohm * factor,
+        "sag_at_floor_v": end_current
+        * assumed_reference_esr_ohm * factor,
+        "heat_at_floor_w": end_current ** 2
+        * assumed_reference_esr_ohm * factor,
+    } for factor in assumed_esr_growth_factors]
+    voltage_window = (assumed_max_voltage_v ** 2
+                      - assumed_min_voltage_v ** 2)
+    floor_squared = assumed_max_voltage_v ** 2 - (
+        2.0 * assumed_load_power_w * assumed_holdup_budget_s
+        / (assumed_converter_efficiency
+           * assumed_reference_capacitance_f))
+    requirements = {
+        "min_capacitance_for_holdup_budget_f": (
+            2.0 * assumed_load_power_w * assumed_holdup_budget_s
+            / (assumed_converter_efficiency * voltage_window)),
+        "max_floor_for_holdup_budget_v": (
+            math.sqrt(floor_squared) if floor_squared > 0 else 0.0),
+        "max_load_for_holdup_budget_w": (
+            usable_energy_j(assumed_reference_capacitance_f,
+                            assumed_min_voltage_v)
+            * assumed_converter_efficiency
+            / assumed_holdup_budget_s),
+        "max_esr_for_sag_budget_ohm": assumed_sag_budget_v
+        / end_current,
+        "min_charge_current_for_recharge_budget_a": (
+            recharge_charge_c / assumed_recharge_budget_s),
+        "max_leakage_for_storage_budget_a": (
+            assumed_reference_capacitance_f
+            * (assumed_max_voltage_v - assumed_storage_floor_v)
+            / (assumed_storage_hours * 3600.0)),
+        "min_series_count_for_voltage": min_series_count,
+        "load_current_at_max_a": load_current_a(
+            assumed_max_voltage_v),
+        "load_current_at_floor_a": end_current,
+    }
+    return {"capacitance_rows": capacitance_rows,
+            "floor_rows": floor_rows,
+            "series_rows": series_rows,
+            "balancing": balancing,
+            "esr_rows": esr_rows,
+            "leakage_rows": leakage_rows,
+            "charge_rows": charge_rows,
+            "inrush_rows": inrush_rows,
+            "aging_rows": aging_rows,
+            "esr_growth_rows": esr_growth_rows,
+            "requirements": requirements}
+
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -41975,6 +42214,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_redundant_supply_or_sensitivity(),
         "eloran_receiver_battery_backup_sensitivity":
             eloran_receiver_battery_backup_sensitivity(),
+        "eloran_receiver_supercapacitor_holdup_sensitivity":
+            eloran_receiver_supercapacitor_holdup_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
