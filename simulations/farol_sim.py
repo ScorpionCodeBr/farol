@@ -13748,6 +13748,319 @@ def eloran_receiver_vibration_sensitivity(
         "requirements": requirements,
     }
 
+def eloran_receiver_magnetic_bias_sensitivity(
+    assumed_carrier_hz: float = 100_000.0,
+    assumed_tuned_q: tuple[float, ...] = (10.0, 50.0, 100.0),
+    assumed_reference_q: float = 50.0,
+    assumed_knee_fields_ut: tuple[float, ...] = (
+        1_000.0, 10_000.0, 100_000.0),
+    assumed_bias_fields_ut: tuple[float, ...] = (
+        25.0, 100.0, 1_000.0, 10_000.0, 100_000.0),
+    assumed_reference_knee_ut: float = 10_000.0,
+    assumed_earth_field_ut: float = 25.0,
+    assumed_orientation_degrees: tuple[float, ...] = (
+        0.0, 45.0, 90.0),
+    assumed_wire_currents_a: tuple[float, ...] = (1.0, 10.0, 100.0),
+    assumed_wire_distances_m: tuple[float, ...] = (0.01, 0.1, 1.0),
+    assumed_magnet_reference_field_ut: float = 100_000.0,
+    assumed_magnet_reference_distance_m: float = 0.01,
+    assumed_magnet_distances_m: tuple[float, ...] = (
+        0.01, 0.02, 0.05, 0.1, 0.5),
+    assumed_external_field_ut: float = 10_000.0,
+    assumed_shield_factors: tuple[float, ...] = (10.0, 100.0, 1_000.0),
+    assumed_peak_field_ut: float = 100_000.0,
+    assumed_remanence_fractions: tuple[float, ...] = (
+        0.001, 0.01, 0.1),
+    assumed_degauss_factor: float = 0.5,
+    assumed_degauss_targets: tuple[float, ...] = (
+        0.01, 0.001, 0.0001),
+    assumed_ac_bias_ratios: tuple[float, ...] = (
+        0.0, 0.01, 0.1, 0.5, 1.0),
+    assumed_ac_amplitude_ratio: float = 0.01,
+    assumed_common_inductance_fraction: float = 0.01,
+    assumed_differential_residuals: tuple[float, ...] = (
+        1.0, 0.1, 0.01, 0.001),
+    assumed_time_budget_ns: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver magnetic bias: the magnet detunes first.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real core,
+    antenna, magnet, conductor or receiver, and no value states
+    any real magnetic environment: the declared core reading is
+    mu fraction 1/(1 + (B/Bk)^2) with assumed knee field Bk,
+    inductance follows permeability, sensitivity follows the mu
+    fraction in decibels, and tuned phase is exact
+    arctan(2Q|delta|) with delta = (1 + dL/L)^-0.5 - 1 (table in
+    docs/SIMULATION_RESULTS.md). Detuning arrives long before
+    saturation: at an assumed knee of 10,000 uT, assumed bias
+    fields of 25/100/1,000/10,000/100,000 uT leave mu fractions
+    of about 0.999994/0.9999/0.990099/0.5/0.009901, sensitivity
+    of about -0.000054/-0.000869/-0.086427/-6.0206/-40.086427
+    dB, and phase at assumed Q 50 on the assumed 100,000 Hz
+    carrier of about 0.497358/7.957482/736.333659/2,461.58406/
+    2,498.241358 ns -- phase is capped by the quarter period of
+    2,500 ns while sensitivity loss is not capped at all. The
+    knee is the specification, not the field alone: the same
+    assumed 100 uT reads about 736.333659 ns at an assumed knee
+    of 1,000 uT, about 7.957482 ns at 10,000 uT and about
+    0.079577 ns at 100,000 uT. Rotation in an assumed 25 uT
+    ambient field is small only under the same premise: assumed
+    orientations of 0/45/90 degrees put about 25/17.67767/0 uT
+    along the rod and read about 0.497358/0.248679/0 ns at the
+    assumed reference knee, but about 49.711978 ns aligned at
+    an assumed knee of 1,000 uT. Conductors write field as
+    0.2*I/r uT: assumed 10 A at assumed 0.01/0.1/1 m gives
+    200/20/2 uT and about 31.823564/0.31831/0.003183 ns, while
+    assumed 100 A at assumed 0.01 m gives 2,000 uT, about
+    1,755.790626 ns and about -0.340667 dB. A magnet is a cube:
+    an assumed 100,000 uT at an assumed 0.01 m falls to
+    12,500/800/100/0.8 uT at assumed 0.02/0.05/0.1/0.5 m,
+    reading about 2,473.511108/492.170611/7.957482/0.000509 ns,
+    so doubling distance divides field by eight. Shielding
+    divides, it does not erase: assumed factors of 10/100/1,000
+    against an assumed external 10,000 uT leave 1,000/100/10 uT
+    and about 736.333659/7.957482/0.079577 ns. Exposure
+    persists: assumed remanence fractions of 0.001/0.01/0.1 of
+    an assumed 100,000 uT peak leave 100/1,000/10,000 uT and
+    about 7.957482/736.333659/2,461.58406 ns after the magnet
+    leaves, and assumed halving degauss cycles need 7/10/14
+    cycles to reach residual fractions of 0.01/0.001/0.0001.
+    An alternating field needs a bias to write at first order:
+    at assumed AC amplitude ratio 0.01, assumed DC bias ratios
+    of 0/0.01/0.1/0.5/1 modulate inductance by fractions of
+    about 0.00005/0.0002/0.00198/0.008/0.01 and read about
+    3.979015/15.91576/157.299381/608.906912/742.72559 ns, the
+    unbiased row being second order at twice the frequency.
+    A differential pair only divides by its residual: an
+    assumed common inductance fraction of 0.01 at assumed
+    residuals of 1/0.1/0.01/0.001 reads about 733.175843/
+    79.451771/7.957084/0.795769 ns. Inverted, an assumed 10 ns
+    budget allows inductance fraction of at most about
+    0.00062862/0.00012568/0.00006284 and bias ratio of at most
+    about 0.02508/0.011211/0.007927 at assumed Q of 10/50/100;
+    at the assumed reference knee and Q 50 that is bias of at
+    most about 112.11289 uT, magnet distance of at least about
+    0.096261 m, conductor distance of at least about 0.001784/
+    0.017839/0.178392 m at assumed 1/10/100 A, and shield
+    factor of at least about 89.19581 against the assumed
+    external field. Every receiver specification therefore
+    declares its magnetic path in knee field, microtesla,
+    metres and residuals at once -- knee against bias,
+    orientation swing, conductor and magnet distance, shield
+    factor, remanence and degauss calendar, AC conversion under
+    bias and differential residual -- because the magnet that
+    barely moves sensitivity has already moved the timing.
+    """
+    import math
+
+    if assumed_carrier_hz <= 0 or assumed_reference_q <= 0:
+        raise ValueError("assumed carrier and reference Q positive")
+    if assumed_reference_knee_ut <= 0 or assumed_earth_field_ut < 0:
+        raise ValueError("assumed knee positive, earth field non-negative")
+    if assumed_time_budget_ns <= 0 or assumed_external_field_ut <= 0:
+        raise ValueError("assumed budget and external field positive")
+    if assumed_magnet_reference_field_ut <= 0:
+        raise ValueError("assumed magnet reference field positive")
+    if assumed_magnet_reference_distance_m <= 0:
+        raise ValueError("assumed magnet reference distance positive")
+    if assumed_peak_field_ut <= 0:
+        raise ValueError("assumed peak field positive")
+    if not 0 < assumed_degauss_factor < 1:
+        raise ValueError("assumed degauss factor in (0, 1)")
+    if assumed_ac_amplitude_ratio <= 0:
+        raise ValueError("assumed AC amplitude ratio positive")
+    if assumed_common_inductance_fraction <= 0:
+        raise ValueError("assumed common inductance fraction positive")
+
+    def mu_fraction(field_ut: float, knee_ut: float) -> float:
+        return 1.0 / (1.0 + (field_ut / knee_ut) ** 2)
+
+    def time_ns(inductance_fraction: float, q: float) -> float:
+        delta = (1.0 + inductance_fraction) ** -0.5 - 1.0
+        return (math.atan(abs(2.0 * q * delta))
+                / (2.0 * math.pi * assumed_carrier_hz) * 1e9)
+
+    def field_reading(field_ut: float, knee_ut: float) -> dict:
+        mu = mu_fraction(field_ut, knee_ut)
+        return {
+            "mu_fraction": round(mu, 6),
+            "inductance_fraction": round(mu - 1.0, 6),
+            "sensitivity_db": round(20.0 * math.log10(mu), 6),
+            "time_ns_at_reference_q": round(
+                time_ns(mu - 1.0, assumed_reference_q), 6),
+        }
+
+    bias_rows = []
+    for knee_ut in assumed_knee_fields_ut:
+        if knee_ut <= 0:
+            raise ValueError("assumed knee fields positive")
+        for field_ut in assumed_bias_fields_ut:
+            if field_ut < 0:
+                raise ValueError("assumed bias fields non-negative")
+            bias_rows.append({
+                "assumed_knee_ut": knee_ut,
+                "assumed_bias_ut": field_ut,
+                **field_reading(field_ut, knee_ut),
+            })
+
+    orientation_rows = []
+    for degrees in assumed_orientation_degrees:
+        if not 0 <= degrees <= 90:
+            raise ValueError("assumed orientations in [0, 90]")
+        component_ut = (assumed_earth_field_ut
+                        * math.cos(math.radians(degrees)))
+        orientation_rows.append({
+            "assumed_orientation_degrees": degrees,
+            "component_along_rod_ut": round(component_ut, 6),
+            **field_reading(component_ut,
+                            assumed_reference_knee_ut),
+        })
+
+    wire_rows = []
+    for current_a in assumed_wire_currents_a:
+        if current_a <= 0:
+            raise ValueError("assumed wire currents positive")
+        for distance_m in assumed_wire_distances_m:
+            if distance_m <= 0:
+                raise ValueError("assumed wire distances positive")
+            field_ut = 0.2 * current_a / distance_m
+            wire_rows.append({
+                "assumed_current_a": current_a,
+                "assumed_distance_m": distance_m,
+                "field_ut": round(field_ut, 6),
+                **field_reading(field_ut,
+                                assumed_reference_knee_ut),
+            })
+
+    magnet_rows = []
+    for distance_m in assumed_magnet_distances_m:
+        if distance_m <= 0:
+            raise ValueError("assumed magnet distances positive")
+        field_ut = (assumed_magnet_reference_field_ut
+                    * (assumed_magnet_reference_distance_m
+                       / distance_m) ** 3)
+        magnet_rows.append({
+            "assumed_distance_m": distance_m,
+            "field_ut": round(field_ut, 6),
+            **field_reading(field_ut, assumed_reference_knee_ut),
+        })
+
+    shield_rows = []
+    for factor in assumed_shield_factors:
+        if factor < 1:
+            raise ValueError("assumed shield factors at least 1")
+        residual_ut = assumed_external_field_ut / factor
+        shield_rows.append({
+            "assumed_shield_factor": factor,
+            "residual_field_ut": round(residual_ut, 6),
+            **field_reading(residual_ut,
+                            assumed_reference_knee_ut),
+        })
+
+    remanence_rows = []
+    for fraction in assumed_remanence_fractions:
+        if not 0 < fraction <= 1:
+            raise ValueError("assumed remanence fractions in (0, 1]")
+        residual_ut = assumed_peak_field_ut * fraction
+        remanence_rows.append({
+            "assumed_remanence_fraction": fraction,
+            "residual_field_ut": round(residual_ut, 6),
+            **field_reading(residual_ut,
+                            assumed_reference_knee_ut),
+        })
+
+    degauss_rows = []
+    for target in assumed_degauss_targets:
+        if not 0 < target < 1:
+            raise ValueError("assumed degauss targets in (0, 1)")
+        cycles = math.ceil(
+            math.log(target) / math.log(assumed_degauss_factor))
+        degauss_rows.append({
+            "assumed_target_residual_fraction": target,
+            "cycles": cycles,
+            "residual_fraction": round(
+                assumed_degauss_factor ** cycles, 6),
+        })
+
+    ac_rows = []
+    for ratio in assumed_ac_bias_ratios:
+        if ratio < 0:
+            raise ValueError("assumed AC bias ratios non-negative")
+        if ratio == 0:
+            fraction = 0.5 * assumed_ac_amplitude_ratio ** 2
+            order = "second"
+        else:
+            fraction = (abs(-2.0 * ratio / (1.0 + ratio ** 2))
+                        * assumed_ac_amplitude_ratio)
+            order = "first"
+        ac_rows.append({
+            "assumed_dc_bias_ratio": ratio,
+            "order": order,
+            "inductance_modulation_fraction": round(fraction, 6),
+            "time_ns_at_reference_q": round(
+                time_ns(-fraction, assumed_reference_q), 6),
+        })
+
+    differential_rows = []
+    for residual in assumed_differential_residuals:
+        if not 0 < residual <= 1:
+            raise ValueError("assumed differential residuals in (0, 1]")
+        effective = assumed_common_inductance_fraction * residual
+        differential_rows.append({
+            "assumed_residual_fraction": residual,
+            "effective_inductance_fraction": round(effective, 6),
+            "time_ns_at_reference_q": round(
+                time_ns(effective, assumed_reference_q), 6),
+        })
+
+    budget_s = assumed_time_budget_ns * 1e-9
+    phase_budget_rad = 2.0 * math.pi * assumed_carrier_hz * budget_s
+    max_fraction = {}
+    max_ratio = {}
+    for q in assumed_tuned_q:
+        if q <= 0:
+            raise ValueError("assumed tuned Q positive")
+        delta_max = math.tan(phase_budget_rad) / (2.0 * q)
+        fraction_max = (1.0 - delta_max) ** -2 - 1.0
+        max_fraction[f"q_{q:g}"] = round(fraction_max, 8)
+        max_ratio[f"q_{q:g}"] = round(
+            math.sqrt(fraction_max / (1.0 - fraction_max)), 6)
+    reference_ratio = math.sqrt(
+        ((1.0 - math.tan(phase_budget_rad)
+          / (2.0 * assumed_reference_q)) ** -2 - 1.0)
+        / (1.0 - ((1.0 - math.tan(phase_budget_rad)
+                   / (2.0 * assumed_reference_q)) ** -2 - 1.0)))
+    max_bias_ut = reference_ratio * assumed_reference_knee_ut
+    requirements = {
+        "max_inductance_fraction_by_q": max_fraction,
+        "max_bias_ratio_by_q": max_ratio,
+        "max_bias_ut_at_reference": round(max_bias_ut, 6),
+        "min_magnet_distance_m": round(
+            assumed_magnet_reference_distance_m
+            * (assumed_magnet_reference_field_ut
+               / max_bias_ut) ** (1.0 / 3.0), 6),
+        "min_wire_distance_m_by_current": {
+            f"a_{current:g}": round(0.2 * current / max_bias_ut, 6)
+            for current in assumed_wire_currents_a
+        },
+        "min_shield_factor_for_external": round(
+            assumed_external_field_ut / max_bias_ut, 6),
+    }
+
+    return {
+        "bias_rows": bias_rows,
+        "orientation_rows": orientation_rows,
+        "wire_rows": wire_rows,
+        "magnet_rows": magnet_rows,
+        "shield_rows": shield_rows,
+        "remanence_rows": remanence_rows,
+        "degauss_rows": degauss_rows,
+        "ac_modulation_rows": ac_rows,
+        "differential_rows": differential_rows,
+        "requirements": requirements,
+    }
+
 
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
@@ -33324,6 +33637,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_humidity_sensitivity(),
         "eloran_receiver_vibration_sensitivity":
             eloran_receiver_vibration_sensitivity(),
+        "eloran_receiver_magnetic_bias_sensitivity":
+            eloran_receiver_magnetic_bias_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

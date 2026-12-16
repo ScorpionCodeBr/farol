@@ -109,6 +109,7 @@ from farol_sim import (
     eloran_receiver_lightning_sensitivity,
     eloran_receiver_humidity_sensitivity,
     eloran_receiver_vibration_sensitivity,
+    eloran_receiver_magnetic_bias_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -6704,6 +6705,112 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_vibration_sensitivity(
                 assumed_capacitance_fractions=(0.0,))
+
+    def test_receiver_magnetic_bias_magnet_detunes_first(self):
+        result = eloran_receiver_magnetic_bias_sensitivity()
+        bias = {(r["assumed_knee_ut"], r["assumed_bias_ut"]): r
+                for r in result["bias_rows"]}
+        self.assertAlmostEqual(bias[(10000.0, 25.0)]["mu_fraction"],
+                               0.999994, places=6)
+        self.assertAlmostEqual(
+            bias[(10000.0, 100.0)]["time_ns_at_reference_q"],
+            7.957482, places=6)
+        self.assertAlmostEqual(
+            bias[(1000.0, 100.0)]["time_ns_at_reference_q"],
+            736.333659, places=6)
+        self.assertAlmostEqual(
+            bias[(100000.0, 100.0)]["time_ns_at_reference_q"],
+            0.079577, places=6)
+        self.assertAlmostEqual(
+            bias[(10000.0, 10000.0)]["sensitivity_db"],
+            -6.0206, places=6)
+        self.assertAlmostEqual(
+            bias[(10000.0, 100000.0)]["time_ns_at_reference_q"],
+            2498.241358, places=6)
+        orientation = {r["assumed_orientation_degrees"]: r
+                       for r in result["orientation_rows"]}
+        self.assertAlmostEqual(
+            orientation[45.0]["component_along_rod_ut"],
+            17.67767, places=6)
+        self.assertAlmostEqual(
+            orientation[0.0]["time_ns_at_reference_q"],
+            0.497358, places=6)
+        wire = {(r["assumed_current_a"], r["assumed_distance_m"]): r
+                for r in result["wire_rows"]}
+        self.assertAlmostEqual(wire[(10.0, 0.01)]["field_ut"],
+                               200.0, places=6)
+        self.assertAlmostEqual(
+            wire[(100.0, 0.01)]["time_ns_at_reference_q"],
+            1755.790626, places=6)
+        self.assertAlmostEqual(wire[(100.0, 0.01)]["sensitivity_db"],
+                               -0.340667, places=6)
+        magnet = {r["assumed_distance_m"]: r
+                  for r in result["magnet_rows"]}
+        self.assertAlmostEqual(magnet[0.02]["field_ut"],
+                               12500.0, places=6)
+        self.assertAlmostEqual(
+            magnet[0.05]["time_ns_at_reference_q"],
+            492.170611, places=6)
+        self.assertAlmostEqual(
+            magnet[0.1]["time_ns_at_reference_q"],
+            7.957482, places=6)
+        shield = {r["assumed_shield_factor"]: r
+                  for r in result["shield_rows"]}
+        self.assertAlmostEqual(
+            shield[10.0]["time_ns_at_reference_q"],
+            736.333659, places=6)
+        self.assertAlmostEqual(
+            shield[1000.0]["time_ns_at_reference_q"],
+            0.079577, places=6)
+        remanence = {r["assumed_remanence_fraction"]: r
+                     for r in result["remanence_rows"]}
+        self.assertAlmostEqual(
+            remanence[0.01]["time_ns_at_reference_q"],
+            736.333659, places=6)
+        degauss = {r["assumed_target_residual_fraction"]: r
+                   for r in result["degauss_rows"]}
+        self.assertEqual(degauss[0.01]["cycles"], 7)
+        self.assertEqual(degauss[0.0001]["cycles"], 14)
+        ac = {r["assumed_dc_bias_ratio"]: r
+              for r in result["ac_modulation_rows"]}
+        self.assertEqual(ac[0.0]["order"], "second")
+        self.assertAlmostEqual(
+            ac[0.0]["time_ns_at_reference_q"], 3.979015, places=6)
+        self.assertAlmostEqual(
+            ac[0.5]["time_ns_at_reference_q"], 608.906912, places=6)
+        differential = {r["assumed_residual_fraction"]: r
+                        for r in result["differential_rows"]}
+        self.assertAlmostEqual(
+            differential[0.01]["time_ns_at_reference_q"],
+            7.957084, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(
+            requirements["max_inductance_fraction_by_q"]["q_50"],
+            0.00012568, places=8)
+        self.assertAlmostEqual(
+            requirements["max_bias_ratio_by_q"]["q_50"],
+            0.011211, places=6)
+        self.assertAlmostEqual(
+            requirements["max_bias_ut_at_reference"],
+            112.11289, places=6)
+        self.assertAlmostEqual(
+            requirements["min_magnet_distance_m"],
+            0.096261, places=6)
+        self.assertAlmostEqual(
+            requirements["min_wire_distance_m_by_current"]["a_100"],
+            0.178392, places=6)
+        self.assertAlmostEqual(
+            requirements["min_shield_factor_for_external"],
+            89.19581, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_magnetic_bias_sensitivity(
+                assumed_knee_fields_ut=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_magnetic_bias_sensitivity(
+                assumed_shield_factors=(0.5,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_magnetic_bias_sensitivity(
+                assumed_degauss_factor=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
