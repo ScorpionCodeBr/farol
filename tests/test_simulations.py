@@ -100,6 +100,7 @@ from farol_sim import (
     eloran_receiver_static_linearity_sensitivity,
     eloran_receiver_settling_memory_sensitivity,
     eloran_receiver_reference_sensitivity,
+    eloran_receiver_digital_interface_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -5922,6 +5923,113 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_reference_sensitivity(
                 assumed_noise_uv_rms=(-1.0,))
+
+    def test_receiver_digital_interface_ones_are_analogue(self):
+        result = eloran_receiver_digital_interface_sensitivity()
+        thresholds = {r["assumed_supply_v"]: r
+                      for r in result["threshold_rows"]}
+        # Declared reading VIH/VIL at 0.7/0.3 of supply, outputs
+        # an assumed 0.1 V short of the rails: at assumed 3.3 V
+        # the forbidden band is about 1.32 V and each noise
+        # margin about 0.89 V.
+        self.assertAlmostEqual(
+            thresholds[3.3]["forbidden_band_v"], 1.32, places=6)
+        self.assertAlmostEqual(
+            thresholds[3.3]["high_noise_margin_v"], 0.89, places=6)
+        self.assertAlmostEqual(
+            thresholds[1.8]["high_noise_margin_v"], 0.44, places=6)
+        edges = {r["assumed_slew_v_per_ns"]: r
+                 for r in result["edge_rows"]}
+        # Slow edges linger undecided and turn assumed 50 mV of
+        # noise into timing jitter noise/slew.
+        self.assertAlmostEqual(
+            edges[0.01]["forbidden_band_crossing_ns"], 132.0,
+            places=6)
+        self.assertAlmostEqual(
+            edges[0.01]["noise_timing_jitter_ns"], 5.0, places=6)
+        self.assertAlmostEqual(
+            edges[10.0]["noise_timing_jitter_ns"], 0.005, places=6)
+        self.assertAlmostEqual(
+            edges[0.1]["hysteresis_crossing_shift_ns"], 1.0,
+            places=6)
+        bounce = {r["assumed_switching_outputs"]: r
+                  for r in result["bounce_rows"]}
+        # Assumed 5 nH, 20 mA in 2 ns: one output lifts ground
+        # about 0.05 V, an assumed sixteen about 0.8 V -- most
+        # of the assumed 0.89 V margin.
+        self.assertAlmostEqual(
+            bounce[1]["ground_bounce_v"], 0.05, places=6)
+        self.assertAlmostEqual(
+            bounce[16]["ground_bounce_v"], 0.8, places=6)
+        self.assertAlmostEqual(
+            bounce[16]["share_of_reference_margin"], 0.898876,
+            places=6)
+        rc = {r["assumed_source_resistance_ohm"]: r
+              for r in result["rc_rows"]}
+        # Assumed 1,000 ohm into assumed 10 pF: tau 10 ns,
+        # threshold delay about 6.931472 ns, rise 22 ns.
+        self.assertAlmostEqual(rc[1000.0]["tau_ns"], 10.0, places=6)
+        self.assertAlmostEqual(
+            rc[1000.0]["threshold_delay_ns"], 6.931472, places=6)
+        self.assertAlmostEqual(
+            rc[1000.0]["rise_10_90_ns"], 22.0, places=6)
+        levels = {r["assumed_driver_supply_v"]: r
+                  for r in result["level_rows"]}
+        # An assumed 1.8 V output high never reaches the assumed
+        # 3.3 V VIH: margin about -0.61 V.
+        self.assertAlmostEqual(
+            levels[1.8]["margin_against_reference_vih_v"], -0.61,
+            places=6)
+        meta = {r["assumed_resolution_time_ns"]: r
+                for r in result["metastability_rows"]}
+        # Declared model: no resolution time fails about once a
+        # second; an assumed 1 ns to resolve gives MTBF about
+        # 15.373957 years at assumed tau 50 ps.
+        self.assertAlmostEqual(
+            meta[0.0]["failure_rate_per_s"], 1.0, places=6)
+        self.assertAlmostEqual(
+            meta[1.0]["mtbf_years"], 15.373957, places=6)
+        required = {r["assumed_tau_ps"]: r
+                    for r in result["required_rows"]}
+        self.assertAlmostEqual(
+            required[50.0][
+                "required_resolution_ns_for_target_mtbf"],
+            0.978496, places=6)
+        self.assertAlmostEqual(
+            required[200.0][
+                "required_resolution_ns_for_target_mtbf"],
+            3.913982, places=6)
+        pulses = {r["assumed_pulse_width_ns"]: r
+                  for r in result["pulse_rows"]}
+        # Assumed 100 ns receiving period: narrower pulses can
+        # fall entirely between samples.
+        self.assertAlmostEqual(
+            pulses[10.0]["miss_probability"], 0.9, places=6)
+        self.assertAlmostEqual(
+            pulses[90.0]["miss_probability"], 0.1, places=6)
+        self.assertAlmostEqual(
+            pulses[100.0]["miss_probability"], 0.0, places=6)
+        pullups = {r["assumed_pullup_ohm"]: r
+                   for r in result["pullup_rows"]}
+        # The pull-up that saves power spends edge rate and
+        # margin: assumed 100,000 ohm, tau 1,000 ns, leakage
+        # drop about 0.1 V at assumed 1 uA.
+        self.assertAlmostEqual(
+            pullups[100000.0]["tau_ns"], 1000.0, places=6)
+        self.assertAlmostEqual(
+            pullups[100000.0]["held_low_dissipation_mw"], 0.1089,
+            places=6)
+        self.assertAlmostEqual(
+            pullups[100000.0]["leakage_drop_v"], 0.1, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_digital_interface_sensitivity(
+                assumed_edge_slews_v_per_ns=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_digital_interface_sensitivity(
+                assumed_vih_fraction=0.3, assumed_vil_fraction=0.7)
+        with self.assertRaises(ValueError):
+            eloran_receiver_digital_interface_sensitivity(
+                assumed_metastability_taus_ps=(0.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

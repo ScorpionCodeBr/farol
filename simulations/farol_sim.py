@@ -11409,6 +11409,263 @@ def eloran_receiver_reference_sensitivity(
     }
 
 
+def eloran_receiver_digital_interface_sensitivity(
+    assumed_supplies_v: tuple[float, ...] = (1.8, 3.3, 5.0),
+    assumed_reference_supply_v: float = 3.3,
+    assumed_vih_fraction: float = 0.7,
+    assumed_vil_fraction: float = 0.3,
+    assumed_output_headroom_v: float = 0.1,
+    assumed_edge_slews_v_per_ns: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_noise_v: float = 0.05,
+    assumed_hysteresis_v: float = 0.2,
+    assumed_ground_inductance_nh: float = 5.0,
+    assumed_output_current_step_ma: float = 20.0,
+    assumed_output_rise_ns: float = 2.0,
+    assumed_switching_output_counts: tuple[int, ...] = (1, 4, 8, 16),
+    assumed_source_resistances_ohm: tuple[float, ...] = (
+        100.0, 1000.0, 10000.0),
+    assumed_input_capacitance_pf: float = 10.0,
+    assumed_clock_hz: float = 10e6,
+    assumed_data_transition_hz: float = 100e3,
+    assumed_metastability_t0_s: float = 1e-12,
+    assumed_metastability_taus_ps: tuple[float, ...] = (
+        20.0, 50.0, 100.0, 200.0),
+    assumed_reference_tau_ps: float = 50.0,
+    assumed_resolution_times_ns: tuple[float, ...] = (
+        0.0, 0.5, 1.0, 2.0),
+    assumed_target_mtbf_years: float = 10.0,
+    assumed_pulse_widths_ns: tuple[float, ...] = (
+        10.0, 50.0, 90.0, 100.0, 150.0),
+    assumed_pullup_resistances_ohm: tuple[float, ...] = (
+        1000.0, 10000.0, 100000.0),
+    assumed_input_leakage_ua: float = 1.0,
+) -> dict[str, object]:
+    """eLoran receiver digital interface: ones are analogue too.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real logic
+    family, converter or receiver. A digital input is two
+    thresholds, not a fact: under the declared reading
+    VIH = 0.7 * VDD, VIL = 0.3 * VDD and outputs stopping an
+    assumed 0.1 V short of each rail, the noise margin at an
+    assumed 3.3 V is about 0.89 V on each side and the
+    forbidden band between thresholds is about 1.32 V wide.
+    An edge crosses that band at its slew, so assumed slews of
+    0.01/0.1/1/10 V/ns spend about 132/13.2/1.32/0.132 ns
+    undecided, and assumed 50 mV of noise on the edge is
+    timing jitter of noise/slew -- about 5 ns at the slowest
+    assumed slew, about 0.005 ns at the fastest. Hysteresis
+    buys retrigger immunity only up to its own width: assumed
+    0.2 V of hysteresis ignores assumed noise below 0.2 V but
+    shifts each crossing by half the hysteresis over the
+    slew, about 1 ns at an assumed 0.1 V/ns, so the cure is
+    itself a timing term. Simultaneous switching lifts the
+    local ground by L * N * dI/dt: an assumed 5 nH shared
+    path, assumed 20 mA steps in an assumed 2 ns give about
+    0.05 V for one output and about 0.8 V for an assumed
+    sixteen -- most of the assumed 0.89 V margin, spent by
+    the receiver's own outputs. The input is also an RC load:
+    an assumed 1,000 ohm source into an assumed 10 pF input
+    has tau 10 ns, threshold delay ln(2) * tau about
+    6.931472 ns and 10-90% rise 2.2 * tau = 22 ns, so source
+    resistance is edge rate is jitter. Levels must match as
+    voltages, not as intentions: an assumed 1.8 V output high
+    of 1.7 V against the assumed 3.3 V VIH of 2.31 V is about
+    0.61 V short and is never a one, however clean the edge,
+    and an assumed 3.3 V output high of 3.2 V is about 0.3 V
+    short of the assumed 5 V VIH of 3.5 V. Crossing a clock
+    domain adds two failure shapes no margin fixes. A pulse
+    narrower than the receiving period can fall entirely
+    between samples: at an assumed 10 MHz clock (100 ns
+    period) an assumed 10/50/90 ns pulse is missed with
+    probability about 0.9/0.5/0.1 under the declared uniform
+    phase reading, and only a pulse at least one period wide
+    is guaranteed seen. And a synchroniser flip-flop sampled
+    inside its aperture resolves exponentially, failure rate
+    f_clk * f_data * T0 * exp(-t_res/tau) under the declared
+    model: assumed 10 MHz clock, assumed 100 kHz data
+    transitions, assumed T0 of 1 ps and assumed tau of 50 ps
+    give about one failure per second with no resolution
+    time, an MTBF of about 15.373957 years with an assumed
+    1 ns allowed to resolve, and each extra assumed 1 ns
+    multiplies MTBF by exp(20), about 485,165,195. Inverted,
+    an assumed 10-year MTBF needs resolution time of about
+    0.391398/0.978496/1.956991/3.913982 ns at assumed tau of
+    20/50/100/200 ps -- the synchroniser stage count is an
+    MTBF budget, not a ritual. A pull-up trades the same
+    quantities against each other: at the assumed 3.3 V and
+    assumed 10 pF, assumed 1,000/10,000/100,000 ohm pull-ups
+    give tau about 10/100/1,000 ns, standing dissipation
+    about 10.89/1.089/0.1089 mW when held low, and assumed
+    1 uA leakage drops about 0.001/0.01/0.1 V -- the resistor
+    that saves power spends margin and edge rate. No value
+    states any real logic family, converter or receiver.
+    """
+    if any(v <= 0 for v in assumed_supplies_v):
+        raise ValueError("supplies must be positive")
+    if assumed_reference_supply_v <= 0:
+        raise ValueError("reference supply must be positive")
+    if not 0 < assumed_vil_fraction < assumed_vih_fraction < 1:
+        raise ValueError("threshold fractions must be ordered in (0, 1)")
+    if assumed_output_headroom_v < 0:
+        raise ValueError("output headroom must be non-negative")
+    if any(s <= 0 for s in assumed_edge_slews_v_per_ns):
+        raise ValueError("edge slews must be positive")
+    if assumed_noise_v < 0 or assumed_hysteresis_v < 0:
+        raise ValueError("noise and hysteresis must be non-negative")
+    if assumed_ground_inductance_nh < 0:
+        raise ValueError("ground inductance must be non-negative")
+    if assumed_output_current_step_ma < 0:
+        raise ValueError("output current step must be non-negative")
+    if assumed_output_rise_ns <= 0:
+        raise ValueError("output rise must be positive")
+    if any(n <= 0 for n in assumed_switching_output_counts):
+        raise ValueError("switching output counts must be positive")
+    if any(r < 0 for r in assumed_source_resistances_ohm):
+        raise ValueError("source resistances must be non-negative")
+    if assumed_input_capacitance_pf <= 0:
+        raise ValueError("input capacitance must be positive")
+    if assumed_clock_hz <= 0 or assumed_data_transition_hz <= 0:
+        raise ValueError("clock and data rates must be positive")
+    if assumed_metastability_t0_s <= 0:
+        raise ValueError("metastability T0 must be positive")
+    if any(t <= 0 for t in assumed_metastability_taus_ps):
+        raise ValueError("metastability taus must be positive")
+    if assumed_reference_tau_ps <= 0:
+        raise ValueError("reference tau must be positive")
+    if any(t < 0 for t in assumed_resolution_times_ns):
+        raise ValueError("resolution times must be non-negative")
+    if assumed_target_mtbf_years <= 0:
+        raise ValueError("target MTBF must be positive")
+    if any(w <= 0 for w in assumed_pulse_widths_ns):
+        raise ValueError("pulse widths must be positive")
+    if any(r <= 0 for r in assumed_pullup_resistances_ohm):
+        raise ValueError("pull-up resistances must be positive")
+    if assumed_input_leakage_ua < 0:
+        raise ValueError("input leakage must be non-negative")
+
+    def thresholds(supply_v: float) -> tuple[float, float, float, float]:
+        return (assumed_vih_fraction * supply_v,
+                assumed_vil_fraction * supply_v,
+                supply_v - assumed_output_headroom_v,
+                assumed_output_headroom_v)
+
+    threshold_rows = []
+    for supply in assumed_supplies_v:
+        vih, vil, voh, vol = thresholds(supply)
+        threshold_rows.append({
+            "assumed_supply_v": supply,
+            "vih_v": round(vih, 6),
+            "vil_v": round(vil, 6),
+            "forbidden_band_v": round(vih - vil, 6),
+            "high_noise_margin_v": round(voh - vih, 6),
+            "low_noise_margin_v": round(vil - vol, 6),
+        })
+
+    ref_vih, ref_vil, _, _ = thresholds(assumed_reference_supply_v)
+    band_v = ref_vih - ref_vil
+    edge_rows = [{
+        "assumed_slew_v_per_ns": slew,
+        "forbidden_band_crossing_ns": round(band_v / slew, 6),
+        "noise_timing_jitter_ns": round(assumed_noise_v / slew, 6),
+        "hysteresis_crossing_shift_ns": round(
+            assumed_hysteresis_v / 2.0 / slew, 6),
+    } for slew in assumed_edge_slews_v_per_ns]
+
+    bounce_rows = []
+    for count in assumed_switching_output_counts:
+        bounce_v = (assumed_ground_inductance_nh * 1e-9 * count
+                    * assumed_output_current_step_ma * 1e-3
+                    / (assumed_output_rise_ns * 1e-9))
+        bounce_rows.append({
+            "assumed_switching_outputs": count,
+            "ground_bounce_v": round(bounce_v, 6),
+            "share_of_reference_margin": round(
+                bounce_v / (assumed_reference_supply_v
+                            - assumed_output_headroom_v - ref_vih), 6),
+        })
+
+    rc_rows = []
+    for resistance in assumed_source_resistances_ohm:
+        tau_ns = resistance * assumed_input_capacitance_pf * 1e-3
+        rc_rows.append({
+            "assumed_source_resistance_ohm": resistance,
+            "tau_ns": round(tau_ns, 6),
+            "threshold_delay_ns": round(math.log(2.0) * tau_ns, 6),
+            "rise_10_90_ns": round(2.2 * tau_ns, 6),
+        })
+
+    level_rows = []
+    for supply in assumed_supplies_v:
+        _, _, voh, _ = thresholds(supply)
+        level_rows.append({
+            "assumed_driver_supply_v": supply,
+            "driver_voh_v": round(voh, 6),
+            "margin_against_reference_vih_v": round(voh - ref_vih, 6),
+        })
+
+    base_rate = (assumed_clock_hz * assumed_data_transition_hz
+                 * assumed_metastability_t0_s)
+    metastability_rows = []
+    for resolution_ns in assumed_resolution_times_ns:
+        rate = base_rate * math.exp(
+            -resolution_ns * 1e-9
+            / (assumed_reference_tau_ps * 1e-12))
+        metastability_rows.append({
+            "assumed_resolution_time_ns": resolution_ns,
+            "failure_rate_per_s": rate,
+            "mtbf_years": round(
+                1.0 / rate / (365.25 * 86400.0), 6) if rate else None,
+        })
+
+    target_mtbf_s = assumed_target_mtbf_years * 365.25 * 86400.0
+    required_rows = [{
+        "assumed_tau_ps": tau_ps,
+        "required_resolution_ns_for_target_mtbf": round(
+            tau_ps * 1e-3 * math.log(base_rate * target_mtbf_s), 6),
+    } for tau_ps in assumed_metastability_taus_ps]
+
+    period_ns = 1e9 / assumed_clock_hz
+    pulse_rows = [{
+        "assumed_pulse_width_ns": width,
+        "miss_probability": round(max(0.0, 1.0 - width / period_ns), 6),
+    } for width in assumed_pulse_widths_ns]
+
+    pullup_rows = []
+    for resistance in assumed_pullup_resistances_ohm:
+        pullup_rows.append({
+            "assumed_pullup_ohm": resistance,
+            "tau_ns": round(
+                resistance * assumed_input_capacitance_pf * 1e-3, 6),
+            "held_low_dissipation_mw": round(
+                assumed_reference_supply_v ** 2 / resistance * 1000.0, 6),
+            "leakage_drop_v": round(
+                assumed_input_leakage_ua * 1e-6 * resistance, 6),
+        })
+
+    requirements = {
+        "reference_forbidden_band_v": round(band_v, 6),
+        "reference_clock_period_ns": round(period_ns, 6),
+        "mtbf_multiplier_per_extra_ns_at_reference_tau": round(
+            math.exp(1e-9 / (assumed_reference_tau_ps * 1e-12)), 6),
+        "min_pulse_width_ns_guaranteed_seen": round(period_ns, 6),
+    }
+
+    return {
+        "threshold_rows": threshold_rows,
+        "edge_rows": edge_rows,
+        "bounce_rows": bounce_rows,
+        "rc_rows": rc_rows,
+        "level_rows": level_rows,
+        "metastability_rows": metastability_rows,
+        "required_rows": required_rows,
+        "pulse_rows": pulse_rows,
+        "pullup_rows": pullup_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -30966,6 +31223,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_settling_memory_sensitivity(),
         "eloran_receiver_reference_sensitivity":
             eloran_receiver_reference_sensitivity(),
+        "eloran_receiver_digital_interface_sensitivity":
+            eloran_receiver_digital_interface_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
