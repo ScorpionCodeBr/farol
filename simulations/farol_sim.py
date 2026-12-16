@@ -15075,6 +15075,290 @@ def eloran_receiver_corrosion_sensitivity(
     }
 
 
+
+def eloran_receiver_uv_exposure_sensitivity(
+    assumed_irradiances_w_per_m2: tuple[float, ...] = (
+        5.0, 15.0, 30.0, 60.0),
+    assumed_reference_irradiance_w_per_m2: float = 30.0,
+    assumed_hours_per_day: tuple[float, ...] = (2.0, 4.0, 8.0, 12.0),
+    assumed_reference_hours_per_day: float = 8.0,
+    assumed_shade_residuals: tuple[float, ...] = (
+        1.0, 0.5, 0.1, 0.01),
+    assumed_incidence_angles_deg: tuple[float, ...] = (
+        0.0, 30.0, 60.0, 80.0),
+    assumed_attenuation_per_mm: tuple[float, ...] = (0.5, 2.0, 5.0),
+    assumed_reference_attenuation_per_mm: float = 2.0,
+    assumed_shield_thicknesses_mm: tuple[float, ...] = (
+        0.1, 0.5, 1.0, 2.0),
+    assumed_reciprocity_exponents: tuple[float, ...] = (
+        0.8, 1.0, 1.2),
+    assumed_characteristic_doses_mj_per_m2: tuple[float, ...] = (
+        100.0, 500.0, 2000.0),
+    assumed_reference_characteristic_dose_mj_per_m2: float = 500.0,
+    assumed_service_years: tuple[float, ...] = (1.0, 2.0, 5.0, 10.0),
+    assumed_depth_coefficient_um_per_sqrt_mj: float = 2.0,
+    assumed_depth_years: tuple[float, ...] = (1.0, 4.0, 9.0, 25.0),
+    assumed_wall_thickness_um: float = 2000.0,
+    assumed_degraded_thicknesses_um: tuple[float, ...] = (
+        10.0, 50.0, 100.0, 500.0),
+    assumed_loss_db_per_mm: float = 10.0,
+    assumed_relative_permittivities: tuple[float, ...] = (
+        2.0, 3.0, 4.0),
+    assumed_reference_layer_mm: float = 1.0,
+    assumed_temperatures_c: tuple[float, ...] = (
+        15.0, 25.0, 35.0, 45.0),
+    assumed_reference_temperature_c: float = 25.0,
+    assumed_q10_factor: float = 2.0,
+    assumed_relative_humidities: tuple[float, ...] = (0.3, 0.6, 0.9),
+    assumed_reference_relative_humidity: float = 0.6,
+    assumed_humidity_exponent: float = 1.5,
+    assumed_retained_budgets: tuple[float, ...] = (0.9, 0.8, 0.5),
+    assumed_reference_retained_budget: float = 0.8,
+    assumed_requirement_years: tuple[float, ...] = (5.0, 10.0, 20.0),
+) -> dict[str, object]:
+    """eLoran receiver ultraviolet exposure: the dose spends the skin.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real polymer,
+    coating, radome, climate or receiver, and no value states any
+    real irradiance, degradation rate or life: the declared readings
+    are annual dose irradiance*hours*3,600*365, shade residual and
+    cosine of incidence multiplying that dose, Beer-Lambert shield
+    transmission exp(-alpha*thickness), reciprocity effective rate
+    proportional to irradiance**p, retained fraction
+    exp(-dose/characteristic dose), degraded depth proportional to
+    the square root of cumulative dose, radome loss coefficient
+    times degraded thickness, dielectric delay
+    (sqrt(permittivity) - 1)*thickness/c, a Q10 temperature factor
+    and a humidity power factor (table in
+    docs/SIMULATION_RESULTS.md). Dose is hours, not a label: at an
+    assumed 8 hours per day, assumed irradiances of 5/15/30/60
+    W/m2 accumulate about 52.56/157.68/315.36/630.72 MJ/m2 per
+    assumed year, and at the assumed 30 W/m2 reference assumed
+    2/4/8/12 hours per day accumulate about
+    78.84/157.68/315.36/473.04 MJ/m2. Shade and tilt only divide
+    by their residual: assumed shade residuals of 1/0.5/0.1/0.01
+    leave about 315.36/157.68/31.536/3.1536 MJ/m2 of the reference
+    year, and assumed incidence angles of 0/30/60/80 degrees leave
+    cosine factors of about 1/0.866025/0.5/0.173648 and about
+    315.36/273.109771/157.68/54.761689 MJ/m2 -- a tilted face is
+    shaded only by the cosine it can prove. Shielding is
+    exponential, not proportional: at assumed attenuation of
+    0.5/2/5 per mm, assumed thicknesses of 0.1/0.5/1/2 mm transmit
+    about 0.951229/0.778801/0.606531/0.367879,
+    0.818731/0.367879/0.135335/0.018316 and
+    0.606531/0.082085/0.006738/0.0000453999, so the attenuation
+    coefficient is the specification and thickness only spends it.
+    Reciprocity is a premise, not a law of the plan: doubling
+    irradiance multiplies effective rate by about
+    1.741101/2/2.297397 at assumed reciprocity exponents of
+    0.8/1/1.2 and divides time to the same effective dose by about
+    0.574349/0.5/0.435275, so an accelerated exposure traded
+    hour-for-hour against the field misstates the calendar by the
+    exponent it assumed. Strength is spent exponentially: at an
+    assumed characteristic dose of 500 MJ/m2 the reference year
+    leaves retained fractions of about 0.532208/0.283246/0.042698/
+    0.001823 after an assumed 1/2/5/10 years, and assumed
+    characteristic doses of 100/500/2,000 MJ/m2 halve strength at
+    about 69.314718/346.57359/1,386.294361 MJ/m2, about
+    0.219796/1.098978/4.395911 reference years. Depth grows with
+    the square root, so early damage is the fast damage: at an
+    assumed coefficient of 2 um per square-root MJ/m2, degraded
+    depth reads about 35.516757/71.033513/106.55027/177.583783 um
+    after an assumed 1/4/9/25 reference years, the first assumed
+    year already reaching about 0.017758 of an assumed 2,000 um
+    wall while an assumed 500 um degraded layer is 0.25 of it.
+    The degraded skin taxes loss long before timing: at an assumed
+    loss coefficient of 10 dB/mm, assumed degraded thicknesses of
+    10/50/100/500 um lose about 0.1/0.5/1/5 dB, while an assumed
+    1 mm layer at assumed relative permittivities of 2/3/4 delays
+    the wave by only about 0.001382/0.002442/0.003336 ns -- the
+    skin is heard as decibels and felt as brittleness before it is
+    read as time. Climate multiplies the dose it does not replace:
+    assumed temperatures of 15/25/35/45 C at an assumed Q10 factor
+    of 2 scale damage rate by about 0.5/1/2/4, assumed relative
+    humidities of 0.3/0.6/0.9 at assumed exponent 1.5 by about
+    0.353553/1/1.837117, and the assumed hot-wet corner together
+    charges about 3.674235 times the reference rate. Inverted, an
+    assumed retained budget of 0.8 at the assumed characteristic
+    dose allows annual dose of at most about
+    22.314355/11.157178/5.578589 MJ/m2 over an assumed 5/10/20
+    years -- residuals of about 0.070758/0.035379/0.01769 of the
+    reference year, shield factors of at least about
+    14.132606/28.265213/56.530426, shield thickness of at least
+    about 1.324242/1.670816/2.01739 mm at the assumed reference
+    attenuation, or at most about 0.566067/0.283033/0.141517
+    exposed hours per day at the reference irradiance; assumed
+    retained budgets of 0.9/0.8/0.5 over an assumed 10 years allow
+    about 5.268026/11.157178/34.657359 MJ/m2 per year, so the
+    retained fraction chosen is the calendar chosen. Every
+    receiver specification therefore declares its ultraviolet path
+    in W/m2, hours, MJ/m2 and millimetres at once -- irradiance
+    against exposed hours, shade residual and incidence cosine,
+    attenuation coefficient against shield thickness, reciprocity
+    exponent against accelerated-test calendar, characteristic
+    dose against retained budget, degraded depth against wall and
+    loss, and temperature and humidity multipliers -- because the
+    receiver that survives its first summer can still be spent by
+    the dose nobody added up.
+    """
+    positives = (
+        list(assumed_irradiances_w_per_m2)
+        + [assumed_reference_irradiance_w_per_m2,
+           assumed_reference_hours_per_day,
+           assumed_reference_attenuation_per_mm,
+           assumed_reference_characteristic_dose_mj_per_m2,
+           assumed_depth_coefficient_um_per_sqrt_mj,
+           assumed_wall_thickness_um, assumed_loss_db_per_mm,
+           assumed_reference_layer_mm, assumed_q10_factor,
+           assumed_reference_relative_humidity,
+           assumed_humidity_exponent]
+        + list(assumed_hours_per_day)
+        + list(assumed_attenuation_per_mm)
+        + list(assumed_shield_thicknesses_mm)
+        + list(assumed_reciprocity_exponents)
+        + list(assumed_characteristic_doses_mj_per_m2)
+        + list(assumed_service_years)
+        + list(assumed_depth_years)
+        + list(assumed_degraded_thicknesses_um)
+        + list(assumed_relative_permittivities)
+        + list(assumed_requirement_years))
+    if any(v <= 0 for v in positives):
+        raise ValueError("assumed ultraviolet premises must be positive")
+    if any(not 0 < v <= 1 for v in assumed_shade_residuals):
+        raise ValueError("shade residual must lie in (0, 1]")
+    if any(not 0 <= v < 90 for v in assumed_incidence_angles_deg):
+        raise ValueError("incidence angle must lie in [0, 90)")
+    if any(not 0 < v <= 1 for v in assumed_relative_humidities):
+        raise ValueError("relative humidity must lie in (0, 1]")
+    if any(not 0 < v < 1 for v in assumed_retained_budgets) or not (
+            0 < assumed_reference_retained_budget < 1):
+        raise ValueError("retained budget must lie in (0, 1)")
+    if any(v > 24 for v in assumed_hours_per_day):
+        raise ValueError("hours per day must not exceed 24")
+
+    def annual_dose(irradiance, hours):
+        return irradiance * hours * 3600.0 * 365.0 / 1e6
+
+    reference_dose = annual_dose(
+        assumed_reference_irradiance_w_per_m2,
+        assumed_reference_hours_per_day)
+    irradiance_rows = [{
+        "assumed_irradiance_w_per_m2": value,
+        "annual_dose_mj_per_m2": annual_dose(
+            value, assumed_reference_hours_per_day),
+    } for value in assumed_irradiances_w_per_m2]
+    hours_rows = [{
+        "assumed_hours_per_day": value,
+        "annual_dose_mj_per_m2": annual_dose(
+            assumed_reference_irradiance_w_per_m2, value),
+    } for value in assumed_hours_per_day]
+    shade_rows = [{
+        "assumed_shade_residual": value,
+        "annual_dose_mj_per_m2": reference_dose * value,
+    } for value in assumed_shade_residuals]
+    incidence_rows = []
+    for angle in assumed_incidence_angles_deg:
+        cosine = math.cos(math.radians(angle))
+        incidence_rows.append({
+            "assumed_incidence_angle_deg": angle,
+            "cosine_factor": cosine,
+            "annual_dose_mj_per_m2": reference_dose * cosine,
+        })
+    shield_rows = [{
+        "assumed_attenuation_per_mm": alpha,
+        "assumed_thickness_mm": thickness,
+        "transmission_fraction": math.exp(-alpha * thickness),
+    } for alpha in assumed_attenuation_per_mm
+        for thickness in assumed_shield_thicknesses_mm]
+    reciprocity_rows = [{
+        "assumed_reciprocity_exponent": exponent,
+        "rate_multiplier_when_irradiance_doubles": 2.0 ** exponent,
+        "time_ratio_when_irradiance_doubles": 2.0 ** -exponent,
+    } for exponent in assumed_reciprocity_exponents]
+    retained_rows = [{
+        "assumed_service_years": years,
+        "retained_fraction": math.exp(
+            -reference_dose * years
+            / assumed_reference_characteristic_dose_mj_per_m2),
+    } for years in assumed_service_years]
+    characteristic_rows = [{
+        "assumed_characteristic_dose_mj_per_m2": dose,
+        "half_strength_dose_mj_per_m2": math.log(2.0) * dose,
+        "half_strength_reference_years":
+            math.log(2.0) * dose / reference_dose,
+        "retained_after_one_reference_year": math.exp(
+            -reference_dose / dose),
+    } for dose in assumed_characteristic_doses_mj_per_m2]
+    depth_rows = []
+    for years in assumed_depth_years:
+        depth = assumed_depth_coefficient_um_per_sqrt_mj * math.sqrt(
+            reference_dose * years)
+        depth_rows.append({
+            "assumed_years": years,
+            "degraded_depth_um": depth,
+            "wall_fraction": depth / assumed_wall_thickness_um,
+        })
+    loss_rows = [{
+        "assumed_degraded_thickness_um": thickness,
+        "loss_db": assumed_loss_db_per_mm * thickness / 1000.0,
+        "wall_fraction": thickness / assumed_wall_thickness_um,
+    } for thickness in assumed_degraded_thicknesses_um]
+    delay_rows = [{
+        "assumed_relative_permittivity": permittivity,
+        "delay_ns": (math.sqrt(permittivity) - 1.0)
+        * assumed_reference_layer_mm / 1000.0 / 299792458.0 * 1e9,
+    } for permittivity in assumed_relative_permittivities]
+    temperature_rows = [{
+        "assumed_temperature_c": temp,
+        "rate_factor": assumed_q10_factor ** (
+            (temp - assumed_reference_temperature_c) / 10.0),
+    } for temp in assumed_temperatures_c]
+    humidity_rows = [{
+        "assumed_relative_humidity": rh,
+        "rate_factor": (rh / assumed_reference_relative_humidity)
+        ** assumed_humidity_exponent,
+    } for rh in assumed_relative_humidities]
+    requirements = {}
+    for years in assumed_requirement_years:
+        max_annual = (
+            -math.log(assumed_reference_retained_budget)
+            * assumed_reference_characteristic_dose_mj_per_m2 / years)
+        requirements[f"years_{years:g}"] = {
+            "max_annual_dose_mj_per_m2": max_annual,
+            "max_residual_of_reference_year":
+                max_annual / reference_dose,
+            "min_shield_factor": reference_dose / max_annual,
+            "min_shield_thickness_mm": math.log(
+                reference_dose / max_annual)
+            / assumed_reference_attenuation_per_mm,
+            "max_exposed_hours_per_day": max_annual / annual_dose(
+                assumed_reference_irradiance_w_per_m2, 1.0),
+        }
+    requirements["max_annual_dose_by_retained_budget_10_years"] = {
+        f"retained_{budget:g}": -math.log(budget)
+        * assumed_reference_characteristic_dose_mj_per_m2 / 10.0
+        for budget in assumed_retained_budgets}
+    return {
+        "reference_annual_dose_mj_per_m2": reference_dose,
+        "irradiance_rows": irradiance_rows,
+        "hours_rows": hours_rows,
+        "shade_rows": shade_rows,
+        "incidence_rows": incidence_rows,
+        "shield_rows": shield_rows,
+        "reciprocity_rows": reciprocity_rows,
+        "retained_rows": retained_rows,
+        "characteristic_rows": characteristic_rows,
+        "depth_rows": depth_rows,
+        "loss_rows": loss_rows,
+        "delay_rows": delay_rows,
+        "temperature_rows": temperature_rows,
+        "humidity_rows": humidity_rows,
+        "hot_wet_rate_factor": humidity_rows[-1]["rate_factor"]
+        * temperature_rows[-2]["rate_factor"],
+        "requirements": requirements,
+    }
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -34658,6 +34942,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_thermal_cycling_sensitivity(),
         "eloran_receiver_corrosion_sensitivity":
             eloran_receiver_corrosion_sensitivity(),
+        "eloran_receiver_uv_exposure_sensitivity":
+            eloran_receiver_uv_exposure_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

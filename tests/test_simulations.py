@@ -113,6 +113,7 @@ from farol_sim import (
     eloran_receiver_aging_sensitivity,
     eloran_receiver_thermal_cycling_sensitivity,
     eloran_receiver_corrosion_sensitivity,
+    eloran_receiver_uv_exposure_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7096,6 +7097,79 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_corrosion_sensitivity(
                 assumed_defect_fractions=(1.5,))
+
+
+    def test_receiver_uv_dose_spends_the_skin(self):
+        result = eloran_receiver_uv_exposure_sensitivity()
+        self.assertAlmostEqual(
+            result["reference_annual_dose_mj_per_m2"], 315.36, places=6)
+        shade = {r["assumed_shade_residual"]: r
+                 for r in result["shade_rows"]}
+        self.assertAlmostEqual(
+            shade[0.01]["annual_dose_mj_per_m2"], 3.1536, places=6)
+        incidence = {r["assumed_incidence_angle_deg"]: r
+                     for r in result["incidence_rows"]}
+        self.assertAlmostEqual(
+            incidence[80.0]["annual_dose_mj_per_m2"],
+            54.761689, places=6)
+        shield = {(r["assumed_attenuation_per_mm"],
+                   r["assumed_thickness_mm"]): r
+                  for r in result["shield_rows"]}
+        self.assertAlmostEqual(
+            shield[(2.0, 1.0)]["transmission_fraction"],
+            0.135335, places=6)
+        self.assertAlmostEqual(
+            shield[(5.0, 2.0)]["transmission_fraction"],
+            0.0000453999, places=10)
+        reciprocity = {r["assumed_reciprocity_exponent"]: r
+                       for r in result["reciprocity_rows"]}
+        self.assertAlmostEqual(
+            reciprocity[0.8]["rate_multiplier_when_irradiance_doubles"],
+            1.741101, places=6)
+        self.assertAlmostEqual(
+            reciprocity[1.2]["time_ratio_when_irradiance_doubles"],
+            0.435275, places=6)
+        retained = {r["assumed_service_years"]: r
+                    for r in result["retained_rows"]}
+        self.assertAlmostEqual(
+            retained[1.0]["retained_fraction"], 0.532208, places=6)
+        self.assertAlmostEqual(
+            retained[10.0]["retained_fraction"], 0.001823, places=6)
+        depth = {r["assumed_years"]: r for r in result["depth_rows"]}
+        self.assertAlmostEqual(
+            depth[1.0]["degraded_depth_um"], 35.516757, places=6)
+        self.assertAlmostEqual(
+            depth[25.0]["degraded_depth_um"], 177.583783, places=6)
+        loss = {r["assumed_degraded_thickness_um"]: r
+                for r in result["loss_rows"]}
+        self.assertAlmostEqual(loss[500.0]["loss_db"], 5.0, places=6)
+        delay = {r["assumed_relative_permittivity"]: r
+                 for r in result["delay_rows"]}
+        self.assertAlmostEqual(delay[4.0]["delay_ns"], 0.003336, places=6)
+        self.assertAlmostEqual(
+            result["hot_wet_rate_factor"], 3.674235, places=6)
+        requirements = result["requirements"]
+        self.assertAlmostEqual(
+            requirements["years_10"]["max_annual_dose_mj_per_m2"],
+            11.157178, places=6)
+        self.assertAlmostEqual(
+            requirements["years_10"]["min_shield_factor"],
+            28.265213, places=6)
+        self.assertAlmostEqual(
+            requirements["years_10"]["min_shield_thickness_mm"],
+            1.670816, places=6)
+        self.assertAlmostEqual(
+            requirements["years_20"]["max_exposed_hours_per_day"],
+            0.141517, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_uv_exposure_sensitivity(
+                assumed_irradiances_w_per_m2=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_uv_exposure_sensitivity(
+                assumed_shade_residuals=(1.5,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_uv_exposure_sensitivity(
+                assumed_retained_budgets=(1.0,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
