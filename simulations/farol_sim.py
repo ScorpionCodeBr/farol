@@ -17589,6 +17589,198 @@ def eloran_receiver_drop_impact_sensitivity(
 
 
 
+def eloran_receiver_stacking_load_sensitivity(
+    assumed_stack_counts: tuple[float, ...] = (2.0, 5.0, 10.0, 20.0),
+    assumed_unit_mass_kg: float = 5.0,
+    assumed_reference_stack_count: float = 10.0,
+    assumed_footprint_area_m2: float = 0.12,
+    assumed_contact_fractions: tuple[float, ...] = (
+        1.0, 0.25, 0.1, 0.01),
+    assumed_dynamic_factors: tuple[float, ...] = (
+        1.0, 1.5, 2.0, 3.0),
+    assumed_eccentricities_m: tuple[float, ...] = (
+        0.0, 0.05, 0.1, 0.15, 0.2),
+    assumed_base_width_m: float = 0.4,
+    assumed_corner_posts: float = 4.0,
+    assumed_post_sides_m: tuple[float, ...] = (0.01, 0.015, 0.02),
+    assumed_post_lengths_m: tuple[float, ...] = (0.15, 0.3, 0.6),
+    assumed_reference_post_side_m: float = 0.01,
+    assumed_reference_post_length_m: float = 0.3,
+    assumed_post_modulus_pa: float = 1000000000.0,
+    assumed_residual_strength_fractions: tuple[float, ...] = (
+        1.0, 0.7, 0.5, 0.3),
+    assumed_stiffnesses_n_per_mm: tuple[float, ...] = (
+        50.0, 200.0, 1000.0),
+    assumed_creep_multiplier: float = 3.0,
+    assumed_force_budgets_n: tuple[float, ...] = (
+        200.0, 500.0, 1000.0),
+    assumed_pressure_budgets_kpa: tuple[float, ...] = (
+        2.0, 5.0, 10.0),
+    assumed_safety_factors: tuple[float, ...] = (1.0, 2.0, 4.0),
+    assumed_gravity_m_per_s2: float = 9.80665,
+) -> dict[str, object]:
+    """eLoran receiver stacking load: the bottom box carries the stack.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real warehouse,
+    vehicle, enclosure, package or receiver, and no value states
+    any real crush strength, creep rate or survival rate: the
+    bottom unit carries (count-1)*unit mass, force is that mass
+    times gravity, mean pressure is force over footprint divided
+    by the contact fraction, a transport dynamic factor multiplies
+    force, eccentricity splits the two sides as
+    force/2*(1 +/- 2*eccentricity/width), each corner post carries
+    force/posts and buckles at the Euler load
+    pi^2*modulus*side^4/(12*length^2) for a square post, residual
+    strength fractions scale that capacity, deflection is
+    force/stiffness with an assumed creep multiplier, and inverted
+    stack, area, contact and post-side budgets are algebra (table
+    in docs/SIMULATION_RESULTS.md). The bottom box is the spec.
+    """
+    positive = (
+        assumed_unit_mass_kg, assumed_reference_stack_count,
+        assumed_footprint_area_m2, assumed_base_width_m,
+        assumed_corner_posts, assumed_reference_post_side_m,
+        assumed_reference_post_length_m, assumed_post_modulus_pa,
+        assumed_creep_multiplier, assumed_gravity_m_per_s2)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed stacking premises must be positive")
+    for name, values in (
+            ("stack counts", assumed_stack_counts),
+            ("dynamic factors", assumed_dynamic_factors),
+            ("post sides", assumed_post_sides_m),
+            ("post lengths", assumed_post_lengths_m),
+            ("stiffnesses", assumed_stiffnesses_n_per_mm),
+            ("force budgets", assumed_force_budgets_n),
+            ("pressure budgets", assumed_pressure_budgets_kpa),
+            ("safety factors", assumed_safety_factors)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(value < 1 for value in assumed_stack_counts):
+        raise ValueError("assumed stack counts must be at least 1")
+    if any(not 0 < value <= 1
+           for value in assumed_contact_fractions):
+        raise ValueError(
+            "assumed contact fractions must lie in (0, 1]")
+    if any(not 0 < value <= 1
+           for value in assumed_residual_strength_fractions):
+        raise ValueError(
+            "assumed residual fractions must lie in (0, 1]")
+    if any(not 0 <= value <= assumed_base_width_m / 2.0
+           for value in assumed_eccentricities_m):
+        raise ValueError(
+            "assumed eccentricities must lie in [0, width/2]")
+
+    gravity = assumed_gravity_m_per_s2
+    reference_force = ((assumed_reference_stack_count - 1.0)
+                       * assumed_unit_mass_kg * gravity)
+
+    def buckling_capacity_n(side_m: float, length_m: float) -> float:
+        inertia = side_m ** 4 / 12.0
+        return (assumed_corner_posts * math.pi ** 2
+                * assumed_post_modulus_pa * inertia / length_m ** 2)
+
+    reference_capacity = buckling_capacity_n(
+        assumed_reference_post_side_m,
+        assumed_reference_post_length_m)
+    stack_rows = [{
+        "assumed_stack_count": count,
+        "mass_above_kg": (count - 1.0) * assumed_unit_mass_kg,
+        "force_n": (count - 1.0) * assumed_unit_mass_kg * gravity,
+        "mean_pressure_kpa": (count - 1.0) * assumed_unit_mass_kg
+            * gravity / assumed_footprint_area_m2 / 1000.0,
+        "force_per_corner_n": (count - 1.0) * assumed_unit_mass_kg
+            * gravity / assumed_corner_posts,
+    } for count in assumed_stack_counts]
+    contact_rows = [{
+        "assumed_contact_fraction": fraction,
+        "contact_pressure_kpa": reference_force
+            / (assumed_footprint_area_m2 * fraction) / 1000.0,
+    } for fraction in assumed_contact_fractions]
+    dynamic_rows = [{
+        "assumed_dynamic_factor": factor,
+        "force_n": reference_force * factor,
+        "mean_pressure_kpa": reference_force * factor
+            / assumed_footprint_area_m2 / 1000.0,
+    } for factor in assumed_dynamic_factors]
+    eccentricity_rows = [{
+        "assumed_eccentricity_m": eccentricity,
+        "loaded_side_force_n": reference_force / 2.0
+            * (1.0 + 2.0 * eccentricity / assumed_base_width_m),
+        "unloaded_side_force_n": reference_force / 2.0
+            * (1.0 - 2.0 * eccentricity / assumed_base_width_m),
+    } for eccentricity in assumed_eccentricities_m]
+    post_side_rows = [{
+        "assumed_post_side_m": side,
+        "buckling_capacity_n": buckling_capacity_n(
+            side, assumed_reference_post_length_m),
+        "safety_factor": buckling_capacity_n(
+            side, assumed_reference_post_length_m)
+            / reference_force,
+    } for side in assumed_post_sides_m]
+    post_length_rows = [{
+        "assumed_post_length_m": length,
+        "buckling_capacity_n": buckling_capacity_n(
+            assumed_reference_post_side_m, length),
+        "safety_factor": buckling_capacity_n(
+            assumed_reference_post_side_m, length)
+            / reference_force,
+    } for length in assumed_post_lengths_m]
+    residual_rows = [{
+        "assumed_residual_fraction": fraction,
+        "capacity_n": reference_capacity * fraction,
+        "safety_factor": reference_capacity * fraction
+            / reference_force,
+        "max_stack_count": 1.0 + reference_capacity * fraction
+            / (assumed_unit_mass_kg * gravity),
+    } for fraction in assumed_residual_strength_fractions]
+    deflection_rows = [{
+        "assumed_stiffness_n_per_mm": stiffness,
+        "deflection_mm": reference_force / stiffness,
+        "creep_deflection_mm": assumed_creep_multiplier
+            * reference_force / stiffness,
+    } for stiffness in assumed_stiffnesses_n_per_mm]
+    requirements = {
+        "reference_force_n": reference_force,
+        "reference_force_per_corner_n": reference_force
+            / assumed_corner_posts,
+        "worst_corner_force_n": reference_force
+            / assumed_corner_posts
+            * max(assumed_dynamic_factors)
+            * (1.0 + 2.0 * 0.15 / assumed_base_width_m),
+        "max_stack_for_force_budget": {
+            f"{budget:g}N": 1.0 + budget
+                / (assumed_unit_mass_kg * gravity)
+            for budget in assumed_force_budgets_n},
+        "min_footprint_for_pressure_budget_m2": {
+            f"{budget:g}kPa": reference_force / (budget * 1000.0)
+            for budget in assumed_pressure_budgets_kpa},
+        "min_contact_fraction_for_pressure_budget": {
+            f"{budget:g}kPa": reference_force
+                / (assumed_footprint_area_m2 * budget * 1000.0)
+            for budget in assumed_pressure_budgets_kpa},
+        "required_post_side_mm_for_safety_factor": {
+            f"SF{factor:g}": (12.0
+                * (factor * reference_force
+                   / assumed_corner_posts)
+                * assumed_reference_post_length_m ** 2
+                / (math.pi ** 2 * assumed_post_modulus_pa))
+                ** 0.25 * 1000.0
+            for factor in assumed_safety_factors},
+    }
+    return {
+        "stack_rows": stack_rows,
+        "contact_rows": contact_rows,
+        "dynamic_rows": dynamic_rows,
+        "eccentricity_rows": eccentricity_rows,
+        "post_side_rows": post_side_rows,
+        "post_length_rows": post_length_rows,
+        "residual_rows": residual_rows,
+        "deflection_rows": deflection_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -37194,6 +37386,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_seismic_shock_sensitivity(),
         "eloran_receiver_drop_impact_sensitivity":
             eloran_receiver_drop_impact_sensitivity(),
+        "eloran_receiver_stacking_load_sensitivity":
+            eloran_receiver_stacking_load_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

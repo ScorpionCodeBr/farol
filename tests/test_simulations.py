@@ -124,6 +124,7 @@ from farol_sim import (
     eloran_receiver_wind_loading_sensitivity,
     eloran_receiver_seismic_shock_sensitivity,
     eloran_receiver_drop_impact_sensitivity,
+    eloran_receiver_stacking_load_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7843,6 +7844,72 @@ class TimingAndPlanningTests(unittest.TestCase):
             eloran_receiver_drop_impact_sensitivity(
                 assumed_mass_kg=-2.0)
 
+
+
+    def test_receiver_stacking_bottom_box_carries_the_stack(self):
+        result = eloran_receiver_stacking_load_sensitivity()
+        stacks = {r["assumed_stack_count"]: r
+                  for r in result["stack_rows"]}
+        self.assertAlmostEqual(stacks[10.0]["force_n"],
+                               441.29925, places=6)
+        self.assertAlmostEqual(stacks[20.0]["mean_pressure_kpa"],
+                               7.763598, places=6)
+        self.assertAlmostEqual(stacks[2.0]["force_per_corner_n"],
+                               12.258312, places=6)
+        contact = {r["assumed_contact_fraction"]: r
+                   for r in result["contact_rows"]}
+        self.assertAlmostEqual(
+            contact[0.01]["contact_pressure_kpa"], 367.749375,
+            places=6)
+        dynamic = {r["assumed_dynamic_factor"]: r
+                   for r in result["dynamic_rows"]}
+        self.assertAlmostEqual(dynamic[3.0]["force_n"],
+                               1323.89775, places=6)
+        ecc = {r["assumed_eccentricity_m"]: r
+               for r in result["eccentricity_rows"]}
+        self.assertAlmostEqual(ecc[0.2]["loaded_side_force_n"],
+                               441.29925, places=6)
+        self.assertAlmostEqual(ecc[0.2]["unloaded_side_force_n"],
+                               0.0, places=6)
+        sides = {r["assumed_post_side_m"]: r
+                 for r in result["post_side_rows"]}
+        self.assertAlmostEqual(sides[0.01]["safety_factor"],
+                               0.828329, places=6)
+        self.assertAlmostEqual(sides[0.02]["buckling_capacity_n"],
+                               5848.65446, places=6)
+        lengths = {r["assumed_post_length_m"]: r
+                   for r in result["post_length_rows"]}
+        self.assertAlmostEqual(lengths[0.6]["safety_factor"],
+                               0.207082, places=6)
+        residual = {r["assumed_residual_fraction"]: r
+                    for r in result["residual_rows"]}
+        self.assertAlmostEqual(residual[0.3]["max_stack_count"],
+                               3.236488, places=6)
+        defl = {r["assumed_stiffness_n_per_mm"]: r
+                for r in result["deflection_rows"]}
+        self.assertAlmostEqual(defl[50.0]["creep_deflection_mm"],
+                               26.477955, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(req["worst_corner_force_n"],
+                               579.205266, places=6)
+        self.assertAlmostEqual(
+            req["max_stack_for_force_budget"]["500N"],
+            11.197162, places=6)
+        self.assertAlmostEqual(
+            req["min_contact_fraction_for_pressure_budget"]
+            ["2kPa"], 1.838747, places=6)
+        self.assertAlmostEqual(
+            req["required_post_side_mm_for_safety_factor"]["SF4"],
+            14.823962, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_stacking_load_sensitivity(
+                assumed_contact_fractions=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_stacking_load_sensitivity(
+                assumed_eccentricities_m=(0.3,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_stacking_load_sensitivity(
+                assumed_unit_mass_kg=-5.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
