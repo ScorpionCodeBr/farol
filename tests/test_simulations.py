@@ -151,6 +151,7 @@ from farol_sim import (
     eloran_receiver_dc_dc_converter_sensitivity,
     eloran_receiver_linear_regulator_sensitivity,
     eloran_receiver_watchdog_sensitivity,
+    eloran_receiver_rtc_backup_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -10345,6 +10346,142 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_watchdog_sensitivity(
                 assumed_window_open_fraction=1.0)
+
+    def test_receiver_rtc_backup_ppm_is_not_time(self):
+        r = eloran_receiver_rtc_backup_sensitivity()
+        # Assumed offset is assumed drift without an assumed
+        # resync interval: assumed 20 ppm reads 1.728 s a day.
+        for row, expected in zip(
+                r["offset_rows"], [0.1728, 0.432, 1.728, 8.64]):
+            self.assertAlmostEqual(row["drift_s_per_day"], expected,
+                                   places=12)
+        for row, expected in zip(
+                r["offset_rows"],
+                [63.072, 157.68, 630.72, 3153.6]):
+            self.assertAlmostEqual(row["drift_s_per_year"], expected,
+                                   places=9)
+        # Assumed parabolic temperature term: calibration at
+        # the assumed turnover says nothing assumed hot or cold.
+        for row, expected in zip(
+                r["temperature_rows"],
+                [-81.0, -25.0, 0.0, -9.0, -49.0, -144.0]):
+            self.assertAlmostEqual(row["offset_ppm"], expected,
+                                   places=12)
+        self.assertAlmostEqual(
+            r["temperature_rows"][0]["drift_s_per_day"], -6.9984,
+            places=12)
+        self.assertAlmostEqual(
+            r["temperature_rows"][-1]["drift_s_per_day"], -12.4416,
+            places=12)
+        # Assumed aging integrates with the square of assumed
+        # years: assumed 1 ppm a year is 1,576.8 s in ten.
+        for row, expected in zip(
+                r["aging_rows"], [788.4, 1576.8, 4730.4]):
+            self.assertAlmostEqual(
+                row["integrated_time_error_s_by_years"][-1],
+                expected, places=9)
+        self.assertAlmostEqual(
+            r["aging_rows"][1]["offset_ppm_by_years"][-1], 10.0,
+            places=12)
+        # Assumed wall-clock holdover is not ranging holdover:
+        # assumed 20 ppm for an assumed minute is already
+        # about 359,750.9496 assumed equivalent metres.
+        for row, expected in zip(
+                r["holdover_rows"],
+                [5995.84916, 359750.9496, 21585056.976,
+                 518041367.424]):
+            self.assertAlmostEqual(
+                row["equivalent_range_error_m"], expected, places=6)
+        for row, expected in zip(
+                r["sync_rows"], [50.0, 500.0, 50000.0, 3000000.0]):
+            self.assertAlmostEqual(
+                row["max_resync_interval_s"], expected, places=9)
+        # Assumed self-discharge is a second assumed load of
+        # about 0.502283 uA beside the assumed clock current.
+        for row, expected in zip(
+                r["cell_rows"],
+                [20.045558086560362, 13.373860182370818,
+                 8.02919708029197, 3.651452282157676]):
+            self.assertAlmostEqual(row["backup_life_years"],
+                                   expected, places=12)
+        self.assertAlmostEqual(
+            r["cell_rows"][0]["life_years_without_self_discharge"],
+            40.182648401826484, places=12)
+        # Assumed capacitor hold is window over total assumed
+        # current: assumed leakage and assumed series drop
+        # spend it before assumed farads can help.
+        for row, expected in zip(
+                r["capacitor_rows"],
+                [1.7361111111111112, 8.159722222222221,
+                 17.361111111111107, 86.80555555555554]):
+            self.assertAlmostEqual(
+                row["hold_days_at_reference_current"], expected,
+                places=12)
+        for row, expected in zip(
+                r["leakage_rows"],
+                [17.361111111111107, 11.574074074074073,
+                 5.787037037037036, 1.578282828282828]):
+            self.assertAlmostEqual(
+                row["hold_days_at_reference_capacitance"], expected,
+                places=12)
+        for row, expected in zip(
+                r["switchover_rows"],
+                [17.361111111111107, 15.046296296296294,
+                 13.888888888888886, 9.259259259259258]):
+            self.assertAlmostEqual(
+                row["hold_days_at_reference_capacitance"], expected,
+                places=12)
+        # A dead assumed backup makes every assumed outage an
+        # assumed cold start: 62 s assumed down against 7 s.
+        for row, expected in zip(
+                r["restart_rows"],
+                [0.9999928240740741, 0.9999282407407407,
+                 0.9992824074074074, 0.992824074074074]):
+            self.assertAlmostEqual(
+                row["cold_availability_fraction"], expected,
+                places=15)
+        self.assertAlmostEqual(
+            r["restart_rows"][-1]["warm_availability_fraction"],
+            0.9991898148148148, places=15)
+        req = r["requirements"]
+        self.assertAlmostEqual(req["voltage_window_v"], 1.5,
+                               places=12)
+        self.assertAlmostEqual(
+            req["self_discharge_equivalent_ua"],
+            0.5022831050228311, places=15)
+        self.assertAlmostEqual(
+            req["max_offset_ppm_for_1s_over_30_days"],
+            0.38580246913580246, places=15)
+        self.assertAlmostEqual(
+            req["max_offset_ppm_for_60s_over_1_year"],
+            1.9025875190258752, places=15)
+        self.assertAlmostEqual(
+            req["max_offset_ppm_for_range_budget_over_1s"],
+            0.10006922855944561, places=15)
+        self.assertAlmostEqual(
+            req["max_offset_ppm_for_range_budget_over_1_hour"],
+            2.7797007933179336e-05, places=18)
+        self.assertAlmostEqual(
+            req["max_backup_current_ua_for_life_budget"],
+            1.506849315068493, places=15)
+        self.assertAlmostEqual(
+            req["min_capacitance_f_for_hold_budget"], 1.728,
+            places=12)
+        for got, expected in zip(
+                req["max_temperature_deviation_k_by_drift_budget"],
+                [11.180339887498949, 22.360679774997898]):
+            self.assertAlmostEqual(got, expected, places=15)
+        self.assertAlmostEqual(
+            req["max_aging_rate_ppm_per_year_for_error_budget"],
+            0.0380517503805175, places=15)
+        self.assertAlmostEqual(
+            req["extra_cold_start_downtime_s"], 55.0, places=12)
+        with self.assertRaises(ValueError):
+            eloran_receiver_rtc_backup_sensitivity(
+                assumed_backup_source_voltage_v=1.8)
+        with self.assertRaises(ValueError):
+            eloran_receiver_rtc_backup_sensitivity(
+                assumed_series_drops_v=(1.5,))
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

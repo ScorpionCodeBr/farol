@@ -23602,6 +23602,281 @@ def eloran_receiver_watchdog_sensitivity(
             "requirements": requirements}
 
 
+
+def eloran_receiver_rtc_backup_sensitivity(
+    assumed_offset_ppm_values: tuple[float, ...] = (
+        2.0, 5.0, 20.0, 100.0),
+    assumed_reference_offset_ppm: float = 20.0,
+    assumed_temperatures_c: tuple[float, ...] = (
+        -20.0, 0.0, 25.0, 40.0, 60.0, 85.0),
+    assumed_turnover_temperature_c: float = 25.0,
+    assumed_temperature_coefficient_ppm_per_k2: float = 0.04,
+    assumed_aging_rates_ppm_per_year: tuple[float, ...] = (
+        0.5, 1.0, 3.0),
+    assumed_aging_years: tuple[float, ...] = (1.0, 5.0, 10.0),
+    assumed_holdover_durations_s: tuple[float, ...] = (
+        1.0, 60.0, 3600.0, 86400.0),
+    assumed_time_error_budgets_s: tuple[float, ...] = (
+        0.001, 0.01, 1.0, 60.0),
+    assumed_backup_currents_ua: tuple[float, ...] = (
+        0.5, 1.0, 2.0, 5.0),
+    assumed_reference_backup_current_ua: float = 1.0,
+    assumed_cell_capacity_mah: float = 220.0,
+    assumed_cell_usable_fraction: float = 0.8,
+    assumed_cell_self_discharge_fraction_per_year: float = 0.02,
+    assumed_backup_capacitances_f: tuple[float, ...] = (
+        0.1, 0.47, 1.0, 5.0),
+    assumed_reference_backup_capacitance_f: float = 1.0,
+    assumed_leakage_currents_ua: tuple[float, ...] = (
+        0.0, 0.5, 2.0, 10.0),
+    assumed_backup_source_voltage_v: float = 3.3,
+    assumed_backup_minimum_voltage_v: float = 1.8,
+    assumed_series_drops_v: tuple[float, ...] = (
+        0.0, 0.2, 0.3, 0.7),
+    assumed_outages_per_day: tuple[float, ...] = (
+        0.01, 0.1, 1.0, 10.0),
+    assumed_boot_time_s: float = 2.0,
+    assumed_warm_reacquisition_s: float = 5.0,
+    assumed_cold_reacquisition_s: float = 60.0,
+    assumed_range_budget_m: float = 30.0,
+    assumed_speed_of_light_m_per_s: float = 299792458.0,
+    assumed_backup_life_budget_years: float = 10.0,
+    assumed_capacitor_hold_budget_days: float = 30.0,
+    assumed_drift_budget_ppm_values: tuple[float, ...] = (
+        5.0, 20.0),
+    assumed_aging_error_budget_s: float = 60.0,
+    assumed_aging_budget_years: float = 10.0,
+) -> dict[str, object]:
+    """eLoran receiver real-time clock backup: ppm is not time.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real crystal,
+    real-time clock, cell, capacitor or receiver, and no value
+    states any real offset, current or reacquisition time: an
+    assumed frequency offset in parts per million is an assumed
+    time error that grows without bound until the next assumed
+    resynchronisation, so the assumed offset must be read with
+    the assumed interval it is allowed to run; an assumed
+    parabolic temperature term makes calibration at the assumed
+    turnover temperature silent about assumed hot and cold
+    operation; assumed aging is an assumed offset that itself
+    grows, so its assumed time error grows with the square of
+    the assumed years; an assumed backup clock that holds
+    wall time to assumed seconds still holds ranging time to
+    nothing, because assumed nanoseconds are assumed metres;
+    assumed backup life is spent by assumed self-discharge and
+    assumed capacitor leakage beside the assumed clock current,
+    and an assumed series drop spends assumed voltage window
+    before either can help; and a dead assumed backup turns
+    every assumed outage into an assumed cold start (table in
+    docs/SIMULATION_RESULTS.md). A receiver specification that
+    names a clock accuracy without its interval, temperature,
+    aging, backup drain and cold-start cost has not specified
+    what time the receiver knows when the sky comes back.
+    """
+    positive = (
+        assumed_reference_offset_ppm,
+        assumed_temperature_coefficient_ppm_per_k2,
+        assumed_reference_backup_current_ua,
+        assumed_cell_capacity_mah,
+        assumed_reference_backup_capacitance_f,
+        assumed_backup_source_voltage_v,
+        assumed_backup_minimum_voltage_v,
+        assumed_boot_time_s, assumed_warm_reacquisition_s,
+        assumed_cold_reacquisition_s, assumed_range_budget_m,
+        assumed_speed_of_light_m_per_s,
+        assumed_backup_life_budget_years,
+        assumed_capacitor_hold_budget_days,
+        assumed_aging_error_budget_s, assumed_aging_budget_years,
+    )
+    positive_tuples = (
+        assumed_offset_ppm_values, assumed_aging_rates_ppm_per_year,
+        assumed_aging_years, assumed_holdover_durations_s,
+        assumed_time_error_budgets_s, assumed_backup_currents_ua,
+        assumed_backup_capacitances_f, assumed_outages_per_day,
+        assumed_drift_budget_ppm_values)
+    if (any(v <= 0 for v in positive)
+            or any(not t for t in positive_tuples)
+            or any(v <= 0 for t in positive_tuples for v in t)
+            or not assumed_temperatures_c
+            or not assumed_leakage_currents_ua
+            or any(v < 0 for v in assumed_leakage_currents_ua)
+            or not assumed_series_drops_v
+            or any(v < 0 for v in assumed_series_drops_v)
+            or not 0.0 < assumed_cell_usable_fraction <= 1.0
+            or not 0.0 <= (
+                assumed_cell_self_discharge_fraction_per_year) < 1.0
+            or assumed_backup_source_voltage_v
+            <= assumed_backup_minimum_voltage_v
+            or max(assumed_series_drops_v)
+            >= assumed_backup_source_voltage_v
+            - assumed_backup_minimum_voltage_v
+            or assumed_cold_reacquisition_s
+            <= assumed_warm_reacquisition_s):
+        raise ValueError("assumed premises must be positive and ordered")
+
+    seconds_per_day = 86400.0
+    seconds_per_year = 365.0 * seconds_per_day
+    offset_rows = []
+    for ppm in assumed_offset_ppm_values:
+        offset_rows.append({
+            "offset_ppm": ppm,
+            "drift_s_per_day": ppm * 1e-6 * seconds_per_day,
+            "drift_s_per_year": ppm * 1e-6 * seconds_per_year,
+        })
+    temperature_rows = []
+    for temperature in assumed_temperatures_c:
+        deviation = temperature - assumed_turnover_temperature_c
+        ppm = (-assumed_temperature_coefficient_ppm_per_k2
+               * deviation * deviation)
+        temperature_rows.append({
+            "temperature_c": temperature,
+            "deviation_k": deviation,
+            "offset_ppm": ppm,
+            "drift_s_per_day": ppm * 1e-6 * seconds_per_day,
+        })
+    aging_rows = []
+    for rate in assumed_aging_rates_ppm_per_year:
+        aging_rows.append({
+            "aging_rate_ppm_per_year": rate,
+            "offset_ppm_by_years": [
+                rate * years for years in assumed_aging_years],
+            "integrated_time_error_s_by_years": [
+                0.5 * rate * 1e-6 * years * years
+                * seconds_per_year
+                for years in assumed_aging_years],
+        })
+    holdover_rows = []
+    for duration in assumed_holdover_durations_s:
+        error_s = assumed_reference_offset_ppm * 1e-6 * duration
+        holdover_rows.append({
+            "holdover_duration_s": duration,
+            "time_error_s": error_s,
+            "equivalent_range_error_m": (
+                error_s * assumed_speed_of_light_m_per_s),
+        })
+    sync_rows = []
+    for budget in assumed_time_error_budgets_s:
+        sync_rows.append({
+            "time_error_budget_s": budget,
+            "max_resync_interval_s": budget / (
+                assumed_reference_offset_ppm * 1e-6),
+        })
+    self_discharge_ua = (
+        assumed_cell_capacity_mah
+        * assumed_cell_self_discharge_fraction_per_year
+        / (365.0 * 24.0) * 1000.0)
+    cell_rows = []
+    for current_ua in assumed_backup_currents_ua:
+        total_ua = current_ua + self_discharge_ua
+        cell_rows.append({
+            "backup_current_ua": current_ua,
+            "self_discharge_equivalent_ua": self_discharge_ua,
+            "total_drain_ua": total_ua,
+            "backup_life_years": (
+                assumed_cell_capacity_mah
+                * assumed_cell_usable_fraction
+                / (total_ua / 1000.0) / (365.0 * 24.0)),
+            "life_years_without_self_discharge": (
+                assumed_cell_capacity_mah
+                * assumed_cell_usable_fraction
+                / (current_ua / 1000.0) / (365.0 * 24.0)),
+        })
+    voltage_window_v = (assumed_backup_source_voltage_v
+                        - assumed_backup_minimum_voltage_v)
+    capacitor_rows = []
+    for capacitance in assumed_backup_capacitances_f:
+        capacitor_rows.append({
+            "capacitance_f": capacitance,
+            "hold_days_at_reference_current": (
+                capacitance * voltage_window_v
+                / (assumed_reference_backup_current_ua * 1e-6)
+                / seconds_per_day),
+        })
+    leakage_rows = []
+    for leakage_ua in assumed_leakage_currents_ua:
+        leakage_rows.append({
+            "leakage_current_ua": leakage_ua,
+            "hold_days_at_reference_capacitance": (
+                assumed_reference_backup_capacitance_f
+                * voltage_window_v
+                / ((assumed_reference_backup_current_ua
+                    + leakage_ua) * 1e-6) / seconds_per_day),
+        })
+    switchover_rows = []
+    for drop in assumed_series_drops_v:
+        window = voltage_window_v - drop
+        switchover_rows.append({
+            "series_drop_v": drop,
+            "backup_top_voltage_v": (
+                assumed_backup_source_voltage_v - drop),
+            "usable_voltage_window_v": window,
+            "hold_days_at_reference_capacitance": (
+                assumed_reference_backup_capacitance_f * window
+                / (assumed_reference_backup_current_ua * 1e-6)
+                / seconds_per_day),
+        })
+    warm_downtime_s = (assumed_boot_time_s
+                       + assumed_warm_reacquisition_s)
+    cold_downtime_s = (assumed_boot_time_s
+                       + assumed_cold_reacquisition_s)
+    restart_rows = []
+    for outages in assumed_outages_per_day:
+        restart_rows.append({
+            "outages_per_day": outages,
+            "warm_downtime_s": warm_downtime_s,
+            "cold_downtime_s": cold_downtime_s,
+            "warm_availability_fraction": (
+                1.0 - outages * warm_downtime_s / seconds_per_day),
+            "cold_availability_fraction": (
+                1.0 - outages * cold_downtime_s / seconds_per_day),
+        })
+    range_time_budget_s = (assumed_range_budget_m
+                           / assumed_speed_of_light_m_per_s)
+    requirements = {
+        "voltage_window_v": voltage_window_v,
+        "self_discharge_equivalent_ua": self_discharge_ua,
+        "max_offset_ppm_for_1s_over_30_days": (
+            1.0 / (30.0 * seconds_per_day) * 1e6),
+        "max_offset_ppm_for_60s_over_1_year": (
+            60.0 / seconds_per_year * 1e6),
+        "range_time_budget_s": range_time_budget_s,
+        "max_offset_ppm_for_range_budget_over_1s": (
+            range_time_budget_s * 1e6),
+        "max_offset_ppm_for_range_budget_over_1_hour": (
+            range_time_budget_s / 3600.0 * 1e6),
+        "max_backup_current_ua_for_life_budget": (
+            assumed_cell_capacity_mah
+            * assumed_cell_usable_fraction
+            / (assumed_backup_life_budget_years * 365.0 * 24.0)
+            * 1000.0 - self_discharge_ua),
+        "min_capacitance_f_for_hold_budget": (
+            assumed_capacitor_hold_budget_days * seconds_per_day
+            * assumed_reference_backup_current_ua * 1e-6
+            / voltage_window_v),
+        "max_temperature_deviation_k_by_drift_budget": [
+            (budget
+             / assumed_temperature_coefficient_ppm_per_k2) ** 0.5
+            for budget in assumed_drift_budget_ppm_values],
+        "max_aging_rate_ppm_per_year_for_error_budget": (
+            2.0 * assumed_aging_error_budget_s
+            / (1e-6 * assumed_aging_budget_years ** 2
+               * seconds_per_year)),
+        "extra_cold_start_downtime_s": (
+            cold_downtime_s - warm_downtime_s),
+    }
+    return {"offset_rows": offset_rows,
+            "temperature_rows": temperature_rows,
+            "aging_rows": aging_rows,
+            "holdover_rows": holdover_rows,
+            "sync_rows": sync_rows,
+            "cell_rows": cell_rows,
+            "capacitor_rows": capacitor_rows,
+            "leakage_rows": leakage_rows,
+            "switchover_rows": switchover_rows,
+            "restart_rows": restart_rows,
+            "requirements": requirements}
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -43261,6 +43536,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_linear_regulator_sensitivity(),
         "eloran_receiver_watchdog_sensitivity":
             eloran_receiver_watchdog_sensitivity(),
+        "eloran_receiver_rtc_backup_sensitivity":
+            eloran_receiver_rtc_backup_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
