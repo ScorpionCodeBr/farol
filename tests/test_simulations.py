@@ -137,6 +137,7 @@ from farol_sim import (
     eloran_receiver_dielectric_breakdown_sensitivity,
     eloran_receiver_varistor_degradation_sensitivity,
     eloran_receiver_fuse_coordination_sensitivity,
+    eloran_receiver_gas_discharge_tube_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -9113,6 +9114,48 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_fuse_coordination_sensitivity(
                 assumed_probability_budget=1.0)
+
+    def test_receiver_gas_discharge_tube_late_is_unprotected(self):
+        r = eloran_receiver_gas_discharge_tube_sensitivity()
+        peaks = [row["peak_v"] for row in r["slew_rows"]]
+        self.assertEqual(peaks, [95.0, 140.0, 590.0, 5090.0])
+        self.assertEqual(
+            [row["within_withstand"] for row in r["slew_rows"]],
+            [True, True, False, False])
+        energies = [row["let_through_energy_j"] for row in r["slew_rows"]]
+        # U-shaped: a slow ramp spends longer below sparkover.
+        self.assertLess(energies[1], energies[0])
+        self.assertGreater(energies[3], 100 * energies[1])
+        self.assertAlmostEqual(
+            r["arc_rows"][1]["arc_energy_j"], 0.3, places=12)
+        self.assertEqual(
+            [row["extinguishes"] for row in r["follow_rows"]],
+            [False, False, True])
+        self.assertAlmostEqual(
+            r["follow_rows"][0]["follow_current_a"], 33.0, places=12)
+        self.assertAlmostEqual(
+            r["capacitance_rows"][0]["reactance_ohm"],
+            1591549.4309189535, places=6)
+        losses = [row["loss_db"] for row in r["capacitance_rows"]]
+        self.assertTrue(all(b < a for a, b in zip(losses, losses[1:])))
+        self.assertAlmostEqual(
+            r["leakage_rows"][2]["leakage_a"], 0.00048, places=12)
+        self.assertEqual(r["life_rows"][0]["years_to_rated"], 100.0)
+        self.assertTrue(r["life_rows"][1]["exceeds_rated_in_service"]
+                        is False)
+        req = r["requirements"]
+        self.assertEqual(req["max_slew_v_per_us_for_withstand"], 220.0)
+        self.assertAlmostEqual(req["max_lag_us_at_1000_v_per_us"], 0.11)
+        self.assertEqual(
+            req["min_source_resistance_ohm_to_extinguish"], 66.0)
+        self.assertAlmostEqual(
+            req["max_strikes_for_drift_budget"], 953.0, delta=1.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_gas_discharge_tube_sensitivity(
+                assumed_formation_lag_us=0.0)
+        with self.assertRaises(ValueError):
+            eloran_receiver_gas_discharge_tube_sensitivity(
+                assumed_downstream_withstand_v=90.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()

@@ -20719,6 +20719,162 @@ def eloran_receiver_fuse_coordination_sensitivity(
     }
 
 
+
+def eloran_receiver_gas_discharge_tube_sensitivity(
+    assumed_dc_sparkover_v: float = 90.0,
+    assumed_slew_rates_v_per_us: tuple[float, ...] = (
+        10.0, 100.0, 1000.0, 10000.0),
+    assumed_formation_lag_us: float = 0.5,
+    assumed_downstream_withstand_v: float = 200.0,
+    assumed_load_resistance_ohm: float = 50.0,
+    assumed_arc_voltage_v: float = 15.0,
+    assumed_surge_currents_a: tuple[float, ...] = (100.0, 1000.0, 10000.0),
+    assumed_surge_duration_us: float = 20.0,
+    assumed_supply_voltage_v: float = 48.0,
+    assumed_source_resistances_ohm: tuple[float, ...] = (1.0, 10.0, 100.0),
+    assumed_extinguishing_current_a: float = 0.5,
+    assumed_capacitances_pf: tuple[float, ...] = (1.0, 5.0, 20.0),
+    assumed_frequency_hz: float = 100000.0,
+    assumed_antenna_source_resistance_ohm: float = 100000.0,
+    assumed_insulation_resistances_ohm: tuple[float, ...] = (
+        1e9, 1e7, 1e5),
+    assumed_rated_strikes: float = 1000.0,
+    assumed_annual_strike_rates: tuple[float, ...] = (10.0, 100.0),
+    assumed_sparkover_drift_fraction_per_strike: float = 0.0001,
+    assumed_service_years: float = 10.0,
+    assumed_drift_budget_fraction: float = 0.10,
+) -> dict[str, object]:
+    """eLoran receiver gas discharge tube: late is unprotected.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real tube, supply,
+    antenna or receiver, and no value states any real sparkover,
+    lag, arc voltage or life: peak voltage before firing is the
+    assumed DC sparkover plus assumed slew times assumed formation
+    lag, let-through energy is the exact ramp integral of voltage
+    squared over assumed load resistance up to firing, arc energy
+    is assumed arc voltage times surge current times duration,
+    follow current is supply minus arc voltage over assumed source
+    resistance and extinguishes only below an assumed threshold,
+    shunt capacitance reads reactance at the assumed frequency
+    against an assumed antenna source resistance, leakage is
+    supply over assumed insulation resistance, sparkover drift
+    compounds per assumed strike, and inverted slew, lag, source,
+    capacitance and strike budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). A DC sparkover rating alone says
+    neither how high a fast surge climbs before the tube fires nor
+    whether the supply keeps it lit afterwards, so slew, lag,
+    downstream withstand, source, arc and strike life are declared
+    together.
+    """
+    positive = (
+        assumed_dc_sparkover_v, assumed_formation_lag_us,
+        assumed_downstream_withstand_v, assumed_load_resistance_ohm,
+        assumed_arc_voltage_v, assumed_surge_duration_us,
+        assumed_supply_voltage_v, assumed_extinguishing_current_a,
+        assumed_frequency_hz, assumed_antenna_source_resistance_ohm,
+        assumed_rated_strikes, assumed_service_years,
+        assumed_drift_budget_fraction,
+    )
+    tuples = (
+        assumed_slew_rates_v_per_us, assumed_surge_currents_a,
+        assumed_source_resistances_ohm, assumed_capacitances_pf,
+        assumed_insulation_resistances_ohm,
+        assumed_annual_strike_rates,
+    )
+    if (any(v <= 0 for v in positive)
+            or any(not t or any(v <= 0 for v in t) for t in tuples)
+            or assumed_sparkover_drift_fraction_per_strike < 0
+            or assumed_downstream_withstand_v <= assumed_dc_sparkover_v
+            or assumed_supply_voltage_v <= assumed_arc_voltage_v):
+        raise ValueError("assumed premises must be positive and ordered")
+    slew_rows = []
+    for slew in assumed_slew_rates_v_per_us:
+        peak = assumed_dc_sparkover_v + slew * assumed_formation_lag_us
+        fire_us = assumed_dc_sparkover_v / slew + assumed_formation_lag_us
+        # Integral of (slew*t)^2 dt to sparkover, plus the lag
+        # interval where voltage keeps ramping past sparkover.
+        ramp = slew ** 2 * (assumed_dc_sparkover_v / slew) ** 3 / 3.0
+        lag_integral = (
+            (peak ** 3 - assumed_dc_sparkover_v ** 3) / (3.0 * slew))
+        energy_j = (ramp + lag_integral) * 1e-6 / assumed_load_resistance_ohm
+        slew_rows.append({
+            "slew_v_per_us": slew, "peak_v": peak,
+            "time_to_fire_us": fire_us,
+            "let_through_energy_j": energy_j,
+            "within_withstand": peak <= assumed_downstream_withstand_v,
+        })
+    arc_rows = [{
+        "surge_current_a": i,
+        "arc_energy_j": assumed_arc_voltage_v * i
+        * assumed_surge_duration_us * 1e-6,
+        "charge_c": i * assumed_surge_duration_us * 1e-6,
+    } for i in assumed_surge_currents_a]
+    follow_rows = []
+    for r in assumed_source_resistances_ohm:
+        follow = (assumed_supply_voltage_v - assumed_arc_voltage_v) / r
+        follow_rows.append({
+            "source_resistance_ohm": r, "follow_current_a": follow,
+            "extinguishes": follow <= assumed_extinguishing_current_a,
+            "max_supply_for_extinction_v": assumed_arc_voltage_v
+            + assumed_extinguishing_current_a * r,
+        })
+    capacitance_rows = []
+    for c_pf in assumed_capacitances_pf:
+        xc = 1.0 / (2.0 * math.pi * assumed_frequency_hz * c_pf * 1e-12)
+        ratio = xc / math.hypot(
+            assumed_antenna_source_resistance_ohm, xc)
+        capacitance_rows.append({
+            "capacitance_pf": c_pf, "reactance_ohm": xc,
+            "voltage_ratio": ratio,
+            "loss_db": 20.0 * math.log10(ratio),
+        })
+    leakage_rows = [{
+        "insulation_resistance_ohm": r,
+        "leakage_a": assumed_supply_voltage_v / r,
+        "leakage_power_w": assumed_supply_voltage_v ** 2 / r,
+    } for r in assumed_insulation_resistances_ohm]
+    life_rows = []
+    for rate in assumed_annual_strike_rates:
+        strikes = rate * assumed_service_years
+        life_rows.append({
+            "annual_strikes": rate,
+            "years_to_rated": assumed_rated_strikes / rate,
+            "strikes_in_service": strikes,
+            "drift_factor_in_service": (
+                1.0 + assumed_sparkover_drift_fraction_per_strike)
+            ** strikes,
+            "exceeds_rated_in_service": strikes > assumed_rated_strikes,
+        })
+    drift = assumed_sparkover_drift_fraction_per_strike
+    requirements = {
+        "max_slew_v_per_us_for_withstand": (
+            assumed_downstream_withstand_v - assumed_dc_sparkover_v)
+        / assumed_formation_lag_us,
+        "max_lag_us_at_1000_v_per_us": (
+            assumed_downstream_withstand_v - assumed_dc_sparkover_v)
+        / 1000.0,
+        "min_source_resistance_ohm_to_extinguish": (
+            assumed_supply_voltage_v - assumed_arc_voltage_v)
+        / assumed_extinguishing_current_a,
+        "max_capacitance_pf_for_reactance_10x_source": 1e12 / (
+            2.0 * math.pi * assumed_frequency_hz * 10.0
+            * assumed_antenna_source_resistance_ohm),
+        "max_strikes_for_drift_budget": (
+            math.log1p(assumed_drift_budget_fraction) / math.log1p(drift)
+            if drift > 0 else math.inf),
+        "drift_factor_at_rated_strikes": (1.0 + drift)
+        ** assumed_rated_strikes,
+    }
+    return {
+        "slew_rows": slew_rows, "arc_rows": arc_rows,
+        "follow_rows": follow_rows,
+        "capacitance_rows": capacitance_rows,
+        "leakage_rows": leakage_rows, "life_rows": life_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -40350,6 +40506,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_varistor_degradation_sensitivity(),
         "eloran_receiver_fuse_coordination_sensitivity":
             eloran_receiver_fuse_coordination_sensitivity(),
+        "eloran_receiver_gas_discharge_tube_sensitivity":
+            eloran_receiver_gas_discharge_tube_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":
