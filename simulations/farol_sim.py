@@ -17781,6 +17781,196 @@ def eloran_receiver_stacking_load_sensitivity(
     }
 
 
+def eloran_receiver_mounting_fastener_sensitivity(
+    assumed_mass_kg: float = 5.0,
+    assumed_fastener_counts: tuple[float, ...] = (2.0, 4.0, 6.0, 8.0),
+    assumed_reference_fastener_count: float = 4.0,
+    assumed_lateral_accelerations_g: tuple[float, ...] = (
+        1.0, 5.0, 10.0, 20.0),
+    assumed_torques_nm: tuple[float, ...] = (0.5, 1.0, 2.0, 4.0),
+    assumed_reference_torque_nm: float = 1.0,
+    assumed_diameters_m: tuple[float, ...] = (
+        0.003, 0.004, 0.005, 0.006),
+    assumed_reference_diameter_m: float = 0.005,
+    assumed_nut_factor: float = 0.2,
+    assumed_friction_coefficients: tuple[float, ...] = (
+        0.1, 0.2, 0.3, 0.5),
+    assumed_reference_friction_coefficient: float = 0.3,
+    assumed_prying_lever_ratios: tuple[float, ...] = (
+        0.0, 0.5, 1.0, 2.0),
+    assumed_external_tension_per_fastener_n: float = 100.0,
+    assumed_relaxation_fractions: tuple[float, ...] = (
+        1.0, 0.8, 0.6, 0.4),
+    assumed_preload_budgets_n: tuple[float, ...] = (
+        500.0, 1000.0, 2000.0),
+    assumed_stress_budgets_mpa: tuple[float, ...] = (
+        25.0, 50.0, 100.0),
+    assumed_shear_budgets_n: tuple[float, ...] = (
+        50.0, 100.0, 250.0),
+    assumed_reference_lateral_g: float = 10.0,
+    assumed_gravity_m_per_s2: float = 9.80665,
+) -> dict[str, object]:
+    """eLoran receiver mounting fasteners: preload is the joint.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real fastener,
+    bracket, wall, vehicle or receiver, and no value states any
+    real strength, friction or survival rate: preload is
+    torque/(nut factor*diameter), tensile stress is preload over
+    the circular section pi*diameter^2/4, lateral load is
+    mass*acceleration*gravity shared by the fastener count, slip
+    capacity is friction coefficient times total preload, prying
+    multiplies an assumed external tension by one plus the lever
+    ratio, relaxation fractions scale the preload that remains,
+    and inverted torque, diameter, count and friction budgets are
+    algebra (table in docs/SIMULATION_RESULTS.md). Torque is not
+    clamp until friction in the thread is declared.
+    """
+    positive = (
+        assumed_mass_kg, assumed_reference_fastener_count,
+        assumed_reference_torque_nm, assumed_reference_diameter_m,
+        assumed_nut_factor, assumed_reference_friction_coefficient,
+        assumed_external_tension_per_fastener_n,
+        assumed_reference_lateral_g, assumed_gravity_m_per_s2)
+    if any(value <= 0 for value in positive):
+        raise ValueError("assumed fastener premises must be positive")
+    for name, values in (
+            ("fastener counts", assumed_fastener_counts),
+            ("lateral accelerations", assumed_lateral_accelerations_g),
+            ("torques", assumed_torques_nm),
+            ("diameters", assumed_diameters_m),
+            ("friction coefficients", assumed_friction_coefficients),
+            ("preload budgets", assumed_preload_budgets_n),
+            ("stress budgets", assumed_stress_budgets_mpa),
+            ("shear budgets", assumed_shear_budgets_n)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(value < 0 for value in assumed_prying_lever_ratios):
+        raise ValueError("assumed prying ratios must be non-negative")
+    if any(not 0 < value <= 1
+           for value in assumed_relaxation_fractions):
+        raise ValueError(
+            "assumed relaxation fractions must lie in (0, 1]")
+
+    gravity = assumed_gravity_m_per_s2
+    weight = assumed_mass_kg * gravity
+
+    def preload_n(torque_nm: float, diameter_m: float) -> float:
+        return torque_nm / (assumed_nut_factor * diameter_m)
+
+    def section_m2(diameter_m: float) -> float:
+        return math.pi * diameter_m ** 2 / 4.0
+
+    reference_preload = preload_n(
+        assumed_reference_torque_nm, assumed_reference_diameter_m)
+    reference_section = section_m2(assumed_reference_diameter_m)
+    reference_lateral_force = (
+        assumed_mass_kg * assumed_reference_lateral_g * gravity)
+    count_rows = [{
+        "assumed_fastener_count": count,
+        "shear_per_fastener_n": reference_lateral_force / count,
+        "total_preload_n": count * reference_preload,
+        "slip_capacity_n": (assumed_reference_friction_coefficient
+                            * count * reference_preload),
+        "slip_safety_factor": (
+            assumed_reference_friction_coefficient * count
+            * reference_preload / reference_lateral_force),
+    } for count in assumed_fastener_counts]
+    acceleration_rows = [{
+        "assumed_lateral_acceleration_g": accel,
+        "lateral_force_n": assumed_mass_kg * accel * gravity,
+        "shear_per_fastener_n": (
+            assumed_mass_kg * accel * gravity
+            / assumed_reference_fastener_count),
+        "shear_stress_mpa": (
+            assumed_mass_kg * accel * gravity
+            / assumed_reference_fastener_count
+            / reference_section / 1000000.0),
+    } for accel in assumed_lateral_accelerations_g]
+    torque_rows = [{
+        "assumed_torque_nm": torque,
+        "preload_n": preload_n(torque, assumed_reference_diameter_m),
+        "tensile_stress_mpa": (
+            preload_n(torque, assumed_reference_diameter_m)
+            / reference_section / 1000000.0),
+    } for torque in assumed_torques_nm]
+    diameter_rows = [{
+        "assumed_diameter_m": diameter,
+        "preload_n": preload_n(assumed_reference_torque_nm, diameter),
+        "tensile_stress_mpa": (
+            preload_n(assumed_reference_torque_nm, diameter)
+            / section_m2(diameter) / 1000000.0),
+    } for diameter in assumed_diameters_m]
+    friction_rows = [{
+        "assumed_friction_coefficient": coefficient,
+        "slip_capacity_n": (coefficient
+                            * assumed_reference_fastener_count
+                            * reference_preload),
+        "max_lateral_g_before_slip": (
+            coefficient * assumed_reference_fastener_count
+            * reference_preload / weight),
+    } for coefficient in assumed_friction_coefficients]
+    prying_rows = [{
+        "assumed_prying_lever_ratio": ratio,
+        "tension_multiplier": 1.0 + ratio,
+        "fastener_tension_n": (
+            assumed_external_tension_per_fastener_n * (1.0 + ratio)),
+        "fraction_of_reference_preload": (
+            assumed_external_tension_per_fastener_n * (1.0 + ratio)
+            / reference_preload),
+    } for ratio in assumed_prying_lever_ratios]
+    relaxation_rows = [{
+        "assumed_relaxation_fraction": fraction,
+        "remaining_preload_n": reference_preload * fraction,
+        "slip_capacity_n": (
+            assumed_reference_friction_coefficient
+            * assumed_reference_fastener_count
+            * reference_preload * fraction),
+        "max_lateral_g_before_slip": (
+            assumed_reference_friction_coefficient
+            * assumed_reference_fastener_count
+            * reference_preload * fraction / weight),
+    } for fraction in assumed_relaxation_fractions]
+    requirements = {
+        "reference_preload_n": reference_preload,
+        "reference_tensile_stress_mpa": (
+            reference_preload / reference_section / 1000000.0),
+        "reference_lateral_force_n": reference_lateral_force,
+        "reference_slip_capacity_n": (
+            assumed_reference_friction_coefficient
+            * assumed_reference_fastener_count * reference_preload),
+        "torque_for_preload_budget_nm": {
+            f"{budget:g}N": (budget * assumed_nut_factor
+                              * assumed_reference_diameter_m)
+            for budget in assumed_preload_budgets_n},
+        "min_diameter_for_stress_budget_mm": {
+            f"{budget:g}MPa": math.sqrt(
+                4.0 * reference_preload
+                / (math.pi * budget * 1000000.0)) * 1000.0
+            for budget in assumed_stress_budgets_mpa},
+        "min_fastener_count_for_shear_budget": {
+            f"{budget:g}N": reference_lateral_force / budget
+            for budget in assumed_shear_budgets_n},
+        "min_friction_for_reference_lateral_g": (
+            reference_lateral_force
+            / (assumed_reference_fastener_count * reference_preload)),
+        "max_mass_for_slip_at_reference_g_kg": (
+            assumed_reference_friction_coefficient
+            * assumed_reference_fastener_count * reference_preload
+            / (assumed_reference_lateral_g * gravity)),
+    }
+    return {
+        "count_rows": count_rows,
+        "acceleration_rows": acceleration_rows,
+        "torque_rows": torque_rows,
+        "diameter_rows": diameter_rows,
+        "friction_rows": friction_rows,
+        "prying_rows": prying_rows,
+        "relaxation_rows": relaxation_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),
@@ -37388,6 +37578,8 @@ def run_all() -> dict[str, object]:
             eloran_receiver_drop_impact_sensitivity(),
         "eloran_receiver_stacking_load_sensitivity":
             eloran_receiver_stacking_load_sensitivity(),
+        "eloran_receiver_mounting_fastener_sensitivity":
+            eloran_receiver_mounting_fastener_sensitivity(),
         "integrity_time_to_alert_sensitivity":
             integrity_time_to_alert_sensitivity(),
         "protection_level_sensitivity":

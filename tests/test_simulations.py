@@ -125,6 +125,7 @@ from farol_sim import (
     eloran_receiver_seismic_shock_sensitivity,
     eloran_receiver_drop_impact_sensitivity,
     eloran_receiver_stacking_load_sensitivity,
+    eloran_receiver_mounting_fastener_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -7910,6 +7911,72 @@ class TimingAndPlanningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             eloran_receiver_stacking_load_sensitivity(
                 assumed_unit_mass_kg=-5.0)
+
+    def test_receiver_mounting_preload_is_the_joint(self):
+        result = eloran_receiver_mounting_fastener_sensitivity()
+        counts = {r["assumed_fastener_count"]: r
+                  for r in result["count_rows"]}
+        self.assertAlmostEqual(counts[2.0]["shear_per_fastener_n"],
+                               245.16625, places=6)
+        self.assertAlmostEqual(counts[4.0]["slip_capacity_n"],
+                               1200.0, places=6)
+        self.assertAlmostEqual(counts[8.0]["slip_safety_factor"],
+                               4.894638, places=6)
+        accel = {r["assumed_lateral_acceleration_g"]: r
+                 for r in result["acceleration_rows"]}
+        self.assertAlmostEqual(accel[20.0]["lateral_force_n"],
+                               980.665, places=6)
+        self.assertAlmostEqual(accel[20.0]["shear_stress_mpa"],
+                               12.486215, places=6)
+        torque = {r["assumed_torque_nm"]: r
+                  for r in result["torque_rows"]}
+        self.assertAlmostEqual(torque[1.0]["preload_n"],
+                               1000.0, places=6)
+        self.assertAlmostEqual(torque[4.0]["tensile_stress_mpa"],
+                               203.718327, places=6)
+        diameter = {r["assumed_diameter_m"]: r
+                    for r in result["diameter_rows"]}
+        self.assertAlmostEqual(diameter[0.003]["preload_n"],
+                               1666.666667, places=6)
+        self.assertAlmostEqual(
+            diameter[0.003]["tensile_stress_mpa"], 235.785101,
+            places=6)
+        friction = {r["assumed_friction_coefficient"]: r
+                    for r in result["friction_rows"]}
+        self.assertAlmostEqual(
+            friction[0.1]["max_lateral_g_before_slip"], 8.15773,
+            places=6)
+        prying = {r["assumed_prying_lever_ratio"]: r
+                  for r in result["prying_rows"]}
+        self.assertAlmostEqual(prying[2.0]["fastener_tension_n"],
+                               300.0, places=6)
+        relaxation = {r["assumed_relaxation_fraction"]: r
+                      for r in result["relaxation_rows"]}
+        self.assertAlmostEqual(
+            relaxation[0.4]["max_lateral_g_before_slip"], 9.789276,
+            places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["min_diameter_for_stress_budget_mm"]["50MPa"],
+            5.046265, places=6)
+        self.assertAlmostEqual(
+            req["min_fastener_count_for_shear_budget"]["100N"],
+            4.903325, places=6)
+        self.assertAlmostEqual(
+            req["min_friction_for_reference_lateral_g"], 0.122583,
+            places=6)
+        self.assertAlmostEqual(
+            req["max_mass_for_slip_at_reference_g_kg"], 12.236595,
+            places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_mounting_fastener_sensitivity(
+                assumed_relaxation_fractions=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_mounting_fastener_sensitivity(
+                assumed_prying_lever_ratios=(-0.5,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_mounting_fastener_sensitivity(
+                assumed_mass_kg=-5.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
         result = integrity_time_to_alert_sensitivity()
