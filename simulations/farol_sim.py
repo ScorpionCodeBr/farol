@@ -20102,6 +20102,341 @@ def eloran_receiver_dielectric_breakdown_sensitivity(
     }
 
 
+def eloran_receiver_varistor_degradation_sensitivity(
+    assumed_surge_currents_a: tuple[float, ...] = (
+        10.0, 100.0, 1000.0, 10000.0),
+    assumed_annual_surge_counts: tuple[float, ...] = (
+        100.0, 10.0, 1.0, 0.1),
+    assumed_reference_clamp_voltage_v: float = 400.0,
+    assumed_reference_surge_current_a: float = 100.0,
+    assumed_nonlinearity_exponent: float = 25.0,
+    assumed_nonlinearity_exponents: tuple[float, ...] = (
+        10.0, 25.0, 40.0),
+    assumed_pulse_duration_s: float = 20e-6,
+    assumed_energy_rating_j: float = 100.0,
+    assumed_reference_pulse_life: float = 10000.0,
+    assumed_pulse_life_current_exponent: float = 2.0,
+    assumed_voltage_drift_fractions: tuple[float, ...] = (
+        0.0, 0.02, 0.05, 0.10),
+    assumed_operating_voltage_v: float = 230.0,
+    assumed_initial_leakage_current_a: float = 0.0001,
+    assumed_thermal_resistance_k_per_w: float = 40.0,
+    assumed_leakage_doubling_interval_k: float = 10.0,
+    assumed_ambient_temperatures_c: tuple[float, ...] = (
+        25.0, 40.0, 60.0, 85.0),
+    assumed_reference_ambient_temperature_c: float = 25.0,
+    assumed_temporary_overvoltage_ratios: tuple[float, ...] = (
+        1.0, 1.1, 1.25, 1.5),
+    assumed_parallel_mismatch_fractions: tuple[float, ...] = (
+        0.01, 0.02, 0.05, 0.10),
+    assumed_lead_lengths_m: tuple[float, ...] = (
+        0.05, 0.1, 0.25, 0.5, 1.0),
+    assumed_lead_inductance_h_per_m: float = 1e-6,
+    assumed_surge_rise_time_s: float = 8e-6,
+    assumed_lead_reference_current_a: float = 1000.0,
+    assumed_service_years: tuple[float, ...] = (1.0, 3.0, 10.0, 20.0),
+    assumed_reference_service_years: float = 10.0,
+    assumed_site_count: float = 100.0,
+    assumed_weibull_shape: float = 2.0,
+    assumed_probability_budget: float = 0.01,
+    assumed_energy_budget_j: float = 50.0,
+    assumed_leakage_multiplier_budget: float = 5.0,
+    assumed_sharing_ratio_budget: float = 1.5,
+    assumed_added_lead_voltage_budget_v: float = 25.0,
+    assumed_clamp_voltage_budget_v: float = 500.0,
+    assumed_power_budget_w: float = 1.0,
+) -> dict[str, object]:
+    """eLoran receiver varistor degradation: the protector spends itself.
+
+    Exact arithmetic under assumed premises, an emulation of the
+    receiver-design space, not a claim about any real varistor,
+    surge protector or receiver, and no value states any real
+    clamping voltage, pulse life, leakage or failure rate: assumed
+    clamp voltage follows an assumed power law in surge current at
+    an assumed nonlinearity exponent, assumed pulse energy is clamp
+    voltage times current times an assumed rectangular duration,
+    assumed pulse life falls as an assumed power of current and an
+    assumed annual surge spectrum spends it by cumulative damage,
+    an assumed downward drift of the characteristic voltage raises
+    leakage at fixed operating voltage by the same power law,
+    leakage heating is read against the thermal-runaway critical
+    power set by an assumed leakage doubling interval and thermal
+    resistance, temporary overvoltage and parallel mismatch are
+    raised to the same exponent, lead inductance adds its voltage
+    at an assumed current rise, one assumed site is exhausted by
+    assumed service years with Weibull probability at assumed shape
+    and any of an assumed site count with one minus the complement
+    to that count, and inverted current, drift, mismatch, lead,
+    exponent and damage budgets are algebra (table in
+    docs/SIMULATION_RESULTS.md). The protector does not fail only
+    on the surge it stops; every surge it stops is spent from the
+    same account, so clamp, spectrum, drift, leakage, temperature,
+    matching and lead length are declared together, never a surge
+    rating alone.
+    """
+    positive = (
+        assumed_reference_clamp_voltage_v,
+        assumed_reference_surge_current_a,
+        assumed_nonlinearity_exponent,
+        assumed_pulse_duration_s, assumed_energy_rating_j,
+        assumed_reference_pulse_life,
+        assumed_pulse_life_current_exponent,
+        assumed_operating_voltage_v,
+        assumed_initial_leakage_current_a,
+        assumed_thermal_resistance_k_per_w,
+        assumed_leakage_doubling_interval_k,
+        assumed_lead_inductance_h_per_m, assumed_surge_rise_time_s,
+        assumed_lead_reference_current_a,
+        assumed_reference_service_years, assumed_site_count,
+        assumed_weibull_shape, assumed_energy_budget_j,
+        assumed_leakage_multiplier_budget,
+        assumed_sharing_ratio_budget,
+        assumed_added_lead_voltage_budget_v,
+        assumed_clamp_voltage_budget_v, assumed_power_budget_w)
+    if any(value <= 0 for value in positive):
+        raise ValueError(
+            "assumed varistor premises must be positive")
+    if not 0.0 < assumed_probability_budget < 1.0:
+        raise ValueError(
+            "assumed probability budget must lie between 0 and 1")
+    if len(assumed_surge_currents_a) != len(
+            assumed_annual_surge_counts):
+        raise ValueError(
+            "assumed surge currents and counts must pair up")
+    for name, values in (
+            ("surge currents", assumed_surge_currents_a),
+            ("nonlinearity exponents",
+             assumed_nonlinearity_exponents),
+            ("service years", assumed_service_years)):
+        if any(value <= 0 for value in values):
+            raise ValueError(f"assumed {name} must be positive")
+    if any(value < 0 for value in assumed_annual_surge_counts):
+        raise ValueError("assumed annual counts must not be negative")
+    if any(not 0.0 <= value < 1.0
+           for value in assumed_voltage_drift_fractions):
+        raise ValueError(
+            "assumed drift fraction must lie in [0, 1)")
+    if any(value < 0 for value in assumed_parallel_mismatch_fractions):
+        raise ValueError("assumed mismatch must not be negative")
+    if any(value <= 0 for value in (
+            assumed_temporary_overvoltage_ratios
+            + assumed_lead_lengths_m)):
+        raise ValueError(
+            "assumed overvoltage ratios and leads must be positive")
+    if assumed_clamp_voltage_budget_v <= (
+            assumed_reference_clamp_voltage_v):
+        raise ValueError(
+            "assumed clamp budget must exceed the reference clamp")
+
+    exponent = assumed_nonlinearity_exponent
+
+    def clamp_voltage(current_a: float,
+                      alpha: float | None = None) -> float:
+        power = exponent if alpha is None else alpha
+        return (assumed_reference_clamp_voltage_v
+                * (current_a / assumed_reference_surge_current_a)
+                ** (1.0 / power))
+
+    def pulse_life(current_a: float) -> float:
+        return (assumed_reference_pulse_life
+                * (assumed_reference_surge_current_a / current_a)
+                ** assumed_pulse_life_current_exponent)
+
+    critical_power_w = (
+        assumed_leakage_doubling_interval_k
+        / (assumed_thermal_resistance_k_per_w * math.log(2.0)))
+    initial_power_w = (assumed_operating_voltage_v
+                       * assumed_initial_leakage_current_a)
+
+    surge_rows = []
+    damage_per_year = 0.0
+    for current, count in zip(assumed_surge_currents_a,
+                              assumed_annual_surge_counts):
+        voltage = clamp_voltage(current)
+        energy = voltage * current * assumed_pulse_duration_s
+        life = pulse_life(current)
+        damage = count / life
+        damage_per_year += damage
+        surge_rows.append({
+            "assumed_surge_current_a": current,
+            "assumed_annual_count": count,
+            "clamp_voltage_v": voltage,
+            "pulse_energy_j": energy,
+            "energy_fraction_of_rating": (
+                energy / assumed_energy_rating_j),
+            "pulse_life": life,
+            "damage_per_year": damage,
+        })
+    characteristic_life_years = (
+        1.0 / damage_per_year if damage_per_year > 0 else math.inf)
+    largest_current = max(assumed_surge_currents_a)
+
+    alpha_rows = [{
+        "assumed_nonlinearity_exponent": alpha,
+        "clamp_voltage_at_largest_current_v": clamp_voltage(
+            largest_current, alpha),
+        "sharing_ratio_at_5_percent_mismatch": 1.05 ** alpha,
+        "leakage_multiplier_at_10_percent_drift": (
+            (1.0 / 0.9) ** alpha),
+    } for alpha in assumed_nonlinearity_exponents]
+
+    drift_rows = []
+    for drift in assumed_voltage_drift_fractions:
+        multiplier = (1.0 / (1.0 - drift)) ** exponent
+        leakage = assumed_initial_leakage_current_a * multiplier
+        power = assumed_operating_voltage_v * leakage
+        drift_rows.append({
+            "assumed_voltage_drift_fraction": drift,
+            "leakage_multiplier": multiplier,
+            "leakage_current_a": leakage,
+            "leakage_power_w": power,
+            "temperature_rise_k": (
+                power * assumed_thermal_resistance_k_per_w),
+            "stability_ratio": power / critical_power_w,
+        })
+
+    temperature_rows = []
+    for temperature in assumed_ambient_temperatures_c:
+        multiplier = 2.0 ** (
+            (temperature - assumed_reference_ambient_temperature_c)
+            / assumed_leakage_doubling_interval_k)
+        power = initial_power_w * multiplier
+        temperature_rows.append({
+            "assumed_ambient_temperature_c": temperature,
+            "leakage_multiplier": multiplier,
+            "leakage_power_w": power,
+            "stability_ratio": power / critical_power_w,
+        })
+
+    overvoltage_rows = []
+    for ratio in assumed_temporary_overvoltage_ratios:
+        current_multiplier = ratio ** exponent
+        power = initial_power_w * ratio * current_multiplier
+        overvoltage_rows.append({
+            "assumed_overvoltage_ratio": ratio,
+            "current_multiplier": current_multiplier,
+            "power_w": power,
+            "stability_ratio": power / critical_power_w,
+        })
+
+    mismatch_rows = [{
+        "assumed_mismatch_fraction": mismatch,
+        "sharing_ratio": (1.0 + mismatch) ** exponent,
+        "hogging_share_of_pair": (
+            (1.0 + mismatch) ** exponent
+            / (1.0 + (1.0 + mismatch) ** exponent)),
+    } for mismatch in assumed_parallel_mismatch_fractions]
+
+    lead_rows = []
+    for length in assumed_lead_lengths_m:
+        inductance = length * assumed_lead_inductance_h_per_m
+        added = (inductance * assumed_lead_reference_current_a
+                 / assumed_surge_rise_time_s)
+        lead_rows.append({
+            "assumed_lead_length_m": length,
+            "added_voltage_v": added,
+            "added_voltage_at_largest_current_v": (
+                inductance * largest_current
+                / assumed_surge_rise_time_s),
+            "effective_clamp_voltage_v": (
+                clamp_voltage(assumed_lead_reference_current_a)
+                + added),
+        })
+
+    def one_site_probability(years: float) -> float:
+        return 1.0 - math.exp(
+            -(years / characteristic_life_years)
+            ** assumed_weibull_shape)
+
+    service_rows = [{
+        "assumed_service_years": years,
+        "damage_fraction": years * damage_per_year,
+        "one_site_probability": one_site_probability(years),
+        "any_site_probability": (
+            1.0 - (1.0 - one_site_probability(years))
+            ** assumed_site_count),
+    } for years in assumed_service_years]
+    reference_one = one_site_probability(
+        assumed_reference_service_years)
+    max_one = 1.0 - (1.0 - assumed_probability_budget) ** (
+        1.0 / assumed_site_count)
+    life_needed = assumed_reference_service_years / (
+        -math.log(1.0 - max_one)) ** (1.0 / assumed_weibull_shape)
+
+    def max_current_for_energy(energy_j: float) -> float:
+        return (
+            energy_j
+            * assumed_reference_surge_current_a ** (1.0 / exponent)
+            / (assumed_reference_clamp_voltage_v
+               * assumed_pulse_duration_s)) ** (
+                   exponent / (exponent + 1.0))
+
+    requirements = {
+        "damage_per_year": damage_per_year,
+        "characteristic_life_years": characteristic_life_years,
+        "reference_one_site_probability": reference_one,
+        "reference_any_site_probability": (
+            1.0 - (1.0 - reference_one) ** assumed_site_count),
+        "critical_power_w": critical_power_w,
+        "critical_leakage_current_a": (
+            critical_power_w / assumed_operating_voltage_v),
+        "drift_at_critical_power": (
+            1.0 - (initial_power_w / critical_power_w)
+            ** (1.0 / exponent)),
+        "max_drift_for_leakage_budget": (
+            1.0 - assumed_leakage_multiplier_budget
+            ** (-1.0 / exponent)),
+        "max_current_for_energy_budget_a": max_current_for_energy(
+            assumed_energy_budget_j),
+        "max_current_for_energy_rating_a": max_current_for_energy(
+            assumed_energy_rating_j),
+        "max_mismatch_for_sharing_budget": (
+            assumed_sharing_ratio_budget ** (1.0 / exponent) - 1.0),
+        "max_lead_length_for_added_voltage_budget_m": (
+            assumed_added_lead_voltage_budget_v
+            * assumed_surge_rise_time_s
+            / (assumed_lead_inductance_h_per_m
+               * assumed_lead_reference_current_a)),
+        "max_lead_length_at_largest_current_m": (
+            assumed_added_lead_voltage_budget_v
+            * assumed_surge_rise_time_s
+            / (assumed_lead_inductance_h_per_m * largest_current)),
+        "min_exponent_for_clamp_budget": (
+            math.log(largest_current
+                     / assumed_reference_surge_current_a)
+            / math.log(assumed_clamp_voltage_budget_v
+                       / assumed_reference_clamp_voltage_v)),
+        "max_exponent_for_sharing_budget_at_5_percent_mismatch": (
+            math.log(assumed_sharing_ratio_budget)
+            / math.log(1.05)),
+        "max_overvoltage_ratio_for_power_budget": (
+            (assumed_power_budget_w / initial_power_w)
+            ** (1.0 / (exponent + 1.0))),
+        "max_one_probability_for_budget": max_one,
+        "life_needed_for_probability_budget_years": life_needed,
+        "max_damage_per_year_for_probability_budget": (
+            1.0 / life_needed),
+        "damage_reduction_factor_needed": (
+            damage_per_year * life_needed),
+        "max_annual_count_at_lead_reference_current_alone": (
+            pulse_life(assumed_lead_reference_current_a)
+            / life_needed),
+        "max_annual_count_at_largest_current_alone": (
+            pulse_life(largest_current) / life_needed),
+    }
+    return {
+        "surge_rows": surge_rows,
+        "alpha_rows": alpha_rows,
+        "drift_rows": drift_rows,
+        "temperature_rows": temperature_rows,
+        "overvoltage_rows": overvoltage_rows,
+        "mismatch_rows": mismatch_rows,
+        "lead_rows": lead_rows,
+        "service_rows": service_rows,
+        "requirements": requirements,
+    }
+
+
 def integrity_time_to_alert_sensitivity(
     assumed_ramp_rates_m_per_s: tuple[float, ...] = (0.05, 0.1, 0.5, 1.0, 5.0),
     assumed_latencies_s: tuple[float, ...] = (6.0, 30.0, 60.0, 300.0),

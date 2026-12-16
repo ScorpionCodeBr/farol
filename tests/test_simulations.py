@@ -135,6 +135,7 @@ from farol_sim import (
     eloran_receiver_conductive_anodic_filament_sensitivity,
     eloran_receiver_electromigration_sensitivity,
     eloran_receiver_dielectric_breakdown_sensitivity,
+    eloran_receiver_varistor_degradation_sensitivity,
     integrity_time_to_alert_sensitivity,
     protection_level_sensitivity,
     continuity_risk_sensitivity,
@@ -8756,6 +8757,185 @@ class TimingAndPlanningTests(unittest.TestCase):
                 assumed_void_fractions=(1.0,))
         with self.assertRaises(ValueError):
             eloran_receiver_dielectric_breakdown_sensitivity(
+                assumed_probability_budget=1.0)
+
+    def test_receiver_varistor_degradation_protector_spends_itself(self):
+        result = eloran_receiver_varistor_degradation_sensitivity()
+        surge = {r["assumed_surge_current_a"]: r
+                 for r in result["surge_rows"]}
+        # Assumed clamp 400 V at 100 A, exponent 25: a hundredfold
+        # current raises the clamp only to about 480.905774 V, but
+        # the assumed 20 us pulse then spends about 96.181155 J of
+        # the assumed 100 J rating and the whole assumed pulse life.
+        self.assertAlmostEqual(
+            surge[10.0]["clamp_voltage_v"], 364.804336, places=6)
+        self.assertAlmostEqual(
+            surge[1000.0]["clamp_voltage_v"], 438.591278, places=6)
+        self.assertAlmostEqual(
+            surge[10000.0]["clamp_voltage_v"], 480.905774, places=6)
+        self.assertAlmostEqual(
+            surge[10000.0]["pulse_energy_j"], 96.181155, places=6)
+        self.assertAlmostEqual(
+            surge[10000.0]["energy_fraction_of_rating"],
+            0.961812, places=6)
+        self.assertAlmostEqual(
+            surge[10.0]["pulse_life"], 1000000.0, places=6)
+        self.assertAlmostEqual(
+            surge[1000.0]["pulse_life"], 100.0, places=6)
+        # The rarest assumed surge spends most of the account:
+        # damage 0.0001/0.001/0.01/0.1 a year, life about 9 years.
+        self.assertAlmostEqual(
+            surge[10000.0]["damage_per_year"], 0.1, places=6)
+        req = result["requirements"]
+        self.assertAlmostEqual(
+            req["damage_per_year"], 0.1111, places=6)
+        self.assertAlmostEqual(
+            req["characteristic_life_years"], 9.0009, places=6)
+        self.assertAlmostEqual(
+            req["reference_one_site_probability"],
+            0.708968, places=6)
+        self.assertAlmostEqual(
+            req["reference_any_site_probability"], 1.0, places=6)
+        alpha = {r["assumed_nonlinearity_exponent"]: r
+                 for r in result["alpha_rows"]}
+        # A sharper exponent clamps lower and shares worse.
+        self.assertAlmostEqual(
+            alpha[10.0]["clamp_voltage_at_largest_current_v"],
+            633.957277, places=6)
+        self.assertAlmostEqual(
+            alpha[40.0]["clamp_voltage_at_largest_current_v"],
+            448.807382, places=6)
+        self.assertAlmostEqual(
+            alpha[40.0]["sharing_ratio_at_5_percent_mismatch"],
+            7.039989, places=6)
+        self.assertAlmostEqual(
+            alpha[40.0]["leakage_multiplier_at_10_percent_drift"],
+            67.654957, places=6)
+        drift = {r["assumed_voltage_drift_fraction"]: r
+                 for r in result["drift_rows"]}
+        # Assumed 10 percent drift multiplies leakage about
+        # 13.929556 times and sits just below thermal runaway.
+        self.assertAlmostEqual(
+            drift[0.02]["leakage_multiplier"], 1.657098, places=6)
+        self.assertAlmostEqual(
+            drift[0.05]["leakage_multiplier"], 3.605038, places=6)
+        self.assertAlmostEqual(
+            drift[0.10]["leakage_multiplier"], 13.929556, places=6)
+        self.assertAlmostEqual(
+            drift[0.10]["leakage_power_w"], 0.32038, places=6)
+        self.assertAlmostEqual(
+            drift[0.10]["temperature_rise_k"], 12.815191, places=6)
+        self.assertAlmostEqual(
+            drift[0.10]["stability_ratio"], 0.888281, places=6)
+        self.assertAlmostEqual(
+            req["critical_power_w"], 0.360674, places=6)
+        self.assertAlmostEqual(
+            req["critical_leakage_current_a"], 0.001568, places=6)
+        self.assertAlmostEqual(
+            req["drift_at_critical_power"], 0.104255, places=6)
+        temperature = {r["assumed_ambient_temperature_c"]: r
+                       for r in result["temperature_rows"]}
+        self.assertAlmostEqual(
+            temperature[60.0]["leakage_multiplier"],
+            11.313708, places=6)
+        self.assertAlmostEqual(
+            temperature[85.0]["stability_ratio"], 4.081251, places=6)
+        overvoltage = {r["assumed_overvoltage_ratio"]: r
+                       for r in result["overvoltage_rows"]}
+        self.assertAlmostEqual(
+            overvoltage[1.1]["current_multiplier"],
+            10.834706, places=6)
+        self.assertAlmostEqual(
+            overvoltage[1.25]["current_multiplier"],
+            264.697796, places=6)
+        self.assertAlmostEqual(
+            overvoltage[1.5]["power_w"], 871.165306, places=6)
+        mismatch = {r["assumed_mismatch_fraction"]: r
+                    for r in result["mismatch_rows"]}
+        self.assertAlmostEqual(
+            mismatch[0.01]["sharing_ratio"], 1.282432, places=6)
+        self.assertAlmostEqual(
+            mismatch[0.05]["sharing_ratio"], 3.386355, places=6)
+        self.assertAlmostEqual(
+            mismatch[0.05]["hogging_share_of_pair"],
+            0.77202, places=6)
+        self.assertAlmostEqual(
+            mismatch[0.10]["hogging_share_of_pair"],
+            0.915503, places=6)
+        lead = {r["assumed_lead_length_m"]: r
+                for r in result["lead_rows"]}
+        # Assumed 1 m of lead adds about 125 V at the assumed
+        # 1000 A rise, more than the clamp rise itself.
+        self.assertAlmostEqual(
+            lead[0.1]["added_voltage_v"], 12.5, places=6)
+        self.assertAlmostEqual(
+            lead[1.0]["added_voltage_v"], 125.0, places=6)
+        self.assertAlmostEqual(
+            lead[1.0]["added_voltage_at_largest_current_v"],
+            1250.0, places=6)
+        self.assertAlmostEqual(
+            lead[1.0]["effective_clamp_voltage_v"],
+            563.591278, places=6)
+        service = {r["assumed_service_years"]: r
+                   for r in result["service_rows"]}
+        self.assertAlmostEqual(
+            service[1.0]["one_site_probability"], 0.012267, places=6)
+        self.assertAlmostEqual(
+            service[3.0]["any_site_probability"], 0.999985, places=6)
+        # Inverted budgets, including the empty exponent window:
+        # clamp wants alpha at least about 20.637702, sharing at
+        # assumed 5 percent mismatch at most about 8.310386.
+        self.assertAlmostEqual(
+            req["max_current_for_energy_budget_a"],
+            5330.98805, places=6)
+        self.assertAlmostEqual(
+            req["max_current_for_energy_rating_a"],
+            10381.488516, places=6)
+        self.assertAlmostEqual(
+            req["max_drift_for_leakage_budget"], 0.062349, places=6)
+        self.assertAlmostEqual(
+            req["max_mismatch_for_sharing_budget"],
+            0.016351, places=6)
+        self.assertAlmostEqual(
+            req["max_lead_length_for_added_voltage_budget_m"],
+            0.2, places=6)
+        self.assertAlmostEqual(
+            req["max_lead_length_at_largest_current_m"],
+            0.02, places=6)
+        self.assertAlmostEqual(
+            req["min_exponent_for_clamp_budget"], 20.637702, places=6)
+        self.assertAlmostEqual(
+            req["max_exponent_for_sharing_budget_at_5_percent_mismatch"],
+            8.310386, places=6)
+        self.assertGreater(
+            req["min_exponent_for_clamp_budget"],
+            req["max_exponent_for_sharing_budget_at_5_percent_mismatch"])
+        self.assertAlmostEqual(
+            req["max_overvoltage_ratio_for_power_budget"],
+            1.15614, places=6)
+        self.assertAlmostEqual(
+            req["life_needed_for_probability_budget_years"],
+            997.492669, places=6)
+        self.assertAlmostEqual(
+            req["max_damage_per_year_for_probability_budget"],
+            0.001003, places=6)
+        self.assertAlmostEqual(
+            req["damage_reduction_factor_needed"],
+            110.821436, places=6)
+        self.assertAlmostEqual(
+            req["max_annual_count_at_lead_reference_current_alone"],
+            0.100251, places=6)
+        with self.assertRaises(ValueError):
+            eloran_receiver_varistor_degradation_sensitivity(
+                assumed_surge_currents_a=(0.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_varistor_degradation_sensitivity(
+                assumed_annual_surge_counts=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_varistor_degradation_sensitivity(
+                assumed_voltage_drift_fractions=(1.0,))
+        with self.assertRaises(ValueError):
+            eloran_receiver_varistor_degradation_sensitivity(
                 assumed_probability_budget=1.0)
 
     def test_time_to_alert_latency_is_an_error_term(self):
