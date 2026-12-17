@@ -40,7 +40,14 @@ Honest limits, pinned by the tests:
   (anyone can MAC with a public key) and is rejected. That requires
   loose receiver time synchronization, bootstrapped from the signed
   assistance data and the national time layer -- a receiver with no
-  trustworthy clock at all cannot use delayed disclosure.
+  trustworthy clock at all cannot use delayed disclosure. Two
+  guards, both pinned by adversarial tests after a hidden-client
+  review forged a packet through the first version: a packet whose
+  key is already known or derivable from a disclosed later key is
+  rejected whatever the receiver clock says, and the acceptance
+  window is shortened by the full clock tolerance, because a
+  *lagging* receiver clock is the dangerous direction -- the key
+  may already be public while the receiver still thinks it is not.
 - The marker slot must live on a dedicated authentication marker or
   data symbols, not by silently moving the ranging pulses of a
   legacy-compatible signal; the slot count, marker energy and
@@ -186,10 +193,15 @@ class Receiver:
     """Buffers packets, verifies them only when their key is disclosed.
 
     ``received_interval`` is the receiver's own loosely synchronized
-    interval clock. A packet for interval ``i`` is accepted into the
-    buffer only if it arrives before key ``i`` is disclosed
-    (``received_interval < i + delay``) and not implausibly early
-    (``received_interval >= i - sync_tolerance``).
+    interval clock; ``sync_tolerance`` is the largest discrepancy,
+    in intervals, between that clock and the transmitter's. A packet
+    for interval ``i`` is accepted into the buffer only if even a
+    maximally lagging receiver clock still places its arrival before
+    key ``i`` is disclosed
+    (``received_interval + sync_tolerance < i + delay``), it is not
+    implausibly early (``received_interval >= i - sync_tolerance``),
+    and its key is not already known or derivable from a key this
+    receiver has seen disclosed.
     """
 
     station: str
@@ -218,8 +230,15 @@ class Receiver:
             return "rejected: wrong station"
         if packet.interval in self._seen:
             return "rejected: duplicate interval (replay)"
-        if received_interval >= packet.interval + self.delay:
-            return "rejected: arrived after key disclosure, proves nothing"
+        if any(known >= packet.interval for known in self._known_keys):
+            # A disclosed later key derives every earlier key, so this
+            # interval's key is public here whatever the clock says.
+            return ("rejected: interval key already disclosed or "
+                    "derivable, proves nothing")
+        if (received_interval + self.sync_tolerance
+                >= packet.interval + self.delay):
+            return ("rejected: arrived after key disclosure, allowing "
+                    "for a lagging receiver clock, proves nothing")
         if received_interval < packet.interval - self.sync_tolerance:
             return "rejected: implausibly early for the receiver clock"
         if not 0 <= packet.observed_slot < self.slots:

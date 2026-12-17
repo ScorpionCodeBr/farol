@@ -9,6 +9,8 @@ headline and that the high case crosses a billion pounds, so the
 old headline can never quietly come back.
 """
 
+import hashlib
+import hmac
 import sys
 import unittest
 from pathlib import Path
@@ -72,6 +74,41 @@ class AuthenticationTests(unittest.TestCase):
         status = rx.receive(tx.broadcast(1, b"data"), received_interval=4)
         self.assertIn("after key disclosure", status)
         self.assertEqual(rx.provisional_intervals, [])
+
+    def test_forgery_with_a_disclosed_key_is_never_authenticated(self):
+        # Hidden-client attack that worked on the first version: key 5
+        # is disclosed, the attacker derives key 4 by hashing, forges
+        # interval 4 (never seen) with the public algorithm, and a
+        # receiver whose clock still read 6 buffered it and then
+        # "authenticated" it on re-disclosure.
+        chain, _, rx = rig(delay=3)
+        rx.disclose(5, chain.key(5))
+        key4 = hashlib.sha256(chain.key(5)).digest()
+        slot = pulse_slot(key4, "station-A", 4, 16)
+        mac = hmac.new(
+            key4, f"farol-interval|station-A|4|{slot}|".encode() + b"forged",
+            hashlib.sha256).digest()[:16]
+        forged = Packet("station-A", 4, b"forged", slot, mac)
+        self.assertIn("already disclosed",
+                      rx.receive(forged, received_interval=6))
+        self.assertEqual(rx.provisional_intervals, [])
+        self.assertEqual(rx.disclose(5, chain.key(5)), {})
+
+    def test_lagging_receiver_clock_shortens_the_window(self):
+        # Tolerance 1, delay 3: at receiver clock 3 the transmitter may
+        # already be at 4, when key 1 is public, so interval 1 must be
+        # refused even though 3 < 1 + 3. Clock 2 is still provably safe.
+        chain, tx, _ = rig(delay=3)
+        lagging = Receiver("station-A", chain.commitment, delay=3,
+                           sync_tolerance=1)
+        self.assertIn("lagging receiver clock",
+                      lagging.receive(tx.broadcast(1, b"x"),
+                                      received_interval=3))
+        safe = Receiver("station-A", chain.commitment, delay=3,
+                        sync_tolerance=1)
+        self.assertIn("provisional",
+                      safe.receive(tx.broadcast(1, b"x"),
+                                   received_interval=2))
 
     def test_replay_and_wrong_station_and_early_are_rejected(self):
         _, tx, rx = rig()
