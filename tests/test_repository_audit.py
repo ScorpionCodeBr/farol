@@ -304,6 +304,9 @@ class RepositoryAuditTest(unittest.TestCase):
         self.assertIsNotNone(pt, "README.pt-BR must state the test count")
         self.assertEqual(int(en.group(1)), real)
         self.assertEqual(int(pt.group(1)), real)
+        for name in ("README.md", "README.pt-BR.md"):
+            shown = re.findall(r"Ran (\d+) tests", read(name))
+            self.assertEqual([int(n) for n in shown], [real], name)
 
 
 if __name__ == "__main__":
