@@ -18,12 +18,12 @@ O Farol é uma proposta aberta de reserva terrestre civil em camadas:
 
 ## Estado: v1.0 completa — e o que isso significa, com honestidade
 
-A versão 1.0 desta proposta está completa e publicada: manifesto, plano completo, fontes primárias e simulações reproduzíveis com suíte de 315 testes (veja "Teste as afirmações" abaixo). Os modelos indicam posicionamento urbano útil sob geometria densa de antenas, degradação rápida em geometria rural esparsa e erros regionais de eLoran na casa das dezenas de metros sob ruído controlado — esse número de eLoran é consequência direta da premissa de ruído assumida (o sigma assumido reaparecendo como resultado), não medição nem validação independente de uma rede real.
+A versão 1.0 desta proposta está completa e publicada: manifesto, plano completo, fontes primárias e simulações reproduzíveis com uma suíte de 366 testes, contagem que a própria suíte agora verifica contra esta página (veja "Teste as afirmações" abaixo). Os modelos indicam posicionamento urbano útil sob geometria densa de antenas, degradação rápida em geometria rural esparsa e erros regionais de eLoran na casa das dezenas de metros sob ruído controlado — esse número de eLoran é consequência direta da premissa de ruído assumida (o sigma assumido reaparecendo como resultado), não medição nem validação independente de uma rede real.
 
 "100%" aqui significa o pacote em código, documentação e emulação rotulada completo. **Não** significa que o Brasil construiu. Limites honestos pós-v1.0:
 
 - **Sem cotação real de fornecedor** — custos são estimativas de planejamento, não números de licitação.
-- **Sem resposta de regulador** — nenhuma autoridade adotou, financiou ou agendou isto.
+- **Nenhum serviço construído, adotado ou autorizado** — nenhuma autoridade adotou, financiou ou agendou isto, e um serviço eLoran civil aberto precisaria de destinação de espectro e autorização novas. Este repositório não aguarda resposta de ninguém; é uma proposta, completa nos seus próprios termos.
 - **Sem sítios nem propagação medidos** — ruas, prédios, vegetação, terreno e interiores brasileiros não foram medidos; simulação não é medição.
 - **Sem pilotos físicos** — nenhuma cidade rodou isto em campo.
 
@@ -36,6 +36,10 @@ A versão 1.0 desta proposta está completa e publicada: manifesto, plano comple
 - Sinais de FM/TV podem ajudar como complemento grosseiro ou pesquisa, mas celulares atuais não expõem as medições brutas necessárias para pseudodistâncias precisas.
 - Nenhuma camada substitui o GNSS em todo lugar. A resiliência vem de camadas que falham de maneiras diferentes.
 - Privacidade é requisito de desenho: cálculo no aparelho como padrão, sem envio contínuo de localização, dados de assistência assinados e incerteza visível.
+- Precisão tem condições, e a manchete precisa carregá-las: 30 m no percentil 80 é meta para pilotos urbanos densos e para corredores ou portos eLoran com correções diferenciais e propagação levantada, de dia. eLoran nacional sem correções diferenciais é centenas de metros em planejamento honesto, e o raio de serviço da noite é menor. A seção de métricas do plano separa os casos.
+- Os próprios pulsos não são autenticados por arquivos assinados. O repositório agora emula autenticação por divulgação atrasada que limita e expõe uma falsificação local coerente depois de um atraso curto; uma posição calculada antes desse atraso é provisória, e a integridade rápida em tempo real continua um problema aberto, declarado como tal.
+- Faixas são brasileiras ou não são nada: LoRa e mesh só nos segmentos de radiação restrita de 902 MHz a 907,5 MHz e de 915 MHz a 928 MHz (a faixa europeia de 868 MHz e uma predefinição estrangeira integral não servem), UWB só sob seus limites locais por aplicação, e o eLoran em 90 kHz a 110 kHz é atribuído à radionavegação mas destinado hoje só ao Serviço Limitado Privado, secundário — um serviço civil aberto precisaria de destinação e autorização novas.
+- Transmissores não são o programa. Sob premissas declaradas, o programa inteiro é várias vezes a manchete dos transmissores e o caso alto cruza £1 bilhão em 20 anos — algumas libras por habitante, e uma sensibilidade, não uma cotação brasileira.
 
 ## Por que agora
 
@@ -67,19 +71,23 @@ vez de posição falsa com aparência de precisão. Como no Pix Mesh, o
 modo degradado precisa ser planejado em tempo de paz, porque em crise
 não há tempo de inventá-lo.
 
-Fontes desta seção: relatórios finlandeses e bálticos sobre ameaças
-híbridas, cabos submarinos e interferência em navegação por satélite,
-2023-2026; relatórios do Banco Nacional da Ucrânia sobre continuidade
-em guerra, 2022-2025 (as mesmas fontes já citadas no Pix Mesh).
+Fontes desta seção, com links: a agência finlandesa de transporte e
+comunicações sobre interferência em navegação por satélite em 2024, https://www.traficom.fi/en/news/situational-picture-disturbances-satellite-navigation-finland-2024 ;
+a declaração conjunta dos aliados do Báltico sobre infraestrutura submarina danificada, https://stm.dk/media/ndolltur/joint-statement-of-the-baltic-sea-nato-allies-summit.pdf ;
+e o Banco Nacional da Ucrânia sobre sua rede de agências à prova de apagão, https://p4.bank.gov.ua/en/news/all/mapa-viddilen-mereji-power-banking-teper-u-diyi .
 
 ## Teste as afirmações
 
-O repositório inclui simulações reproduzíveis e testes automatizados:
+Você precisa de Python 3.12 ou mais novo (a versão em que esta suíte é rodada) e nada mais — nenhum pacote para instalar, sem rede, sem conta. No Linux ou macOS o comando costuma ser `python3`; no Windows costuma ser `py -3` (o lançador do Python), porque `python3` lá muitas vezes abre uma página de loja em vez de rodar qualquer coisa. De dentro da pasta do repositório:
 
 ```bash
-python3 simulations/farol_sim.py
-python3 -m unittest discover -s tests -v
+python3 simulations/farol_authentication.py   # segundos: falsificação exposta após o atraso
+python3 simulations/farol_programme_cost.py   # segundos: programa inteiro, por habitante
+python3 -m unittest discover -s tests         # a suíte completa; minutos, não segundos
+python3 simulations/farol_sim.py --help       # o conjunto grande de simulações, explicado antes
 ```
+Sucesso é isto: os dois primeiros comandos imprimem um documento JSON curto cada um e terminam sem erro; a suíte termina com uma linha como `Ran 366 tests` seguida de `OK`. A suíte completa e o `farol_sim.py` sem argumentos levam minutos numa máquina modesta — isso é o esperado, não um travamento; comece pelos dois módulos curtos. Se um comando não for encontrado, falta Python ou, no Windows, você precisa de `py -3` no lugar de `python3` em cada linha acima.
+
 
 Os modelos da versão 1.0 indicam posicionamento urbano útil com geometria densa e boas medições de distância, degradação rápida com geometria rural esparsa e erros regionais de eLoran na casa das dezenas de metros sob hipóteses controladas de ruído (de novo, a premissa de ruído assumida reaparecendo como resultado, não uma medição). São modelos de planejamento, não medições de campo. Pilotos reais devem medir ruas, prédios, vegetação, relevo, interiores e erros de coordenada brasileiros.
 

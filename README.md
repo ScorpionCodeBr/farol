@@ -18,12 +18,12 @@ Farol is an open proposal for a layered civil terrestrial backup:
 
 ## Status: v1.0 complete — and what that honestly means
 
-Version 1.0 of this proposal is complete and published: manifesto, full plan, primary sources, and reproducible simulations with a 315-test suite (see "Test the claims" below). The models indicate useful urban positioning under dense antenna geometry, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions — that eLoran figure is a direct consequence of the assumed noise premise (the assumed sigma reappearing as the result), not a measurement and not independent validation of a real network.
+Version 1.0 of this proposal is complete and published: manifesto, full plan, primary sources, and reproducible simulations with a suite of 366 tests, a count the suite itself now verifies against this page (see "Test the claims" below). The models indicate useful urban positioning under dense antenna geometry, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions — that eLoran figure is a direct consequence of the assumed noise premise (the assumed sigma reappearing as the result), not a measurement and not independent validation of a real network.
 
 "100%" here means the package in code, documentation, and labelled emulation is complete. It does **not** mean Brazil has built it. Honest post-v1.0 limits:
 
 - **No real supplier quotes** — costs are planning estimates, not procurement numbers.
-- **No regulator reply** — no authority has adopted, funded, or scheduled this.
+- **No service built, adopted, or authorized** — no authority has adopted, funded, or scheduled this, and an open civil eLoran service would need a new spectrum destination and authorization. This repository waits on nobody's reply; it is a proposal, complete on its own terms.
 - **No measured sites or propagation** — Brazilian streets, buildings, vegetation, terrain, and interiors have not been measured; simulation is not measurement.
 - **No physical pilots** — no city has run this in the field.
 
@@ -36,6 +36,10 @@ Version 1.0 of this proposal is complete and published: manifesto, full plan, pr
 - FM/TV signals can help as coarse complements or research inputs, but current phones do not expose the raw measurements needed for precise pseudoranges.
 - No single layer replaces GNSS everywhere. Resilience comes from layers that fail in different ways.
 - Privacy is a design requirement: on-device calculation by default, no continuous location upload, signed assistance data, and visible uncertainty.
+- Accuracy has conditions, and the headline must carry them: 30 m at the 80th percentile is a target for dense urban pilots and for eLoran corridors or ports with differential corrections and surveyed propagation, by day. National eLoran without differential corrections is hundreds of metres in honest planning, and the night service radius is smaller. The plan's metrics section separates the cases.
+- The pulses themselves are not authenticated by signed files. The repository now emulates delayed-disclosure authentication that bounds and exposes a coherent local spoof after a short delay; a position computed before that delay is provisional, and fast integrity in real time remains an open problem, declared as one.
+- Bands are Brazilian or they are nothing: LoRa and mesh only in the restricted-radiation segments of 902 MHz to 907.5 MHz and 915 MHz to 928 MHz (the European 868 MHz band and a full foreign preset do not serve), UWB only under its local application limits, and eLoran at 90 kHz to 110 kHz is allocated to radionavigation but destined today only to the Private Limited Service, secondary — an open civil service would need a new destination and authorization.
+- Transmitters are not the programme. Under stated assumptions the whole programme is several times the transmitter headline and its high case crosses £1 billion over 20 years — a few pounds per inhabitant, and a sensitivity, not a Brazilian quote.
 
 ## Why now
 
@@ -67,19 +71,23 @@ false position wearing the appearance of precision. As with Pix Mesh,
 the degraded mode must be planned in peacetime, because in a crisis
 there is no time to invent it.
 
-Sources for this section: Finnish and Baltic reports on hybrid
-threats, undersea cables and satellite-navigation interference,
-2023-2026; National Bank of Ukraine reports on wartime continuity,
-2022-2025 (the same sources already cited in Pix Mesh).
+Sources for this section, with links: the Finnish transport and
+communications agency on satellite-navigation interference in 2024, https://www.traficom.fi/en/news/situational-picture-disturbances-satellite-navigation-finland-2024 ;
+the Baltic Sea allies' joint statement on damaged undersea infrastructure, https://stm.dk/media/ndolltur/joint-statement-of-the-baltic-sea-nato-allies-summit.pdf ;
+and the National Bank of Ukraine on its blackout-proof branch network, https://p4.bank.gov.ua/en/news/all/mapa-viddilen-mereji-power-banking-teper-u-diyi .
 
 ## Test the claims
 
-The repository includes reproducible simulations and unit tests:
+You need Python 3.12 or newer (the version this suite is run on) and nothing else — no packages to install, no network, no account. On Linux or macOS the command is usually `python3`; on Windows it is usually `py -3` (the Python launcher), because `python3` there often opens a store page instead of running anything. From the repository folder:
 
 ```bash
-python3 simulations/farol_sim.py
-python3 -m unittest discover -s tests -v
+python3 simulations/farol_authentication.py   # seconds: spoofing exposed after the delay
+python3 simulations/farol_programme_cost.py   # seconds: whole programme, per inhabitant
+python3 -m unittest discover -s tests         # the full suite; minutes, not seconds
+python3 simulations/farol_sim.py --help       # the large simulation set, explained first
 ```
+Success looks like this: the first two commands print a short JSON document each and exit without an error; the suite ends with a line like `Ran 366 tests` followed by `OK`. The full suite and `farol_sim.py` without arguments take minutes on a modest machine — that is expected, not a hang; start with the two short modules. If a command is not found, Python is missing or, on Windows, you need `py -3` in place of `python3` in every line above.
+
 
 Version 1.0 models indicate useful urban positioning under dense geometry and good range measurements, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions (again, the assumed noise premise restated as a result, not a measurement). These are planning models, not field measurements. Real pilots must measure Brazilian streets, buildings, vegetation, terrain, interiors, and coordinate errors.
 

@@ -130,7 +130,11 @@ class RepositoryAuditTest(unittest.TestCase):
                 )
                 if not difference:
                     continue
-                if all(
+                # Tightened 2026-12-17: at most ONE such small integer
+                # per line. The old rule forgave any number of them,
+                # which could hide a real quantity drifting between
+                # languages behind notation.
+                if sum(difference.values()) <= 1 and all(
                     float(value) == int(float(value)) and 0 <= float(value) <= 3
                     for value in difference
                 ):
@@ -162,12 +166,17 @@ class RepositoryAuditTest(unittest.TestCase):
         self.assertEqual([h for h in headings if " / " not in h], [])
 
     def test_no_personal_data_patterns_in_markdown(self):
-        email = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-        cpf = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
+        patterns = [
+            re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
+            re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b"),          # CPF
+            re.compile(r"\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b"),  # CNPJ
+            re.compile(r"\(\d{2}\)\s*\d{4,5}-\d{4}\b"),            # BR phone
+            re.compile(r"\b\d{5}-\d{3}\b"),                          # CEP
+        ]
         offenders = []
         for path in tracked_markdown():
             text = path.read_text(encoding="utf-8")
-            if email.search(text) or cpf.search(text):
+            if any(pattern.search(text) for pattern in patterns):
                 offenders.append(str(path.relative_to(ROOT)))
         self.assertEqual(offenders, [])
 
@@ -179,6 +188,122 @@ class RepositoryAuditTest(unittest.TestCase):
                 if claim in text:
                     offenders.append(f"{path.relative_to(ROOT)}: {claim}")
         self.assertEqual(offenders, [])
+
+    def test_forbidden_claims_also_as_paraphrases(self):
+        # Exact phrases let a paraphrase through. Scan sentences for
+        # the rejected ideas in either word order, skipping sentences
+        # that negate or reject them -- the documents must be free to
+        # say what they do NOT claim.
+        ideas = [
+            re.compile(r"(guarantee|guaranteed|assured|garante|garantid\w*)"
+                       r"[^.]{0,60}(accuracy|precis\w*)", re.I),
+            re.compile(r"(accuracy|precis\w*)[^.]{0,60}"
+                       r"(guarantee|guaranteed|assured|garante|garantid\w*)",
+                       re.I),
+            re.compile(r"(eLoran)[^.]{0,80}"
+                       r"(already authorized|j\u00e1 autorizado)", re.I),
+            re.compile(r"(current phones?|celulares? atua\w*)[^.]{0,60}"
+                       r"(receive eLoran|recebe\w* eLoran)", re.I),
+        ]
+        negation = re.compile(
+            r"\b(not|never|no|none|reject\w*|cannot|can.t|n\u00e3o|nunca|"
+            r"nenhum\w*|sem|rejeita\w*)\b", re.I)
+        offenders = []
+        for path in tracked_markdown():
+            if path.name == "SIMULATION_RESULTS.md":
+                continue
+            for sentence in re.split(r"(?<=[.;])\s+",
+                                     path.read_text(encoding="utf-8")):
+                if negation.search(sentence):
+                    continue
+                if any(idea.search(sentence) for idea in ideas):
+                    offenders.append(
+                        f"{path.relative_to(ROOT)}: {sentence[:140]}")
+        self.assertEqual(offenders, [])
+
+    def test_one_version_everywhere_and_no_reply_pendency(self):
+        for name in ("README.md", "README.pt-BR.md", "docs/PLAN.en.md",
+                     "docs/PLAN.pt-BR.md", "docs/SOURCES.md"):
+            text = read(name)
+            self.assertNotIn("0.1 \u2014 proposal", text, name)
+            self.assertNotIn("0.1 \u2014 proposta", text, name)
+            self.assertNotIn("Version 0.1", text, name)
+            self.assertNotIn("vers\u00e3o 0.1", text, name)
+            self.assertNotIn("version 0.1", text, name)
+            # No organ reply is a pendency of this repository.
+            for phrase in ("No regulator reply", "Sem resposta de regulador",
+                           "formal reply from the regulator",
+                           "resposta formal de regulador"):
+                self.assertNotIn(phrase, text, f"{name}: {phrase}")
+        self.assertIn("**Version:** 1.0", read("docs/PLAN.en.md"))
+        self.assertIn("**Vers\u00e3o:** 1.0", read("docs/PLAN.pt-BR.md"))
+
+    def test_brazilian_bands_and_corrections_are_named(self):
+        en, pt = read("docs/PLAN.en.md"), read("docs/PLAN.pt-BR.md")
+        for needle in ("902 MHz to 907.5 MHz", "915 MHz to 928 MHz",
+                       "868 MHz", "3.7 GHz to 10.6 GHz",
+                       "Private Limited Service",
+                       "farol_authentication.py", "farol_programme_cost.py",
+                       "213,421,037", "hundreds of metres is the honest"):
+            self.assertIn(needle, en, needle)
+        for needle in ("902 MHz a 907,5 MHz", "915 MHz a 928 MHz",
+                       "868 MHz", "3,7 GHz a 10,6 GHz",
+                       "Servi\u00e7o Limitado Privado",
+                       "farol_authentication.py", "farol_programme_cost.py",
+                       "213.421.037", "centenas de metros \u00e9 a expectativa"):
+            self.assertIn(needle, pt, needle)
+
+    def test_plan_contents_anchors_resolve(self):
+        def slug(heading):
+            text = heading.lstrip("#").strip().lower()
+            text = re.sub(r"[^\w\s-]", "", text, flags=re.UNICODE)
+            return re.sub(r"\s+", "-", text.strip())
+
+        for name in ("docs/PLAN.en.md", "docs/PLAN.pt-BR.md"):
+            lines = read(name).splitlines()
+            anchors = {slug(l) for l in lines if l.startswith("#")}
+            linked = [m.group(1) for l in lines
+                      for m in re.finditer(r"\]\(#([^)]+)\)", l)]
+            self.assertGreaterEqual(len(linked), 14, name)
+            self.assertEqual([a for a in linked if a not in anchors], [],
+                             name)
+
+    def test_external_links_are_real_links(self):
+        # Offline by design: this checks form, not liveness, and says
+        # so. A description of a source is not a source.
+        for name in ("README.md", "README.pt-BR.md"):
+            text = read(name)
+            hybrid = text.split("## ")[-3:]
+            self.assertIn("https://", "".join(hybrid), name)
+            self.assertNotIn("2023-2026;", text, name)
+        for path in tracked_markdown():
+            for url in re.findall(r"https?://[^\s)\]]+",
+                                  path.read_text(encoding="utf-8")):
+                self.assertNotIn("example.", url)
+                self.assertNotIn("TODO", url)
+                self.assertIn(".", url.split("/")[2], url)
+
+    def test_quickstart_covers_windows_and_success(self):
+        for name in ("README.md", "README.pt-BR.md"):
+            text = read(name)
+            self.assertIn("py -3", text, name)
+            self.assertIn("3.12", text, name)
+            self.assertIn("OK", text, name)
+
+    def test_readme_test_count_is_the_real_count(self):
+        # The 2026-12-17 audit found "315 tests" in the README while
+        # the suite had grown past it. The claim now fails the suite
+        # itself when it goes stale: update the READMEs in the same
+        # change that adds or removes a test.
+        loader = unittest.TestLoader()
+        suite = loader.discover(str(ROOT / "tests"))
+        real = suite.countTestCases()
+        en = re.search(r"suite of (\d+) tests", read("README.md"))
+        pt = re.search(r"su\u00edte de (\d+) testes", read("README.pt-BR.md"))
+        self.assertIsNotNone(en, "README must state 'suite of N tests'")
+        self.assertIsNotNone(pt, "README.pt-BR must state the test count")
+        self.assertEqual(int(en.group(1)), real)
+        self.assertEqual(int(pt.group(1)), real)
 
 
 if __name__ == "__main__":

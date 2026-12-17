@@ -1,8 +1,8 @@
 # Sources / Fontes
 
-This proposal separates verified facts, estimates, proposals, and extreme scenarios. Key sources consulted for version 0.1 are listed below. Inclusion does not mean the source endorses this proposal.
+This proposal separates verified facts, estimates, proposals, and extreme scenarios. Key sources consulted for version 1.0 are listed below. Inclusion does not mean the source endorses this proposal.
 
-Esta proposta separa fatos verificados, estimativas, propostas e cenários extremos. As principais fontes consultadas para a versão 0.1 estão abaixo. A inclusão não significa que a fonte endosse esta proposta.
+Esta proposta separa fatos verificados, estimativas, propostas e cenários extremos. As principais fontes consultadas para a versão 1.0 estão abaixo. A inclusão não significa que a fonte endosse esta proposta.
 
 ## Brazil: national PNT, aviation, emergency location, time, spectrum
 
@@ -116,3 +116,14 @@ Esta proposta separa fatos verificados, estimativas, propostas e cenários extre
 - International eLoran status changes over time; operational, contracted, planned, and merely proposed systems must not be conflated.
 - Phone-positioning accuracy ranges are conditional on geometry, calibration, propagation, device capability, and network cooperation.
 - Simulations in this repository are transparent planning models. Field pilots are the decisive test.
+
+## Corrections of 2026-12-17: Brazilian bands, pulse authentication, programme cost, hybrid war
+
+- Restricted-radiation technical requirements (Act 14,448/2017 under Resolution 680/2017, as amended): 902-907.5 MHz and 915-928 MHz segments, 2,400-2,483.5 MHz and 5,725-5,875 MHz, spread-spectrum and digital-modulation conditions, ultra-wideband item with application limits: https://sei.anatel.gov.br/sei/publicacoes/controlador_publicacoes.php?acao=publicacao_visualizar&id_documento=2549681&id_orgao_publicacao=0
+- eLoran security case study: pulse-position-modulated symbol cross-checks bounding tonal spoofing to roughly 250 m or less, multiple tracking points, magnetic-field antennas, TESLA test-implemented on Loran: https://web.stanford.edu/group/scpnt/gpslab/pubs/papers/Lo_ENCGNSS_2009.pdf
+- TESLA proposed for the eLoran data channel because Loran has no spreading code; standalone Loran absolute accuracy of several hundred metres and 8 m to 20 m with differential corrections: https://pmc.ncbi.nlm.nih.gov/articles/PMC3231104/
+- Brazil estimated population 213,421,037 on 1 July 2025, national statistics institute: https://agenciadenoticias.ibge.gov.br/agencia-noticias/2012-agencia-de-noticias/noticias/44305-populacao-estimada-do-pais-chega-a-213-4-milhoes-de-habitantes-em-2025
+- Finnish transport and communications agency, satellite-navigation interference in Finland in 2024 (about 1,200 aviation notifications by 30 April 2024, against 239 the year before): https://www.traficom.fi/en/news/situational-picture-disturbances-satellite-navigation-finland-2024
+- Joint statement of the Baltic Sea allies, 14 January 2025, on serious incidents damaging critical undersea infrastructure: https://stm.dk/media/ndolltur/joint-statement-of-the-baltic-sea-nato-allies-summit.pdf
+- National Bank of Ukraine, POWER BANKING network of about 2,400 branches with alternative energy and backup communications for long blackouts: https://p4.bank.gov.ua/en/news/all/mapa-viddilen-mereji-power-banking-teper-u-diyi
+- Cost discipline: the whole-programme ranges in `simulations/farol_programme_cost.py` are stated assumptions bracketing ignorance around the sourced transmitter unit cost and the 2025 foreign package above; they are not Brazilian prices, and consumer phone integration is excluded by declaration.
