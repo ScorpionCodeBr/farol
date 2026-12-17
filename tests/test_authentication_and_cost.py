@@ -120,6 +120,60 @@ class AuthenticationTests(unittest.TestCase):
         self.assertIn("early",
                       rx.receive(tx.broadcast(20, b"x"), received_interval=3))
 
+    def test_one_forgery_first_does_not_block_the_genuine_packet(self):
+        # Denial of service that worked when an interval kept only its
+        # first arrival: a forged packet landed first, the genuine
+        # one was refused as a "duplicate interval", and disclosure
+        # exposed the forgery but the interval was lost anyway.
+        chain, tx, rx = rig()
+        genuine = tx.broadcast(2, b"data")
+        forged = Packet("station-A", 2, b"evil",
+                        (genuine.observed_slot + 1) % 16, b"\x00" * 16)
+        self.assertIn("provisional", rx.receive(forged, received_interval=2))
+        status = rx.receive(genuine, received_interval=2)
+        self.assertIn("provisional", status)
+        self.assertIn("conflicting candidate", status)
+        # An exact repeat is still a replay, not another candidate.
+        self.assertIn("replay", rx.receive(genuine, received_interval=2))
+        verdict = rx.disclose(2, chain.key(2))[2]
+        self.assertIn("authenticated (delayed", verdict)
+        self.assertIn("discarded at disclosure", verdict)
+
+    def test_candidate_flood_still_denies_the_interval_honestly(self):
+        # The limit that remains, pinned rather than hidden: the
+        # candidate cap is finite, so an attacker who fills it before
+        # the genuine packet arrives denies the interval. MACs expose
+        # denial of service at disclosure; they do not prevent it.
+        chain, tx, _ = rig()
+        rx = Receiver("station-A", chain.commitment, delay=3,
+                      max_candidates=3)
+        for n in range(3):
+            forged = Packet("station-A", 2, f"forged-{n}".encode(), 0,
+                            b"\x00" * 16)
+            self.assertIn("provisional",
+                          rx.receive(forged, received_interval=2))
+        self.assertIn("candidate limit",
+                      rx.receive(tx.broadcast(2, b"data"),
+                                 received_interval=2))
+        self.assertIn("no candidate authenticated",
+                      rx.disclose(2, chain.key(2))[2])
+        with self.assertRaises(ValueError):
+            Receiver("s", b"\x00" * 32, delay=3, max_candidates=0)
+
+    def test_two_genuine_payloads_one_interval_is_equivocation(self):
+        # Only the key owner can MAC two payloads for one interval, so
+        # two authenticating candidates mean the transmitter
+        # equivocated or the key leaked before disclosure. The
+        # interval is rejected, never settled by picking one silently.
+        chain, tx, rx = rig()
+        rx.receive(tx.broadcast(2, b"data-a"), received_interval=2)
+        self.assertIn("conflicting candidate",
+                      rx.receive(tx.broadcast(2, b"data-b"),
+                                 received_interval=2))
+        verdict = rx.disclose(2, chain.key(2))[2]
+        self.assertIn("rejected: equivocation", verdict)
+        self.assertNotIn("authenticated (delayed", verdict)
+
     def test_key_from_another_chain_is_rejected(self):
         _, tx, rx = rig()
         rx.receive(tx.broadcast(1, b"data"), received_interval=1)

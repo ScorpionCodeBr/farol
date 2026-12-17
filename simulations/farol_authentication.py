@@ -53,9 +53,22 @@ Honest limits, pinned by the tests:
   legacy-compatible signal; the slot count, marker energy and
   receiver gating are waveform design work this emulation does not
   do. No number here is a measurement or a standard.
-- Replay inside the acceptance window is detected only as a
+- Replay inside the acceptance window is detected only as an exact
   duplicate; a relay that delays the genuine signal by less than an
   interval is bounded by geometry and clock checks, not by MACs.
+- Conflicting packets for one interval are all kept, up to a capped
+  number of distinct candidates per interval, and judged together
+  at disclosure, so one forged packet arriving first no longer
+  blocks the genuine one received inside the window. If two or more
+  distinct candidates authenticate, the interval is rejected as
+  equivocation -- only the key owner can MAC two payloads for one
+  interval, so the transmitter equivocated or the key leaked before
+  disclosure -- rather than one candidate being chosen silently.
+  The cap is an assumed emulation limit, not a standard, and the
+  limit that remains is honest: an attacker who fills the candidate
+  cap before the genuine packet arrives still denies the interval.
+  Denial of service and jamming are not solved by MACs; disclosure
+  exposes them, it does not prevent them.
 
 Demo keys in ``main`` are fixed, public test material, never keys.
 """
@@ -202,6 +215,14 @@ class Receiver:
     implausibly early (``received_interval >= i - sync_tolerance``),
     and its key is not already known or derivable from a key this
     receiver has seen disclosed.
+
+    An interval holds up to ``max_candidates`` distinct conflicting
+    packets (distinct by payload, observed slot and MAC), judged
+    together at disclosure: keeping only the first arrival would let
+    one forged packet deny the interval to the genuine one. The cap
+    is an assumed emulation limit, not a standard; a flood that
+    fills it before the genuine packet arrives still denies the
+    interval, and that denial is exposed, not prevented.
     """
 
     station: str
@@ -209,14 +230,15 @@ class Receiver:
     delay: int
     slots: int = 16
     sync_tolerance: int = 1
-    _buffer: dict[int, Packet] = field(default_factory=dict)
+    max_candidates: int = 8
+    _buffer: dict[int, list[Packet]] = field(default_factory=dict)
     _known_keys: dict[int, bytes] = field(default_factory=dict)
-    _seen: set[int] = field(default_factory=set)
 
     def __post_init__(self):
         _require_int("delay", self.delay, 1)
         _require_int("slots", self.slots, 2)
         _require_int("sync_tolerance", self.sync_tolerance, 0)
+        _require_int("max_candidates", self.max_candidates, 1)
         if self.sync_tolerance >= self.delay:
             raise ValueError(
                 "sync_tolerance must be smaller than the disclosure "
@@ -228,8 +250,6 @@ class Receiver:
         """Buffer a packet; returns a status, never 'authenticated'."""
         if packet.station != self.station:
             return "rejected: wrong station"
-        if packet.interval in self._seen:
-            return "rejected: duplicate interval (replay)"
         if any(known >= packet.interval for known in self._known_keys):
             # A disclosed later key derives every earlier key, so this
             # interval's key is public here whatever the clock says.
@@ -243,8 +263,20 @@ class Receiver:
             return "rejected: implausibly early for the receiver clock"
         if not 0 <= packet.observed_slot < self.slots:
             return "rejected: marker slot out of range"
-        self._seen.add(packet.interval)
-        self._buffer[packet.interval] = packet
+        candidates = self._buffer.setdefault(packet.interval, [])
+        fingerprint = (packet.payload, packet.observed_slot, packet.mac)
+        if any((c.payload, c.observed_slot, c.mac) == fingerprint
+               for c in candidates):
+            return "rejected: duplicate packet (replay)"
+        if len(candidates) >= self.max_candidates:
+            return ("rejected: candidate limit for the interval reached "
+                    f"({self.max_candidates}); a flood before the genuine "
+                    "packet can still deny the interval")
+        candidates.append(packet)
+        if len(candidates) > 1:
+            return (f"buffered: provisional, conflicting candidate "
+                    f"{len(candidates)} for the interval, not yet "
+                    "authenticated")
         return "buffered: provisional, not yet authenticated"
 
     def disclose(self, interval: int, key: bytes) -> dict[int, str]:
@@ -257,21 +289,46 @@ class Receiver:
         # This key also derives every earlier key, so it settles any
         # buffered interval up to itself (loss-tolerant disclosure).
         for i in sorted(j for j in self._buffer if j <= interval):
-            packet = self._buffer.pop(i)
+            candidates = self._buffer.pop(i)
             interval_key = key
             for _ in range(interval - i):
                 interval_key = _HASH(interval_key).digest()
             expected_slot = pulse_slot(interval_key, self.station, i,
                                        self.slots)
-            expected_mac = _mac(interval_key, self.station, i,
-                                packet.payload, packet.observed_slot)
-            if packet.observed_slot != expected_slot:
-                verdicts[i] = ("rejected: pulse marker slot does not match "
-                               "the disclosed key (coherent spoof exposed)")
-            elif not hmac.compare_digest(packet.mac, expected_mac):
-                verdicts[i] = "rejected: MAC does not match the disclosed key"
-            else:
+            authenticated, failures = 0, []
+            for packet in candidates:
+                expected_mac = _mac(interval_key, self.station, i,
+                                    packet.payload, packet.observed_slot)
+                if packet.observed_slot != expected_slot:
+                    failures.append(
+                        "rejected: pulse marker slot does not match "
+                        "the disclosed key (coherent spoof exposed)")
+                elif not hmac.compare_digest(packet.mac, expected_mac):
+                    failures.append(
+                        "rejected: MAC does not match the disclosed key")
+                else:
+                    authenticated += 1
+            if authenticated > 1:
+                # Distinct candidates, so only the key owner could have
+                # MACed them all: never choose one silently.
+                verdicts[i] = (
+                    f"rejected: equivocation ({authenticated} distinct "
+                    "candidates authenticate for the same interval, so "
+                    "the transmitter equivocated or the key leaked "
+                    "before disclosure; no candidate is chosen)")
+            elif authenticated == 1:
                 verdicts[i] = "authenticated (delayed, not instant)"
+                if failures:
+                    verdicts[i] += (
+                        f"; {len(failures)} conflicting candidate(s) "
+                        "discarded at disclosure")
+            elif len(candidates) == 1:
+                verdicts[i] = failures[0]
+            else:
+                verdicts[i] = (
+                    f"rejected: no candidate authenticated "
+                    f"({len(candidates)} conflicting candidates, none "
+                    "matched the disclosed key)")
         return verdicts
 
     @property
