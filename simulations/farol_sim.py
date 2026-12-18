@@ -724,14 +724,27 @@ def holdover_table(
 def estimate_eloran_stations(
     area_km2: float = BRAZIL_AREA_KM2,
     effective_radius_km: float = 1_000.0,
-    required_overlap: int = 3,
+    required_overlap: int = 5,
     packing_efficiency: float = 0.70,
 ) -> float:
-    """Lower-bound station count for overlapping circular coverage.
+    """Station-count estimate for overlapping circular coverage.
 
-    This is a planning bound, not a site design. Coastline, borders,
-    terrain, propagation over land, redundancy and maintenance access
-    push a real network above this number.
+    Area times overlap, divided by circle area times an assumed
+    packing efficiency. With packing below 1 this is an estimate,
+    not a lower bound: the true area lower bound is the same formula
+    at packing_efficiency=1.0, and it is lower. Neither is a site
+    design -- coastline, borders, terrain, propagation over land and
+    maintenance access push a real network above the estimate, and a
+    station count is its ceiling, never rounded down.
+
+    The default overlap is five-fold receivable, the service case:
+    a time-difference triad (three transmitters, two differences)
+    can give a bare two-dimensional fix with no redundancy or
+    integrity, one-way pseudorange with an unknown receiver clock
+    needs four, and availability arithmetic (99% per transmitter
+    assumed, four usable needed) gives 96.06% with four receivable
+    against 99.90% with five. Triple coverage is non-service
+    geometry, kept in the sensitivity only for comparison.
     """
     if effective_radius_km <= 0 or not (0 < packing_efficiency <= 1):
         raise ValueError("invalid coverage assumptions")
@@ -744,29 +757,37 @@ def estimate_eloran_stations(
 
 def eloran_station_sensitivity(
     radii_km: tuple[float, ...] = (600.0, 800.0, 1_000.0, 1_200.0),
-    overlaps: tuple[int, ...] = (3, 4),
+    overlaps: tuple[int, ...] = (3, 4, 5),
 ) -> list[dict[str, float | int]]:
-    """Station lower bound across effective-radius / overlap assumptions.
+    """Station estimate across effective-radius / overlap assumptions.
 
-    The headline ~12 stations assumes a 1,000 km effective radius and
-    triple coverage. This table shows how sensitive that bound is: a
-    shorter real propagation radius or quadruple coverage (so one station
-    can fail without losing a fix) pushes the bound into the dozens.
+    Five-fold receivable is the priced service case (see
+    estimate_eloran_stations): ceilings at 70% packing of 54
+    stations at 600 km, 31 at 800 km and 20 at 1,000 km. Triple
+    coverage (11.62 at 1,000 km, the old headline) is a bare
+    time-difference triad with no redundancy or integrity, not a
+    service. Each row also carries the true area lower bound
+    (packing 1.0), which is lower than the 70%-packing estimate, so
+    the estimate is never misread as a bound. A smaller night radius
+    raises the count: 646 km five-fold estimates 46.39, ceiling 47.
     """
-    return [
-        {
-            "effective_radius_km": radius,
-            "required_overlap": overlap,
-            "station_lower_bound": round(
-                estimate_eloran_stations(
-                    effective_radius_km=radius, required_overlap=overlap
-                ),
-                2,
-            ),
-        }
-        for radius in radii_km
-        for overlap in overlaps
-    ]
+    rows = []
+    for radius in radii_km:
+        for overlap in overlaps:
+            estimate = estimate_eloran_stations(
+                effective_radius_km=radius, required_overlap=overlap)
+            rows.append({
+                "effective_radius_km": radius,
+                "required_overlap": overlap,
+                "station_estimate_70pct_packing": round(estimate, 2),
+                "station_ceiling": math.ceil(estimate),
+                "area_lower_bound_no_packing_loss": round(
+                    estimate_eloran_stations(
+                        effective_radius_km=radius,
+                        required_overlap=overlap,
+                        packing_efficiency=1.0), 2),
+            })
+    return rows
 
 
 def pilot_sample_size(
@@ -809,14 +830,17 @@ def pilot_sample_table(
 
 
 def eloran_cost_sensitivity(
-    station_counts: tuple[int, ...] = (12, 25, 44),
+    station_counts: tuple[int, ...] = (20, 31, 54),
     years: int = 20,
 ) -> list[dict[str, float | int]]:
     """Foreign unit costs applied to the station-count bounds.
 
-    Station counts are the ceilings of earlier geometric bounds:
-    12 = 1,000 km radius, triple coverage; 25 = 800 km, quadruple;
-    44 = 600 km, quadruple (one station can fail). Two published
+    Station counts are the five-fold receivable service ceilings at
+    70% packing (see estimate_eloran_stations): 20 = 1,000 km
+    effective radius; 31 = 800 km; 54 = 600 km. The old 12-station
+    triple-coverage figure is non-service geometry and is not
+    priced. Transmitters plus control centres only, in 2020 pounds
+    (European) with no inflation adjustment. Two published
     unit-cost references, kept in their own currencies with no
     conversion, because scope and date differ:
 
@@ -2333,10 +2357,10 @@ def position_age_sensitivity(
 
 
 def lifecycle_cost_sensitivity(
-    station_counts: tuple[int, ...] = (12, 25, 44),
+    station_counts: tuple[int, ...] = (20, 31, 54),
     discount_rates: tuple[float, ...] = (0.0, 0.03, 0.06, 0.10),
     years: int = 20,
-    phased_stations: int = 25,
+    phased_stations: int = 31,
     phased_tranches: int = 5,
 ) -> dict[str, object]:
     """Lifecycle cost: discounting, operations share, phased rollout.
@@ -2352,16 +2376,21 @@ def lifecycle_cost_sensitivity(
     for sensitivity; a Brazilian appraisal must choose its own rate
     and price Brazilian inputs.
 
-    What it shows: the undiscounted 20-year total overstates the
-    present cost by about a quarter at a 6% discount rate (GBP 231
-    million undiscounted vs GBP 176 million NPV for 25 stations);
-    even so, operations are about 42% of NPV, so a capital-only approval
-    that starves operations buys a decaying network -- the budget
-    must separate capital, operations and transition, with
-    operations funded for the whole horizon. Phasing the 25-station
-    case in five annual tranches of five stations (control centres
-    upfront, operations proportional to installed stations) cuts
-    NPV at 6% by about an eighth (12.4%), but full coverage arrives four
+    Transmitters plus control centres ONLY: this NPV and equivalent
+    annual cost must never be compared with national degradation --
+    that comparison belongs to the priced eLoran + time +
+    integration/pilot scope in farol_programme_cost.py, itself still
+    a floor given its exclusions. What it shows: the undiscounted
+    20-year total overstates the present cost by about a quarter at
+    a 6% discount rate (GBP 285 million undiscounted vs GBP 217.19
+    million NPV for 31 stations); even so, operations are about 42%
+    of NPV, so a capital-only approval that starves operations buys
+    a decaying network -- the budget must separate capital,
+    operations and transition, with operations funded for the whole
+    horizon. Phasing the 31-station case in five annual tranches
+    (7/6/6/6/6 stations, control centres upfront, operations
+    proportional to installed stations) cuts NPV at 6% by 12.07%,
+    but full coverage arrives four
     years later: phasing trades money for years of partial service,
     it is not a free saving, and the comparison must state the
     coverage delivered in each year.
@@ -2372,8 +2401,8 @@ def lifecycle_cost_sensitivity(
         raise ValueError("discount rates must not be negative")
     if phased_stations <= 0 or phased_tranches <= 0:
         raise ValueError("phased rollout inputs must be positive")
-    if phased_stations % phased_tranches != 0:
-        raise ValueError("phased stations must divide into tranches")
+    if phased_tranches > phased_stations:
+        raise ValueError("more tranches than stations")
 
     def annuity_factor(rate: float) -> float:
         if rate == 0.0:
@@ -2405,13 +2434,17 @@ def lifecycle_cost_sensitivity(
             )
     # Phased rollout of the middle case at a 6% discount rate.
     rate = 0.06
-    per_tranche = phased_stations // phased_tranches
+    # Unequal counts are normal (31 stations, 5 tranches = 7/6/6/6/6):
+    # earlier tranches carry the remainder, one station each.
+    base, remainder = divmod(phased_stations, phased_tranches)
+    per_tranche = [base + (1 if i < remainder else 0)
+                   for i in range(phased_tranches)]
     phased_npv = 2 * 1.0  # control centres upfront
     installed = 0
     for year in range(years):
         if year < phased_tranches:
-            phased_npv += per_tranche * 4.0 / (1.0 + rate) ** year
-            installed += per_tranche
+            phased_npv += per_tranche[year] * 4.0 / (1.0 + rate) ** year
+            installed += per_tranche[year]
         opex_year = installed * 0.25 + 2 * 0.1
         phased_npv += opex_year / (1.0 + rate) ** (year + 1)
     upfront_capex = phased_stations * 4.0 + 2 * 1.0
@@ -2978,7 +3011,9 @@ def eloran_groundwave_attenuation_sensitivity(
     while an assumed 1 dB/100 km caps the radius near 1,660 km,
     2 dB/100 km near 1,070 km, 3 dB/100 km near 823 km and
     4 dB/100 km near 683 km. Fed into the triple-coverage station
-    lower bound, that is roughly 4, 10, 17 or 25 stations: the
+    geometry estimate (non-service triple coverage, for scaling
+    only; the five-fold service count is higher), that is roughly
+    4, 10, 17 or 25 stations: the
     station count roughly doubles between the 2 and 4 dB/100 km
     assumptions, so a national station count quoted before Brazilian
     path attenuation is measured is a guess wearing a uniform.
@@ -3018,8 +3053,9 @@ def eloran_groundwave_attenuation_sensitivity(
         rows.append({
             "assumed_attenuation_db_per_100km": alpha,
             "max_radius_km": round(max_radius_km, 1),
-            "station_lower_bound_triple_coverage": round(
-                estimate_eloran_stations(effective_radius_km=max_radius_km), 2
+            "station_estimate_triple_coverage_non_service": round(
+                estimate_eloran_stations(effective_radius_km=max_radius_km,
+                                         required_overlap=3), 2
             ),
             "extra_loss_db_at_target_radius": round(extra_loss_db, 1),
             "power_multiplier_to_hold_target_radius": round(
@@ -44450,7 +44486,7 @@ def run_all() -> dict[str, object]:
             "100_ppb_offset_us": round(clock_drift_after_seconds(100, 86_400) * 1e6, 2),
         },
         "holdover_hours": holdover_table(),
-        "eloran_station_lower_bound": round(estimate_eloran_stations(), 2),
+        "eloran_station_estimate_five_fold_1000km": round(estimate_eloran_stations(), 2),
         "eloran_station_sensitivity": eloran_station_sensitivity(),
         "pilot_sample_sizes_per_stratum": pilot_sample_table(),
         "receiver_clock_bias": simulate_receiver_clock_bias(),

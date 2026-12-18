@@ -223,7 +223,8 @@ class RepositoryAuditTest(unittest.TestCase):
 
     def test_one_version_everywhere_and_no_reply_pendency(self):
         for name in ("README.md", "README.pt-BR.md", "docs/PLAN.en.md",
-                     "docs/PLAN.pt-BR.md", "docs/SOURCES.md"):
+                     "docs/PLAN.pt-BR.md", "docs/SOURCES.md",
+                     "docs/SIMULATION_RESULTS.md"):
             text = read(name)
             self.assertNotIn("0.1 \u2014 proposal", text, name)
             self.assertNotIn("0.1 \u2014 proposta", text, name)
@@ -235,6 +236,12 @@ class RepositoryAuditTest(unittest.TestCase):
                            "formal reply from the regulator",
                            "resposta formal de regulador"):
                 self.assertNotIn(phrase, text, f"{name}: {phrase}")
+        self.assertIn("Version 1.0, with post-v1.0 hardening",
+                      read("docs/SIMULATION_RESULTS.md"))
+        # One maintained quickstart: the results file points at the
+        # README instead of carrying a second, drifting copy.
+        self.assertIn("../README.md#test-the-claims",
+                      read("docs/SIMULATION_RESULTS.md"))
         self.assertIn("**Version:** 1.0", read("docs/PLAN.en.md"))
         self.assertIn("**Vers\u00e3o:** 1.0", read("docs/PLAN.pt-BR.md"))
 
@@ -255,18 +262,68 @@ class RepositoryAuditTest(unittest.TestCase):
 
     def test_plan_contents_anchors_resolve(self):
         def slug(heading):
+            # GitHub-faithful: lower-case, drop punctuation other than
+            # hyphens, then EACH space becomes a hyphen with no
+            # collapsing -- an em dash between spaces therefore leaves
+            # a double hyphen ("stands--and"). The old slugger
+            # collapsed whitespace and so blessed a broken anchor.
             text = heading.lstrip("#").strip().lower()
             text = re.sub(r"[^\w\s-]", "", text, flags=re.UNICODE)
-            return re.sub(r"\s+", "-", text.strip())
+            return text.replace(" ", "-")
 
+        def anchors_of(path):
+            return {slug(l) for l in path.read_text(encoding="utf-8")
+                    .splitlines() if l.startswith("#")}
+
+        self.assertEqual(
+            slug("## 2. Where Brazil stands \u2014 and where it is behind"),
+            "2-where-brazil-stands--and-where-it-is-behind")
         for name in ("docs/PLAN.en.md", "docs/PLAN.pt-BR.md"):
-            lines = read(name).splitlines()
-            anchors = {slug(l) for l in lines if l.startswith("#")}
-            linked = [m.group(1) for l in lines
+            linked = [m.group(1) for l in read(name).splitlines()
                       for m in re.finditer(r"\]\(#([^)]+)\)", l)]
             self.assertGreaterEqual(len(linked), 14, name)
-            self.assertEqual([a for a in linked if a not in anchors], [],
-                             name)
+        # Every anchor link in every markdown file, same-file or
+        # cross-file, must resolve under the GitHub slugger.
+        broken = []
+        for path in tracked_markdown():
+            for match in re.finditer(r"\]\(([^)]*#[^)]+)\)",
+                                     path.read_text(encoding="utf-8")):
+                target, _, anchor = match.group(1).partition("#")
+                if target.startswith(("http://", "https://")):
+                    continue
+                dest = path if not target else (path.parent / target)
+                if not dest.exists() or anchor not in anchors_of(dest):
+                    broken.append(f"{path.relative_to(ROOT)} -> "
+                                  f"{match.group(1)}")
+        self.assertEqual(broken, [])
+
+    def test_plan_cost_table_matches_cost_code(self):
+        # Docs must not drift from code: parse the section 8 table in
+        # both languages and pin every cell to farol_programme_cost.
+        import sys
+        sys.path.insert(0, str(ROOT / "simulations"))
+        from farol_programme_cost import PRICED_SCENARIOS, programme_cost
+        expected = {}
+        for n in PRICED_SCENARIOS:
+            low = programme_cost(n)["low_assumptions"]
+            high = programme_cost(n)["high_assumptions"]
+            expected[n] = [
+                float(n),
+                float(round(low["capital_gbp_m"])),
+                float(round(high["capital_gbp_m"])),
+                float(round(low["total_20_years_undiscounted_gbp_m"])),
+                float(round(high["total_20_years_undiscounted_gbp_m"])),
+                low["total_20_years_per_inhabitant_gbp"],
+                high["total_20_years_per_inhabitant_gbp"],
+            ]
+        for name, lang in (("docs/PLAN.en.md", "en"),
+                           ("docs/PLAN.pt-BR.md", "pt")):
+            rows = {}
+            for line in read(name).splitlines():
+                m = re.match(r"\| (20|31|54) \| \u00a3", line)
+                if m:
+                    rows[int(m.group(1))] = numbers_in(line, lang)
+            self.assertEqual(rows, expected, name)
 
     def test_external_links_are_real_links(self):
         # Offline by design: this checks form, not liveness, and says

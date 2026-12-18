@@ -29,7 +29,8 @@ from farol_authentication import (  # noqa: E402
     spoof_guess_probability,
     verify_chain_key,
 )
-from farol_programme_cost import POPULATION_2025, programme_cost  # noqa: E402
+from farol_programme_cost import (EXCLUDED, POPULATION_2025,
+                                  PRICED_SCENARIOS, programme_cost, table)  # noqa: E402
 
 SEED = b"test-only-public-material-0123456789"
 
@@ -301,7 +302,7 @@ class AuthenticationTests(unittest.TestCase):
 
 class ProgrammeCostTests(unittest.TestCase):
     def test_transmitter_headline_is_reproduced_then_left_behind(self):
-        for stations, headline in ((12, 50.0), (25, 102.0), (44, 178.0)):
+        for stations, headline in ((20, 82.0), (31, 126.0), (54, 218.0)):
             result = programme_cost(stations)
             for case in ("low_assumptions", "high_assumptions"):
                 items = result[case]["items_gbp_m"]
@@ -311,14 +312,48 @@ class ProgrammeCostTests(unittest.TestCase):
                 self.assertGreater(result[case]["capital_gbp_m"], headline)
 
     def test_high_case_crosses_a_billion_over_twenty_years(self):
-        high = programme_cost(25)["high_assumptions"]
-        self.assertGreater(high["total_20_years_undiscounted_gbp_m"], 1000)
+        # Every priced five-fold scenario, not just the pessimistic
+        # one; the 54-station low case crosses over 20 years too, and
+        # its high capital alone crosses.
+        self.assertEqual(PRICED_SCENARIOS, (20, 31, 54))
+        for n in PRICED_SCENARIOS:
+            self.assertGreater(programme_cost(n)["high_assumptions"]
+                               ["total_20_years_undiscounted_gbp_m"], 1000, n)
+        self.assertGreater(programme_cost(54)["low_assumptions"]
+                           ["total_20_years_undiscounted_gbp_m"], 1000)
         self.assertGreater(
-            programme_cost(44)["high_assumptions"]["capital_gbp_m"], 1000)
+            programme_cost(54)["high_assumptions"]["capital_gbp_m"], 1000)
+
+    def test_scope_is_not_the_whole_programme(self):
+        result = table()
+        self.assertIn("not the whole programme", result["emulation"])
+        self.assertIn("2020", result["price_year"])
+        joined = " ".join(EXCLUDED)
+        for needle in ("Layer 3", "interference monitoring", "mesh",
+                       "certification", "refresh", "decommissioning",
+                       "PPP return", "consumer phone",
+                       "national per-site mobile rollout"):
+            self.assertIn(needle, joined, needle)
+
+    def test_priced_scope_eac_for_middle_scenario(self):
+        # The figure comparable with degradation (still a floor), not
+        # the transmitter-only EAC of GBP 18.94m/year.
+        low = programme_cost(31)["low_assumptions"]
+        high = programme_cost(31)["high_assumptions"]
+        self.assertAlmostEqual(low["npv_gbp_m_at_6_percent"], 503.85, places=2)
+        self.assertAlmostEqual(high["npv_gbp_m_at_6_percent"], 1180.76, places=2)
+        self.assertAlmostEqual(
+            low["equivalent_annual_cost_gbp_m_per_year_at_6_percent"],
+            43.93, places=2)
+        self.assertAlmostEqual(
+            high["equivalent_annual_cost_gbp_m_per_year_at_6_percent"],
+            102.94, places=2)
+        self.assertGreater(
+            low["equivalent_annual_cost_gbp_m_per_year_at_6_percent"], 18.94)
 
     def test_per_inhabitant_uses_the_sourced_population(self):
         self.assertEqual(POPULATION_2025, 213_421_037)
-        low = programme_cost(25)["low_assumptions"]
+        low = programme_cost(31)["low_assumptions"]
         self.assertAlmostEqual(
             low["total_20_years_per_inhabitant_gbp"],
             round(low["total_20_years_undiscounted_gbp_m"] * 1e6
@@ -326,7 +361,7 @@ class ProgrammeCostTests(unittest.TestCase):
         self.assertLess(low["per_inhabitant_per_year_gbp"], 1)
 
     def test_excluded_items_are_priced_not_hidden(self):
-        items = programme_cost(25)["high_assumptions"]["items_gbp_m"]
+        items = programme_cost(31)["high_assumptions"]["items_gbp_m"]
         for name in ("site_works_land_tower_power_security",
                      "asf_survey_differential_monitoring",
                      "national_time_and_control_hardening",

@@ -457,14 +457,33 @@ class TimingAndPlanningTests(unittest.TestCase):
 
     def test_eloran_sensitivity_is_monotonic_and_bounded(self):
         rows = eloran_station_sensitivity()
-        by_key = {(r["effective_radius_km"], r["required_overlap"]): r["station_lower_bound"] for r in rows}
-        # Shorter effective radius or more overlap can only raise the bound.
-        self.assertGreater(by_key[(600.0, 3)], by_key[(1_000.0, 3)])
-        self.assertGreater(by_key[(1_000.0, 4)], by_key[(1_000.0, 3)])
-        # Even the pessimistic corner stays in the dozens, not hundreds.
-        self.assertAlmostEqual(by_key[(600.0, 4)], 43.02, places=2)
-        self.assertLess(max(by_key.values()), 50)
-        self.assertAlmostEqual(by_key[(1_000.0, 3)], 11.62, places=2)
+        by_key = {(r["effective_radius_km"], r["required_overlap"]): r for r in rows}
+        est = {k: r["station_estimate_70pct_packing"] for k, r in by_key.items()}
+        # Shorter effective radius or more overlap can only raise it.
+        self.assertGreater(est[(600.0, 3)], est[(1_000.0, 3)])
+        self.assertGreater(est[(1_000.0, 5)], est[(1_000.0, 4)])
+        # Triple is non-service geometry; five-fold receivable is the
+        # priced service case, ceilings never rounded down.
+        self.assertAlmostEqual(est[(1_000.0, 3)], 11.62, places=2)
+        for radius, value, ceiling in ((1_000.0, 19.36, 20),
+                                       (800.0, 30.25, 31),
+                                       (600.0, 53.78, 54)):
+            self.assertAlmostEqual(est[(radius, 5)], value, places=2)
+            self.assertEqual(by_key[(radius, 5)]["station_ceiling"], ceiling)
+        # Pessimistic priced corner is 54, not "low tens"; still tens,
+        # not hundreds. A 646 km night radius ceilings at 47.
+        self.assertLess(max(est.values()), 60)
+        import math
+        self.assertEqual(math.ceil(estimate_eloran_stations(
+            effective_radius_km=646.0, required_overlap=5)), 47)
+        # 70% packing is an estimate, not a bound: the true area lower
+        # bound (no packing loss) is lower in every row.
+        for r in rows:
+            self.assertLess(r["area_lower_bound_no_packing_loss"],
+                            r["station_estimate_70pct_packing"])
+        self.assertAlmostEqual(
+            by_key[(1_000.0, 5)]["area_lower_bound_no_packing_loss"],
+            13.55, places=2)
 
     def test_holdover_budget_arithmetic(self):
         # 1 ppb accumulates 1 ns/s, so 100 ns lasts 100 s.
@@ -500,26 +519,27 @@ class TimingAndPlanningTests(unittest.TestCase):
 
     def test_eloran_cost_sensitivity_bounds_not_budget(self):
         rows = {r["stations"]: r for r in eloran_cost_sensitivity()}
+        self.assertEqual(sorted(rows), [20, 31, 54])  # five-fold service
         # European 2020 unit costs: GBP 4m + GBP 0.25m/yr per
         # transmitter, two control centres at GBP 1m + GBP 0.1m/yr.
-        self.assertAlmostEqual(rows[12]["european_2020_capex_gbp_millions"], 50.0)
+        self.assertAlmostEqual(rows[20]["european_2020_capex_gbp_millions"], 82.0)
         self.assertAlmostEqual(
-            rows[12]["european_2020_opex_gbp_millions_per_year"], 3.2
+            rows[20]["european_2020_opex_gbp_millions_per_year"], 5.2
         )
         self.assertAlmostEqual(
-            rows[44]["european_2020_undiscounted_total_gbp_millions"], 402.0
+            rows[54]["european_2020_undiscounted_total_gbp_millions"], 492.0
         )
         # US 2009 reference, kept in dollars, never converted:
         # about USD 15m per new transmitter.
         self.assertAlmostEqual(
-            rows[25]["us_2009_transmitter_capex_usd_millions"], 375.0
+            rows[31]["us_2009_transmitter_capex_usd_millions"], 465.0
         )
         # More stations can only cost more, in either reference.
         for key in (
             "european_2020_capex_gbp_millions",
             "us_2009_transmitter_capex_usd_millions",
         ):
-            values = [rows[n][key] for n in (12, 25, 44)]
+            values = [rows[n][key] for n in (20, 31, 54)]
             self.assertEqual(values, sorted(values))
         with self.assertRaises(ValueError):
             eloran_cost_sensitivity(station_counts=(0,))
@@ -1098,32 +1118,30 @@ class TimingAndPlanningTests(unittest.TestCase):
     def test_lifecycle_cost_discounting_and_phasing(self):
         result = lifecycle_cost_sensitivity()
         rows = {row["scenario"]: row for row in result["npv_by_rate"]}
-        # At a zero discount rate NPV is the undiscounted total
-        # already published for 25 stations: GBP 231 million.
+        # Transmitters + control only. At a zero discount rate NPV is
+        # the undiscounted total for the 31-station service case.
         self.assertAlmostEqual(
-            rows["stations_25_rate_0"]["npv_gbp_millions"], 231.0, places=2)
-        # At 6% the same stream is GBP 175.98 million -- the
-        # undiscounted total overstates present cost by about a
-        # quarter -- and operations are still about 42% of NPV, so
-        # capital-only funding starves the network.
-        row6 = rows["stations_25_rate_0.06"]
-        self.assertAlmostEqual(row6["npv_gbp_millions"], 175.98, places=2)
+            rows["stations_31_rate_0"]["npv_gbp_millions"], 285.0, places=2)
         self.assertAlmostEqual(
-            row6["opex_share_of_npv_percent"], 42.04, places=2)
+            rows["stations_54_rate_0.06"]["npv_gbp_millions"], 375.14, places=2)
+        row6 = rows["stations_31_rate_0.06"]
+        self.assertAlmostEqual(row6["npv_gbp_millions"], 217.19, places=2)
         self.assertAlmostEqual(
-            row6["equivalent_annual_cost_gbp_millions"], 15.34, places=2)
-        # Phasing 25 stations in five annual tranches cuts NPV at
-        # 6% by 12.41% but delays full coverage by four years:
-        # money traded for years of partial service.
+            row6["opex_share_of_npv_percent"], 41.99, places=2)
+        self.assertAlmostEqual(
+            row6["equivalent_annual_cost_gbp_millions"], 18.94, places=2)
+        # Phasing 31 stations in five annual tranches (7/6/6/6/6) cuts
+        # NPV at 6% by 12.07% but delays full coverage by four years.
         phased = result["phased_rollout"]
+        self.assertEqual(phased["stations_per_tranche"], [7, 6, 6, 6, 6])
         self.assertAlmostEqual(
-            phased["phased_npv_gbp_millions"], 154.14, places=2)
-        self.assertAlmostEqual(phased["npv_saving_percent"], 12.41, places=2)
+            phased["phased_npv_gbp_millions"], 190.98, places=2)
+        self.assertAlmostEqual(phased["npv_saving_percent"], 12.07, places=2)
         self.assertEqual(phased["full_coverage_delay_years"], 4)
         with self.assertRaises(ValueError):
             lifecycle_cost_sensitivity(discount_rates=(-0.01,))
         with self.assertRaises(ValueError):
-            lifecycle_cost_sensitivity(phased_stations=24, phased_tranches=5)
+            lifecycle_cost_sensitivity(phased_stations=4, phased_tranches=5)
 
     def test_repair_time_budget_behind_availability(self):
         result = repair_time_sensitivity()
@@ -1374,9 +1392,9 @@ class TimingAndPlanningTests(unittest.TestCase):
         # The triple-coverage station lower bound roughly doubles
         # between the 2 and 4 dB/100 km assumptions.
         self.assertAlmostEqual(
-            by_alpha[2.0]["station_lower_bound_triple_coverage"], 10.14, places=1)
+            by_alpha[2.0]["station_estimate_triple_coverage_non_service"], 10.14, places=1)
         self.assertAlmostEqual(
-            by_alpha[4.0]["station_lower_bound_triple_coverage"], 24.91, places=1)
+            by_alpha[4.0]["station_estimate_triple_coverage_non_service"], 24.91, places=1)
         # Power cannot buy the radius back: holding an assumed
         # 1,000 km target needs about 63x the spreading-only power
         # at 2 dB/100 km and about 501x at 3 dB/100 km.

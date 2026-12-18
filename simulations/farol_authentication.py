@@ -69,6 +69,63 @@ Honest limits, pinned by the tests:
   cap before the genuine packet arrives still denies the interval.
   Denial of service and jamming are not solved by MACs; disclosure
   exposes them, it does not prevent them.
+- The candidate cap must not multiply the spoofer's slot guesses.
+  A hidden-client review relayed one genuine ``(payload, MAC)`` in
+  eight marker-slot variants -- the whole candidate cap -- and the
+  variant in the true slot authenticated, so a claimed ``1/16``
+  guess per station was really ``8/16``, and ``1/65536`` over four
+  stations was really ``1/16``. The ruling applied here: the same
+  ``(payload, MAC)`` observed in more than one marker slot is an
+  ambiguous waveform, not independent packets, and an interval
+  whose would-be authenticating candidate was seen that way never
+  authenticates. Only a genuine MAC can pass at all, so a spoofer
+  is back to one effective slot guess per station and interval:
+  one variant may hit, several variants of the same MAC never do.
+  Candidates with a different payload or MAC create no ambiguity
+  for the genuine packet, and unauthenticatable garbage repeated
+  across slots disqualifies only itself. The trade-off is declared,
+  not hidden: an attacker who can hear the genuine packet and add
+  a slot variant of it denies that interval. That is denial of
+  service, in the same honest class as jamming and the candidate
+  flood above -- exposed at disclosure, not prevented -- and it is
+  accepted because silently believing a guessed waveform is the
+  worse failure for a positioning layer.
+- The receiver clock only moves forward. Every well-formed,
+  in-chain input records a high-water mark, and a stale clock
+  sample is clamped to it instead of reopening an acceptance
+  window that has already closed: a review showed a receiver that
+  had seen interval 60 accepting, on a stale clock of 50, a packet
+  forged with key 50, public since interval 53. Input refused as
+  malformed or outside the committed chain mutates no state at
+  all, clock included, so garbage cannot poison the high-water
+  mark. What this cannot fix is a receiver clock that jumps
+  forward wrongly in the first place; the clock is the receiver's
+  own trusted sample, not something the radio supplies.
+- Receiver state is bounded. Only the latest disclosed key is
+  kept (every earlier key derives from it by hashing), and a
+  buffered interval expires a stated grace after its scheduled
+  disclosure, so jammed or missing disclosures cannot grow the
+  buffer without limit. An expired interval never authenticates
+  late: the grace is an assumed emulation limit, generous enough
+  for loss-tolerant disclosure, and a disclosure later than that
+  is treated as no disclosure. Authenticated payloads are held,
+  by interval, only until the caller drains them.
+- The chain tail is disclosed, not abandoned. Piggybacked
+  disclosure never reveals the last ``delay`` keys, because no
+  later packet carries them; the transmitter therefore exposes
+  the tail disclosures explicitly, each still refused by the
+  receiver before its schedule. A transmitter that broadcasts a
+  tail key early has leaked it whatever receivers refuse; the
+  schedule check protects receivers, it does not un-leak a key.
+- Equivocation detection is local only. A transmitter (or a
+  leaked key) that shows one payload to one receiver and a
+  different payload to another, for the same interval, gives each
+  receiver a single perfectly authenticating candidate, and
+  nothing in this module detects that split view. Detecting it
+  needs comparison outside one receiver -- monitors or receivers
+  exchanging what they authenticated for each interval -- which
+  the plan's monitoring layer would have to provide; it is not
+  emulated here and no verdict here claims it.
 - Everything arriving by radio is untrusted input, so malformed
   packets and disclosures are rejected, never raised: a hidden-client
   review buffered an interval-0 packet and crashed disclosure with
@@ -93,6 +150,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 
@@ -149,28 +207,49 @@ class HashChain:
 
 def verify_chain_key(commitment: bytes, interval: int, key: bytes,
                      known: dict[int, bytes] | None = None) -> bool:
-    """True if hashing ``key`` back reaches a trusted chain value."""
+    """True if hashing ``key`` back reaches a trusted chain value.
+
+    ``known`` holds keys already verified on this chain; the nearest
+    one is the anchor, below the interval (hash ``key`` back to it)
+    or above it (hash the known later key back to the interval), so
+    keeping only the latest disclosed key still verifies every
+    earlier one. An entry for interval 0 in ``known`` is ignored,
+    never honoured: the commitment comes from the signed assistance
+    data, and a caller-supplied ``known={0: foreign}`` must not be
+    able to re-anchor the chain onto a foreign one.
+    """
     _require_int("interval", interval, 1)
     for name, value in (("commitment", commitment), ("key", key)):
         if not isinstance(value, bytes) or len(value) != KEY_BYTES:
             raise ValueError(f"{name} must be {KEY_BYTES} bytes")
-    trusted = {0: commitment, **(known or {})}
+    trusted = {0: commitment}
+    for known_interval, known_key in (known or {}).items():
+        if _is_int(known_interval) and known_interval == 0:
+            continue  # the commitment is not the caller's to replace
+        _require_int("known interval", known_interval, 1)
+        if not isinstance(known_key, bytes) or len(known_key) != KEY_BYTES:
+            raise ValueError(f"known key must be {KEY_BYTES} bytes")
+        trusted[known_interval] = known_key
     if interval in trusted:
         return hmac.compare_digest(trusted[interval], key)
-    value, i = key, interval
-    while i > 0:
+    below = max(i for i in trusted if i < interval)
+    above = min((i for i in trusted if i > interval), default=None)
+    if above is not None and above - interval < interval - below:
+        value = trusted[above]
+        for _ in range(above - interval):
+            value = _HASH(value).digest()
+        return hmac.compare_digest(value, key)
+    value = key
+    for _ in range(interval - below):
         value = _HASH(value).digest()
-        i -= 1
-        if i in trusted:
-            return hmac.compare_digest(trusted[i], value)
-    return False
+    return hmac.compare_digest(trusted[below], value)
 
 
 def pulse_slot(key: bytes, station: str, interval: int, slots: int) -> int:
     """Unpredictable marker slot for one station and interval."""
     _require_int("slots", slots, 2)
     _require_int("interval", interval, 1)
-    if not station:
+    if not isinstance(station, str) or not station:
         raise ValueError("station must be a non-empty identifier")
     digest = hmac.new(
         key, f"farol-marker|{station}|{interval}".encode(), _HASH
@@ -198,11 +277,18 @@ class Packet:
 
 
 class Transmitter:
-    """One station: MACs interval ``i``, discloses key ``i - delay``."""
+    """One station: MACs interval ``i``, discloses key ``i - delay``.
+
+    Broadcasting the same interval twice is deliberately not refused
+    here: the emulation needs it to model a transmitter that
+    equivocates or a key that leaked, and the receiver tests pin
+    what happens then. A real transmitter must never reuse an
+    interval, and nothing here is that guard.
+    """
 
     def __init__(self, station: str, chain: HashChain, delay: int,
                  slots: int = 16):
-        if not station:
+        if not isinstance(station, str) or not station:
             raise ValueError("station must be a non-empty identifier")
         self.station = station
         self.chain = chain
@@ -210,6 +296,9 @@ class Transmitter:
         self.slots = _require_int("slots", slots, 2)
 
     def broadcast(self, interval: int, payload: bytes) -> Packet:
+        if not isinstance(payload, (bytes, bytearray)):
+            # bytes(5) is five zero bytes, not a payload anyone chose.
+            raise ValueError("payload must be bytes")
         key = self.chain.key(interval)
         slot = pulse_slot(key, self.station, interval, self.slots)
         disclosed = interval - self.delay
@@ -222,6 +311,35 @@ class Transmitter:
             disclosed_interval=disclosed if disclosed >= 1 else None,
             disclosed_key=self.chain.key(disclosed) if disclosed >= 1 else None,
         )
+
+    def tail_disclosures(self) -> list[tuple[int, bytes]]:
+        """The keys no piggybacked packet ever carries, on schedule.
+
+        Broadcasting interval ``i`` discloses key ``i - delay``, so
+        after the last broadcast the last ``delay`` intervals (the
+        whole chain, if it is shorter than the delay) would stay
+        provisional forever. Each ``(interval, key)`` here is due at
+        ``interval + delay`` and must be broadcast then, as a
+        disclosure-only transmission while the next committed chain
+        takes over; disclosing them one by one on schedule keeps
+        every tail interval at the normal detection latency, where
+        waiting for the final key alone would delay the earlier tail
+        and could let it expire. The receiver refuses any of them
+        before its schedule, but that protects receivers only: a key
+        broadcast early is leaked however politely it is refused.
+        """
+        first = max(1, self.chain.length - self.delay + 1)
+        return [(i, self.chain.key(i))
+                for i in range(first, self.chain.length + 1)]
+
+    def final_disclosure(self) -> tuple[int, bytes]:
+        """The last chain key, due at ``chain length + delay``.
+
+        It derives every earlier key, so on its own it settles any
+        tail interval still buffered within the receiver's grace;
+        :meth:`tail_disclosures` is the on-schedule path.
+        """
+        return self.chain.length, self.chain.key(self.chain.length)
 
 
 @dataclass
@@ -253,6 +371,26 @@ class Receiver:
     Malformed radio input is rejected with a reason, never raised,
     so one garbage packet cannot crash the disclosure that would
     have judged the genuine intervals behind it.
+
+    The clock is monotonic: a sample older than the newest one seen
+    on well-formed, in-chain input is clamped to that high-water
+    mark, in ``receive`` and ``disclose`` alike, so a stale sample
+    cannot reopen a closed window. Input refused as malformed or
+    outside the chain records no clock and mutates nothing.
+
+    State is bounded. Only the latest disclosed key is kept, and a
+    buffered interval ``i`` expires once the clock passes
+    ``i + delay + disclosure_grace_intervals + sync_tolerance`` --
+    its scheduled disclosure, plus an assumed grace for lost or
+    jammed disclosures, plus the tolerance so a fast receiver clock
+    does not expire an interval early. The grace is an assumed
+    emulation limit, not a standard; an expired interval is dropped
+    and never authenticates late. What authenticated is not left to
+    guesswork either: the payload of every authenticated interval
+    is held in ``authenticated_payloads`` until the caller drains
+    it with ``drain_authenticated_payloads``, and draining is the
+    caller's duty -- undrained payloads are bounded only by the
+    chain length and the payload cap.
     """
 
     station: str
@@ -266,8 +404,18 @@ class Receiver:
     # carries small corrections, and an unbounded payload would let
     # a handful of buffered candidates exhaust receiver memory.
     max_payload_bytes: int = 1024
+    # Assumed emulation limit, not a standard: intervals of grace
+    # after a scheduled disclosure before the buffered interval
+    # expires. Generous next to any plausible delay, so loss-tolerant
+    # disclosure keeps working, finite so jammed disclosures cannot
+    # grow the buffer without limit.
+    disclosure_grace_intervals: int = 64
     _buffer: dict[int, list[Packet]] = field(default_factory=dict)
+    # At most one entry: the latest disclosed key, from which every
+    # earlier key derives by hashing.
     _known_keys: dict[int, bytes] = field(default_factory=dict)
+    _authenticated_payloads: dict[int, bytes] = field(default_factory=dict)
+    _clock_high_water: int | None = None
 
     def __post_init__(self):
         if not isinstance(self.station, str) or not self.station:
@@ -281,6 +429,8 @@ class Receiver:
         _require_int("slots", self.slots, 2)
         _require_int("sync_tolerance", self.sync_tolerance, 0)
         _require_int("max_candidates", self.max_candidates, 1)
+        _require_int("disclosure_grace_intervals",
+                     self.disclosure_grace_intervals, 0)
         if self.sync_tolerance >= self.delay:
             raise ValueError(
                 "sync_tolerance must be smaller than the disclosure "
@@ -314,6 +464,33 @@ class Receiver:
             return f"MAC is not {MAC_BYTES} bytes"
         return None
 
+    def _advance_clock(
+            self, received_interval: int) -> tuple[int, dict[int, str]]:
+        """Clamp a clock sample to the high-water mark; expire buffer.
+
+        Returns the effective clock and a verdict for every interval
+        this sample expired. Called only for well-formed, in-chain
+        input, so refused garbage can neither move the clock nor
+        expire anything.
+        """
+        if (self._clock_high_water is None
+                or received_interval > self._clock_high_water):
+            self._clock_high_water = received_interval
+        clock = self._clock_high_water
+        expired = {}
+        for i in sorted(self._buffer):
+            deadline = (i + self.delay + self.disclosure_grace_intervals
+                        + self.sync_tolerance)
+            if clock > deadline:
+                del self._buffer[i]
+                expired[i] = (
+                    f"rejected: expired undisclosed (no disclosure by "
+                    f"interval {deadline}, the scheduled disclosure "
+                    f"plus the assumed "
+                    f"{self.disclosure_grace_intervals}-interval grace; "
+                    "an expired interval never authenticates late)")
+        return clock, expired
+
     def receive(self, packet: Packet, received_interval: int) -> str:
         """Buffer a packet; returns a status, never 'authenticated'."""
         malformed = self._malformed(packet, received_interval)
@@ -321,6 +498,9 @@ class Receiver:
             return f"rejected: malformed packet ({malformed})"
         if packet.station != self.station:
             return "rejected: wrong station"
+        # A stale sample is clamped to the newest clock already seen:
+        # it must not reopen a window that has closed.
+        received_interval, _expired = self._advance_clock(received_interval)
         if any(known >= packet.interval for known in self._known_keys):
             # A disclosed later key derives every earlier key, so this
             # interval's key is public here whatever the clock says.
@@ -371,18 +551,24 @@ class Receiver:
             return {interval: (
                 f"rejected: interval outside the committed chain of "
                 f"{self.chain_length}, refused before any hashing")}
+        # Same monotonic clock as receive: a stale sample cannot make
+        # a disclosure look early, or a buffered interval look young.
+        received_interval, expired = self._advance_clock(received_interval)
         if interval > received_interval + self.sync_tolerance - self.delay:
-            return {interval: (
+            return {**expired, interval: (
                 "rejected: disclosure claimed before its schedule "
                 "for the receiver clock, refused before any hashing")}
         if not isinstance(key, bytes) or len(key) != KEY_BYTES:
-            return {interval: (
+            return {**expired, interval: (
                 f"rejected: malformed key (not {KEY_BYTES} bytes)")}
         if not verify_chain_key(self.commitment, interval, key,
                                 self._known_keys):
-            return {interval: "rejected: key is not on the committed chain"}
-        self._known_keys[interval] = key
-        verdicts = {}
+            return {**expired, interval:
+                    "rejected: key is not on the committed chain"}
+        if not self._known_keys or interval > max(self._known_keys):
+            # Only the latest key is kept; earlier ones derive from it.
+            self._known_keys = {interval: key}
+        verdicts = dict(expired)
         # This key also derives every earlier key, so it settles any
         # buffered interval up to itself (loss-tolerant disclosure).
         for i in sorted(j for j in self._buffer if j <= interval):
@@ -392,7 +578,13 @@ class Receiver:
                 interval_key = _HASH(interval_key).digest()
             expected_slot = pulse_slot(interval_key, self.station, i,
                                        self.slots)
-            authenticated, failures = 0, []
+            # The same (payload, MAC) in several marker slots is one
+            # waveform guessed several ways, not independent packets.
+            slots_seen: dict[tuple[bytes, bytes], set[int]] = {}
+            for packet in candidates:
+                slots_seen.setdefault((packet.payload, packet.mac),
+                                      set()).add(packet.observed_slot)
+            authenticated, failures = [], []
             for packet in candidates:
                 expected_mac = _mac(interval_key, self.station, i,
                                     packet.payload, packet.observed_slot)
@@ -404,16 +596,36 @@ class Receiver:
                     failures.append(
                         "rejected: MAC does not match the disclosed key")
                 else:
-                    authenticated += 1
-            if authenticated > 1:
+                    authenticated.append(packet)
+            ambiguous = [p for p in authenticated
+                         if len(slots_seen[(p.payload, p.mac)]) > 1]
+            if ambiguous:
+                # Without this, the candidate cap multiplies the slot
+                # guesses: eight relayed variants of one genuine MAC
+                # turned 1/16 per station into 8/16. Several variants
+                # of the same MAC now never authenticate, so one
+                # effective guess remains. The declared cost is denial
+                # of service: adding a variant of the genuine packet
+                # denies the interval, exposed here, not prevented.
+                variants = max(len(slots_seen[(p.payload, p.mac)])
+                               for p in ambiguous)
+                verdicts[i] = (
+                    f"rejected: ambiguous waveform (the same payload "
+                    f"and MAC observed in {variants} marker slots, so "
+                    "the marker was guessed several ways or a variant "
+                    "was added to deny the interval; the interval never "
+                    "authenticates and no candidate is chosen)")
+            elif len(authenticated) > 1:
                 # Distinct candidates, so only the key owner could have
                 # MACed them all: never choose one silently.
                 verdicts[i] = (
-                    f"rejected: equivocation ({authenticated} distinct "
-                    "candidates authenticate for the same interval, so "
-                    "the transmitter equivocated or the key leaked "
-                    "before disclosure; no candidate is chosen)")
-            elif authenticated == 1:
+                    f"rejected: equivocation ({len(authenticated)} "
+                    "distinct candidates authenticate for the same "
+                    "interval, so the transmitter equivocated or the "
+                    "key leaked before disclosure; no candidate is "
+                    "chosen)")
+            elif len(authenticated) == 1:
+                self._authenticated_payloads[i] = authenticated[0].payload
                 verdicts[i] = "authenticated (delayed, not instant)"
                 if failures:
                     verdicts[i] += (
@@ -432,16 +644,46 @@ class Receiver:
     def provisional_intervals(self) -> list[int]:
         return sorted(self._buffer)
 
+    @property
+    def authenticated_payloads(self) -> dict[int, bytes]:
+        """Undrained authenticated payloads, by interval (a copy).
+
+        A verdict string alone never said *which* candidate won, so a
+        caller holding a genuine and a forged payload had to guess.
+        Only an interval that authenticated exactly one candidate
+        appears here; equivocation, ambiguity, expiry and failure
+        put nothing in.
+        """
+        return dict(self._authenticated_payloads)
+
+    def drain_authenticated_payloads(self) -> dict[int, bytes]:
+        """Take every undrained authenticated payload and clear them.
+
+        Draining is the caller's duty: payloads are kept, undropped,
+        until drained, so a caller that never drains holds up to one
+        capped payload per chain interval.
+        """
+        drained, self._authenticated_payloads = (
+            self._authenticated_payloads, {})
+        return drained
+
 
 def spoof_guess_probability(slots: int, stations: int,
                             intervals: int) -> float:
     """Chance of guessing every marker slot, stated assumptions only.
 
     Independent uniform slots; a spoofer must guess the slot of each
-    station it fakes in each interval it wants believed. This is
-    exact arithmetic on the stated model, not a measured attack cost:
-    it says nothing about jamming, relay, or a receiver that never
-    checks.
+    station it fakes in each interval it wants believed. One
+    effective guess per station and interval is a receiver rule, not
+    a gift of the arithmetic: it holds only because ``Receiver``
+    rejects the same payload and MAC observed in more than one
+    marker slot as an ambiguous waveform. Without that rule the
+    candidate cap multiplies the guesses -- eight candidates over
+    sixteen slots and four stations give ``(8/16) ** 4 = 1/16``,
+    not ``16 ** -4``. This is exact arithmetic on the stated model,
+    not a measured attack cost: it says nothing about jamming,
+    denial of service by added slot variants, relay inside the
+    window, or a receiver that never checks.
     """
     _require_int("slots", slots, 2)
     _require_int("stations", stations, 1)
@@ -452,8 +694,12 @@ def spoof_guess_probability(slots: int, stations: int,
 def detection_latency_seconds(delay: int, interval_seconds: float) -> float:
     """Worst-case time from a faked interval to its verdict."""
     _require_int("delay", delay, 1)
-    if interval_seconds <= 0:
-        raise ValueError("interval_seconds must be positive")
+    if (isinstance(interval_seconds, bool)
+            or not isinstance(interval_seconds, (int, float))
+            or not math.isfinite(interval_seconds)
+            or interval_seconds <= 0):
+        raise ValueError(
+            "interval_seconds must be a finite positive number")
     return delay * interval_seconds
 
 
@@ -478,6 +724,9 @@ def demo() -> dict:
         "emulation": "delayed-disclosure authentication, not a measurement",
         "receive_status": statuses,
         "verdicts_after_disclosure": verdicts,
+        "authenticated_payloads": {
+            i: payload.decode()
+            for i, payload in rx.drain_authenticated_payloads().items()},
         "still_provisional": rx.provisional_intervals,
         "spoof_guess_probability_16_slots_4_stations_1_interval":
             spoof_guess_probability(16, 4, 1),
