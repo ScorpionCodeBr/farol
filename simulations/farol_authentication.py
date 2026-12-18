@@ -150,12 +150,27 @@ Honest limits, pinned by the tests:
   checked against the receiver clock (a key cannot be disclosed
   before its schedule), and intervals outside the chain or ahead of
   that schedule are refused before any hashing. What remains is
-  honest: repeated garbage disclosures for a legitimate, already
-  scheduled interval still cost hashing back to the nearest trusted
-  key -- piggybacked ones included, now that ``receive`` uses the
-  field -- so a real receiver must rate-limit disclosures; and a key
-  leaked before its schedule is a compromise of the transmitter,
-  outside what delayed disclosure can repair.
+  honest: a *distinct* garbage disclosure for a legitimate, already
+  scheduled interval still costs hashing back to the nearest trusted
+  key -- piggybacked ones included -- because telling it from the
+  genuine key is exactly that hashing, so a real receiver must still
+  rate-limit disclosures at the radio layer and keep chains short or
+  checkpointed in the signed assistance data. What no longer costs
+  that hashing is the same garbage again (an exact, capped cache of
+  keys already judged off-chain; the genuine key is never in it, so
+  garbage cannot block it, and evicting an entry costs the attacker
+  a full verification of its own), a disclosure at or below the
+  latest known key (redundant whatever it carries, so its key is
+  neither hashed nor trusted), or settling many buffered intervals
+  (their keys are derived incrementally, once, not re-hashed from
+  the disclosed key per interval). Absurd integer magnitudes are
+  refused without being formatted -- an interval of ``10 ** 5000``
+  used to crash the rejection message itself -- and the trusted
+  configuration magnitudes (chain length, delay, grace, candidates,
+  payload, station name) carry declared assumed caps, because an
+  uncapped magnitude is not fast, it is unbounded. A key leaked
+  before its schedule is a compromise of the transmitter, outside
+  what delayed disclosure can repair.
 
 Demo keys in ``main`` are fixed, public test material, never keys.
 """
@@ -185,6 +200,32 @@ MAX_MARKER_SLOTS = 2 ** 16
 # for a million million intervals). Past it the exponent itself no
 # longer converts to a float, which used to raise OverflowError.
 MAX_GUESS_STATION_INTERVALS = 10 ** 18
+# Declared assumed emulation caps, not standards, each generous past
+# the assumed design (delay 3, grace 64, 8 candidates, 1,024-byte
+# payloads on a slow data channel). Trusted configuration still
+# needs them: verifying a disclosure costs one hash per interval of
+# gap, a transmitter chain stores one key per interval, and the
+# buffer holds delay plus grace intervals of candidates, so an
+# uncapped magnitude -- a chain of 10 ** 12, a grace of 10 ** 12, a
+# million candidates checked against each arrival -- is not a faster
+# receiver, it is an unbounded one. A chain of a million intervals
+# is about 116 days at an assumed interval of 10 seconds, after
+# which the next committed chain takes over, as the design already
+# requires; worst-case verification of one disclosure is then a
+# million hashes, stated, not whatever a config file says. The caps
+# are individual: maxing every one at once is still an operator
+# choice with a large product, and no number here is a measurement.
+MAX_CHAIN_LENGTH = 10 ** 6
+MAX_DISCLOSURE_DELAY = 1024
+MAX_DISCLOSURE_GRACE_INTERVALS = 8192
+MAX_CANDIDATES = 64
+MAX_PAYLOAD_BYTES = 8192
+MAX_STATION_CHARS = 128
+# Exact (interval, key) pairs already judged off the committed
+# chain. Capped and first-in first-out: the genuine key can never be
+# an entry, so no amount of garbage blocks it, and pushing an entry
+# out costs the attacker one full verification per eviction.
+MAX_REJECTED_DISCLOSURES = 256
 
 
 def _is_int(value: object) -> bool:
@@ -195,7 +236,21 @@ def _require_int(name: str, value: int, minimum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{name} must be an integer")
     if value < minimum:
-        raise ValueError(f"{name} must be >= {minimum}, got {value}")
+        # The value itself is not formatted: an absurd magnitude
+        # (10 ** 5000) raises inside integer-to-string conversion,
+        # which would turn a clean refusal into a crash.
+        raise ValueError(f"{name} must be >= {minimum}")
+    return value
+
+
+def _require_bounded(name: str, value: int, minimum: int,
+                     maximum: int) -> int:
+    _require_int(name, value, minimum)
+    if value > maximum:
+        raise ValueError(
+            f"{name} must be <= {maximum}, the declared assumed "
+            "emulation cap; an uncapped magnitude is unbounded "
+            "hashing, memory or buffer, not a faster receiver")
     return value
 
 
@@ -213,6 +268,10 @@ def _require_slots(slots: int) -> int:
 def _require_station(station: str) -> str:
     if not isinstance(station, str) or not station:
         raise ValueError("station must be a non-empty identifier")
+    if len(station) > MAX_STATION_CHARS:
+        raise ValueError(
+            f"station must be at most {MAX_STATION_CHARS} characters, "
+            "the declared assumed emulation cap")
     if "|" in station:
         # The marker and MAC messages are pipe-separated, so a pipe
         # in the identifier makes two different (station, interval,
@@ -236,7 +295,7 @@ class HashChain:
     def __init__(self, seed: bytes, length: int):
         if not isinstance(seed, (bytes, bytearray)) or len(seed) < 16:
             raise ValueError("seed must be at least 16 bytes")
-        _require_int("length", length, 1)
+        _require_bounded("length", length, 1, MAX_CHAIN_LENGTH)
         keys = [b""] * (length + 1)
         keys[length] = _HASH(bytes(seed)).digest()
         for i in range(length, 0, -1):
@@ -252,7 +311,7 @@ class HashChain:
         _require_int("interval", interval, 1)
         if interval > self.length:
             raise ValueError(
-                f"interval {interval} beyond chain length {self.length}; "
+                f"interval beyond chain length {self.length}; "
                 "a new chain must be committed before the old one ends"
             )
         return self._keys[interval]
@@ -271,7 +330,7 @@ def verify_chain_key(commitment: bytes, interval: int, key: bytes,
     data, and a caller-supplied ``known={0: foreign}`` must not be
     able to re-anchor the chain onto a foreign one.
     """
-    _require_int("interval", interval, 1)
+    _require_bounded("interval", interval, 1, MAX_CHAIN_LENGTH)
     for name, value in (("commitment", commitment), ("key", key)):
         if not isinstance(value, bytes) or len(value) != KEY_BYTES:
             raise ValueError(f"{name} must be {KEY_BYTES} bytes")
@@ -281,7 +340,8 @@ def verify_chain_key(commitment: bytes, interval: int, key: bytes,
     for known_interval, known_key in (known or {}).items():
         if _is_int(known_interval) and known_interval == 0:
             continue  # the commitment is not the caller's to replace
-        _require_int("known interval", known_interval, 1)
+        _require_bounded("known interval", known_interval, 1,
+                         MAX_CHAIN_LENGTH)
         if not isinstance(known_key, bytes) or len(known_key) != KEY_BYTES:
             raise ValueError(f"known key must be {KEY_BYTES} bytes")
         trusted[known_interval] = known_key
@@ -303,7 +363,7 @@ def verify_chain_key(commitment: bytes, interval: int, key: bytes,
 def pulse_slot(key: bytes, station: str, interval: int, slots: int) -> int:
     """Unpredictable marker slot for one station and interval."""
     _require_slots(slots)
-    _require_int("interval", interval, 1)
+    _require_bounded("interval", interval, 1, MAX_CHAIN_LENGTH)
     _require_station(station)
     if not isinstance(key, bytes) or len(key) != KEY_BYTES:
         raise ValueError(f"key must be {KEY_BYTES} bytes")
@@ -343,18 +403,29 @@ class Transmitter:
     """
 
     def __init__(self, station: str, chain: HashChain, delay: int,
-                 slots: int = 16):
+                 slots: int = 16, max_payload_bytes: int = 1024):
         self.station = _require_station(station)
         if not isinstance(chain, HashChain):
             raise ValueError("chain must be a HashChain")
         self.chain = chain
-        self.delay = _require_int("delay", delay, 1)
+        self.delay = _require_bounded("delay", delay, 1,
+                                      MAX_DISCLOSURE_DELAY)
         self.slots = _require_slots(slots)
+        # The same assumed limit the receiver enforces, so the
+        # transmitter cannot spend a MAC over a payload -- 100 MB
+        # measured in review -- that every receiver refuses unread.
+        self.max_payload_bytes = _require_bounded(
+            "max_payload_bytes", max_payload_bytes, 1, MAX_PAYLOAD_BYTES)
 
     def broadcast(self, interval: int, payload: bytes) -> Packet:
         if not isinstance(payload, (bytes, bytearray)):
             # bytes(5) is five zero bytes, not a payload anyone chose.
             raise ValueError("payload must be bytes")
+        if len(payload) > self.max_payload_bytes:
+            raise ValueError(
+                f"payload of {len(payload)} bytes exceeds the assumed "
+                f"{self.max_payload_bytes}-byte limit every receiver "
+                "enforces")
         key = self.chain.key(interval)
         slot = pulse_slot(key, self.station, interval, self.slots)
         disclosed = interval - self.delay
@@ -472,20 +543,32 @@ class Receiver:
     _known_keys: dict[int, bytes] = field(default_factory=dict)
     _authenticated_payloads: dict[int, bytes] = field(default_factory=dict)
     _clock_high_water: int | None = None
+    _expiry_checked_clock: int | None = None
+    # Exact (interval, key) pairs judged off-chain, oldest first,
+    # capped at MAX_REJECTED_DISCLOSURES. Only a key that failed
+    # verification against the commitment enters, so the genuine
+    # key never can, and an off-chain verdict never expires: the
+    # commitment does not change and known keys are on it.
+    _rejected_disclosures: dict[tuple[int, bytes], None] = field(
+        default_factory=dict)
 
     def __post_init__(self):
         _require_station(self.station)
         if (not isinstance(self.commitment, bytes)
                 or len(self.commitment) != KEY_BYTES):
             raise ValueError(f"commitment must be {KEY_BYTES} bytes")
-        _require_int("delay", self.delay, 1)
-        _require_int("chain_length", self.chain_length, 1)
-        _require_int("max_payload_bytes", self.max_payload_bytes, 1)
+        _require_bounded("delay", self.delay, 1, MAX_DISCLOSURE_DELAY)
+        _require_bounded("chain_length", self.chain_length, 1,
+                         MAX_CHAIN_LENGTH)
+        _require_bounded("max_payload_bytes", self.max_payload_bytes, 1,
+                         MAX_PAYLOAD_BYTES)
         _require_slots(self.slots)
         _require_int("sync_tolerance", self.sync_tolerance, 0)
-        _require_int("max_candidates", self.max_candidates, 1)
-        _require_int("disclosure_grace_intervals",
-                     self.disclosure_grace_intervals, 0)
+        _require_bounded("max_candidates", self.max_candidates, 1,
+                         MAX_CANDIDATES)
+        _require_bounded("disclosure_grace_intervals",
+                         self.disclosure_grace_intervals, 0,
+                         MAX_DISCLOSURE_GRACE_INTERVALS)
         if self.sync_tolerance >= self.delay:
             raise ValueError(
                 "sync_tolerance must be smaller than the disclosure "
@@ -505,7 +588,10 @@ class Receiver:
         if not _is_int(packet.interval):
             return "interval is not an integer"
         if not 1 <= packet.interval <= self.chain_length:
-            return (f"interval {packet.interval} is outside the "
+            # The claimed interval is not formatted: 10 ** 5000
+            # raises inside integer-to-string conversion, so the
+            # rejection itself used to crash on radio input.
+            return ("interval is outside the "
                     f"committed chain of {self.chain_length}")
         if not _is_int(packet.observed_slot):
             return "marker slot is not an integer"
@@ -532,6 +618,14 @@ class Receiver:
                 or received_interval > self._clock_high_water):
             self._clock_high_water = received_interval
         clock = self._clock_high_water
+        if clock == self._expiry_checked_clock:
+            # Expiry depends only on the clock, and a packet accepted
+            # at this clock arrived before its disclosure, so it
+            # cannot already be past disclosure plus grace. Rescanning
+            # the whole buffer per arrival let a flood of duplicates
+            # at one clock bill one full buffer scan each.
+            return clock, {}
+        self._expiry_checked_clock = clock
         expired = {}
         for i in sorted(self._buffer):
             deadline = (i + self.delay + self.disclosure_grace_intervals
@@ -626,8 +720,13 @@ class Receiver:
                     received_interval=received_interval).items():
                 verdicts.setdefault(interval, verdict)
             settled = sorted(i for i in verdicts if i not in expired)
+            # An absurd claimed interval stays a verdict key, but is
+            # never formatted: 10 ** 5000 crashes integer-to-string
+            # conversion, and the status line is not worth a crash.
+            labelled = [i if abs(i) <= MAX_CHAIN_LENGTH
+                        else "an absurd interval" for i in settled]
             status += (f"; piggybacked disclosure produced verdicts "
-                       f"for intervals {settled}" if settled else
+                       f"for intervals {labelled}" if settled else
                        "; piggybacked disclosure settled nothing")
         if expired:
             status += f"; intervals {sorted(expired)} expired undisclosed"
@@ -695,8 +794,34 @@ class Receiver:
         if not isinstance(key, bytes) or len(key) != KEY_BYTES:
             return {**expired, interval: (
                 f"rejected: malformed key (not {KEY_BYTES} bytes)")}
+        if self._known_keys and interval <= max(self._known_keys):
+            # Redundant whatever it carries: every interval it could
+            # settle was settled or refused when the later key was
+            # verified, and new packets for them are refused as
+            # already disclosed. The key is therefore neither hashed
+            # nor trusted -- garbage for an old interval used to bill
+            # the whole gap back to the nearest anchor, every time,
+            # for a verdict that could change nothing.
+            return dict(expired)
+        if (interval, key) in self._rejected_disclosures:
+            return {**expired, interval:
+                    "rejected: key is not on the committed chain"}
         if not verify_chain_key(self.commitment, interval, key,
                                 self._known_keys):
+            # Remember the exact pair, capped and first-in first-out.
+            # This is not a rate limit and cannot become one: only a
+            # key already judged off-chain is stored, so the genuine
+            # disclosure behind any amount of garbage is verified and
+            # accepted exactly as before, and evicting an entry costs
+            # the attacker a full verification of its own. A distinct
+            # garbage key still costs the gap hashing -- telling it
+            # from the genuine key is that hashing -- which stays a
+            # declared limit for radio-layer rate limiting, short
+            # chains and signed checkpoints.
+            self._rejected_disclosures[(interval, key)] = None
+            while len(self._rejected_disclosures) > MAX_REJECTED_DISCLOSURES:
+                del self._rejected_disclosures[
+                    next(iter(self._rejected_disclosures))]
             return {**expired, interval:
                     "rejected: key is not on the committed chain"}
         if not self._known_keys or interval > max(self._known_keys):
@@ -705,11 +830,22 @@ class Receiver:
         verdicts = dict(expired)
         # This key also derives every earlier key, so it settles any
         # buffered interval up to itself (loss-tolerant disclosure).
-        for i in sorted(j for j in self._buffer if j <= interval):
+        settling = sorted(j for j in self._buffer if j <= interval)
+        # Derive every settling key in one walk back from the
+        # disclosed key. Re-hashing from it per interval was quadratic
+        # in the buffered count -- 3,000 jammed intervals cost about
+        # 4.5 million hashes to settle instead of about 3,000 -- so
+        # the disclosure that ends a jamming run was itself the
+        # denial of service. Same keys, same verdicts, linear work.
+        interval_keys, value, at = {}, key, interval
+        for i in reversed(settling):
+            while at > i:
+                value = _HASH(value).digest()
+                at -= 1
+            interval_keys[i] = value
+        for i in settling:
             candidates = self._buffer.pop(i)
-            interval_key = key
-            for _ in range(interval - i):
-                interval_key = _HASH(interval_key).digest()
+            interval_key = interval_keys[i]
             expected_slot = pulse_slot(interval_key, self.station, i,
                                        self.slots)
             # The same (payload, MAC) in several marker slots is one

@@ -93,10 +93,21 @@ import math
 import random
 import statistics
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 
 SPEED_OF_LIGHT_M_S = 299_792_458.0
 BRAZIL_AREA_KM2 = 8_514_877.0
+
+# Declared work caps (assumed, generous). This module is local,
+# trusted code, not a network service, so these are not a security
+# boundary: they stop a typo such as trials=10**9 from running for
+# hours with no error, while staying far above every default and
+# test in this repository (defaults are 2,000-4,000 trials and 30
+# solver iterations). Raising a cap deliberately is a one-line
+# change here; hitting one by accident is a clear ValueError.
+MAX_TRIALS = 200_000
+MAX_ITERATIONS = 10_000
 
 
 def _require_finite(value: float, name: str) -> float:
@@ -106,6 +117,13 @@ def _require_finite(value: float, name: str) -> float:
     False, so a bare ``if sigma < 0`` check silently accepts NaN and
     the simulation then returns NaN results instead of an error.
     """
+    # Fast path for the overwhelmingly common case (this runs on
+    # every solver input and linear-system entry, millions of times
+    # per full run): an exact float that is already finite needs no
+    # conversion. Anything else takes the full path below, with the
+    # same acceptances and rejections as before.
+    if type(value) is float and math.isfinite(value):
+        return value
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -134,6 +152,11 @@ def _validate_probability(value: float, name: str = "probability") -> float:
 def _validate_trials(trials: int) -> int:
     if isinstance(trials, bool) or not isinstance(trials, int) or trials < 1:
         raise ValueError(f"trials must be a positive integer, got {trials!r}")
+    if trials > MAX_TRIALS:
+        raise ValueError(
+            f"trials must not exceed the declared cap of {MAX_TRIALS} "
+            f"(see MAX_TRIALS), got {trials!r}"
+        )
     return trials
 
 
@@ -229,15 +252,21 @@ def _validate_iterations(iterations: int) -> int:
         raise ValueError(
             f"iterations must be a positive integer, got {iterations!r}"
         )
+    if iterations > MAX_ITERATIONS:
+        raise ValueError(
+            f"iterations must not exceed the declared cap of "
+            f"{MAX_ITERATIONS} (see MAX_ITERATIONS), got {iterations!r}"
+        )
     return iterations
 
 
 def _require_finite_result(values: tuple[float, ...]) -> tuple[float, ...]:
-    if not all(math.isfinite(value) for value in values):
-        raise ValueError(
-            "solver diverged to a non-finite result; "
-            "check the transmitter geometry and ranges"
-        )
+    for value in values:
+        if not math.isfinite(value):
+            raise ValueError(
+                "solver diverged to a non-finite result; "
+                "check the transmitter geometry and ranges"
+            )
     return values
 
 
@@ -439,19 +468,34 @@ def solve_pseudoranges_with_clock_bias(
     x, y = _validate_initial_guess(initial_guess)
     bias_m = 0.0
     for _ in range(iterations):
-        normal = [[0.0] * 3 for _ in range(3)]
-        gradient = [0.0] * 3
+        # Normal equations for J^T J step = -J^T residual, with the
+        # 3x3 accumulation unrolled (Jacobian row is (jx, jy, 1.0)).
+        # Every entry sums the same products in the same transmitter
+        # order as the indexed loops this replaced, so results are
+        # bit-identical; only the indexing overhead is gone.
+        a00 = a01 = a02 = a10 = a11 = a12 = a20 = a21 = a22 = 0.0
+        g0 = g1 = g2 = 0.0
         for (tx, ty), measured in zip(transmitters, pseudoranges_m):
             dx = x - tx
             dy = y - ty
             predicted_range = max(math.hypot(dx, dy), 1e-9)
             residual = predicted_range + bias_m - measured
-            jacobian = (dx / predicted_range, dy / predicted_range, 1.0)
-            for i in range(3):
-                gradient[i] += jacobian[i] * residual
-                for j in range(3):
-                    normal[i][j] += jacobian[i] * jacobian[j]
-        step = _solve_linear_system(normal, [-value for value in gradient])
+            jx = dx / predicted_range
+            jy = dy / predicted_range
+            g0 += jx * residual
+            a00 += jx * jx
+            a01 += jx * jy
+            a02 += jx * 1.0
+            g1 += jy * residual
+            a10 += jy * jx
+            a11 += jy * jy
+            a12 += jy * 1.0
+            g2 += 1.0 * residual
+            a20 += 1.0 * jx
+            a21 += 1.0 * jy
+            a22 += 1.0 * 1.0
+        normal = [[a00, a01, a02], [a10, a11, a12], [a20, a21, a22]]
+        step = _solve_linear_system(normal, [-g0, -g1, -g2])
         x += step[0]
         y += step[1]
         bias_m += step[2]
@@ -549,6 +593,28 @@ def solve_multilateration_robust(
         transmitters, measured_ranges_m, 3, "ranges"
     )
     x, y = solve_multilateration(transmitters, measured_ranges_m)
+    return _robust_refine(
+        transmitters, measured_ranges_m, x, y, threshold_m, iterations
+    )
+
+
+def _robust_refine(
+    transmitters: list[tuple[float, float]],
+    measured_ranges_m: list[float],
+    x: float,
+    y: float,
+    threshold_m: float,
+    iterations: int,
+) -> tuple[float, float]:
+    """Asymmetric Huber refinement from a least-squares start.
+
+    Inputs must already be validated (the public solver validates,
+    and the NLOS simulation builds finite coordinates and clamped
+    ranges itself). Split out so a caller that has just computed the
+    least-squares position does not pay to solve it a second time:
+    the NLOS table alone was re-solving 16,000 identical
+    least-squares problems per full run.
+    """
     for _ in range(iterations):
         a00 = a01 = a11 = b0 = b1 = 0.0
         for (tx, ty), measured in zip(transmitters, measured_ranges_m):
@@ -641,8 +707,14 @@ def simulate_nlos_sensitivity(
                 errors[(probability, count, "least_squares")].append(
                     math.hypot(est_x - true_x, est_y - true_y)
                 )
-                est_x, est_y = solve_multilateration_robust(
-                    subset_tx, subset_ranges
+                # Same start, threshold and iteration count as
+                # solve_multilateration_robust's defaults, reusing
+                # the least-squares position just computed instead
+                # of solving it again. Coordinates come from the
+                # finite grid and ranges are clamped at zero, so
+                # the public solver's validation would pass.
+                est_x, est_y = _robust_refine(
+                    subset_tx, subset_ranges, est_x, est_y, 30.0, 30
                 )
                 errors[(probability, count, "robust")].append(
                     math.hypot(est_x - true_x, est_y - true_y)
@@ -1110,6 +1182,7 @@ def integrity_detection_sensitivity(
     are requirements, not extras. Assumed bias sizes, not
     measured attack data.
     """
+    trials = _validate_trials(trials)
     range_noise_sigma_m = _require_finite(
         range_noise_sigma_m, "range noise sigma"
     )
@@ -1273,8 +1346,7 @@ def transmitter_coordinate_sensitivity(
     their surveyed position -- because only an outside reference
     can catch a common shift.
     """
-    if trials <= 0:
-        raise ValueError("trials must be positive")
+    trials = _validate_trials(trials)
     if any(count < 3 for count in transmitter_counts):
         raise ValueError("at least three transmitters are required")
     for sigma in independent_sigmas_m:
@@ -1397,8 +1469,7 @@ def eloran_asf_sensitivity(
     about whether the delay over that ground is known to the
     tens of nanoseconds the accuracy target requires.
     """
-    if trials <= 0:
-        raise ValueError("trials must be positive")
+    trials = _validate_trials(trials)
     if any(count < 4 for count in station_counts):
         raise ValueError("at least four stations are required with an unknown clock bias")
     for sigma in residual_sigmas_ns:
@@ -2146,6 +2217,18 @@ def eloran_asf_grid_sensitivity(
         for budget in budgets_ns:
             if budget <= 0:
                 raise ValueError("budgets must be positive")
+            # The interpolation error rises to sigma*sqrt(5/4) as the
+            # spacing grows and never past it, so a budget at or above
+            # that asymptote has no finite maximum spacing: the
+            # bracketing loop below used to double until OverflowError
+            # instead of saying so.
+            if budget >= sigma_ns * math.sqrt(1.25):
+                raise ValueError(
+                    "budget must be below sigma*sqrt(5/4) "
+                    f"({sigma_ns * math.sqrt(1.25):g} ns here); at or "
+                    "above it every spacing meets the budget and no "
+                    "finite maximum spacing exists"
+                )
             row: dict[str, object] = {
                 "scenario": f"length_{length:g}_km_budget_{budget:g}_ns",
                 "correlation_length_km": length,
@@ -37163,50 +37246,63 @@ def switching_rules_sensitivity(
         dist = {("normal", 0, ()): 1.0}
         totals = {m: 0.0 for m in plans}
         counted = 0
+        # The chain has finitely many states and a state's two
+        # successors (lot accepted / rejected) never change, so they
+        # are computed once per state instead of once per step: the
+        # uncached version rebuilt them about 6.6 million times per
+        # full run. Steps, weights, addition order and the 2,000-step
+        # burn-in are unchanged, so the distribution is bit-identical.
+        transitions: dict = {}
+
+        def _successors(state):
+            cached = transitions.get(state)
+            if cached is not None:
+                return cached
+            mode = state[0]
+            accept = pas[mode]
+            result = []
+            for accepted, prob in (
+                    (True, accept), (False, 1.0 - accept)):
+                if mode == "normal":
+                    _, consec, window = state
+                    window2 = (window + (not accepted,))[-4:]
+                    if accepted:
+                        target = (("reduced", 0, ())
+                                  if consec + 1 >= 10 else
+                                  ("normal", consec + 1, window2))
+                    elif sum(window + (True,)) >= 2:
+                        target = ("tightened", 0, 0)
+                    else:
+                        target = ("normal", 0, window2)
+                elif mode == "tightened":
+                    _, consec, lots = state
+                    if accepted and consec + 1 >= 5:
+                        target = ("normal", 0, ())
+                    elif lots + 1 >= 10:
+                        target = ("normal", 0, ())
+                    else:
+                        target = ("tightened",
+                                  consec + 1 if accepted else 0,
+                                  lots + 1)
+                elif accepted:
+                    target = ("reduced", 0, ())
+                else:
+                    target = ("normal", 0, ())
+                result.append((target, prob))
+            transitions[state] = result
+            return result
+
         for step in range(6000):
             if step >= 2000:
                 for state, weight in dist.items():
                     totals[state[0]] += weight
                 counted += 1
             nxt: dict = {}
-
-            def _add(state, weight):
-                if weight > 0.0:
-                    nxt[state] = nxt.get(state, 0.0) + weight
-
             for state, weight in dist.items():
-                mode = state[0]
-                accept = pas[mode]
-                for accepted, prob in (
-                        (True, accept), (False, 1.0 - accept)):
+                for target, prob in _successors(state):
                     w = weight * prob
-                    if mode == "normal":
-                        _, consec, window = state
-                        window2 = (
-                            window + (not accepted,))[-4:]
-                        if accepted:
-                            _add(("reduced", 0, ())
-                                 if consec + 1 >= 10 else
-                                 ("normal", consec + 1,
-                                  window2), w)
-                        elif sum(window + (True,)) >= 2:
-                            _add(("tightened", 0, 0), w)
-                        else:
-                            _add(("normal", 0, window2), w)
-                    elif mode == "tightened":
-                        _, consec, lots = state
-                        if accepted and consec + 1 >= 5:
-                            _add(("normal", 0, ()), w)
-                        elif lots + 1 >= 10:
-                            _add(("normal", 0, ()), w)
-                        else:
-                            _add(("tightened",
-                                  consec + 1 if accepted
-                                  else 0, lots + 1), w)
-                    elif accepted:
-                        _add(("reduced", 0, ()), w)
-                    else:
-                        _add(("normal", 0, ()), w)
+                    if w > 0.0:
+                        nxt[target] = nxt.get(target, 0.0) + w
             dist = nxt
         shares = {m: totals[m] / counted for m in plans}
         return {
@@ -44475,577 +44571,457 @@ real lot or supplier.
     }}
 
 
+def _multilateration_section() -> list[dict[str, float | str | int]]:
+    return [simulate_scenario(scenario) for scenario in SCENARIOS]
+
+
+def _timing_range_section() -> dict[str, float]:
+    return {
+        "10_ns": round(timing_error_to_range_m(10e-9), 2),
+        "100_ns": round(timing_error_to_range_m(100e-9), 2),
+        "1_us": round(timing_error_to_range_m(1e-6), 2),
+    }
+
+
+def _clock_drift_section() -> dict[str, float]:
+    return {
+        "1_ppb_offset_us": round(clock_drift_after_seconds(1, 86_400) * 1e6, 2),
+        "10_ppb_offset_us": round(clock_drift_after_seconds(10, 86_400) * 1e6, 2),
+        "100_ppb_offset_us": round(clock_drift_after_seconds(100, 86_400) * 1e6, 2),
+    }
+
+
+def _eloran_station_estimate_section() -> float:
+    return round(estimate_eloran_stations(), 2)
+
+
+def _delayed_orders_section() -> dict[str, int]:
+    return {
+        "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
+        "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
+        "50_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.50)),
+    }
+
+
+# Every section of the full report, in report order, as a callable
+# that has not run yet. Building this table runs no simulation, so
+# listing the sections or running just one of them (the --list and
+# --only command-line options) does not pay for the other sections:
+# most sections take milliseconds, while the full report is
+# dominated by a handful of Monte Carlo tables. run_all() below is
+# exactly this table executed in order, so the full JSON is
+# unchanged.
+_SECTIONS: dict[str, Callable[[], object]] = {
+    "multilateration": _multilateration_section,
+    "timing_range_equivalents_m": _timing_range_section,
+    "clock_drift_24h": _clock_drift_section,
+    "holdover_hours": holdover_table,
+    "eloran_station_estimate_five_fold_1000km": _eloran_station_estimate_section,
+    "eloran_station_sensitivity": eloran_station_sensitivity,
+    "pilot_sample_sizes_per_stratum": pilot_sample_table,
+    "receiver_clock_bias": simulate_receiver_clock_bias,
+    "nlos_sensitivity": simulate_nlos_sensitivity,
+    "eloran_cost_sensitivity": eloran_cost_sensitivity,
+    "geometry_dilution_sensitivity": geometry_dilution_sensitivity,
+    "service_availability_sensitivity": service_availability_sensitivity,
+    "integrity_detection_sensitivity": integrity_detection_sensitivity,
+    "dead_reckoning_sensitivity": dead_reckoning_sensitivity,
+    "transmitter_coordinate_sensitivity": transmitter_coordinate_sensitivity,
+    "eloran_asf_sensitivity": eloran_asf_sensitivity,
+    "vertical_observability_sensitivity": vertical_observability_sensitivity,
+    "velocity_estimation_sensitivity": velocity_estimation_sensitivity,
+    "cross_layer_disagreement_sensitivity": cross_layer_disagreement_sensitivity,
+    "rare_event_demonstration_sensitivity": rare_event_demonstration_sensitivity,
+    "ground_truth_error_sensitivity": ground_truth_error_sensitivity,
+    "pilot_effective_sample_sensitivity": pilot_effective_sample_sensitivity,
+    "eloran_asf_grid_sensitivity": eloran_asf_grid_sensitivity,
+    "mobile_positioning_load_sensitivity": mobile_positioning_load_sensitivity,
+    "position_age_sensitivity": position_age_sensitivity,
+    "lifecycle_cost_sensitivity": lifecycle_cost_sensitivity,
+    "repair_time_sensitivity": repair_time_sensitivity,
+    "power_autonomy_sensitivity": power_autonomy_sensitivity,
+    "radio_horizon_sensitivity": radio_horizon_sensitivity,
+    "offline_map_storage_sensitivity": offline_map_storage_sensitivity,
+    "handset_battery_sensitivity": handset_battery_sensitivity,
+    "assistance_data_staleness_sensitivity": assistance_data_staleness_sensitivity,
+    "eloran_skywave_separation_sensitivity": eloran_skywave_separation_sensitivity,
+    "eloran_groundwave_attenuation_sensitivity":
+        eloran_groundwave_attenuation_sensitivity,
+    "positioning_bandwidth_sensitivity": positioning_bandwidth_sensitivity,
+    "jamming_denial_radius_sensitivity": jamming_denial_radius_sensitivity,
+    "two_way_time_transfer_asymmetry_sensitivity":
+        two_way_time_transfer_asymmetry_sensitivity,
+    "receiver_dynamic_range_sensitivity": receiver_dynamic_range_sensitivity,
+    "indoor_penetration_sensitivity": indoor_penetration_sensitivity,
+    "timestamp_quantization_sensitivity": timestamp_quantization_sensitivity,
+    "air_refractivity_sensitivity": air_refractivity_sensitivity,
+    "earth_rotation_sagnac_sensitivity": earth_rotation_sagnac_sensitivity,
+    "earth_curvature_sensitivity": earth_curvature_sensitivity,
+    "fresnel_clearance_sensitivity": fresnel_clearance_sensitivity,
+    "motion_integration_sensitivity": motion_integration_sensitivity,
+    "assistance_coordinate_precision_sensitivity":
+        assistance_coordinate_precision_sensitivity,
+    "signal_repetition_ambiguity_sensitivity": signal_repetition_ambiguity_sensitivity,
+    "channel_sharing_sensitivity": channel_sharing_sensitivity,
+    "time_scale_leap_second_sensitivity": time_scale_leap_second_sensitivity,
+    "datum_epoch_crustal_motion_sensitivity": datum_epoch_crustal_motion_sensitivity,
+    "polarization_mismatch_sensitivity": polarization_mismatch_sensitivity,
+    "fading_margin_sensitivity": fading_margin_sensitivity,
+    "shadowing_margin_sensitivity": shadowing_margin_sensitivity,
+    "carrier_phase_ambiguity_sensitivity": carrier_phase_ambiguity_sensitivity,
+    "hardware_internal_delay_sensitivity": hardware_internal_delay_sensitivity,
+    "sampling_clock_jitter_sensitivity": sampling_clock_jitter_sensitivity,
+    "acquisition_search_sensitivity": acquisition_search_sensitivity,
+    "code_tracking_loop_sensitivity": code_tracking_loop_sensitivity,
+    "code_multipath_envelope_sensitivity": code_multipath_envelope_sensitivity,
+    "adc_quantization_sensitivity": adc_quantization_sensitivity,
+    "receiver_noise_figure_sensitivity": receiver_noise_figure_sensitivity,
+    "oscillator_temperature_sensitivity": oscillator_temperature_sensitivity,
+    "vegetation_attenuation_sensitivity": vegetation_attenuation_sensitivity,
+    "smoothing_lag_sensitivity": smoothing_lag_sensitivity,
+    "robust_contamination_sensitivity": robust_contamination_sensitivity,
+    "magnetic_declination_sensitivity": magnetic_declination_sensitivity,
+    "barometer_altitude_sensitivity": barometer_altitude_sensitivity,
+    "aoa_bearing_sensitivity": aoa_bearing_sensitivity,
+    "rssi_ranging_sensitivity": rssi_ranging_sensitivity,
+    "map_matching_sensitivity": map_matching_sensitivity,
+    "step_counting_sensitivity": step_counting_sensitivity,
+    "inertial_bias_sensitivity": inertial_bias_sensitivity,
+    "atmospheric_noise_sensitivity": atmospheric_noise_sensitivity,
+    "eloran_antenna_efficiency_sensitivity": eloran_antenna_efficiency_sensitivity,
+    "seasonal_remeasurement_sensitivity": seasonal_remeasurement_sensitivity,
+    "brazilian_pricing_uncertainty_sensitivity":
+        brazilian_pricing_uncertainty_sensitivity,
+    "eloran_differential_correction_age_sensitivity":
+        eloran_differential_correction_age_sensitivity,
+    "eloran_data_channel_sensitivity": eloran_data_channel_sensitivity,
+    "eloran_cycle_selection_sensitivity": eloran_cycle_selection_sensitivity,
+    "eloran_emission_time_sync_sensitivity": eloran_emission_time_sync_sensitivity,
+    "eloran_pulse_group_budget_sensitivity": eloran_pulse_group_budget_sensitivity,
+    "eloran_station_identification_sensitivity":
+        eloran_station_identification_sensitivity,
+    "eloran_notch_interference_sensitivity": eloran_notch_interference_sensitivity,
+    "eloran_cross_rate_interference_sensitivity":
+        eloran_cross_rate_interference_sensitivity,
+    "eloran_hfield_orientation_sensitivity": eloran_hfield_orientation_sensitivity,
+    "eloran_antenna_q_sensitivity": eloran_antenna_q_sensitivity,
+    "eloran_sferic_impulse_sensitivity": eloran_sferic_impulse_sensitivity,
+    "eloran_pulse_spectrum_sensitivity": eloran_pulse_spectrum_sensitivity,
+    "eloran_threshold_time_walk_sensitivity": eloran_threshold_time_walk_sensitivity,
+    "eloran_phase_code_sensitivity": eloran_phase_code_sensitivity,
+    "eloran_receiver_filter_group_delay_sensitivity":
+        eloran_receiver_filter_group_delay_sensitivity,
+    "eloran_receiver_sampling_sensitivity": eloran_receiver_sampling_sensitivity,
+    "eloran_receiver_front_end_sensitivity": eloran_receiver_front_end_sensitivity,
+    "eloran_receiver_agc_sensitivity": eloran_receiver_agc_sensitivity,
+    "eloran_receiver_phase_noise_sensitivity": eloran_receiver_phase_noise_sensitivity,
+    "eloran_receiver_image_rejection_sensitivity":
+        eloran_receiver_image_rejection_sensitivity,
+    "eloran_receiver_aliasing_sensitivity": eloran_receiver_aliasing_sensitivity,
+    "eloran_receiver_dc_offset_sensitivity": eloran_receiver_dc_offset_sensitivity,
+    "eloran_receiver_compression_sensitivity": eloran_receiver_compression_sensitivity,
+    "eloran_receiver_intermodulation_sensitivity":
+        eloran_receiver_intermodulation_sensitivity,
+    "eloran_receiver_cross_modulation_sensitivity":
+        eloran_receiver_cross_modulation_sensitivity,
+    "eloran_receiver_flicker_noise_sensitivity":
+        eloran_receiver_flicker_noise_sensitivity,
+    "eloran_receiver_noise_bandwidth_sensitivity":
+        eloran_receiver_noise_bandwidth_sensitivity,
+    "eloran_receiver_selectivity_sensitivity": eloran_receiver_selectivity_sensitivity,
+    "eloran_receiver_half_if_sensitivity": eloran_receiver_half_if_sensitivity,
+    "eloran_receiver_lo_harmonic_sensitivity": eloran_receiver_lo_harmonic_sensitivity,
+    "eloran_receiver_supply_ripple_sensitivity":
+        eloran_receiver_supply_ripple_sensitivity,
+    "eloran_receiver_common_mode_rejection_sensitivity":
+        eloran_receiver_common_mode_rejection_sensitivity,
+    "eloran_receiver_shielding_sensitivity": eloran_receiver_shielding_sensitivity,
+    "eloran_receiver_grounding_sensitivity": eloran_receiver_grounding_sensitivity,
+    "eloran_receiver_mismatch_sensitivity": eloran_receiver_mismatch_sensitivity,
+    "eloran_receiver_self_desense_sensitivity":
+        eloran_receiver_self_desense_sensitivity,
+    "eloran_receiver_quantization_dither_sensitivity":
+        eloran_receiver_quantization_dither_sensitivity,
+    "eloran_receiver_static_linearity_sensitivity":
+        eloran_receiver_static_linearity_sensitivity,
+    "eloran_receiver_settling_memory_sensitivity":
+        eloran_receiver_settling_memory_sensitivity,
+    "eloran_receiver_reference_sensitivity": eloran_receiver_reference_sensitivity,
+    "eloran_receiver_digital_interface_sensitivity":
+        eloran_receiver_digital_interface_sensitivity,
+    "eloran_receiver_thermal_sensitivity": eloran_receiver_thermal_sensitivity,
+    "eloran_receiver_power_integrity_sensitivity":
+        eloran_receiver_power_integrity_sensitivity,
+    "eloran_receiver_esd_protection_sensitivity":
+        eloran_receiver_esd_protection_sensitivity,
+    "eloran_receiver_connector_sensitivity": eloran_receiver_connector_sensitivity,
+    "eloran_receiver_cable_sensitivity": eloran_receiver_cable_sensitivity,
+    "eloran_receiver_lightning_sensitivity": eloran_receiver_lightning_sensitivity,
+    "eloran_receiver_humidity_sensitivity": eloran_receiver_humidity_sensitivity,
+    "eloran_receiver_vibration_sensitivity": eloran_receiver_vibration_sensitivity,
+    "eloran_receiver_magnetic_bias_sensitivity":
+        eloran_receiver_magnetic_bias_sensitivity,
+    "eloran_receiver_aging_sensitivity": eloran_receiver_aging_sensitivity,
+    "eloran_receiver_thermal_cycling_sensitivity":
+        eloran_receiver_thermal_cycling_sensitivity,
+    "eloran_receiver_corrosion_sensitivity": eloran_receiver_corrosion_sensitivity,
+    "eloran_receiver_uv_exposure_sensitivity": eloran_receiver_uv_exposure_sensitivity,
+    "eloran_receiver_dust_ingress_sensitivity":
+        eloran_receiver_dust_ingress_sensitivity,
+    "eloran_receiver_salt_deposition_sensitivity":
+        eloran_receiver_salt_deposition_sensitivity,
+    "eloran_receiver_fungal_growth_sensitivity":
+        eloran_receiver_fungal_growth_sensitivity,
+    "eloran_receiver_insect_ingress_sensitivity":
+        eloran_receiver_insect_ingress_sensitivity,
+    "eloran_receiver_water_ingress_sensitivity":
+        eloran_receiver_water_ingress_sensitivity,
+    "eloran_receiver_ice_accretion_sensitivity":
+        eloran_receiver_ice_accretion_sensitivity,
+    "eloran_receiver_hail_impact_sensitivity": eloran_receiver_hail_impact_sensitivity,
+    "eloran_receiver_wind_loading_sensitivity":
+        eloran_receiver_wind_loading_sensitivity,
+    "eloran_receiver_seismic_shock_sensitivity":
+        eloran_receiver_seismic_shock_sensitivity,
+    "eloran_receiver_drop_impact_sensitivity": eloran_receiver_drop_impact_sensitivity,
+    "eloran_receiver_stacking_load_sensitivity":
+        eloran_receiver_stacking_load_sensitivity,
+    "eloran_receiver_mounting_fastener_sensitivity":
+        eloran_receiver_mounting_fastener_sensitivity,
+    "eloran_receiver_cable_strain_relief_sensitivity":
+        eloran_receiver_cable_strain_relief_sensitivity,
+    "eloran_receiver_gasket_compression_sensitivity":
+        eloran_receiver_gasket_compression_sensitivity,
+    "eloran_receiver_pressure_vent_sensitivity":
+        eloran_receiver_pressure_vent_sensitivity,
+    "eloran_receiver_thermal_expansion_sensitivity":
+        eloran_receiver_thermal_expansion_sensitivity,
+    "eloran_receiver_solder_joint_sensitivity":
+        eloran_receiver_solder_joint_sensitivity,
+    "eloran_receiver_tin_whisker_sensitivity": eloran_receiver_tin_whisker_sensitivity,
+    "eloran_receiver_conductive_anodic_filament_sensitivity":
+        eloran_receiver_conductive_anodic_filament_sensitivity,
+    "eloran_receiver_electromigration_sensitivity":
+        eloran_receiver_electromigration_sensitivity,
+    "eloran_receiver_dielectric_breakdown_sensitivity":
+        eloran_receiver_dielectric_breakdown_sensitivity,
+    "eloran_receiver_varistor_degradation_sensitivity":
+        eloran_receiver_varistor_degradation_sensitivity,
+    "eloran_receiver_fuse_coordination_sensitivity":
+        eloran_receiver_fuse_coordination_sensitivity,
+    "eloran_receiver_gas_discharge_tube_sensitivity":
+        eloran_receiver_gas_discharge_tube_sensitivity,
+    "eloran_receiver_tvs_clamp_sensitivity": eloran_receiver_tvs_clamp_sensitivity,
+    "eloran_receiver_series_limiting_resistor_sensitivity":
+        eloran_receiver_series_limiting_resistor_sensitivity,
+    "eloran_receiver_ptc_resettable_fuse_sensitivity":
+        eloran_receiver_ptc_resettable_fuse_sensitivity,
+    "eloran_receiver_crowbar_thyristor_sensitivity":
+        eloran_receiver_crowbar_thyristor_sensitivity,
+    "eloran_receiver_efuse_sensitivity": eloran_receiver_efuse_sensitivity,
+    "eloran_receiver_reverse_polarity_sensitivity":
+        eloran_receiver_reverse_polarity_sensitivity,
+    "eloran_receiver_redundant_supply_or_sensitivity":
+        eloran_receiver_redundant_supply_or_sensitivity,
+    "eloran_receiver_battery_backup_sensitivity":
+        eloran_receiver_battery_backup_sensitivity,
+    "eloran_receiver_supercapacitor_holdup_sensitivity":
+        eloran_receiver_supercapacitor_holdup_sensitivity,
+    "eloran_receiver_solar_charging_sensitivity":
+        eloran_receiver_solar_charging_sensitivity,
+    "eloran_receiver_dc_dc_converter_sensitivity":
+        eloran_receiver_dc_dc_converter_sensitivity,
+    "eloran_receiver_linear_regulator_sensitivity":
+        eloran_receiver_linear_regulator_sensitivity,
+    "eloran_receiver_watchdog_sensitivity": eloran_receiver_watchdog_sensitivity,
+    "eloran_receiver_rtc_backup_sensitivity": eloran_receiver_rtc_backup_sensitivity,
+    "eloran_receiver_brownout_supervisor_sensitivity":
+        eloran_receiver_brownout_supervisor_sensitivity,
+    "eloran_receiver_soft_start_inrush_sensitivity":
+        eloran_receiver_soft_start_inrush_sensitivity,
+    "eloran_receiver_power_sequencing_sensitivity":
+        eloran_receiver_power_sequencing_sensitivity,
+    "eloran_receiver_crystal_startup_sensitivity":
+        eloran_receiver_crystal_startup_sensitivity,
+    "eloran_receiver_pll_lock_sensitivity": eloran_receiver_pll_lock_sensitivity,
+    "integrity_time_to_alert_sensitivity": integrity_time_to_alert_sensitivity,
+    "protection_level_sensitivity": protection_level_sensitivity,
+    "continuity_risk_sensitivity": continuity_risk_sensitivity,
+    "correlated_fusion_sensitivity": correlated_fusion_sensitivity,
+    "antenna_lever_arm_sensitivity": antenna_lever_arm_sensitivity,
+    "radial_error_metric_sensitivity": radial_error_metric_sensitivity,
+    "conditional_accuracy_sensitivity": conditional_accuracy_sensitivity,
+    "stratified_aggregation_sensitivity": stratified_aggregation_sensitivity,
+    "winners_curse_selection_sensitivity": winners_curse_selection_sensitivity,
+    "regression_to_mean_sensitivity": regression_to_mean_sensitivity,
+    "alert_base_rate_sensitivity": alert_base_rate_sensitivity,
+    "sequential_peeking_sensitivity": sequential_peeking_sensitivity,
+    "empirical_percentile_uncertainty_sensitivity":
+        empirical_percentile_uncertainty_sensitivity,
+    "outlier_trimming_sensitivity": outlier_trimming_sensitivity,
+    "uncertainty_calibration_sensitivity": uncertainty_calibration_sensitivity,
+    "anisotropic_ellipse_sensitivity": anisotropic_ellipse_sensitivity,
+    "systematic_bias_sensitivity": systematic_bias_sensitivity,
+    "device_variance_components_sensitivity": device_variance_components_sensitivity,
+    "confidence_vs_prediction_interval_sensitivity":
+        confidence_vs_prediction_interval_sensitivity,
+    "equivalence_testing_sensitivity": equivalence_testing_sensitivity,
+    "fleet_maximum_error_sensitivity": fleet_maximum_error_sensitivity,
+    "coverage_weighting_sensitivity": coverage_weighting_sensitivity,
+    "coverage_diminishing_returns_sensitivity":
+        coverage_diminishing_returns_sensitivity,
+    "signal_coverage_vs_fix_coverage_sensitivity":
+        signal_coverage_vs_fix_coverage_sensitivity,
+    "series_chain_availability_sensitivity": series_chain_availability_sensitivity,
+    "common_cause_redundancy_sensitivity": common_cause_redundancy_sensitivity,
+    "failover_gap_sensitivity": failover_gap_sensitivity,
+    "spare_stockout_sensitivity": spare_stockout_sensitivity,
+    "repair_crew_queue_sensitivity": repair_crew_queue_sensitivity,
+    "depot_travel_time_sensitivity": depot_travel_time_sensitivity,
+    "first_time_fix_sensitivity": first_time_fix_sensitivity,
+    "repair_time_variability_sensitivity": repair_time_variability_sensitivity,
+    "inspection_detection_delay_sensitivity": inspection_detection_delay_sensitivity,
+    "preventive_replacement_sensitivity": preventive_replacement_sensitivity,
+    "spare_pooling_sensitivity": spare_pooling_sensitivity,
+    "spare_obsolescence_sensitivity": spare_obsolescence_sensitivity,
+    "integer_spare_stock_sensitivity": integer_spare_stock_sensitivity,
+    "lead_time_variability_sensitivity": lead_time_variability_sensitivity,
+    "rotable_repair_pipeline_sensitivity": rotable_repair_pipeline_sensitivity,
+    "repair_condemnation_sensitivity": repair_condemnation_sensitivity,
+    "no_fault_found_sensitivity": no_fault_found_sensitivity,
+    "phantom_inventory_sensitivity": phantom_inventory_sensitivity,
+    "cannibalization_sensitivity": cannibalization_sensitivity,
+    "maintenance_induced_failure_sensitivity": maintenance_induced_failure_sensitivity,
+    "deferred_maintenance_backlog_sensitivity":
+        deferred_maintenance_backlog_sensitivity,
+    "crew_turnover_training_sensitivity": crew_turnover_training_sensitivity,
+    "shift_coverage_sensitivity": shift_coverage_sensitivity,
+    "oncall_escalation_sensitivity": oncall_escalation_sensitivity,
+    "simultaneous_incident_sensitivity": simultaneous_incident_sensitivity,
+    "incident_priority_sensitivity": incident_priority_sensitivity,
+    "preemption_restart_cost_sensitivity": preemption_restart_cost_sensitivity,
+    "shift_handover_sensitivity": shift_handover_sensitivity,
+    "shift_fatigue_sensitivity": shift_fatigue_sensitivity,
+    "rest_recovery_sensitivity": rest_recovery_sensitivity,
+    "circadian_night_sensitivity": circadian_night_sensitivity,
+    "independent_check_sensitivity": independent_check_sensitivity,
+    "skill_decay_sensitivity": skill_decay_sensitivity,
+    "version_skew_sensitivity": version_skew_sensitivity,
+    "canary_rollout_sensitivity": canary_rollout_sensitivity,
+    "rollback_sensitivity": rollback_sensitivity,
+    "backup_restore_sensitivity": backup_restore_sensitivity,
+    "credential_expiry_sensitivity": credential_expiry_sensitivity,
+    "revocation_propagation_sensitivity": revocation_propagation_sensitivity,
+    "shared_key_blast_radius_sensitivity": shared_key_blast_radius_sensitivity,
+    "audit_log_anchor_window_sensitivity": audit_log_anchor_window_sensitivity,
+    "quorum_threshold_sensitivity": quorum_threshold_sensitivity,
+    "delayed_action_timelock_sensitivity": delayed_action_timelock_sensitivity,
+    "break_glass_exception_sensitivity": break_glass_exception_sensitivity,
+    "audit_sampling_sensitivity": audit_sampling_sensitivity,
+    "segregation_of_duties_sensitivity": segregation_of_duties_sensitivity,
+    "mandatory_leave_rotation_sensitivity": mandatory_leave_rotation_sensitivity,
+    "anonymous_reporting_sensitivity": anonymous_reporting_sensitivity,
+    "cooling_off_revolving_door_sensitivity": cooling_off_revolving_door_sensitivity,
+    "single_bid_competition_sensitivity": single_bid_competition_sensitivity,
+    "contract_amendment_creep_sensitivity": contract_amendment_creep_sensitivity,
+    "performance_bond_sensitivity": performance_bond_sensitivity,
+    "liquidated_damages_sensitivity": liquidated_damages_sensitivity,
+    "advance_payment_exposure_sensitivity": advance_payment_exposure_sensitivity,
+    "price_indexation_mismatch_sensitivity": price_indexation_mismatch_sensitivity,
+    "performance_payment_deduction_sensitivity":
+        performance_payment_deduction_sensitivity,
+    "retention_holdback_sensitivity": retention_holdback_sensitivity,
+    "termination_transition_sensitivity": termination_transition_sensitivity,
+    "escrow_deposit_sensitivity": escrow_deposit_sensitivity,
+    "step_in_rights_sensitivity": step_in_rights_sensitivity,
+    "liability_cap_sensitivity": liability_cap_sensitivity,
+    "force_majeure_sensitivity": force_majeure_sensitivity,
+    "insurance_coverage_sensitivity": insurance_coverage_sensitivity,
+    "dispute_resolution_sensitivity": dispute_resolution_sensitivity,
+    "subcontracting_chain_sensitivity": subcontracting_chain_sensitivity,
+    "warranty_defect_period_sensitivity": warranty_defect_period_sensitivity,
+    "acceptance_testing_sensitivity": acceptance_testing_sensitivity,
+    "handover_documentation_sensitivity": handover_documentation_sensitivity,
+    "calibration_traceability_sensitivity": calibration_traceability_sensitivity,
+    "proficiency_testing_sensitivity": proficiency_testing_sensitivity,
+    "measurement_system_sensitivity": measurement_system_sensitivity,
+    "control_chart_sensitivity": control_chart_sensitivity,
+    "ewma_cusum_sensitivity": ewma_cusum_sensitivity,
+    "acceptance_sampling_sensitivity": acceptance_sampling_sensitivity,
+    "double_sampling_sensitivity": double_sampling_sensitivity,
+    "sequential_sampling_sensitivity": sequential_sampling_sensitivity,
+    "variables_sampling_sensitivity": variables_sampling_sensitivity,
+    "skip_lot_inspection_sensitivity": skip_lot_inspection_sensitivity,
+    "continuous_sampling_sensitivity": continuous_sampling_sensitivity,
+    "chain_sampling_sensitivity": chain_sampling_sensitivity,
+    "switching_rules_sensitivity": switching_rules_sensitivity,
+    "finite_lot_sampling_sensitivity": finite_lot_sampling_sensitivity,
+    "stratified_sampling_sensitivity": stratified_sampling_sensitivity,
+    "cluster_sampling_sensitivity": cluster_sampling_sensitivity,
+    "systematic_sampling_sensitivity": systematic_sampling_sensitivity,
+    "quota_sampling_sensitivity": quota_sampling_sensitivity,
+    "pps_sampling_sensitivity": pps_sampling_sensitivity,
+    "two_phase_sampling_sensitivity": two_phase_sampling_sensitivity,
+    "capture_recapture_sensitivity": capture_recapture_sensitivity,
+    "snowball_rds_sensitivity": snowball_rds_sensitivity,
+    "adaptive_cluster_sampling_sensitivity": adaptive_cluster_sampling_sensitivity,
+    "ranked_set_sampling_sensitivity": ranked_set_sampling_sensitivity,
+    "latin_hypercube_sampling_sensitivity": latin_hypercube_sampling_sensitivity,
+    "antithetic_variates_sensitivity": antithetic_variates_sensitivity,
+    "control_variates_sensitivity": control_variates_sensitivity,
+    "importance_sampling_sensitivity": importance_sampling_sensitivity,
+    "rejection_sampling_sensitivity": rejection_sampling_sensitivity,
+    "quasi_monte_carlo_sensitivity": quasi_monte_carlo_sensitivity,
+    "markov_chain_monte_carlo_sensitivity": markov_chain_monte_carlo_sensitivity,
+    "sequential_monte_carlo_sensitivity": sequential_monte_carlo_sensitivity,
+    "multilevel_monte_carlo_sensitivity": multilevel_monte_carlo_sensitivity,
+    "conditional_monte_carlo_sensitivity": conditional_monte_carlo_sensitivity,
+    "subset_simulation_sensitivity": subset_simulation_sensitivity,
+    "cross_entropy_sensitivity": cross_entropy_sensitivity,
+    "nested_sampling_sensitivity": nested_sampling_sensitivity,
+    "approximate_bayesian_computation_sensitivity":
+        approximate_bayesian_computation_sensitivity,
+    "synthetic_likelihood_sensitivity": synthetic_likelihood_sensitivity,
+    "variational_inference_sensitivity": variational_inference_sensitivity,
+    "laplace_approximation_sensitivity": laplace_approximation_sensitivity,
+    "hamiltonian_monte_carlo_sensitivity": hamiltonian_monte_carlo_sensitivity,
+    "gibbs_sampling_sensitivity": gibbs_sampling_sensitivity,
+    "slice_sampling_sensitivity": slice_sampling_sensitivity,
+    "metropolis_hastings_sensitivity": metropolis_hastings_sensitivity,
+    "parallel_tempering_sensitivity": parallel_tempering_sensitivity,
+    "simulated_annealing_sensitivity": simulated_annealing_sensitivity,
+    "genetic_algorithm_sensitivity": genetic_algorithm_sensitivity,
+    "differential_evolution_sensitivity": differential_evolution_sensitivity,
+    "delayed_orders_one_day": _delayed_orders_section,
+}
+
+
+def section_names() -> tuple[str, ...]:
+    """Names of every report section, in report order. Runs nothing."""
+    return tuple(_SECTIONS)
+
+
+def run_section(name: str) -> object:
+    """Run one report section by name, exactly as run_all() runs it.
+
+    Raises ValueError for an unknown name, suggesting close matches,
+    instead of running anything.
+    """
+    run = _SECTIONS.get(name)
+    if run is None:
+        import difflib
+
+        close = difflib.get_close_matches(name, _SECTIONS, n=3)
+        hint = f"; did you mean {', '.join(close)}?" if close else ""
+        raise ValueError(
+            f"unknown section {name!r}{hint} "
+            "(--list shows every section name)"
+        )
+    return run()
+
 
 def run_all() -> dict[str, object]:
-    return {
-        "multilateration": [simulate_scenario(scenario) for scenario in SCENARIOS],
-        "timing_range_equivalents_m": {
-            "10_ns": round(timing_error_to_range_m(10e-9), 2),
-            "100_ns": round(timing_error_to_range_m(100e-9), 2),
-            "1_us": round(timing_error_to_range_m(1e-6), 2),
-        },
-        "clock_drift_24h": {
-            "1_ppb_offset_us": round(clock_drift_after_seconds(1, 86_400) * 1e6, 2),
-            "10_ppb_offset_us": round(clock_drift_after_seconds(10, 86_400) * 1e6, 2),
-            "100_ppb_offset_us": round(clock_drift_after_seconds(100, 86_400) * 1e6, 2),
-        },
-        "holdover_hours": holdover_table(),
-        "eloran_station_estimate_five_fold_1000km": round(estimate_eloran_stations(), 2),
-        "eloran_station_sensitivity": eloran_station_sensitivity(),
-        "pilot_sample_sizes_per_stratum": pilot_sample_table(),
-        "receiver_clock_bias": simulate_receiver_clock_bias(),
-        "nlos_sensitivity": simulate_nlos_sensitivity(),
-        "eloran_cost_sensitivity": eloran_cost_sensitivity(),
-        "geometry_dilution_sensitivity": geometry_dilution_sensitivity(),
-        "service_availability_sensitivity": service_availability_sensitivity(),
-        "integrity_detection_sensitivity": integrity_detection_sensitivity(),
-        "dead_reckoning_sensitivity": dead_reckoning_sensitivity(),
-        "transmitter_coordinate_sensitivity": transmitter_coordinate_sensitivity(),
-        "eloran_asf_sensitivity": eloran_asf_sensitivity(),
-        "vertical_observability_sensitivity": vertical_observability_sensitivity(),
-        "velocity_estimation_sensitivity": velocity_estimation_sensitivity(),
-        "cross_layer_disagreement_sensitivity": cross_layer_disagreement_sensitivity(),
-        "rare_event_demonstration_sensitivity": rare_event_demonstration_sensitivity(),
-        "ground_truth_error_sensitivity": ground_truth_error_sensitivity(),
-        "pilot_effective_sample_sensitivity": pilot_effective_sample_sensitivity(),
-        "eloran_asf_grid_sensitivity": eloran_asf_grid_sensitivity(),
-        "mobile_positioning_load_sensitivity": mobile_positioning_load_sensitivity(),
-        "position_age_sensitivity": position_age_sensitivity(),
-        "lifecycle_cost_sensitivity": lifecycle_cost_sensitivity(),
-        "repair_time_sensitivity": repair_time_sensitivity(),
-        "power_autonomy_sensitivity": power_autonomy_sensitivity(),
-        "radio_horizon_sensitivity": radio_horizon_sensitivity(),
-        "offline_map_storage_sensitivity": offline_map_storage_sensitivity(),
-        "handset_battery_sensitivity": handset_battery_sensitivity(),
-        "assistance_data_staleness_sensitivity": assistance_data_staleness_sensitivity(),
-        "eloran_skywave_separation_sensitivity": eloran_skywave_separation_sensitivity(),
-        "eloran_groundwave_attenuation_sensitivity": eloran_groundwave_attenuation_sensitivity(),
-        "positioning_bandwidth_sensitivity": positioning_bandwidth_sensitivity(),
-        "jamming_denial_radius_sensitivity": jamming_denial_radius_sensitivity(),
-        "two_way_time_transfer_asymmetry_sensitivity": two_way_time_transfer_asymmetry_sensitivity(),
-        "receiver_dynamic_range_sensitivity": receiver_dynamic_range_sensitivity(),
-        "indoor_penetration_sensitivity": indoor_penetration_sensitivity(),
-        "timestamp_quantization_sensitivity": timestamp_quantization_sensitivity(),
-        "air_refractivity_sensitivity": air_refractivity_sensitivity(),
-        "earth_rotation_sagnac_sensitivity": earth_rotation_sagnac_sensitivity(),
-        "earth_curvature_sensitivity": earth_curvature_sensitivity(),
-        "fresnel_clearance_sensitivity": fresnel_clearance_sensitivity(),
-        "motion_integration_sensitivity": motion_integration_sensitivity(),
-        "assistance_coordinate_precision_sensitivity": assistance_coordinate_precision_sensitivity(),
-        "signal_repetition_ambiguity_sensitivity": signal_repetition_ambiguity_sensitivity(),
-        "channel_sharing_sensitivity": channel_sharing_sensitivity(),
-        "time_scale_leap_second_sensitivity":
-            time_scale_leap_second_sensitivity(),
-        "datum_epoch_crustal_motion_sensitivity":
-            datum_epoch_crustal_motion_sensitivity(),
-        "polarization_mismatch_sensitivity":
-            polarization_mismatch_sensitivity(),
-        "fading_margin_sensitivity": fading_margin_sensitivity(),
-        "shadowing_margin_sensitivity": shadowing_margin_sensitivity(),
-        "carrier_phase_ambiguity_sensitivity":
-            carrier_phase_ambiguity_sensitivity(),
-        "hardware_internal_delay_sensitivity":
-            hardware_internal_delay_sensitivity(),
-        "sampling_clock_jitter_sensitivity":
-            sampling_clock_jitter_sensitivity(),
-        "acquisition_search_sensitivity":
-            acquisition_search_sensitivity(),
-        "code_tracking_loop_sensitivity":
-            code_tracking_loop_sensitivity(),
-        "code_multipath_envelope_sensitivity":
-            code_multipath_envelope_sensitivity(),
-        "adc_quantization_sensitivity":
-            adc_quantization_sensitivity(),
-        "receiver_noise_figure_sensitivity":
-            receiver_noise_figure_sensitivity(),
-        "oscillator_temperature_sensitivity":
-            oscillator_temperature_sensitivity(),
-        "vegetation_attenuation_sensitivity":
-            vegetation_attenuation_sensitivity(),
-        "smoothing_lag_sensitivity": smoothing_lag_sensitivity(),
-        "robust_contamination_sensitivity": robust_contamination_sensitivity(),
-        "magnetic_declination_sensitivity": magnetic_declination_sensitivity(),
-        "barometer_altitude_sensitivity": barometer_altitude_sensitivity(),
-        "aoa_bearing_sensitivity": aoa_bearing_sensitivity(),
-        "rssi_ranging_sensitivity": rssi_ranging_sensitivity(),
-        "map_matching_sensitivity": map_matching_sensitivity(),
-        "step_counting_sensitivity": step_counting_sensitivity(),
-        "inertial_bias_sensitivity": inertial_bias_sensitivity(),
-        "atmospheric_noise_sensitivity": atmospheric_noise_sensitivity(),
-        "eloran_antenna_efficiency_sensitivity":
-            eloran_antenna_efficiency_sensitivity(),
-        "seasonal_remeasurement_sensitivity":
-            seasonal_remeasurement_sensitivity(),
-        "brazilian_pricing_uncertainty_sensitivity":
-            brazilian_pricing_uncertainty_sensitivity(),
-        "eloran_differential_correction_age_sensitivity":
-            eloran_differential_correction_age_sensitivity(),
-        "eloran_data_channel_sensitivity":
-            eloran_data_channel_sensitivity(),
-        "eloran_cycle_selection_sensitivity":
-            eloran_cycle_selection_sensitivity(),
-        "eloran_emission_time_sync_sensitivity":
-            eloran_emission_time_sync_sensitivity(),
-        "eloran_pulse_group_budget_sensitivity":
-            eloran_pulse_group_budget_sensitivity(),
-        "eloran_station_identification_sensitivity":
-            eloran_station_identification_sensitivity(),
-        "eloran_notch_interference_sensitivity":
-            eloran_notch_interference_sensitivity(),
-        "eloran_cross_rate_interference_sensitivity":
-            eloran_cross_rate_interference_sensitivity(),
-        "eloran_hfield_orientation_sensitivity":
-            eloran_hfield_orientation_sensitivity(),
-        "eloran_antenna_q_sensitivity":
-            eloran_antenna_q_sensitivity(),
-        "eloran_sferic_impulse_sensitivity":
-            eloran_sferic_impulse_sensitivity(),
-        "eloran_pulse_spectrum_sensitivity":
-            eloran_pulse_spectrum_sensitivity(),
-        "eloran_threshold_time_walk_sensitivity":
-            eloran_threshold_time_walk_sensitivity(),
-        "eloran_phase_code_sensitivity":
-            eloran_phase_code_sensitivity(),
-        "eloran_receiver_filter_group_delay_sensitivity":
-            eloran_receiver_filter_group_delay_sensitivity(),
-        "eloran_receiver_sampling_sensitivity":
-            eloran_receiver_sampling_sensitivity(),
-        "eloran_receiver_front_end_sensitivity":
-            eloran_receiver_front_end_sensitivity(),
-        "eloran_receiver_agc_sensitivity":
-            eloran_receiver_agc_sensitivity(),
-        "eloran_receiver_phase_noise_sensitivity":
-            eloran_receiver_phase_noise_sensitivity(),
-        "eloran_receiver_image_rejection_sensitivity":
-            eloran_receiver_image_rejection_sensitivity(),
-        "eloran_receiver_aliasing_sensitivity":
-            eloran_receiver_aliasing_sensitivity(),
-        "eloran_receiver_dc_offset_sensitivity":
-            eloran_receiver_dc_offset_sensitivity(),
-        "eloran_receiver_compression_sensitivity":
-            eloran_receiver_compression_sensitivity(),
-        "eloran_receiver_intermodulation_sensitivity":
-            eloran_receiver_intermodulation_sensitivity(),
-        "eloran_receiver_cross_modulation_sensitivity":
-            eloran_receiver_cross_modulation_sensitivity(),
-        "eloran_receiver_flicker_noise_sensitivity":
-            eloran_receiver_flicker_noise_sensitivity(),
-        "eloran_receiver_noise_bandwidth_sensitivity":
-            eloran_receiver_noise_bandwidth_sensitivity(),
-        "eloran_receiver_selectivity_sensitivity":
-            eloran_receiver_selectivity_sensitivity(),
-        "eloran_receiver_half_if_sensitivity":
-            eloran_receiver_half_if_sensitivity(),
-        "eloran_receiver_lo_harmonic_sensitivity":
-            eloran_receiver_lo_harmonic_sensitivity(),
-        "eloran_receiver_supply_ripple_sensitivity":
-            eloran_receiver_supply_ripple_sensitivity(),
-        "eloran_receiver_common_mode_rejection_sensitivity":
-            eloran_receiver_common_mode_rejection_sensitivity(),
-        "eloran_receiver_shielding_sensitivity":
-            eloran_receiver_shielding_sensitivity(),
-        "eloran_receiver_grounding_sensitivity":
-            eloran_receiver_grounding_sensitivity(),
-        "eloran_receiver_mismatch_sensitivity":
-            eloran_receiver_mismatch_sensitivity(),
-        "eloran_receiver_self_desense_sensitivity":
-            eloran_receiver_self_desense_sensitivity(),
-        "eloran_receiver_quantization_dither_sensitivity":
-            eloran_receiver_quantization_dither_sensitivity(),
-        "eloran_receiver_static_linearity_sensitivity":
-            eloran_receiver_static_linearity_sensitivity(),
-        "eloran_receiver_settling_memory_sensitivity":
-            eloran_receiver_settling_memory_sensitivity(),
-        "eloran_receiver_reference_sensitivity":
-            eloran_receiver_reference_sensitivity(),
-        "eloran_receiver_digital_interface_sensitivity":
-            eloran_receiver_digital_interface_sensitivity(),
-        "eloran_receiver_thermal_sensitivity":
-            eloran_receiver_thermal_sensitivity(),
-        "eloran_receiver_power_integrity_sensitivity":
-            eloran_receiver_power_integrity_sensitivity(),
-        "eloran_receiver_esd_protection_sensitivity":
-            eloran_receiver_esd_protection_sensitivity(),
-        "eloran_receiver_connector_sensitivity":
-            eloran_receiver_connector_sensitivity(),
-        "eloran_receiver_cable_sensitivity":
-            eloran_receiver_cable_sensitivity(),
-        "eloran_receiver_lightning_sensitivity":
-            eloran_receiver_lightning_sensitivity(),
-        "eloran_receiver_humidity_sensitivity":
-            eloran_receiver_humidity_sensitivity(),
-        "eloran_receiver_vibration_sensitivity":
-            eloran_receiver_vibration_sensitivity(),
-        "eloran_receiver_magnetic_bias_sensitivity":
-            eloran_receiver_magnetic_bias_sensitivity(),
-        "eloran_receiver_aging_sensitivity":
-            eloran_receiver_aging_sensitivity(),
-        "eloran_receiver_thermal_cycling_sensitivity":
-            eloran_receiver_thermal_cycling_sensitivity(),
-        "eloran_receiver_corrosion_sensitivity":
-            eloran_receiver_corrosion_sensitivity(),
-        "eloran_receiver_uv_exposure_sensitivity":
-            eloran_receiver_uv_exposure_sensitivity(),
-        "eloran_receiver_dust_ingress_sensitivity":
-            eloran_receiver_dust_ingress_sensitivity(),
-        "eloran_receiver_salt_deposition_sensitivity":
-            eloran_receiver_salt_deposition_sensitivity(),
-        "eloran_receiver_fungal_growth_sensitivity":
-            eloran_receiver_fungal_growth_sensitivity(),
-        "eloran_receiver_insect_ingress_sensitivity":
-            eloran_receiver_insect_ingress_sensitivity(),
-        "eloran_receiver_water_ingress_sensitivity":
-            eloran_receiver_water_ingress_sensitivity(),
-        "eloran_receiver_ice_accretion_sensitivity":
-            eloran_receiver_ice_accretion_sensitivity(),
-        "eloran_receiver_hail_impact_sensitivity":
-            eloran_receiver_hail_impact_sensitivity(),
-        "eloran_receiver_wind_loading_sensitivity":
-            eloran_receiver_wind_loading_sensitivity(),
-        "eloran_receiver_seismic_shock_sensitivity":
-            eloran_receiver_seismic_shock_sensitivity(),
-        "eloran_receiver_drop_impact_sensitivity":
-            eloran_receiver_drop_impact_sensitivity(),
-        "eloran_receiver_stacking_load_sensitivity":
-            eloran_receiver_stacking_load_sensitivity(),
-        "eloran_receiver_mounting_fastener_sensitivity":
-            eloran_receiver_mounting_fastener_sensitivity(),
-        "eloran_receiver_cable_strain_relief_sensitivity":
-            eloran_receiver_cable_strain_relief_sensitivity(),
-        "eloran_receiver_gasket_compression_sensitivity":
-            eloran_receiver_gasket_compression_sensitivity(),
-        "eloran_receiver_pressure_vent_sensitivity":
-            eloran_receiver_pressure_vent_sensitivity(),
-        "eloran_receiver_thermal_expansion_sensitivity":
-            eloran_receiver_thermal_expansion_sensitivity(),
-        "eloran_receiver_solder_joint_sensitivity":
-            eloran_receiver_solder_joint_sensitivity(),
-        "eloran_receiver_tin_whisker_sensitivity":
-            eloran_receiver_tin_whisker_sensitivity(),
-        "eloran_receiver_conductive_anodic_filament_sensitivity":
-            eloran_receiver_conductive_anodic_filament_sensitivity(),
-        "eloran_receiver_electromigration_sensitivity":
-            eloran_receiver_electromigration_sensitivity(),
-        "eloran_receiver_dielectric_breakdown_sensitivity":
-            eloran_receiver_dielectric_breakdown_sensitivity(),
-        "eloran_receiver_varistor_degradation_sensitivity":
-            eloran_receiver_varistor_degradation_sensitivity(),
-        "eloran_receiver_fuse_coordination_sensitivity":
-            eloran_receiver_fuse_coordination_sensitivity(),
-        "eloran_receiver_gas_discharge_tube_sensitivity":
-            eloran_receiver_gas_discharge_tube_sensitivity(),
-        "eloran_receiver_tvs_clamp_sensitivity":
-            eloran_receiver_tvs_clamp_sensitivity(),
-        "eloran_receiver_series_limiting_resistor_sensitivity":
-            eloran_receiver_series_limiting_resistor_sensitivity(),
-        "eloran_receiver_ptc_resettable_fuse_sensitivity":
-            eloran_receiver_ptc_resettable_fuse_sensitivity(),
-        "eloran_receiver_crowbar_thyristor_sensitivity":
-            eloran_receiver_crowbar_thyristor_sensitivity(),
-        "eloran_receiver_efuse_sensitivity":
-            eloran_receiver_efuse_sensitivity(),
-        "eloran_receiver_reverse_polarity_sensitivity":
-            eloran_receiver_reverse_polarity_sensitivity(),
-        "eloran_receiver_redundant_supply_or_sensitivity":
-            eloran_receiver_redundant_supply_or_sensitivity(),
-        "eloran_receiver_battery_backup_sensitivity":
-            eloran_receiver_battery_backup_sensitivity(),
-        "eloran_receiver_supercapacitor_holdup_sensitivity":
-            eloran_receiver_supercapacitor_holdup_sensitivity(),
-        "eloran_receiver_solar_charging_sensitivity":
-            eloran_receiver_solar_charging_sensitivity(),
-        "eloran_receiver_dc_dc_converter_sensitivity":
-            eloran_receiver_dc_dc_converter_sensitivity(),
-        "eloran_receiver_linear_regulator_sensitivity":
-            eloran_receiver_linear_regulator_sensitivity(),
-        "eloran_receiver_watchdog_sensitivity":
-            eloran_receiver_watchdog_sensitivity(),
-        "eloran_receiver_rtc_backup_sensitivity":
-            eloran_receiver_rtc_backup_sensitivity(),
-        "eloran_receiver_brownout_supervisor_sensitivity":
-            eloran_receiver_brownout_supervisor_sensitivity(),
-        "eloran_receiver_soft_start_inrush_sensitivity":
-            eloran_receiver_soft_start_inrush_sensitivity(),
-        "eloran_receiver_power_sequencing_sensitivity":
-            eloran_receiver_power_sequencing_sensitivity(),
-        "eloran_receiver_crystal_startup_sensitivity":
-            eloran_receiver_crystal_startup_sensitivity(),
-        "eloran_receiver_pll_lock_sensitivity":
-            eloran_receiver_pll_lock_sensitivity(),
-        "integrity_time_to_alert_sensitivity":
-            integrity_time_to_alert_sensitivity(),
-        "protection_level_sensitivity":
-            protection_level_sensitivity(),
-        "continuity_risk_sensitivity":
-            continuity_risk_sensitivity(),
-        "correlated_fusion_sensitivity":
-            correlated_fusion_sensitivity(),
-        "antenna_lever_arm_sensitivity":
-            antenna_lever_arm_sensitivity(),
-        "radial_error_metric_sensitivity":
-            radial_error_metric_sensitivity(),
-        "conditional_accuracy_sensitivity":
-            conditional_accuracy_sensitivity(),
-        "stratified_aggregation_sensitivity":
-            stratified_aggregation_sensitivity(),
-        "winners_curse_selection_sensitivity":
-            winners_curse_selection_sensitivity(),
-        "regression_to_mean_sensitivity":
-            regression_to_mean_sensitivity(),
-        "alert_base_rate_sensitivity": alert_base_rate_sensitivity(),
-        "sequential_peeking_sensitivity": sequential_peeking_sensitivity(),
-        "empirical_percentile_uncertainty_sensitivity":
-            empirical_percentile_uncertainty_sensitivity(),
-        "outlier_trimming_sensitivity": outlier_trimming_sensitivity(),
-        "uncertainty_calibration_sensitivity":
-            uncertainty_calibration_sensitivity(),
-        "anisotropic_ellipse_sensitivity":
-            anisotropic_ellipse_sensitivity(),
-        "systematic_bias_sensitivity":
-            systematic_bias_sensitivity(),
-        "device_variance_components_sensitivity":
-            device_variance_components_sensitivity(),
-        "confidence_vs_prediction_interval_sensitivity":
-            confidence_vs_prediction_interval_sensitivity(),
-        "equivalence_testing_sensitivity": equivalence_testing_sensitivity(),
-        "fleet_maximum_error_sensitivity": fleet_maximum_error_sensitivity(),
-        "coverage_weighting_sensitivity": coverage_weighting_sensitivity(),
-        "coverage_diminishing_returns_sensitivity":
-            coverage_diminishing_returns_sensitivity(),
-        "signal_coverage_vs_fix_coverage_sensitivity":
-            signal_coverage_vs_fix_coverage_sensitivity(),
-        "series_chain_availability_sensitivity":
-            series_chain_availability_sensitivity(),
-        "common_cause_redundancy_sensitivity":
-            common_cause_redundancy_sensitivity(),
-        "failover_gap_sensitivity": failover_gap_sensitivity(),
-        "spare_stockout_sensitivity": spare_stockout_sensitivity(),
-        "repair_crew_queue_sensitivity":
-            repair_crew_queue_sensitivity(),
-        "depot_travel_time_sensitivity":
-            depot_travel_time_sensitivity(),
-        "first_time_fix_sensitivity":
-            first_time_fix_sensitivity(),
-        "repair_time_variability_sensitivity":
-            repair_time_variability_sensitivity(),
-        "inspection_detection_delay_sensitivity":
-            inspection_detection_delay_sensitivity(),
-        "preventive_replacement_sensitivity":
-            preventive_replacement_sensitivity(),
-        "spare_pooling_sensitivity": spare_pooling_sensitivity(),
-        "spare_obsolescence_sensitivity":
-            spare_obsolescence_sensitivity(),
-        "integer_spare_stock_sensitivity":
-            integer_spare_stock_sensitivity(),
-        "lead_time_variability_sensitivity":
-            lead_time_variability_sensitivity(),
-        "rotable_repair_pipeline_sensitivity":
-            rotable_repair_pipeline_sensitivity(),
-        "repair_condemnation_sensitivity":
-            repair_condemnation_sensitivity(),
-        "no_fault_found_sensitivity": no_fault_found_sensitivity(),
-        "phantom_inventory_sensitivity":
-            phantom_inventory_sensitivity(),
-        "cannibalization_sensitivity":
-            cannibalization_sensitivity(),
-        "maintenance_induced_failure_sensitivity":
-            maintenance_induced_failure_sensitivity(),
-        "deferred_maintenance_backlog_sensitivity":
-            deferred_maintenance_backlog_sensitivity(),
-        "crew_turnover_training_sensitivity":
-            crew_turnover_training_sensitivity(),
-        "shift_coverage_sensitivity": shift_coverage_sensitivity(),
-        "oncall_escalation_sensitivity":
-            oncall_escalation_sensitivity(),
-        "simultaneous_incident_sensitivity":
-            simultaneous_incident_sensitivity(),
-        "incident_priority_sensitivity":
-            incident_priority_sensitivity(),
-        "preemption_restart_cost_sensitivity":
-            preemption_restart_cost_sensitivity(),
-        "shift_handover_sensitivity":
-            shift_handover_sensitivity(),
-        "shift_fatigue_sensitivity":
-            shift_fatigue_sensitivity(),
-        "rest_recovery_sensitivity":
-            rest_recovery_sensitivity(),
-        "circadian_night_sensitivity":
-            circadian_night_sensitivity(),
-        "independent_check_sensitivity":
-            independent_check_sensitivity(),
-        "skill_decay_sensitivity": skill_decay_sensitivity(),
-        "version_skew_sensitivity": version_skew_sensitivity(),
-        "canary_rollout_sensitivity":
-            canary_rollout_sensitivity(),
-        "rollback_sensitivity": rollback_sensitivity(),
-        "backup_restore_sensitivity":
-            backup_restore_sensitivity(),
-        "credential_expiry_sensitivity":
-            credential_expiry_sensitivity(),
-        "revocation_propagation_sensitivity":
-            revocation_propagation_sensitivity(),
-        "shared_key_blast_radius_sensitivity":
-            shared_key_blast_radius_sensitivity(),
-        "audit_log_anchor_window_sensitivity":
-            audit_log_anchor_window_sensitivity(),
-        "quorum_threshold_sensitivity":
-            quorum_threshold_sensitivity(),
-        "delayed_action_timelock_sensitivity":
-            delayed_action_timelock_sensitivity(),
-        "break_glass_exception_sensitivity":
-            break_glass_exception_sensitivity(),
-        "audit_sampling_sensitivity":
-            audit_sampling_sensitivity(),
-        "segregation_of_duties_sensitivity":
-            segregation_of_duties_sensitivity(),
-        "mandatory_leave_rotation_sensitivity":
-            mandatory_leave_rotation_sensitivity(),
-        "anonymous_reporting_sensitivity":
-            anonymous_reporting_sensitivity(),
-        "cooling_off_revolving_door_sensitivity":
-            cooling_off_revolving_door_sensitivity(),
-        "single_bid_competition_sensitivity":
-            single_bid_competition_sensitivity(),
-        "contract_amendment_creep_sensitivity":
-            contract_amendment_creep_sensitivity(),
-        "performance_bond_sensitivity":
-            performance_bond_sensitivity(),
-        "liquidated_damages_sensitivity":
-            liquidated_damages_sensitivity(),
-        "advance_payment_exposure_sensitivity":
-            advance_payment_exposure_sensitivity(),
-        "price_indexation_mismatch_sensitivity":
-            price_indexation_mismatch_sensitivity(),
-        "performance_payment_deduction_sensitivity":
-            performance_payment_deduction_sensitivity(),
-        "retention_holdback_sensitivity":
-            retention_holdback_sensitivity(),
-        "termination_transition_sensitivity":
-            termination_transition_sensitivity(),
-        "escrow_deposit_sensitivity":
-            escrow_deposit_sensitivity(),
-        "step_in_rights_sensitivity":
-            step_in_rights_sensitivity(),
-        "liability_cap_sensitivity":
-            liability_cap_sensitivity(),
-        "force_majeure_sensitivity":
-            force_majeure_sensitivity(),
-        "insurance_coverage_sensitivity":
-            insurance_coverage_sensitivity(),
-        "dispute_resolution_sensitivity":
-            dispute_resolution_sensitivity(),
-        "subcontracting_chain_sensitivity":
-            subcontracting_chain_sensitivity(),
-        "warranty_defect_period_sensitivity":
-            warranty_defect_period_sensitivity(),
-        "acceptance_testing_sensitivity":
-            acceptance_testing_sensitivity(),
-        "handover_documentation_sensitivity":
-            handover_documentation_sensitivity(),
-        "calibration_traceability_sensitivity":
-            calibration_traceability_sensitivity(),
-        "proficiency_testing_sensitivity":
-            proficiency_testing_sensitivity(),
-        "measurement_system_sensitivity":
-            measurement_system_sensitivity(),
-        "control_chart_sensitivity":
-            control_chart_sensitivity(),
-        "ewma_cusum_sensitivity":
-            ewma_cusum_sensitivity(),
-        "acceptance_sampling_sensitivity":
-            acceptance_sampling_sensitivity(),
-        "double_sampling_sensitivity":
-            double_sampling_sensitivity(),
-        "sequential_sampling_sensitivity":
-            sequential_sampling_sensitivity(),
-        "variables_sampling_sensitivity":
-            variables_sampling_sensitivity(),
-        "skip_lot_inspection_sensitivity":
-            skip_lot_inspection_sensitivity(),
-        "continuous_sampling_sensitivity":
-            continuous_sampling_sensitivity(),
-        "chain_sampling_sensitivity":
-            chain_sampling_sensitivity(),
-        "switching_rules_sensitivity":
-            switching_rules_sensitivity(),
-        "finite_lot_sampling_sensitivity":
-            finite_lot_sampling_sensitivity(),
-        "stratified_sampling_sensitivity":
-            stratified_sampling_sensitivity(),
-        "cluster_sampling_sensitivity":
-            cluster_sampling_sensitivity(),
-        "systematic_sampling_sensitivity":
-            systematic_sampling_sensitivity(),
-        "quota_sampling_sensitivity":
-            quota_sampling_sensitivity(),
-        "pps_sampling_sensitivity":
-            pps_sampling_sensitivity(),
-        "two_phase_sampling_sensitivity":
-            two_phase_sampling_sensitivity(),
-        "capture_recapture_sensitivity":
-            capture_recapture_sensitivity(),
-        "snowball_rds_sensitivity":
-            snowball_rds_sensitivity(),
-        "adaptive_cluster_sampling_sensitivity":
-            adaptive_cluster_sampling_sensitivity(),
-        "ranked_set_sampling_sensitivity":
-            ranked_set_sampling_sensitivity(),
-        "latin_hypercube_sampling_sensitivity":
-            latin_hypercube_sampling_sensitivity(),
-        "antithetic_variates_sensitivity":
-            antithetic_variates_sensitivity(),
-        "control_variates_sensitivity":
-            control_variates_sensitivity(),
-        "importance_sampling_sensitivity":
-            importance_sampling_sensitivity(),
-        "rejection_sampling_sensitivity":
-            rejection_sampling_sensitivity(),
-        "quasi_monte_carlo_sensitivity":
-            quasi_monte_carlo_sensitivity(),
-        "markov_chain_monte_carlo_sensitivity":
-            markov_chain_monte_carlo_sensitivity(),
-        "sequential_monte_carlo_sensitivity":
-            sequential_monte_carlo_sensitivity(),
-        "multilevel_monte_carlo_sensitivity":
-            multilevel_monte_carlo_sensitivity(),
-        "conditional_monte_carlo_sensitivity":
-            conditional_monte_carlo_sensitivity(),
-        "subset_simulation_sensitivity":
-            subset_simulation_sensitivity(),
-        "cross_entropy_sensitivity":
-            cross_entropy_sensitivity(),
-        "nested_sampling_sensitivity":
-            nested_sampling_sensitivity(),
-        "approximate_bayesian_computation_sensitivity":
-            approximate_bayesian_computation_sensitivity(),
-        "synthetic_likelihood_sensitivity":
-            synthetic_likelihood_sensitivity(),
-        "variational_inference_sensitivity":
-            variational_inference_sensitivity(),
-        "laplace_approximation_sensitivity":
-            laplace_approximation_sensitivity(),
-        "hamiltonian_monte_carlo_sensitivity":
-            hamiltonian_monte_carlo_sensitivity(),
-        "gibbs_sampling_sensitivity":
-            gibbs_sampling_sensitivity(),
-        "slice_sampling_sensitivity":
-            slice_sampling_sensitivity(),
-        "metropolis_hastings_sensitivity":
-            metropolis_hastings_sensitivity(),
-        "parallel_tempering_sensitivity":
-            parallel_tempering_sensitivity(),
-        "simulated_annealing_sensitivity":
-            simulated_annealing_sensitivity(),
-        "genetic_algorithm_sensitivity":
-            genetic_algorithm_sensitivity(),
-        "differential_evolution_sensitivity":
-            differential_evolution_sensitivity(),
-        "delayed_orders_one_day": {
-            "10_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.10)),
-            "25_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.25)),
-            "50_percent_capacity_loss": round(delayed_orders_scenario(productivity_loss_fraction=0.50)),
-        },
-    }
+    return {name: run() for name, run in _SECTIONS.items()}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -45053,28 +45029,58 @@ def main(argv: list[str] | None = None) -> int:
 
     With no arguments this runs the full simulation suite and prints
     the results as JSON, exactly as before -- note that can take a
-    minute or more. ``--help``/``-h`` prints usage and exits immediately
-    without running anything; an unknown argument is a clean usage
+    minute or more on a modest machine. ``--list`` prints the section
+    names and ``--only NAME`` runs just that section (repeatable),
+    so checking one table does not pay for the whole report.
+    ``--help``/``-h`` prints usage and exits without running
+    anything; an unknown argument or section name is a clean usage
     error (exit code 2), also without running the simulation.
     """
     parser = argparse.ArgumentParser(
         prog="farol_sim.py",
         description=(
             "Reproducible feasibility simulations for the Farol "
-            "proposal. With no arguments, runs the full simulation "
-            "suite (this can take a minute or more) and prints the results "
-            "as JSON to stdout."
+            "proposal. With no arguments, runs every section (this "
+            "can take a minute or more on a modest machine) and "
+            "prints the results as JSON to stdout."
         ),
         epilog=(
             "Examples:\n"
-            "  python3 simulations/farol_sim.py           "
-            "run all simulations, print JSON\n"
-            "  python3 simulations/farol_sim.py --help    "
-            "show this help and exit"
+            "  python3 simulations/farol_sim.py --list\n"
+            "  python3 simulations/farol_sim.py --only holdover_hours\n"
+            "  python3 simulations/farol_sim.py   run all, print JSON"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="list the section names, one per line, and exit",
+    )
+    parser.add_argument(
+        "--only",
+        action="append",
+        metavar="NAME",
+        help="run only this section (repeatable); see --list",
+    )
+    args = parser.parse_args(argv)
+    if args.list and args.only:
+        parser.error("--list and --only cannot be combined")
+    if args.list:
+        print("\n".join(section_names()))
+        return 0
+    if args.only:
+        # Validate every name before running any section, so a typo
+        # in the last name does not waste the earlier sections.
+        unknown = [name for name in args.only if name not in _SECTIONS]
+        if unknown:
+            try:
+                run_section(unknown[0])
+            except ValueError as error:
+                parser.error(str(error))
+        result = {name: run_section(name) for name in args.only}
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
     print(json.dumps(run_all(), indent=2, ensure_ascii=False))
     return 0
 

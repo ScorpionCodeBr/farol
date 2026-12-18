@@ -74,6 +74,7 @@ is the number to set against national degradation.
 from __future__ import annotations
 
 import json
+import math
 import sys
 
 POPULATION_2025 = 213_421_037  # 1 July 2025 estimate, docs/SOURCES.md
@@ -84,6 +85,18 @@ CONTROL_OPS_GBP_M_YEAR = 0.2
 HORIZON_YEARS = 20
 DISCOUNT_RATE = 0.06  # assumed, for NPV / equivalent annual cost
 PRICED_SCENARIOS = (20, 31, 54)  # five-fold receivable, 1000/800/600 km
+# Assumed input bound, not a physical or economic claim. The largest
+# priced scenario is 54 transmitters; this ceiling is more than 1,800
+# times that and of the same order as the more than one hundred
+# thousand mobile radio base stations the plan cites, so no eLoran
+# geometry or sensitivity worth pricing comes near it. It exists
+# because the arithmetic is closed form and therefore fast at any
+# magnitude, but unbounded: before it, a count around 10**301
+# returned a cost table containing silent infinities (and, a little
+# higher, a NaN ratio and JSON no strict parser accepts), and a still
+# larger count raised a bare float-conversion OverflowError. A cost
+# table that cannot be priced must say so, not print Infinity.
+MAX_STATIONS = 100_000
 EXCLUDED = (
     "aviation Layer 3 completion",
     "port/corridor and interference monitoring beyond differential stations",
@@ -142,7 +155,7 @@ def _case(stations: int, index: int) -> dict:
     total_20y = capital + HORIZON_YEARS * ops_year
     annuity = (1.0 - (1.0 + DISCOUNT_RATE) ** -HORIZON_YEARS) / DISCOUNT_RATE
     npv = capital + ops_year * annuity
-    return {
+    result = {
         "items_gbp_m": {k: round(v, 2) for k, v in items.items()},
         "capital_gbp_m": round(capital, 2),
         "operations_gbp_m_per_year": round(ops_year, 2),
@@ -159,13 +172,38 @@ def _case(stations: int, index: int) -> dict:
         "equivalent_annual_cost_gbp_m_per_year_at_6_percent":
             round(npv / annuity, 2),
     }
+    # Defence in depth behind MAX_STATIONS, checked on the finished
+    # cells so the derived ones (per inhabitant, equivalent annual
+    # cost) are covered too: the assumption ranges and the discount
+    # rate are editable module constants, and an edited non-finite or
+    # overflowing one must fail loudly here rather than reach a reader
+    # as an Infinity or NaN cell. Negative edited assumptions are not
+    # policed; they are source constants the tests pin, not caller
+    # input.
+    cells = {**result["items_gbp_m"],
+             **{k: v for k, v in result.items() if k != "items_gbp_m"}}
+    for name, value in cells.items():
+        if not math.isfinite(value):
+            raise ValueError(
+                f"cost arithmetic produced a non-finite {name}; "
+                "check the stated assumptions and discount rate")
+    return result
 
 
 def programme_cost(stations: int) -> dict:
     if isinstance(stations, bool) or not isinstance(stations, int):
         raise ValueError("stations must be an integer")
-    if stations < 1:
-        raise ValueError(f"stations must be >= 1, got {stations}")
+    if not 1 <= stations <= MAX_STATIONS:
+        # Never format the rejected count itself: an integer with more
+        # than 4,300 digits would make the error message raise its own
+        # unrelated ValueError about string conversion.
+        raise ValueError(
+            f"stations must be between 1 and {MAX_STATIONS} "
+            "(assumed input bound, see MAX_STATIONS); "
+            f"got a {stations.bit_length()}-bit integer"
+            if abs(stations) > MAX_STATIONS else
+            f"stations must be between 1 and {MAX_STATIONS}, "
+            f"got {stations}")
     return {
         "stations": stations,
         "low_assumptions": _case(stations, 0),
@@ -196,9 +234,15 @@ def main(argv: list[str] | None = None) -> int:
         print(__doc__)
         return 0
     if args:
-        print(f"unknown arguments: {' '.join(args)}", file=sys.stderr)
+        # Truncated: echoing an unbounded argument back would let one
+        # megabyte of argv become one megabyte of log.
+        shown = " ".join(args)
+        if len(shown) > 200:
+            shown = shown[:200] + "... (truncated)"
+        print(f"unknown arguments: {shown}", file=sys.stderr)
         return 2
-    print(json.dumps(table(), indent=2, ensure_ascii=False))
+    print(json.dumps(table(), indent=2, ensure_ascii=False,
+                     allow_nan=False))
     return 0
 
 

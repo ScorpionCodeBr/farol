@@ -94,6 +94,10 @@ def tracked_markdown():
     ]
 
 
+# Pattern lengths are bounded on purpose: an unbounded e-mail or link
+# pattern is quadratic on a long unbroken token (a pasted base64 block
+# would stall this audit for seconds), and no real address or link
+# target in these documents comes near the bounds.
 class RepositoryAuditTest(unittest.TestCase):
     def test_bilingual_pairs_have_equal_lines_and_headings(self):
         for pt, en in BILINGUAL_PAIRS:
@@ -148,7 +152,7 @@ class RepositoryAuditTest(unittest.TestCase):
     def test_internal_markdown_links_resolve(self):
         broken = []
         for path in tracked_markdown():
-            for match in re.finditer(r"\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
+            for match in re.finditer(r"\]\(([^)]{1,500})\)", path.read_text(encoding="utf-8")):
                 target = match.group(1).split("#")[0].strip()
                 if not target or target.startswith(("http://", "https://", "mailto:")):
                     continue
@@ -167,7 +171,7 @@ class RepositoryAuditTest(unittest.TestCase):
 
     def test_no_personal_data_patterns_in_markdown(self):
         patterns = [
-            re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
+            re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,63}"),
             re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b"),          # CPF
             re.compile(r"\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b"),  # CNPJ
             re.compile(r"\(\d{2}\)\s*\d{4,5}-\d{4}\b"),            # BR phone
@@ -280,13 +284,13 @@ class RepositoryAuditTest(unittest.TestCase):
             "2-where-brazil-stands--and-where-it-is-behind")
         for name in ("docs/PLAN.en.md", "docs/PLAN.pt-BR.md"):
             linked = [m.group(1) for l in read(name).splitlines()
-                      for m in re.finditer(r"\]\(#([^)]+)\)", l)]
+                      for m in re.finditer(r"\]\(#([^)]{1,500})\)", l)]
             self.assertGreaterEqual(len(linked), 14, name)
         # Every anchor link in every markdown file, same-file or
         # cross-file, must resolve under the GitHub slugger.
         broken = []
         for path in tracked_markdown():
-            for match in re.finditer(r"\]\(([^)]*#[^)]+)\)",
+            for match in re.finditer(r"\]\(([^)]{0,500}#[^)]{1,500})\)",
                                      path.read_text(encoding="utf-8")):
                 target, _, anchor = match.group(1).partition("#")
                 if target.startswith(("http://", "https://")):
