@@ -351,6 +351,29 @@ class RepositoryAuditTest(unittest.TestCase):
             self.assertIn("3.12", text, name)
             self.assertIn("OK", text, name)
 
+    def test_no_markdown_file_approaches_the_preview_limit(self):
+        # The host only attempts formatted previews of files that are
+        # small, generally under 2 MB, and complex files may time out
+        # or fall back to plain text. Checked live on 2026-12-18: the
+        # largest document here (docs/SIMULATION_RESULTS.md,
+        # 1,591,017 bytes) and both plans still rendered in full,
+        # last section included, with no truncation notice. This cap
+        # keeps real headroom below that limit so growth fails the
+        # suite here, with instructions, instead of failing a reader
+        # on the rendered page. When it trips, split the document
+        # into an index plus parts and update the tests that read it
+        # whole; do not raise the cap to make the suite pass.
+        cap = 1_800_000
+        oversized = {
+            str(path.relative_to(ROOT)): path.stat().st_size
+            for path in tracked_markdown()
+            if path.stat().st_size > cap
+        }
+        self.assertEqual(
+            oversized, {},
+            f"markdown over the {cap}-byte preview cap; split it "
+            "into an index plus parts instead of raising the cap")
+
     def test_readme_test_count_is_the_real_count(self):
         # The 2026-12-17 audit found "315 tests" in the README while
         # the suite had grown past it. The claim now fails the suite
