@@ -18,7 +18,7 @@ O Farol é uma proposta aberta de reserva terrestre civil em camadas:
 
 ## Estado: v1.0 completa — e o que isso significa, com honestidade
 
-A versão 1.0 desta proposta está completa e publicada: manifesto, plano completo, fontes primárias e simulações reproduzíveis com uma suíte de 371 testes, contagem que a própria suíte agora verifica contra esta página (veja "Teste as afirmações" abaixo). Os modelos indicam posicionamento urbano útil sob geometria densa de antenas, degradação rápida em geometria rural esparsa e erros regionais de eLoran na casa das dezenas de metros sob ruído controlado — esse número de eLoran é consequência direta da premissa de ruído assumida (o sigma assumido reaparecendo como resultado), não medição nem validação independente de uma rede real.
+A versão 1.0 desta proposta está completa e publicada: manifesto, plano completo, fontes primárias e simulações reproduzíveis com uma suíte de 374 testes, contagem que a própria suíte agora verifica contra esta página (veja "Teste as afirmações" abaixo). Os modelos indicam posicionamento urbano útil sob geometria densa de antenas, degradação rápida em geometria rural esparsa e erros regionais de eLoran na casa das dezenas de metros sob ruído controlado — esse número de eLoran é consequência direta da premissa de ruído assumida (o sigma assumido reaparecendo como resultado), não medição nem validação independente de uma rede real.
 
 "100%" aqui significa o pacote em código, documentação e emulação rotulada completo. **Não** significa que o Brasil construiu. Limites honestos pós-v1.0:
 
@@ -86,7 +86,7 @@ python3 simulations/farol_programme_cost.py   # segundos: programa inteiro, por 
 python3 -m unittest discover -s tests         # a suíte completa; minutos, não segundos
 python3 simulations/farol_sim.py --help       # o conjunto grande de simulações, explicado antes
 ```
-Sucesso é isto: os dois primeiros comandos imprimem um documento JSON curto cada um e terminam sem erro; a suíte termina com uma linha como `Ran 371 tests` seguida de `OK`. A suíte completa e o `farol_sim.py` sem argumentos levam minutos numa máquina modesta — isso é o esperado, não um travamento; comece pelos dois módulos curtos. Se um comando não for encontrado, falta Python ou, no Windows, você precisa de `py -3` no lugar de `python3` em cada linha acima.
+Sucesso é isto: os dois primeiros comandos imprimem um documento JSON curto cada um e terminam sem erro; a suíte termina com uma linha como `Ran 374 tests` seguida de `OK`. A suíte completa e o `farol_sim.py` sem argumentos levam minutos numa máquina modesta — isso é o esperado, não um travamento; comece pelos dois módulos curtos. Se um comando não for encontrado, falta Python ou, no Windows, você precisa de `py -3` no lugar de `python3` em cada linha acima.
 
 
 Os modelos da versão 1.0 indicam posicionamento urbano útil com geometria densa e boas medições de distância, degradação rápida com geometria rural esparsa e erros regionais de eLoran na casa das dezenas de metros sob hipóteses controladas de ruído (de novo, a premissa de ruído assumida reaparecendo como resultado, não uma medição). São modelos de planejamento, não medições de campo. Pilotos reais devem medir ruas, prédios, vegetação, relevo, interiores e erros de coordenada brasileiros.

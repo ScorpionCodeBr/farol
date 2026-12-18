@@ -69,6 +69,21 @@ Honest limits, pinned by the tests:
   cap before the genuine packet arrives still denies the interval.
   Denial of service and jamming are not solved by MACs; disclosure
   exposes them, it does not prevent them.
+- Everything arriving by radio is untrusted input, so malformed
+  packets and disclosures are rejected, never raised: a hidden-client
+  review buffered an interval-0 packet and crashed disclosure with
+  it, leaving the genuine interval unjudged, and a claimed disclosure
+  interval of a billion would have been hashed a billion times before
+  being refused. The receiver therefore also knows the committed
+  chain length from the signed assistance data, a disclosure is
+  checked against the receiver clock (a key cannot be disclosed
+  before its schedule), and intervals outside the chain or ahead of
+  that schedule are refused before any hashing. What remains is
+  honest: repeated garbage disclosures for a legitimate, already
+  scheduled interval still cost hashing back to the nearest trusted
+  key, so a real receiver must rate-limit disclosures; and a key
+  leaked before its schedule is a compromise of the transmitter,
+  outside what delayed disclosure can repair.
 
 Demo keys in ``main`` are fixed, public test material, never keys.
 """
@@ -83,6 +98,11 @@ from dataclasses import dataclass, field
 
 _HASH = hashlib.sha256
 MAC_BYTES = 16
+KEY_BYTES = 32  # SHA-256 output; commitments and chain keys
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _require_int(name: str, value: int, minimum: int) -> int:
@@ -131,6 +151,9 @@ def verify_chain_key(commitment: bytes, interval: int, key: bytes,
                      known: dict[int, bytes] | None = None) -> bool:
     """True if hashing ``key`` back reaches a trusted chain value."""
     _require_int("interval", interval, 1)
+    for name, value in (("commitment", commitment), ("key", key)):
+        if not isinstance(value, bytes) or len(value) != KEY_BYTES:
+            raise ValueError(f"{name} must be {KEY_BYTES} bytes")
     trusted = {0: commitment, **(known or {})}
     if interval in trusted:
         return hmac.compare_digest(trusted[interval], key)
@@ -223,19 +246,38 @@ class Receiver:
     is an assumed emulation limit, not a standard; a flood that
     fills it before the genuine packet arrives still denies the
     interval, and that denial is exposed, not prevented.
+
+    ``chain_length`` comes with the commitment in the signed
+    assistance data: without it, a claimed interval of a billion
+    would be hashed a billion times before it could be refused.
+    Malformed radio input is rejected with a reason, never raised,
+    so one garbage packet cannot crash the disclosure that would
+    have judged the genuine intervals behind it.
     """
 
     station: str
     commitment: bytes
     delay: int
+    chain_length: int
     slots: int = 16
     sync_tolerance: int = 1
     max_candidates: int = 8
+    # Assumed emulation limit, not a standard: the slow data channel
+    # carries small corrections, and an unbounded payload would let
+    # a handful of buffered candidates exhaust receiver memory.
+    max_payload_bytes: int = 1024
     _buffer: dict[int, list[Packet]] = field(default_factory=dict)
     _known_keys: dict[int, bytes] = field(default_factory=dict)
 
     def __post_init__(self):
+        if not isinstance(self.station, str) or not self.station:
+            raise ValueError("station must be a non-empty identifier")
+        if (not isinstance(self.commitment, bytes)
+                or len(self.commitment) != KEY_BYTES):
+            raise ValueError(f"commitment must be {KEY_BYTES} bytes")
         _require_int("delay", self.delay, 1)
+        _require_int("chain_length", self.chain_length, 1)
+        _require_int("max_payload_bytes", self.max_payload_bytes, 1)
         _require_int("slots", self.slots, 2)
         _require_int("sync_tolerance", self.sync_tolerance, 0)
         _require_int("max_candidates", self.max_candidates, 1)
@@ -246,8 +288,37 @@ class Receiver:
                 "is public"
             )
 
+    def _malformed(self, packet: Packet,
+                   received_interval: int) -> str | None:
+        """Why this radio input is not even a packet, or None."""
+        if not isinstance(packet, Packet):
+            return "not a packet"
+        if not _is_int(received_interval) or received_interval < 0:
+            return "receiver clock is not a non-negative integer interval"
+        if not isinstance(packet.station, str) or not packet.station:
+            return "station is not a non-empty identifier"
+        if not _is_int(packet.interval):
+            return "interval is not an integer"
+        if not 1 <= packet.interval <= self.chain_length:
+            return (f"interval {packet.interval} is outside the "
+                    f"committed chain of {self.chain_length}")
+        if not _is_int(packet.observed_slot):
+            return "marker slot is not an integer"
+        if not isinstance(packet.payload, bytes):
+            return "payload is not bytes"
+        if len(packet.payload) > self.max_payload_bytes:
+            return (f"payload of {len(packet.payload)} bytes exceeds "
+                    f"the assumed {self.max_payload_bytes}-byte limit")
+        if (not isinstance(packet.mac, bytes)
+                or len(packet.mac) != MAC_BYTES):
+            return f"MAC is not {MAC_BYTES} bytes"
+        return None
+
     def receive(self, packet: Packet, received_interval: int) -> str:
         """Buffer a packet; returns a status, never 'authenticated'."""
+        malformed = self._malformed(packet, received_interval)
+        if malformed:
+            return f"rejected: malformed packet ({malformed})"
         if packet.station != self.station:
             return "rejected: wrong station"
         if any(known >= packet.interval for known in self._known_keys):
@@ -279,8 +350,34 @@ class Receiver:
                     "authenticated")
         return "buffered: provisional, not yet authenticated"
 
-    def disclose(self, interval: int, key: bytes) -> dict[int, str]:
-        """Verify a disclosed key and judge every packet it settles."""
+    def disclose(self, interval: int, key: bytes,
+                 received_interval: int) -> dict[int, str]:
+        """Verify a disclosed key and judge every packet it settles.
+
+        ``received_interval`` is the same loosely synchronized
+        receiver clock ``receive`` uses, and it is required here too:
+        key ``i`` is scheduled for disclosure at ``i + delay``, so a
+        claimed disclosure ahead of that schedule -- or outside the
+        committed chain -- is refused before any hashing, instead of
+        letting an attacker name a huge interval and bill the
+        receiver one hash per interval. A malformed interval is
+        reported under key 0, which is never a valid interval.
+        """
+        if not _is_int(interval) or not _is_int(received_interval) \
+                or received_interval < 0:
+            return {0: "rejected: malformed disclosure (interval and "
+                       "receiver clock must be integer intervals)"}
+        if not 1 <= interval <= self.chain_length:
+            return {interval: (
+                f"rejected: interval outside the committed chain of "
+                f"{self.chain_length}, refused before any hashing")}
+        if interval > received_interval + self.sync_tolerance - self.delay:
+            return {interval: (
+                "rejected: disclosure claimed before its schedule "
+                "for the receiver clock, refused before any hashing")}
+        if not isinstance(key, bytes) or len(key) != KEY_BYTES:
+            return {interval: (
+                f"rejected: malformed key (not {KEY_BYTES} bytes)")}
         if not verify_chain_key(self.commitment, interval, key,
                                 self._known_keys):
             return {interval: "rejected: key is not on the committed chain"}
@@ -363,7 +460,8 @@ def detection_latency_seconds(delay: int, interval_seconds: float) -> float:
 def demo() -> dict:
     chain = HashChain(b"demo-only-public-test-material", length=64)
     tx = Transmitter("station-A", chain, delay=3, slots=16)
-    rx = Receiver("station-A", chain.commitment, delay=3, slots=16)
+    rx = Receiver("station-A", chain.commitment, delay=3,
+                  chain_length=chain.length, slots=16)
     statuses, verdicts = {}, {}
     for i in range(1, 9):
         packet = tx.broadcast(i, f"corrections-{i}".encode())
@@ -374,7 +472,8 @@ def demo() -> dict:
         statuses[i] = rx.receive(packet, received_interval=i)
         if packet.disclosed_key is not None:
             verdicts.update(rx.disclose(packet.disclosed_interval,
-                                        packet.disclosed_key))
+                                        packet.disclosed_key,
+                                        received_interval=i))
     return {
         "emulation": "delayed-disclosure authentication, not a measurement",
         "receive_status": statuses,
