@@ -14,6 +14,7 @@ an added slot variant denies an interval, and a split view shown to
 two receivers is invisible to both.
 """
 
+import dataclasses
 import hashlib
 import hmac
 import math
@@ -193,7 +194,11 @@ class MonotonicClockTests(unittest.TestCase):
         # interval 50 forged with key 50, public since interval 53,
         # and disclosure authenticated the forgery.
         chain, tx, rx = rig()
-        rx.receive(tx.broadcast(60, b"now"), 60)
+        # A broadcast now also discloses its piggybacked key; strip
+        # it here to isolate the monotonic-clock guard itself.
+        rx.receive(dataclasses.replace(
+            tx.broadcast(60, b"now"),
+            disclosed_interval=None, disclosed_key=None), 60)
         key50 = chain.key(50)
         slot = pulse_slot(key50, "station-A", 50, 16)
         mac = hmac.new(
@@ -210,7 +215,11 @@ class MonotonicClockTests(unittest.TestCase):
         # sample of 2 must not make key 1 look ahead of its schedule.
         chain, tx, rx = rig()
         rx.receive(tx.broadcast(1, b"data"), 1)
-        rx.receive(tx.broadcast(10, b"later"), 10)
+        # Strip the piggyback (key 7 would already authenticate 1)
+        # to isolate the clamp in disclose().
+        rx.receive(dataclasses.replace(
+            tx.broadcast(10, b"later"),
+            disclosed_interval=None, disclosed_key=None), 10)
         verdicts = rx.disclose(1, chain.key(1), received_interval=2)
         self.assertIn("authenticated (delayed", verdicts[1])
 

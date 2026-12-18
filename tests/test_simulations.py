@@ -529,15 +529,15 @@ class TimingAndPlanningTests(unittest.TestCase):
         self.assertAlmostEqual(
             rows[54]["european_2020_undiscounted_total_gbp_millions"], 492.0
         )
-        # US 2009 reference, kept in dollars, never converted:
-        # about USD 15m per new transmitter.
+        # Assumed unverified figure, kept in dollars, never
+        # converted and never a sourced reference: USD 15m each.
         self.assertAlmostEqual(
-            rows[31]["us_2009_transmitter_capex_usd_millions"], 465.0
+            rows[31]["assumed_unverified_transmitter_capex_usd_millions"], 465.0
         )
         # More stations can only cost more, in either reference.
         for key in (
             "european_2020_capex_gbp_millions",
-            "us_2009_transmitter_capex_usd_millions",
+            "assumed_unverified_transmitter_capex_usd_millions",
         ):
             values = [rows[n][key] for n in (20, 31, 54)]
             self.assertEqual(values, sorted(values))

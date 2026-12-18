@@ -840,17 +840,20 @@ def eloran_cost_sensitivity(
     effective radius; 31 = 800 km; 54 = 600 km. The old 12-station
     triple-coverage figure is non-service geometry and is not
     priced. Transmitters plus control centres only, in 2020 pounds
-    (European) with no inflation adjustment. Two published
-    unit-cost references, kept in their own currencies with no
-    conversion, because scope and date differ:
+    (European) with no inflation adjustment. One published unit-cost reference and one unverified assumed
+    figure, kept in their own currencies with no conversion,
+    because scope and date differ:
 
     - A 2020 European maritime cost-benefit study (for a space
       agency programme) assumed GBP 4 million capital and
       GBP 0.25 million/year per eLoran transmitter, plus GBP 1
       million and GBP 0.1 million/year per control centre; two
       control centres are assumed here for redundancy.
-    - A 2009 United States assessment put a new transmitter at
-      about USD 15 million, in a network reusing existing sites.
+    - An assumed USD 15 million per transmitter, previously
+      attributed here to a 2009 United States assessment;
+      checked 2026-12-18, no such unit cost was found in that
+      report, so this is an unverified sensitivity assumption
+      only, never a sourced reference (see docs/SOURCES.md).
 
     Neither is a Brazilian budget: land, towers, power autonomy,
     security, propagation (ASF) calibration, differential stations,
@@ -859,8 +862,9 @@ def eloran_cost_sensitivity(
     Amazon logistics are unmeasured. The 20-year total is
     undiscounted (capital + years x operations) so the arithmetic
     stays auditable; a real appraisal must discount and price
-    Brazilian inputs. What this rejects is only the claim that the
-    transmitter layer alone must cost many billions.
+    Brazilian inputs. What this rejects, on the published European reference
+    alone, is only the claim that the transmitter layer alone
+    must cost many billions.
     """
     if years <= 0 or any(count <= 0 for count in station_counts):
         raise ValueError("station counts and years must be positive")
@@ -879,7 +883,7 @@ def eloran_cost_sensitivity(
                     capex_gbp_m + years * opex_gbp_m_per_year, 2
                 ),
                 "years": years,
-                "us_2009_transmitter_capex_usd_millions": round(count * 15.0, 2),
+                "assumed_unverified_transmitter_capex_usd_millions": round(count * 15.0, 2),
             }
         )
     return rows

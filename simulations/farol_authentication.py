@@ -110,6 +110,20 @@ Honest limits, pinned by the tests:
   for loss-tolerant disclosure, and a disclosure later than that
   is treated as no disclosure. Authenticated payloads are held,
   by interval, only until the caller drains them.
+- A piggybacked key is used, but never trusted because it rode
+  along. Broadcasting interval ``i`` carries key ``i - delay``, and
+  ``receive`` used to ignore that field, so a caller that only ever
+  received packets -- the natural use of the receiver -- never
+  authenticated anything and watched the buffer expire. The packet
+  is now judged first, on the receiver clock and the keys already
+  known, and the piggybacked disclosure is then put through exactly
+  the same chain, schedule and clock checks as a disclosure-only
+  transmission. The interval MAC does not cover the piggybacked
+  field, so it can be stripped, garbled or replaced in transit:
+  a malformed or forged one settles nothing and does not deny the
+  packet carrying it, a genuine one settles only intervals already
+  buffered inside their window, and the schedule check means no
+  packet can ever be authenticated by the key it carries itself.
 - The chain tail is disclosed, not abandoned. Piggybacked
   disclosure never reveals the last ``delay`` keys, because no
   later packet carries them; the transmitter therefore exposes
@@ -138,7 +152,8 @@ Honest limits, pinned by the tests:
   that schedule are refused before any hashing. What remains is
   honest: repeated garbage disclosures for a legitimate, already
   scheduled interval still cost hashing back to the nearest trusted
-  key, so a real receiver must rate-limit disclosures; and a key
+  key -- piggybacked ones included, now that ``receive`` uses the
+  field -- so a real receiver must rate-limit disclosures; and a key
   leaked before its schedule is a compromise of the transmitter,
   outside what delayed disclosure can repair.
 
@@ -157,6 +172,19 @@ from dataclasses import dataclass, field
 _HASH = hashlib.sha256
 MAC_BYTES = 16
 KEY_BYTES = 32  # SHA-256 output; commitments and chain keys
+# Assumed emulation limit, not a standard. The assumed design has 16
+# marker slots; 65,536 is already far beyond any pulse-position
+# marker this emulation could mean, and an unbounded count was worse
+# than absurd: the slot is derived from 64 digest bits, so slots past
+# 2**64 are unreachable and "1/slots" silently overstates the
+# spoofer's difficulty, while a huge enough count crashed the guess
+# arithmetic with an overflow instead of a clean refusal.
+MAX_MARKER_SLOTS = 2 ** 16
+# Bound on stations x intervals in the guess arithmetic, generous
+# past any network or chain this emulation means (a million stations
+# for a million million intervals). Past it the exponent itself no
+# longer converts to a float, which used to raise OverflowError.
+MAX_GUESS_STATION_INTERVALS = 10 ** 18
 
 
 def _is_int(value: object) -> bool:
@@ -169,6 +197,31 @@ def _require_int(name: str, value: int, minimum: int) -> int:
     if value < minimum:
         raise ValueError(f"{name} must be >= {minimum}, got {value}")
     return value
+
+
+def _require_slots(slots: int) -> int:
+    _require_int("slots", slots, 2)
+    if slots > MAX_MARKER_SLOTS:
+        raise ValueError(
+            f"slots must be <= {MAX_MARKER_SLOTS}, the assumed "
+            "emulation limit; more slots than the 64-bit slot "
+            "derivation can reach would overstate the spoofer's "
+            "difficulty instead of measuring it")
+    return slots
+
+
+def _require_station(station: str) -> str:
+    if not isinstance(station, str) or not station:
+        raise ValueError("station must be a non-empty identifier")
+    if "|" in station:
+        # The marker and MAC messages are pipe-separated, so a pipe
+        # in the identifier makes two different (station, interval,
+        # slot, payload) tuples encode to the same MAC message under
+        # one key. Refusing it keeps the encoding unambiguous.
+        raise ValueError(
+            "station must not contain '|', the field separator of "
+            "the marker and MAC messages")
+    return station
 
 
 class HashChain:
@@ -222,6 +275,8 @@ def verify_chain_key(commitment: bytes, interval: int, key: bytes,
     for name, value in (("commitment", commitment), ("key", key)):
         if not isinstance(value, bytes) or len(value) != KEY_BYTES:
             raise ValueError(f"{name} must be {KEY_BYTES} bytes")
+    if known is not None and not isinstance(known, dict):
+        raise ValueError("known must be a dict of interval to key, or None")
     trusted = {0: commitment}
     for known_interval, known_key in (known or {}).items():
         if _is_int(known_interval) and known_interval == 0:
@@ -247,10 +302,11 @@ def verify_chain_key(commitment: bytes, interval: int, key: bytes,
 
 def pulse_slot(key: bytes, station: str, interval: int, slots: int) -> int:
     """Unpredictable marker slot for one station and interval."""
-    _require_int("slots", slots, 2)
+    _require_slots(slots)
     _require_int("interval", interval, 1)
-    if not isinstance(station, str) or not station:
-        raise ValueError("station must be a non-empty identifier")
+    _require_station(station)
+    if not isinstance(key, bytes) or len(key) != KEY_BYTES:
+        raise ValueError(f"key must be {KEY_BYTES} bytes")
     digest = hmac.new(
         key, f"farol-marker|{station}|{interval}".encode(), _HASH
     ).digest()
@@ -288,12 +344,12 @@ class Transmitter:
 
     def __init__(self, station: str, chain: HashChain, delay: int,
                  slots: int = 16):
-        if not isinstance(station, str) or not station:
-            raise ValueError("station must be a non-empty identifier")
-        self.station = station
+        self.station = _require_station(station)
+        if not isinstance(chain, HashChain):
+            raise ValueError("chain must be a HashChain")
         self.chain = chain
         self.delay = _require_int("delay", delay, 1)
-        self.slots = _require_int("slots", slots, 2)
+        self.slots = _require_slots(slots)
 
     def broadcast(self, interval: int, payload: bytes) -> Packet:
         if not isinstance(payload, (bytes, bytearray)):
@@ -418,15 +474,14 @@ class Receiver:
     _clock_high_water: int | None = None
 
     def __post_init__(self):
-        if not isinstance(self.station, str) or not self.station:
-            raise ValueError("station must be a non-empty identifier")
+        _require_station(self.station)
         if (not isinstance(self.commitment, bytes)
                 or len(self.commitment) != KEY_BYTES):
             raise ValueError(f"commitment must be {KEY_BYTES} bytes")
         _require_int("delay", self.delay, 1)
         _require_int("chain_length", self.chain_length, 1)
         _require_int("max_payload_bytes", self.max_payload_bytes, 1)
-        _require_int("slots", self.slots, 2)
+        _require_slots(self.slots)
         _require_int("sync_tolerance", self.sync_tolerance, 0)
         _require_int("max_candidates", self.max_candidates, 1)
         _require_int("disclosure_grace_intervals",
@@ -492,15 +547,94 @@ class Receiver:
         return clock, expired
 
     def receive(self, packet: Packet, received_interval: int) -> str:
-        """Buffer a packet; returns a status, never 'authenticated'."""
+        """Buffer a packet and use any key it piggybacks; status only.
+
+        The status is about this packet, so it is never
+        'authenticated': authentication is delayed, and no packet is
+        ever authenticated by the key it carries itself. It does say
+        what the piggybacked disclosure produced; the per-interval
+        verdicts themselves are :meth:`receive_with_verdicts`, and
+        what authenticated is in ``authenticated_payloads``.
+        """
+        status, _verdicts = self.receive_with_verdicts(
+            packet, received_interval)
+        return status
+
+    def receive_with_verdicts(
+            self, packet: Packet,
+            received_interval: int) -> tuple[str, dict[int, str]]:
+        """Receive one packet; also return every verdict it caused.
+
+        Broadcasting interval ``i`` piggybacks key ``i - delay``, and
+        ignoring that field -- as this receiver once did -- meant a
+        caller that only ever received packets authenticated nothing
+        and watched the buffer expire. The field is used here, but it
+        is untrusted radio input like everything else, and the
+        interval MAC does not cover it, so it can be stripped, garbled
+        or replaced in transit. Three rules keep using it safe:
+
+        1. The packet is judged first, on the receiver clock and the
+           keys already known, and buffered or refused on its own
+           merits. A malformed or forged piggyback therefore cannot
+           deny the genuine packet carrying it, and a packet refused
+           as malformed or for another station mutates nothing at
+           all, its piggyback included -- garbage still cannot poison
+           the clock.
+        2. The piggybacked disclosure then goes through
+           :meth:`disclose` unchanged: committed chain, disclosure
+           schedule, monotonic clock, refused before any hashing when
+           absurd or early. A well-formed packet refused for another
+           reason -- a duplicate, a flood, a late arrival -- can still
+           carry the genuine scheduled key, and using it is safe for
+           the same reason a disclosure-only transmission is: the key
+           is verified against the commitment, not believed.
+        3. The schedule check is what no ordering may lose. A packet
+           buffered inside its window arrived, tolerance included,
+           before ``interval + delay``, so every key whose disclosure
+           is due by then is for a strictly earlier interval: the key
+           a packet carries can never authenticate that packet, and a
+           forgery MACed with an already public key is refused by the
+           window before its own piggyback is even looked at.
+
+        A piggyback with only one of interval and key present is
+        ignored and said so; a present one is never raised on,
+        whatever types or magnitudes arrived. The verdicts returned
+        are every interval this call settled, expired or refused a
+        disclosure for; an interval that expired in this call keeps
+        its expiry verdict even if the piggyback also named it.
+        """
         malformed = self._malformed(packet, received_interval)
         if malformed:
-            return f"rejected: malformed packet ({malformed})"
+            return f"rejected: malformed packet ({malformed})", {}
         if packet.station != self.station:
-            return "rejected: wrong station"
+            return "rejected: wrong station", {}
         # A stale sample is clamped to the newest clock already seen:
         # it must not reopen a window that has closed.
-        received_interval, _expired = self._advance_clock(received_interval)
+        received_interval, expired = self._advance_clock(received_interval)
+        status = self._buffer_packet(packet, received_interval)
+        verdicts = dict(expired)
+        disclosed, key = packet.disclosed_interval, packet.disclosed_key
+        if (disclosed is None) != (key is None):
+            status += ("; piggybacked disclosure ignored (interval "
+                       "and key must both be present)")
+        elif disclosed is not None:
+            # Exactly the disclosure-only path, on the clamped clock:
+            # chain commitment, schedule and bounds are not re-decided
+            # here, so the two paths can never drift apart.
+            for interval, verdict in self.disclose(
+                    disclosed, key,
+                    received_interval=received_interval).items():
+                verdicts.setdefault(interval, verdict)
+            settled = sorted(i for i in verdicts if i not in expired)
+            status += (f"; piggybacked disclosure produced verdicts "
+                       f"for intervals {settled}" if settled else
+                       "; piggybacked disclosure settled nothing")
+        if expired:
+            status += f"; intervals {sorted(expired)} expired undisclosed"
+        return status, verdicts
+
+    def _buffer_packet(self, packet: Packet, received_interval: int) -> str:
+        """Judge the packet itself, before any piggyback is looked at."""
         if any(known >= packet.interval for known in self._known_keys):
             # A disclosed later key derives every earlier key, so this
             # interval's key is public here whatever the clock says.
@@ -668,6 +802,21 @@ class Receiver:
         return drained
 
 
+def _guess_exponent(slots: int, stations: int, intervals: int) -> int:
+    """Validated station-intervals a spoofer must all guess right."""
+    _require_slots(slots)
+    _require_int("stations", stations, 1)
+    _require_int("intervals", intervals, 1)
+    exponent = stations * intervals
+    if exponent > MAX_GUESS_STATION_INTERVALS:
+        raise ValueError(
+            f"stations x intervals must be <= "
+            f"{MAX_GUESS_STATION_INTERVALS}, the assumed emulation "
+            "bound; past it the exponent itself stops converting to "
+            "a float and the arithmetic crashed instead of refusing")
+    return exponent
+
+
 def spoof_guess_probability(slots: int, stations: int,
                             intervals: int) -> float:
     """Chance of guessing every marker slot, stated assumptions only.
@@ -684,24 +833,74 @@ def spoof_guess_probability(slots: int, stations: int,
     not a measured attack cost: it says nothing about jamming,
     denial of service by added slot variants, relay inside the
     window, or a receiver that never checks.
+
+    The inputs are bounded, and a probability too small for a float
+    is refused rather than returned. Unbounded, this crashed with
+    ``OverflowError`` on huge slots or counts, claimed ``1/slots``
+    for slot counts the 64-bit slot derivation can never reach, and
+    -- the dangerous one for a security number -- silently returned
+    ``0.0`` once the true probability underflowed the smallest
+    float, which reads as "impossible" when it only means "smaller
+    than about 5e-324". Ask :func:`spoof_guess_log10_probability`
+    for those cases. Probabilities near the bottom of the float
+    range are subnormal and lose relative precision; the logarithm
+    is the honest form there too.
     """
-    _require_int("slots", slots, 2)
-    _require_int("stations", stations, 1)
-    _require_int("intervals", intervals, 1)
-    return float(slots) ** (-stations * intervals)
+    exponent = _guess_exponent(slots, stations, intervals)
+    probability = float(slots) ** -exponent
+    if probability == 0.0:
+        raise ValueError(
+            "the guess probability is smaller than the smallest "
+            "float (about 5e-324), not zero; use "
+            "spoof_guess_log10_probability instead of reading an "
+            "underflow as impossibility")
+    return probability
+
+
+def spoof_guess_log10_probability(slots: int, stations: int,
+                                  intervals: int) -> float:
+    """Base-10 logarithm of :func:`spoof_guess_probability`.
+
+    Same model, same bounds, and the form that stays meaningful
+    where the probability itself underflows a float: a result of
+    ``-602.06`` is one chance in ``10 ** 602.06``, a very small
+    number that is still not zero and still not a measured attack
+    cost.
+    """
+    exponent = _guess_exponent(slots, stations, intervals)
+    return -float(exponent) * math.log10(slots)
 
 
 def detection_latency_seconds(delay: int, interval_seconds: float) -> float:
     """Worst-case time from a faked interval to its verdict."""
     _require_int("delay", delay, 1)
+    finite = False
+    if isinstance(interval_seconds, (int, float)):
+        try:
+            finite = math.isfinite(interval_seconds)
+        except OverflowError:
+            # An int with hundreds of digits: isfinite converts to
+            # float first, and that conversion is where this crashed.
+            finite = False
     if (isinstance(interval_seconds, bool)
             or not isinstance(interval_seconds, (int, float))
-            or not math.isfinite(interval_seconds)
+            or not finite
             or interval_seconds <= 0):
         raise ValueError(
             "interval_seconds must be a finite positive number")
-    return delay * interval_seconds
-
+    try:
+        latency = delay * interval_seconds
+    except OverflowError:
+        raise ValueError(
+            "the detection latency is too large to represent as a "
+            "finite number of seconds") from None
+    if isinstance(latency, float) and not math.isfinite(latency):
+        # 3 intervals of 1e308 seconds is not a latency of infinity
+        # anyone can plan around; it is an input outside the model.
+        raise ValueError(
+            "the detection latency is too large to represent as a "
+            "finite number of seconds")
+    return latency
 
 def demo() -> dict:
     chain = HashChain(b"demo-only-public-test-material", length=64)
@@ -715,11 +914,11 @@ def demo() -> dict:
             packet = Packet(packet.station, i, b"corrections-5",
                             (packet.observed_slot + 1) % 16, packet.mac,
                             packet.disclosed_interval, packet.disclosed_key)
-        statuses[i] = rx.receive(packet, received_interval=i)
-        if packet.disclosed_key is not None:
-            verdicts.update(rx.disclose(packet.disclosed_interval,
-                                        packet.disclosed_key,
-                                        received_interval=i))
+        # Receiving is enough: the key each packet piggybacks goes
+        # through the same checks as a disclosure-only transmission.
+        statuses[i], caused = rx.receive_with_verdicts(
+            packet, received_interval=i)
+        verdicts.update(caused)
     return {
         "emulation": "delayed-disclosure authentication, not a measurement",
         "receive_status": statuses,

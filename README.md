@@ -18,7 +18,7 @@ Farol is an open proposal for a layered civil terrestrial backup:
 
 ## Status: v1.0 complete — and what that honestly means
 
-Version 1.0 of this proposal is complete and published: manifesto, full plan, primary sources, and reproducible simulations with a suite of 400 tests, a count the suite itself now verifies against this page (see "Test the claims" below). The models indicate useful urban positioning under dense antenna geometry, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions — that eLoran figure is a direct consequence of the assumed noise premise (the assumed sigma reappearing as the result), not a measurement and not independent validation of a real network.
+Version 1.0 of this proposal is complete and published: manifesto, full plan, sources (primary legal and official texts alongside secondary studies and reporting, each labelled for what it is in `docs/SOURCES.md`), and reproducible simulations with a suite of 424 tests, a count the suite itself now verifies against this page (see "Test the claims" below). The models indicate useful urban positioning under dense antenna geometry, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions — that eLoran figure is a direct consequence of the assumed noise premise (the assumed sigma reappearing as the result), not a measurement and not independent validation of a real network.
 
 "100%" here means the package in code, documentation, and labelled emulation is complete. It does **not** mean Brazil has built it. Honest post-v1.0 limits:
 
@@ -86,7 +86,7 @@ python3 simulations/farol_programme_cost.py   # seconds: eLoran+time+pilots scop
 python3 -m unittest discover -s tests         # the full suite; minutes, not seconds
 python3 simulations/farol_sim.py --help       # the large simulation set, explained first
 ```
-Success looks like this: the first two commands print a short JSON document each and exit without an error; the suite ends with a line like `Ran 400 tests` followed by `OK`. The full suite and `farol_sim.py` without arguments take minutes on a modest machine — that is expected, not a hang; start with the two short modules. If a command is not found, Python is missing or, on Windows, you need `py -3` in place of `python3` in every line above.
+Success looks like this: the first two commands print a short JSON document each and exit without an error; the suite ends with a line like `Ran 424 tests` followed by `OK`. The full suite and `farol_sim.py` without arguments take minutes on a modest machine — that is expected, not a hang; start with the two short modules. If a command is not found, Python is missing or, on Windows, you need `py -3` in place of `python3` in every line above.
 
 
 Version 1.0 models indicate useful urban positioning under dense geometry and good range measurements, rapid degradation with sparse rural geometry, and regional eLoran errors in the tens of metres under controlled noise assumptions (again, the assumed noise premise restated as a result, not a measurement). These are planning models, not field measurements. Real pilots must measure Brazilian streets, buildings, vegetation, terrain, interiors, and coordinate errors.
