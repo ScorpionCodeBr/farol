@@ -12,7 +12,14 @@ import hashlib
 import json
 import math
 import sys
+from pathlib import Path
 from typing import Any
+
+if __package__ in (None, ""):
+    # Execução direta (python3 simulations/farol_report.py): a raiz do
+    # repositório precisa estar no sys.path para o import absoluto abaixo,
+    # como nos demais módulos executáveis do pacote.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from simulations.farol_sim import (
     coverage_diminishing_returns_sensitivity,

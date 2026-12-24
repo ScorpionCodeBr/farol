@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
+import sys
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 
 from simulations.farol_report import (
     build_comparative_report,
@@ -74,6 +77,20 @@ class FarolReportTests(unittest.TestCase):
 
         err_rc = main(["--stations", "abc"])
         self.assertEqual(err_rc, 2)
+
+    def test_execucao_direta_como_script(self) -> None:
+        # Regressão (cliente oculto): os demais módulos executáveis rodam
+        # com `python3 simulations/<modulo>.py` a partir da raiz; este
+        # quebrava com ModuleNotFoundError por importar o pacote sem a
+        # raiz no sys.path.
+        root = Path(__file__).resolve().parent.parent
+        result = subprocess.run(
+            [sys.executable, "simulations/farol_report.py", "--format", "json"],
+            cwd=root, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        parsed = json.loads(result.stdout)
+        self.assertEqual(parsed["parameters"]["station_counts"], [20, 31, 54])
 
 
 if __name__ == "__main__":
