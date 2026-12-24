@@ -21,6 +21,13 @@ def _canonical_sha256(payload: dict[str, Any]) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+# Tetos declarados (rapidez é qualidade): a enumeração é exata e combinatória,
+# por isso só é oferecida para k <= 2 e com orçamento de trabalho limitado.
+# Acima disso o chamador deve usar amostragem própria — aqui, rejeita-se.
+MAX_EXACT_K = 2
+MAX_WORK = 50_000_000  # soma de C(n, k) para k <= max_k, vezes nº de pontos
+
+
 def evaluate_n_minus_k(
     stations: list[tuple[float, float]],
     demand_points: list[tuple[float, float]],
@@ -38,6 +45,23 @@ def evaluate_n_minus_k(
         raise ValueError("min_stations deve ser positivo")
     if max_k < 0 or max_k >= len(stations):
         raise ValueError("max_k deve estar em [0, len(stations) - 1]")
+    if max_k > MAX_EXACT_K:
+        raise ValueError(
+            f"max_k exato limitado a {MAX_EXACT_K}: enumeração combinatória sem teto"
+        )
+    if not math.isfinite(radius_km):
+        raise ValueError("radius_km deve ser finito")
+    for sx, sy in stations:
+        if not (math.isfinite(sx) and math.isfinite(sy)):
+            raise ValueError("coordenadas das estações devem ser finitas")
+    for px, py in demand_points:
+        if not (math.isfinite(px) and math.isfinite(py)):
+            raise ValueError("coordenadas dos pontos de demanda devem ser finitas")
+    combos = sum(math.comb(len(stations), k) for k in range(max_k + 1))
+    if combos * len(demand_points) > MAX_WORK:
+        raise ValueError(
+            f"trabalho exato acima do teto declarado ({MAX_WORK} combinações × pontos)"
+        )
 
     # Pré-calcula, para cada ponto de demanda, o bitmask de estações que o alcançam.
     n_pts = len(demand_points)

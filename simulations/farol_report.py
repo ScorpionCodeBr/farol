@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from typing import Any
 
@@ -32,12 +33,44 @@ def build_comparative_report(
     discount_rates: tuple[float, ...] = (0.0, 0.03, 0.06, 0.10),
 ) -> dict[str, Any]:
     """Gera um dicionário auditável comparando custo, VPL e retorno marginal de cobertura."""
-    if not station_counts or any(s <= 0 for s in station_counts):
-        raise ValueError("station_counts deve conter apenas inteiros positivos")
-    if years <= 0:
-        raise ValueError("years deve ser um inteiro positivo")
-    if not discount_rates or any(r < 0.0 for r in discount_rates):
-        raise ValueError("discount_rates deve conter apenas taxas não negativas")
+    # Tetos declarados (rapidez é qualidade): sem eles, uma lista gigante de
+    # contagens ou um horizonte absurdo travavam a chamada por minutos ou
+    # estouravam OverflowError nas sensibilidades em vez de ValueError.
+    if not station_counts or len(station_counts) > 32:
+        raise ValueError("station_counts deve conter de 1 a 32 contagens")
+    if any(
+        isinstance(s, bool)
+        or not isinstance(s, (int, float))
+        or not math.isfinite(s)
+        or s <= 0
+        or s > 100_000
+        or int(s) != s
+        for s in station_counts
+    ):
+        raise ValueError(
+            "station_counts deve conter apenas inteiros positivos até 100000"
+        )
+    if (
+        isinstance(years, bool)
+        or not isinstance(years, (int, float))
+        or not math.isfinite(years)
+        or years <= 0
+        or years > 200
+    ):
+        raise ValueError("years deve ser um inteiro positivo até 200")
+    if not discount_rates or len(discount_rates) > 32:
+        raise ValueError("discount_rates deve conter de 1 a 32 taxas")
+    if any(
+        isinstance(r, bool)
+        or not isinstance(r, (int, float))
+        or not math.isfinite(r)
+        or r < 0.0
+        or r > 1.0
+        for r in discount_rates
+    ):
+        raise ValueError(
+            "discount_rates deve conter apenas taxas finitas entre 0 e 1"
+        )
 
     cost_rows = eloran_cost_sensitivity(station_counts=station_counts, years=years)
     lifecycle = lifecycle_cost_sensitivity(

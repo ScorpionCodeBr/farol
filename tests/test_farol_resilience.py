@@ -19,6 +19,24 @@ class FarolResilienceTests(unittest.TestCase):
         self.assertEqual(by_k[2], 0.0)
         self.assertEqual(len(res["sha256"]), 64)
 
+    def test_tetos_hostis_declarados(self) -> None:
+        # Regressão: max_k=20 em 40 estações enumerava C(40,20) ~ 1,4e11
+        # combinações e travava por minutos; a enumeração exata é k <= 2.
+        stations = [(float(i), 0.0) for i in range(40)]
+        with self.assertRaises(ValueError):
+            evaluate_n_minus_k(stations, [(0.0, 0.0)], radius_km=10.0, max_k=20)
+        with self.assertRaises(ValueError):
+            evaluate_n_minus_k(stations, [(0.0, 0.0)], radius_km=10.0, max_k=3)
+        # Orçamento de trabalho: combinações × pontos acima do teto rejeita.
+        many = [(float(i), 0.0) for i in range(2_000)]
+        with self.assertRaises(ValueError):
+            evaluate_n_minus_k(many, [(0.0, 0.0)] * 100, radius_km=10.0, max_k=2)
+        # Coordenadas/raio não finitos rejeitam em vez de degradar em silêncio.
+        with self.assertRaises(ValueError):
+            evaluate_n_minus_k([(float("nan"), 0.0), (1.0, 0.0)], [(0.0, 0.0)], radius_km=10.0, max_k=1)
+        with self.assertRaises(ValueError):
+            evaluate_n_minus_k([(0.0, 0.0), (1.0, 0.0)], [(0.0, 0.0)], radius_km=float("inf"), max_k=1)
+
     def test_valida_parametros(self) -> None:
         with self.assertRaises(ValueError):
             evaluate_n_minus_k([], [(0.0, 0.0)], radius_km=10.0)

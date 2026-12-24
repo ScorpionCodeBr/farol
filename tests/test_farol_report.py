@@ -34,6 +34,28 @@ class FarolReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_comparative_report(discount_rates=(-0.01,))
 
+    def test_tetos_hostis_declarados(self) -> None:
+        # Regressão: years=10**9 estourava OverflowError nas sensibilidades e
+        # 200 mil contagens travavam a chamada; agora tudo é ValueError.
+        with self.assertRaises(ValueError):
+            build_comparative_report(years=10**9)
+        with self.assertRaises(ValueError):
+            build_comparative_report(years=201)
+        with self.assertRaises(ValueError):
+            build_comparative_report(station_counts=tuple(range(1, 200_000)))
+        with self.assertRaises(ValueError):
+            build_comparative_report(station_counts=(100_001,))
+        with self.assertRaises(ValueError):
+            build_comparative_report(station_counts=(20.5,))
+        with self.assertRaises(ValueError):
+            build_comparative_report(discount_rates=(float("nan"),))
+        with self.assertRaises(ValueError):
+            build_comparative_report(discount_rates=(float("inf"),))
+        with self.assertRaises(ValueError):
+            build_comparative_report(discount_rates=(1.5,))
+        # CLI com horizonte absurdo sai com código 2, sem traceback.
+        self.assertEqual(main(["--years", "999999999"]), 2)
+
     def test_render_markdown_contains_caveat_and_hash(self) -> None:
         report = build_comparative_report(station_counts=(20, 31))
         md = render_markdown(report)
