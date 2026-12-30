@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Farol — Posicionamento Terrestre Resiliente para o Brasil</title>
+  <meta name="description" content="Saber onde estamos, mesmo quando o céu falha. Proposta aberta de reserva terrestre civil em camadas (PNT) para o Brasil." />
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --paper: #fffdf8;
+      --ink: #1a222b;
+      --muted: #52606d;
+      --accent: #0f5c4c;
+      --accent-soft: #e3f2ee;
+      --border: #ddd6c7;
+      --warn: #8c4a08;
+      --warn-bg: #fdf3e6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+    }
+    .sans { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    header {
+      background: var(--paper);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .nav {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0.85rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand { font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.9rem; color: var(--accent); }
+    .lang-btns { display: flex; gap: 0.4rem; }
+    .lang-btns button {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      padding: 0.3rem 0.65rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .lang-btns button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    main { max-width: 980px; margin: 0 auto; padding: 2.2rem 1.25rem 4rem; }
+    .hero {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 2rem;
+      margin-bottom: 1.75rem;
+    }
+    .kicker { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); font-weight: 700; }
+    h1 { font-size: clamp(1.75rem, 3.5vw, 2.5rem); margin: 0.4rem 0 0.75rem; line-height: 1.2; }
+    .lead { font-size: 1.08rem; color: var(--muted); max-width: 68ch; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 1.35rem; }
+    .btn {
+      display: inline-block;
+      padding: 0.55rem 1rem;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      color: var(--ink);
+      background: var(--bg);
+    }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .card h3 { margin: 0 0 0.45rem; font-size: 1.05rem; color: var(--accent); }
+    .card p { margin: 0; font-size: 0.93rem; color: var(--muted); }
+    .sim-box {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.5rem;
+      margin: 1.75rem 0;
+    }
+    .sim-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
+    .sim-tabs button {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .sim-tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.75rem; margin-top: 1rem; }
+    .metric { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem; }
+    .metric .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .metric .val { font-size: 1.25rem; font-weight: 700; color: var(--accent); margin-top: 0.25rem; }
+    .honest {
+      background: var(--warn-bg);
+      border: 1px solid #e7c9a0;
+      border-radius: 12px;
+      padding: 1.35rem 1.5rem;
+      margin-top: 1.75rem;
+    }
+    .honest h2 { margin-top: 0; font-size: 1.15rem; color: var(--warn); }
+    .honest ul { margin: 0.5rem 0 0; padding-left: 1.25rem; font-size: 0.92rem; }
+    footer {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 3rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav sans">
+      <div class="brand">Farol · PNT Terrestre Brasil</div>
+      <div class="lang-btns">
+        <button id="btn-pt" class="active" type="button">PT-BR</button>
+        <button id="btn-en" type="button">English</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="kicker sans" id="t-kicker"></div>
+      <h1 id="t-title"></h1>
+      <p class="lead" id="t-lead"></p>
+      <div class="cta-row sans">
+        <a class="btn primary" href="https://github.com/ScorpionCodeBr/farol" target="_blank" rel="noopener noreferrer" id="t-btn-repo"></a>
+        <a class="btn" href="https://github.com/ScorpionCodeBr/farol/blob/main/docs/MANIFESTO.pt-BR.md" target="_blank" rel="noopener noreferrer" id="t-btn-manifesto"></a>
+        <a class="btn" href="https://github.com/ScorpionCodeBr/farol/blob/main/docs/PLAN.pt-BR.md" target="_blank" rel="noopener noreferrer" id="t-btn-plan"></a>
+        <a class="btn" href="https://github.com/ScorpionCodeBr/farol/blob/main/docs/SIMULATION_RESULTS.md" target="_blank" rel="noopener noreferrer" id="t-btn-sim"></a>
+      </div>
+    </section>
+
+    <h2 id="t-layers-heading"></h2>
+    <div class="grid" id="layers-grid"></div>
+
+    <section class="sim-box">
+      <h2 style="margin-top:0" id="t-sim-heading"></h2>
+      <p class="sans" style="font-size:0.9rem;color:var(--muted);margin-top:0" id="t-sim-sub"></p>
+      <div class="sim-tabs sans" id="sim-tabs"></div>
+      <div class="metrics sans" id="sim-metrics"></div>
+      <p class="sans" id="sim-note" style="font-size:0.86rem;color:var(--muted);margin:1rem 0 0"></p>
+    </section>
+
+    <section class="honest">
+      <h2 class="sans" id="t-honest-heading"></h2>
+      <ul class="sans" id="honest-list"></ul>
+    </section>
+  </main>
+
+  <footer class="sans">
+    <span><strong>Farol</strong> · Release v1.0.0 · 466 testes automatizados · ScorpionCodeBr</span>
+    <span>
+      <a href="https://github.com/ScorpionCodeBr/farol" target="_blank" rel="noopener noreferrer">GitHub</a> ·
+      <a href="https://github.com/ScorpionCodeBr/resilientmesh-protocol" target="_blank" rel="noopener noreferrer">ResilientMesh</a> ·
+      <a href="https://github.com/ScorpionCodeBr/pix-mesh" target="_blank" rel="noopener noreferrer">Pix-Mesh</a>
+    </span>
+  </footer>
+
+  <script>
+    const COPY = {
+      pt: {
+        kicker: "Proposta Aberta v1.0 · 466 Testes Reproduzíveis",
+        title: "Saber onde estamos, mesmo quando o céu falha.",
+        lead: "Reserva terrestre civil em camadas de posicionamento, navegação e tempo (PNT) para o Brasil — reduzindo a dependência única de constelações GNSS estrangeiras em cenários de tempestade solar, jamming ou guerra híbrida.",
+        repo: "Repositório & Código (v1.0.0)",
+        manifesto: "Manifesto (PT-BR)",
+        plan: "Plano Completo",
+        sim: "Resultados das Simulações",
+        layersHeading: "Arquitetura Terrestre em 5 Camadas",
+        layers: [
+          ["1. Cidades (Celular + Sensores)", "Posicionamento calculado no próprio aparelho usando antenas celulares, mapas offline pré-baixados, Wi-Fi, Bluetooth e sensores inerciais — sem rastreamento contínuo."],
+          ["2. Território Amplo & Litoral (eLoran)", "Rede terrestre brasileira de baixa frequência (90–110 kHz) para posição e tempo de longo alcance em corredores logísticos, portos e navegação."],
+          ["3. Aviação & Corredores Críticos", "Conclusão da redundância terrestre de navegação aérea integrada aos portos, ferrovias e eixos rodoviários estratégicos."],
+          ["4. Tempo Nacional Independente", "Distribuição soberana de tempo via fibra óptica, eLoran e relógios atômicos locais — rompendo a dependência circular do relógio de satélite."],
+          ["5. Camada de Emergência", "Rádio civil, nós mesh locais (902–907,5 MHz e 915–928 MHz, faixas brasileiras), sinais de oportunidade e balizas de contingência."]
+        ],
+        simHeading: "Explorador de Cenários & Limites Honestos",
+        simSub: "Compare as ordens de grandeza documentadas nas simulações v1.0 (sem esconder premissas nem limitações físicas):",
+        scenarios: [
+          {
+            label: "Urbano Denso (Celular + Mapas)",
+            metrics: [["Meta P80", "~30 m"], ["Dependência GNSS", "Zero"], ["Privacidade", "Cálculo local"], ["Hardware atual", "Celulares comuns"]],
+            note: "Sob geometria densa de antenas celulares e dados de assistência assinados, o aparelho estima posição útil offline com incerteza visível."
+          },
+          {
+            label: "Corredor / Porto (eLoran Diferencial)",
+            metrics: [["Meta P80 (dia)", "~30 m"], ["Frequência", "90–110 kHz"], ["Autenticação", "Divulgação atrasada"], ["Receptor", "Dedicado / acessório"]],
+            note: "Exige correções diferenciais e levantamento de propagação terrestre; celulares atuais não recebem 100 kHz apenas via software."
+          },
+          {
+            label: "Nacional sem Diferencial (eLoran)",
+            metrics: [["Ordem de erro", "Centenas de m"], ["Estações (5x)", "20–54 sítios"], ["Custo 20 anos*", "£442M – £2,1B"], ["Status regulatório", "Requer destinação"]],
+            note: "*Sensibilidade de planejamento em libras de 2020 (não é cotação de licitação). Raio noturno de serviço é menor por efeito ionosférico."
+          },
+          {
+            label: "Rural Esparso (Só Celular)",
+            metrics: [["Precisão", "Degrada rápido"], ["Solução", "Camada eLoran + Mesh"], ["Incerteza", "Declarada ao usuário"], ["Regra de ouro", "Sem falsa precisão"]],
+            note: "Nenhuma camada isolada substitui GNSS em todo lugar; a resiliência vem da combinação de camadas com modos de falha independentes."
+          }
+        ],
+        honestHeading: "Limites Honestos da v1.0 (Transparência Radical)",
+        honest: [
+          "Simulação não é medição de campo: ruas, terreno, vegetação e propagação brasileira ainda precisam de levantamento físico.",
+          "Nenhuma autoridade adotou, financiou ou destinou espectro civil aberto para eLoran até hoje; trata-se de proposta técnica aberta.",
+          "Faixas brasileiras obrigatórias: LoRa/mesh exclusivamente em 902–907,5 MHz e 915–928 MHz (nunca 868 MHz europeu).",
+          "Autenticação por divulgação atrasada limita spoofing coerente após curto atraso; integridade instantânea em tempo real segue como problema aberto."
+        ]
+      },
+      en: {
+        kicker: "Open Proposal v1.0 · 466 Reproducible Tests",
+        title: "Knowing where we are, even when the sky fails.",
+        lead: "A layered civil terrestrial Positioning, Navigation, and Timing (PNT) backup proposal for Brazil — ending single-point reliance on foreign satellite constellations under solar storms, jamming, or hybrid warfare.",
+        repo: "Repository & Code (v1.0.0)",
+        manifesto: "Manifesto (EN)",
+        plan: "Full Plan",
+        sim: "Simulation Results",
+        layersHeading: "5-Layer Terrestrial Architecture",
+        layers: [
+          ["1. Cities (Cellular + On-Device Sensors)", "On-device positioning via cell towers, preloaded offline maps, Wi-Fi, Bluetooth, and inertial sensors — privacy-preserving by design."],
+          ["2. Wide Territory & Coast (eLoran)", "Low-frequency terrestrial network (90–110 kHz) for wide-area positioning and resilient timing across ports and logistics corridors."],
+          ["3. Aviation & Critical Corridors", "Completion of terrestrial aeronautical navigation redundancy integrated with maritime ports and strategic corridors."],
+          ["4. Sovereign National Timing", "Independent time distribution over fiber, eLoran, and local atomic clocks — breaking circular dependency on satellite timing."],
+          ["5. Emergency Layer", "Civil radio, local mesh nodes (Brazilian 902–907.5 MHz and 915–928 MHz bands), signals of opportunity, and local beacons."]
+        ],
+        simHeading: "Scenario Explorer & Honest Limits",
+        simSub: "Compare the documented orders of magnitude from the v1.0 simulation suite without hiding assumptions:",
+        scenarios: [
+          {
+            label: "Dense Urban (Cellular + Maps)",
+            metrics: [["P80 Target", "~30 m"], ["GNSS Dependency", "Zero"], ["Privacy", "On-device"], ["Hardware", "Standard phones"]],
+            note: "Under dense tower geometry and signed assistance data, phones compute useful offline fixes with explicit uncertainty."
+          },
+          {
+            label: "Port / Corridor (Differential eLoran)",
+            metrics: [["Daytime P80", "~30 m"], ["Band", "90–110 kHz"], ["Auth Model", "Delayed disclosure"], ["Receiver", "Dedicated / dongle"]],
+            note: "Requires differential corrections and surveyed ground propagation; current smartphones cannot receive 100 kHz in software alone."
+          },
+          {
+            label: "National Uncorrected eLoran",
+            metrics: [["Error scale", "Hundreds of m"], ["5x Coverage", "20–54 stations"], ["20-yr Sensitivity*", "£442M – £2.1B"], ["Spectrum", "Needs allocation"]],
+            note: "*Planning sensitivity in 2020 GBP (not a vendor quote). Nighttime service radius shrinks due to skywave propagation."
+          },
+          {
+            label: "Sparse Rural (Cellular Only)",
+            metrics: [["Accuracy", "Degrades rapidly"], ["Mitigation", "eLoran + Mesh"], ["Uncertainty", "Explicitly shown"], ["Design Rule", "No false precision"]],
+            note: "No single terrestrial layer replaces GNSS everywhere; resilience emerges from independent failure modes."
+          }
+        ],
+        honestHeading: "Honest Limits of v1.0",
+        honest: [
+          "Simulation is not field measurement: Brazilian terrain, buildings, and propagation still require physical surveys.",
+          "No government agency has adopted, funded, or allocated open civil eLoran spectrum yet; this is an open technical proposal.",
+          "Brazilian radio bands only: LoRa/mesh strictly in 902–907.5 MHz and 915–928 MHz (never European 868 MHz).",
+          "Delayed-disclosure pulse authentication exposes coherent local spoofing after a brief delay; instant real-time integrity remains an open problem."
+        ]
+      }
+    };
+
+    let lang = "pt";
+    let scIdx = 0;
+
+    function render() {
+      const c = COPY[lang];
+      document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+      document.getElementById("btn-pt").classList.toggle("active", lang === "pt");
+      document.getElementById("btn-en").classList.toggle("active", lang === "en");
+      document.getElementById("t-kicker").textContent = c.kicker;
+      document.getElementById("t-title").textContent = c.title;
+      document.getElementById("t-lead").textContent = c.lead;
+      document.getElementById("t-btn-repo").textContent = c.repo;
+      document.getElementById("t-btn-manifesto").textContent = c.manifesto;
+      document.getElementById("t-btn-manifesto").href = lang === "pt"
+        ? "https://github.com/ScorpionCodeBr/farol/blob/main/docs/MANIFESTO.pt-BR.md"
+        : "https://github.com/ScorpionCodeBr/farol/blob/main/docs/MANIFESTO.en.md";
+      document.getElementById("t-btn-plan").textContent = c.plan;
+      document.getElementById("t-btn-plan").href = lang === "pt"
+        ? "https://github.com/ScorpionCodeBr/farol/blob/main/docs/PLAN.pt-BR.md"
+        : "https://github.com/ScorpionCodeBr/farol/blob/main/docs/PLAN.en.md";
+      document.getElementById("t-btn-sim").textContent = c.sim;
+      document.getElementById("t-layers-heading").textContent = c.layersHeading;
+      document.getElementById("layers-grid").innerHTML = c.layers.map(([h, p]) =>
+        `<article class="card"><h3 class="sans">${h}</h3><p class="sans">${p}</p></article>`
+      ).join("");
+
+      document.getElementById("t-sim-heading").textContent = c.simHeading;
+      document.getElementById("t-sim-sub").textContent = c.simSub;
+      document.getElementById("sim-tabs").innerHTML = c.scenarios.map((s, i) =>
+        `<button type="button" class="${i === scIdx ? "active" : ""}" data-sc="${i}">${s.label}</button>`
+      ).join("");
+      document.querySelectorAll("[data-sc]").forEach(b => b.addEventListener("click", () => {
+        scIdx = Number(b.getAttribute("data-sc"));
+        render();
+      }));
+
+      const cur = c.scenarios[scIdx];
+      document.getElementById("sim-metrics").innerHTML = cur.metrics.map(([l, v]) =>
+        `<div class="metric"><div class="label">${l}</div><div class="val">${v}</div></div>`
+      ).join("");
+      document.getElementById("sim-note").textContent = cur.note;
+
+      document.getElementById("t-honest-heading").textContent = c.honestHeading;
+      document.getElementById("honest-list").innerHTML = c.honest.map(x => `<li>${x}</li>`).join("");
+    }
+
+    document.getElementById("btn-pt").addEventListener("click", () => { lang = "pt"; render(); });
+    document.getElementById("btn-en").addEventListener("click", () => { lang = "en"; render(); });
+    render();
+  </script>
+</body>
+</html>
