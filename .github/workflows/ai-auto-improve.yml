@@ -2,7 +2,7 @@ name: AI Auto-Improve
 
 on:
   schedule:
-    - cron: '0 7 * * 5,1'
+    - cron: '10 15 * * *'
   workflow_dispatch:
 
 permissions:
