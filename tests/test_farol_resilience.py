@@ -41,7 +41,13 @@ class FarolResilienceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate_n_minus_k([], [(0.0, 0.0)], radius_km=10.0)
         with self.assertRaises(ValueError):
+            evaluate_n_minus_k([(0.0, 0.0)], [], radius_km=10.0)
+        with self.assertRaises(ValueError):
             evaluate_n_minus_k([(0.0, 0.0)], [(0.0, 0.0)], radius_km=0.0)
+        with self.assertRaises(ValueError):
+            evaluate_n_minus_k([(0.0, 0.0)], [(0.0, 0.0)], radius_km=10.0, min_stations=0)
+        with self.assertRaises(ValueError):
+            evaluate_n_minus_k([(0.0, 0.0)], [(float("nan"), 0.0)], radius_km=10.0, max_k=0)
         with self.assertRaises(ValueError):
             evaluate_n_minus_k([(0.0, 0.0)], [(0.0, 0.0)], radius_km=10.0, max_k=1)
 
